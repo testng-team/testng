@@ -3,12 +3,14 @@ package org.testng.xml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.FilePermission;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.Permission;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -126,6 +128,46 @@ public class XmlSuiteTest extends SimpleBaseTest {
     }
   }
 
+  @DataProvider(name = "commandLineSelections")
+  public Object[][] commandLineSelections() {
+    return new Object[][] {
+      {"classes"},
+      {"methods"},
+      {"packages"}
+    };
+  }
+
+  @Test(description = "GITHUB-3571", dataProvider = "commandLineSelections")
+  public void childFailureOfProgrammaticSuiteWithCommandLineSelectionReportsFailure(
+      String selection) throws IOException {
+    Path directory = Files.createTempDirectory("testng-programmatic-with-" + selection + "-");
+    XmlSuite suite = parentSuite(directory.resolve("missing.xml").toString());
+    addParentSuiteTest(suite);
+    parentSuiteTestExecuted = false;
+    TestNG testNG = create();
+    testNG.setXmlSuites(List.of(suite));
+    String method = ParentSuiteTest.class.getName() + ".shouldNotRunWhenChildSuiteIsMissing";
+    switch (selection) {
+      case "classes":
+        testNG.setTestClasses(new Class<?>[] {ParentSuiteTest.class});
+        break;
+      case "methods":
+        testNG.setCommandLineMethods(List.of(method));
+        break;
+      case "packages":
+        testNG.setTestPackages(List.of(new XmlPackage("org.testng.xml.github1874")));
+        break;
+      default:
+        throw new IllegalArgumentException(selection);
+    }
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      assertThatThrownBy(testNG::run).isInstanceOf(TestNGException.class);
+      assertThat(testNG.getStatus()).isEqualTo(ExitCode.FAILED);
+      assertThat(parentSuiteTestExecuted).isFalse();
+    }
+  }
+
   @Test(description = "GITHUB-3571")
   public void childFailureWithMultipleRequestedSuitesReportsFailure() throws IOException {
     Path directory = Files.createTempDirectory("testng-multiple-suites-");
@@ -158,6 +200,37 @@ public class XmlSuiteTest extends SimpleBaseTest {
     for (int attempt = 0; attempt < 2; attempt++) {
       assertThatThrownBy(testNG::run).isInstanceOf(TestNGException.class);
       assertThat(testNG.getStatus()).isEqualTo(ExitCode.HAS_NO_TEST);
+    }
+  }
+
+  @Test(description = "GITHUB-3571")
+  @SuppressWarnings("removal")
+  public void childPathSecurityFailureIsClassifiedAsChildFailure() throws IOException {
+    Path directory = Files.createTempDirectory("testng-child-path-security-");
+    Path parent = directory.resolve("parent.xml");
+    String deniedChild = "denied-" + UUID.randomUUID() + ".xml";
+    writeSuite(parent, parentSuite(deniedChild));
+    TestNG testNG = create();
+    testNG.setTestSuites(List.of(parent.toString()));
+
+    SecurityManager previous = System.getSecurityManager();
+    try {
+      System.setSecurityManager(new DenyReadSecurityManager(deniedChild));
+    } catch (UnsupportedOperationException e) {
+      // Java 18 and later refuse a SecurityManager by default, and Java 24 always does, so the
+      // case cannot arise there. The test returns rather than skips: the execution inventory
+      // records one outcome for every Java version that CI runs.
+      return;
+    }
+    try {
+      for (int attempt = 0; attempt < 2; attempt++) {
+        assertThatThrownBy(testNG::run)
+            .isInstanceOf(TestNGException.class)
+            .hasRootCauseInstanceOf(SecurityException.class);
+        assertThat(testNG.getStatus()).isEqualTo(ExitCode.HAS_NO_TEST);
+      }
+    } finally {
+      System.setSecurityManager(previous);
     }
   }
 
@@ -535,6 +608,30 @@ public class XmlSuiteTest extends SimpleBaseTest {
               + xml.substring(insertAt);
     }
     Files.writeString(path, xml);
+  }
+
+  /** Denies reading one file name and allows everything else, including its own removal. */
+  @SuppressWarnings("removal")
+  private static final class DenyReadSecurityManager extends SecurityManager {
+    private final String deniedFileName;
+
+    DenyReadSecurityManager(String deniedFileName) {
+      this.deniedFileName = deniedFileName;
+    }
+
+    @Override
+    public void checkPermission(Permission permission) {
+      if (permission instanceof FilePermission
+          && permission.getActions().contains("read")
+          && permission.getName().endsWith(deniedFileName)) {
+        throw new SecurityException("Reading " + permission.getName() + " is denied");
+      }
+    }
+
+    @Override
+    public void checkPermission(Permission permission, Object context) {
+      checkPermission(permission);
+    }
   }
 
   static class StringOutputStream extends OutputStream {

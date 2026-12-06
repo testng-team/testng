@@ -399,12 +399,28 @@ public class TestNG {
           }
         } catch (Exception e) {
           childSuiteParsingFailed =
-              m_suites.size() == 1
+              isOnlyRequestedSuite(m_suites.size())
                   && (parsingChildDirectly || parser.lastParseFailedInChildSuite());
           throw new TestNGException("Failed to parse suite: " + fileNameToUse, e);
         }
       }
     }
+  }
+
+  /**
+   * Whether the given suites are the only suite of the run.
+   *
+   * <p>The command line classes, methods and packages add a suite after the given suites are
+   * parsed, so any of them makes a second requested suite.
+   *
+   * @param requestedSuiteCount the number of suites given as files or as {@link XmlSuite} objects.
+   * @return true when that is one suite and no command line selection adds another.
+   */
+  private boolean isOnlyRequestedSuite(int requestedSuiteCount) {
+    return requestedSuiteCount == 1
+        && m_commandLineTestClasses == null
+        && m_commandLineMethods == null
+        && m_commandLineTestPackages.isEmpty();
   }
 
   private OverrideProcessor getProcessor() {
@@ -425,10 +441,7 @@ public class TestNG {
       while (t.getCause() != null) {
         t = t.getCause();
       }
-      if (m_stringSuites.size() == 1
-          && m_commandLineTestClasses == null
-          && m_commandLineMethods == null
-          && parser.lastParseFailedInChildSuite()) {
+      if (isOnlyRequestedSuite(m_stringSuites.size()) && parser.lastParseFailedInChildSuite()) {
         childSuiteParsingFailed = true;
       }
       if (t instanceof TestNGException) {

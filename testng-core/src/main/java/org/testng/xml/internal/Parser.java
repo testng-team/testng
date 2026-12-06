@@ -187,7 +187,7 @@ public class Parser {
                   canonicalPath = new File(path).getCanonicalPath();
                 }
               }
-            } catch (IOException e) {
+            } catch (IOException | SecurityException e) {
               lastParseFailedInChildSuite = true;
               throw e;
             }
