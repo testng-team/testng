@@ -145,10 +145,10 @@ public class XmlSuiteTest extends SimpleBaseTest {
     addParentSuiteTest(suite);
     parentSuiteTestExecuted = false;
     TestNG testNG = create();
-    testNG.setXmlSuites(List.of(suite));
     String method = ParentSuiteTest.class.getName() + ".shouldNotRunWhenChildSuiteIsMissing";
     switch (selection) {
       case "classes":
+        // setTestClasses removes the XmlSuite objects set before it, so it goes first.
         testNG.setTestClasses(new Class<?>[] {ParentSuiteTest.class});
         break;
       case "methods":
@@ -160,6 +160,7 @@ public class XmlSuiteTest extends SimpleBaseTest {
       default:
         throw new IllegalArgumentException(selection);
     }
+    testNG.setXmlSuites(List.of(suite));
 
     for (int attempt = 0; attempt < 2; attempt++) {
       assertThatThrownBy(testNG::run).isInstanceOf(TestNGException.class);
