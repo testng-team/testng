@@ -148,6 +148,14 @@ public class CommandLineArgs {
   /** The test classes to run, as class names or {@code .class} files, separated by commas. */
   public @Nullable String testClass;
 
+  public static final String TEST_PACKAGES = "-testpackages";
+
+  /**
+   * The packages whose test classes to run, separated by commas, as {@code <package>} in {@code
+   * testng.xml}. A name that ends in {@code .*} also selects the sub-packages.
+   */
+  public @Nullable String testPackages;
+
   public static final String TEST_NAMES = "-testnames";
 
   /** The names of the {@code <test>} tags to run, separated by commas. */
@@ -236,9 +244,7 @@ public class CommandLineArgs {
 
   public static final String OVERRIDE_INCLUDED_METHODS = "-overrideincludedmethods";
 
-  /**
-   * Whether the methods given on the command line replace the methods that the suite XML includes.
-   */
+  /** Whether the group rules also apply to a test method that an {@code <include>} tag names. */
   public Boolean overrideIncludedMethods = false;
 
   public static final String INCLUDE_ALL_DATA_DRIVEN_TESTS_WHEN_SKIPPING =

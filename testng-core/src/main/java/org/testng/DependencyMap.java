@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.testng.collections.ListMultiMap;
@@ -43,8 +43,7 @@ public class DependencyMap {
   /**
    * Returns the test methods in the groups whose names match a regular expression.
    *
-   * <p>Note: the list holds each matching method twice (GITHUB-3564). The callers in TestNG put the
-   * list into a set or a map, so the second copy does not change a run.
+   * <p>The list holds each method once, also when the method is in several of the matching groups.
    *
    * @param group a regular expression for the group names.
    * @param fromMethod the test method that depends on the groups.
@@ -54,7 +53,6 @@ public class DependencyMap {
    *     dependencies.
    */
   public List<ITestNGMethod> getMethodsThatBelongTo(String group, ITestNGMethod fromMethod) {
-    Set<String> uniqueKeys = m_groups.keySet();
     Pattern pattern = Pattern.compile(group);
 
     List<ITestNGMethod> result =
@@ -62,13 +60,8 @@ public class DependencyMap {
             .parallel()
             .filter(k -> pattern.matcher(k).matches())
             .flatMap(k -> m_groups.get(k).stream())
+            .distinct()
             .collect(Collectors.toList());
-
-    for (String k : uniqueKeys) {
-      if (Pattern.matches(group, k)) {
-        result.addAll(m_groups.get(k));
-      }
-    }
 
     if (result.isEmpty() && !fromMethod.ignoreMissingDependencies()) {
       throw new TestNGException(
@@ -101,7 +94,9 @@ public class DependencyMap {
           m_dependencies.values().stream()
               .flatMap(Collection::stream)
               .toArray(ITestNGMethod[]::new);
-      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array));
+      // Only the methods of methodName: the same-instance preference below would otherwise pick a
+      // method that another dependency of fromMethod names, on the same instance.
+      l = Arrays.asList(MethodHelper.findDependedUponMethods(fromMethod, array, methodName));
     }
     if (l.isEmpty()) {
       // Try again with the test class name in place of the class name in methodName. This helps
@@ -111,6 +106,16 @@ public class DependencyMap {
     }
     if (l.isEmpty() && fromMethod.ignoreMissingDependencies()) {
       return fromMethod;
+    }
+    // GITHUB-3201. With several @Factory instances, every instance has a method of this name. The
+    // dependency is the one on the instance of fromMethod.
+    Object instanceId = IInstanceIdentity.getInstanceId(fromMethod);
+    if (instanceId instanceof UUID) {
+      for (ITestNGMethod m : l) {
+        if (instanceId.equals(IInstanceIdentity.getInstanceId(m))) {
+          return m;
+        }
+      }
     }
     Optional<ITestNGMethod> found =
         l.stream()

@@ -1,7 +1,5 @@
-[![Maven Central](https://img.shields.io/maven-central/v/org.testng/testng.svg)](https://maven-badges.herokuapp.com/maven-central/org.testng/testng)
-[![License](https://img.shields.io/github/license/cbeust/testng.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
-[![Sonarqube tech debt](https://img.shields.io/sonar/https/sonarqube.com/org.testng:testng/tech_debt.svg?label=Sonarqube%20tech%20debt)](https://sonarqube.com/dashboard/index?id=org.testng:testng)
-[![Sonarqube Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=org.testng%3Atestng&metric=alert_status)](https://sonarcloud.io/dashboard?id=org.testng%3Atestng)
+[![Maven Central](https://img.shields.io/maven-central/v/org.testng/testng.svg)](https://central.sonatype.com/artifact/org.testng/testng)
+[![License](https://img.shields.io/github/license/testng-team/testng.svg)](https://www.apache.org/licenses/LICENSE-2.0.html)
 
 Documentation available at [TestNG's main web site](https://testng.org). Visit [TestNG Documentation's GitHub Repo](https://github.com/testng-team/testng-team.github.io) to contribute to it.
 
@@ -12,6 +10,12 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 > **Note for contributors:** Building TestNG from source requires JDK 21 or higher. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
 
 ### Release Notes
+
+[CHANGELOG.md](CHANGELOG.md) carries the releases the project recorded, back to 0.2. Some published
+versions were never written down and have no section there. The announcements below carry each
+release as it was sent to the [testng-users](https://groups.google.com/g/testng-users) mailing list,
+where a single release is otherwise hard to find.
+
 * [7.12.0](https://groups.google.com/g/testng-users/c/KLK7I7jagTQ)
 * [7.11.0](https://groups.google.com/g/testng-users/c/2z_tdavjZbA)
 * [7.10.0](https://groups.google.com/g/testng-users/c/6DmFaKUjIxY)
@@ -38,10 +42,10 @@ Before posting the issue, try to reproduce the issue in [a shell window](https:/
 
 If the problem does not exist with the shell, first check if the issue exists on the bugtracker of the runner, and open an issue there first:
 
-* Eclipse	:[Issues Page](https://github.com/cbeust/testng-eclipse/issues)
-* IntelliJ:[Issues Page](https://youtrack.jetbrains.com/issues?q=Subsystem:%20%7BJava.%20Tests.%20TestNG%7D)
-* Maven	:[Issues Page](https://issues.apache.org/jira/browse/SUREFIRE)
-* Gradle	:[Issues Page](https://issues.gradle.org/projects/GRADLE)
+* Eclipse: [Issues Page](https://github.com/testng-team/testng-eclipse/issues)
+* IntelliJ: [Issues Page](https://youtrack.jetbrains.com/issues?q=Subsystem:%20%7BJava.%20Tests.%20TestNG%7D)
+* Maven: [Issues Page](https://github.com/apache/maven-surefire/issues)
+* Gradle: [Issues Page](https://github.com/gradle/gradle/issues)
 
 ### Which version are you using?
 Always make sure your issue is happening on the latest TestNG version. Bug reports occurring on older versions will not be looked at quickly.
