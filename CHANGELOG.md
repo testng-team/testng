@@ -45,6 +45,7 @@ Next release: 7.13.0.
 
 ### Changed
 
+- org.testng.internal.BaseTestMethod.getMoreInvocationChecker() and org.testng.internal.WrappedTestNGMethod.getMoreInvocationChecker() are new. They return the checker that hasMoreInvocation() asks, so that TestInvoker can put it back after a retry asks the data provider again. org.testng.internal.invokers.InvokeMethodRunnable.stop() is new: TestNG calls it at the time-out, so that the call starts no other invocation. InvokeMethodRunnable no longer changes the invocation count: TestInvoker counts the invocations when it has the result. Existing public signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
 - The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
 - [GITHUB-3744](https://github.com/testng-team/testng/issues/3744): Script-based method selection requires an explicit runner opt-in.
