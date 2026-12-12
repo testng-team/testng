@@ -45,6 +45,8 @@ Next release: 7.13.0.
 
 ### Changed
 
+- `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
+- The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
 - [GITHUB-3744](https://github.com/testng-team/testng/issues/3744): Script-based method selection requires an explicit runner opt-in.
 - Built-in report paths use a stable internal component when a suite or test name is unsafe as a path or report link. Report content keeps the original name. Ordinary names keep their existing paths (CyanM0un)
 - [GITHUB-3674](https://github.com/testng-team/testng/issues/3674): org.testng.internal.MethodInheritance orders the configuration methods of a class hierarchy by the depth of their class in the type hierarchy, so its sort no longer throws an IllegalArgumentException. It measures the depth of each type once per sort. Its public methods are unchanged (Eduardo Afonso)
@@ -92,6 +94,7 @@ Next release: 7.13.0.
 
 #### Possible backward incompatible changes
 
+- `org.testng.internal.reporters.ReportPathResolver` now rejects linked and special report directories and reports inspection failures. Callers must use ordinary directories and handle inspection failures. Existing public signatures remain unchanged.
 - Script-based method selection is disabled by default. Set `testng.script.selection.enabled=true` in the runner JVM or call `TestNG.setScriptSelectionEnabled(true)`.
 - Report paths for suite and test names with separators or reserved characters now differ. Custom reporters should use `ISuite.getOutputDirectory()` for the suite directory and read report references instead of rebuilding a path from the logical name.
 - A test method with a successPercentage reports a failure as a failure, not as within the success percentage, when the failures so far, this one included, leave less than successPercentage percent of invocationCount to succeed. A run in which such a method failed more often than its successPercentage allows can fail where it used to pass. A data-driven method reports one more failure of each row as within the success percentage when (100 - successPercentage) percent of invocationCount is a whole number, as every failure with successPercentage = 0. A method with a threadPoolSize and no data provider used to report every failure as within the success percentage, unless successPercentage was 100.
@@ -157,6 +160,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- [GITHUB-3747](https://github.com/testng-team/testng/issues/3747): Report directory validation rejects Windows directory junctions and other special files.
 - testng-failed.xml now keeps the `<dependencies>` of a `<test>`. A group dependency declared there applies to the methods of the group, so FailedReporter runs the methods it depends on again with a failed or skipped method, but it did not copy the `<dependencies>` into the `<test>` it writes. In the rerun, a method that had been skipped because a method it depends on failed ran anyway and could pass. FailedReporterTest.testRerunOfAMethodKeepsTheGroupDependenciesOfItsTest covers it (Eduardo Afonso)
 - [GITHUB-3729](https://github.com/testng-team/testng/issues/3729): TestNG adds the reason from a class or package `@Ignore` once to the test description, even for inherited methods (Yash Chauhan)
 - [GITHUB-3737](https://github.com/testng-team/testng/issues/3737): An Error thrown by a close handler of the Stream that a data provider returns no longer stops the whole run. TestNG passes a warning to its logger and goes on, as it does for an exception. ResourceAwareIterator.close caught Exception, so an Error, such as an AssertionError, went out of TestNG.run, and TestNG ran no other test method. A VirtualMachineError, such as an OutOfMemoryError, and a ThreadDeath still go out of TestNG.run. CloseFailureDataProviderSample covers it (Eduardo Afonso)
