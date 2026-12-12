@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -349,9 +350,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 resolvers,
                 verbose);
 
+        // Asking the data provider again points the invocation checker of the method at the rows of
+        // this call. Whether rows are left is a question for the call the runner iterates, so its
+        // checker goes back.
+        @Nullable
+        Callable<Boolean> moreInvocationChecker =
+            TestNgMethodUtils.getMoreInvocationChecker(arguments.getTestMethod());
         ParameterBag bag =
             handler.createParameters(
                 arguments.getTestMethod(), arguments.getParameters(), allParameters, testContext);
+        if (moreInvocationChecker != null) {
+          arguments.getTestMethod().setMoreInvocationChecker(moreInvocationChecker);
+        }
         if (bag.hasErrors()) {
           // The row could not be rebuilt -- a provider that answers only once, say. That is the
           // outcome of this retry, and it is reported the way the first attempt would have been.
@@ -436,7 +446,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       failure.ignoredFailureMark = invoker.currentFailureMark();
       result.add(invokeMethod(tma, testContext.getSuite().getXmlSuite(), failure));
     } while (!failure.instances.isEmpty());
-    if (uninvoked != null && !arguments.getTestMethod().hasMoreInvocation()) {
+    if (uninvoked != null
+        && !arguments.getTestMethod().hasMoreInvocation()
+        // The pool runs the lastTimeOnly teardown of its invocations, once, after all of them.
+        && !TestNgMethodUtils.isPooledInvocationClone(arguments.getTestMethod())) {
       // The attempt before this retry left its lastTimeOnly teardown to the retry, which invoked
       // nothing. Without this, the teardown would not run at all.
       ITestNGMethod[] lastTimeOnly =

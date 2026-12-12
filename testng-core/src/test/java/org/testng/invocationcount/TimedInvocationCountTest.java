@@ -188,6 +188,39 @@ public class TimedInvocationCountTest extends SimpleBaseTest {
   }
 
   /**
+   * A retry that asks the data provider again and invokes nothing does not decide that the method
+   * has no rows left: the second row of the original call runs, and the {@code lastTimeOnly}
+   * configuration runs once, after it.
+   */
+  @Test
+  public void theLastTimeOnlyConfigurationWaitsForTheRowsLeftAfterARetryThatInvokesNothing() {
+    StoppedTimedInvocationsSample.reset();
+    TestNG testng = create(StoppedTimedInvocationsSample.RetryWithARowThatDoesNotFit.class);
+    testng.run();
+
+    assertThat(StoppedTimedInvocationsSample.CALLS)
+        .containsExactly("beforeMethod", "f1", "f2", "f2", "afterMethod");
+  }
+
+  /**
+   * The retries of the invocations in a thread pool invoke nothing, and the pool runs the {@code
+   * lastTimeOnly} configuration once, after all of its invocations.
+   */
+  @Test
+  public void thePoolRunsTheLastTimeOnlyConfigurationOnceAfterRetriesThatInvokeNothing() {
+    StoppedTimedInvocationsSample.reset();
+    TestNG testng = create(StoppedTimedInvocationsSample.PooledRetryWithARowThatDoesNotFit.class);
+    testng.run();
+
+    List<String> calls = StoppedTimedInvocationsSample.CALLS;
+    assertThat(calls).first().isEqualTo("beforeMethod");
+    assertThat(calls).last().isEqualTo("afterMethod");
+    assertThat(calls).filteredOn("afterMethod"::equals).hasSize(1);
+    assertThat(calls).filteredOn("f"::equals).hasSize(3);
+    assertThat(calls).filteredOn("rows for the retry"::equals).hasSize(3);
+  }
+
+  /**
    * The time-out stops the invocations of a method with an {@code invocationTimeOut}, and the call
    * counts as all of them. The invocation that ignores the interrupt ends after the run, and it
    * does not change the count or start another invocation.

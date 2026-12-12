@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.testng.IRetryAnalyzer;
 import org.testng.ITestResult;
@@ -181,6 +182,101 @@ public class StoppedTimedInvocationsSample {
     @AfterMethod(lastTimeOnly = true)
     public void afterMethod() {
       CALLS.add("afterMethod");
+    }
+  }
+
+  /**
+   * The timed call of {@link #f(int)} for the first row fails. The retry asks the data provider
+   * again, and the row it gets has no value for the parameter, so the retry invokes nothing. The
+   * second row still has to run.
+   */
+  public static class RetryWithARowThatDoesNotFit {
+    private int calls;
+
+    @DataProvider(cacheDataForTestRetries = false)
+    public Object[][] rows() {
+      if (calls++ > 0) {
+        return new Object[][] {{}};
+      }
+      return new Object[][] {{1}, {2}};
+    }
+
+    @BeforeMethod(firstTimeOnly = true)
+    public void beforeMethod() {
+      CALLS.add("beforeMethod");
+    }
+
+    @Test(
+        invocationCount = 2,
+        invocationTimeOut = 10_000,
+        dataProvider = "rows",
+        retryAnalyzer = RetryOnce.class)
+    public void f(int row) {
+      CALLS.add("f" + row);
+      if (row == 1) {
+        throw new IllegalStateException("first row");
+      }
+    }
+
+    @AfterMethod(lastTimeOnly = true)
+    public void afterMethod() {
+      CALLS.add("afterMethod");
+    }
+  }
+
+  /**
+   * The invocations of {@link #f(int)} run in a thread pool and fail. The retry asks the data
+   * provider again and gets a row that has no value for the parameter, so it invokes nothing.
+   */
+  public static class PooledRetryWithARowThatDoesNotFit {
+    /** Set by {@link RetryOnceWithoutARow} for the data provider call of the retry it allows. */
+    static final ThreadLocal<Boolean> RETRYING = ThreadLocal.withInitial(() -> false);
+
+    @DataProvider(cacheDataForTestRetries = false)
+    public Object[][] rows() {
+      if (RETRYING.get()) {
+        RETRYING.set(false);
+        CALLS.add("rows for the retry");
+        return new Object[][] {{}};
+      }
+      return new Object[][] {{1}};
+    }
+
+    @BeforeMethod(firstTimeOnly = true)
+    public void beforeMethod() {
+      CALLS.add("beforeMethod");
+    }
+
+    @Test(
+        invocationCount = 3,
+        threadPoolSize = 3,
+        dataProvider = "rows",
+        retryAnalyzer = RetryOnceWithoutARow.class)
+    public void f(int row) {
+      CALLS.add("f");
+      throw new IllegalStateException("each invocation");
+    }
+
+    @AfterMethod(lastTimeOnly = true)
+    public void afterMethod() {
+      CALLS.add("afterMethod");
+    }
+  }
+
+  /**
+   * Retries a failed method of {@link PooledRetryWithARowThatDoesNotFit} once, and makes the data
+   * provider answer a row without a value for that retry.
+   */
+  public static class RetryOnceWithoutARow implements IRetryAnalyzer {
+    private final AtomicInteger retries = new AtomicInteger();
+
+    @Override
+    public boolean retry(ITestResult result) {
+      if (retries.getAndIncrement() < 1) {
+        PooledRetryWithARowThatDoesNotFit.RETRYING.set(true);
+        return true;
+      }
+      return false;
     }
   }
 
