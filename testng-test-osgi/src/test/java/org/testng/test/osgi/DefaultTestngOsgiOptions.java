@@ -24,6 +24,9 @@ public class DefaultTestngOsgiOptions {
             .value(System.getProperty("testng.org.ops4j.pax.url.mvn.localRepository")),
         mavenBundle("org.testng", "testng").versionAsInProject(),
         mavenBundle("org.jcommander", "jcommander").versionAsInProject(),
+        // The TestNG bundle requires it optionally to serve org.testng.Assert and
+        // org.testng.asserts; it needs AssertJ, which needs Byte Buddy.
+        mavenBundle("org.testng", "testng-asserts").versionAsInProject(),
         mavenBundle("org.assertj", "assertj-core").versionAsInProject(),
         mavenBundle("net.bytebuddy", "byte-buddy").versionAsInProject(),
         mavenBundle("com.google.inject", "guice").versionAsInProject(),

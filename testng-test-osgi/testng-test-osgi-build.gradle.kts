@@ -9,6 +9,53 @@ pluginManager.withPlugin("io.github.andygoossens.modernizer") {
     }
 }
 
+// <editor-fold defaultstate="collapsed" desc="Consumer bundles written against the released TestNG">
+// An existing OSGi consumer is compiled against the release it was written for, and must keep
+// resolving against this build with its manifest unchanged (#3643). Same baseline as japicmp.
+val osgiConsumer = sourceSets.create("osgiConsumer") {
+    compileClasspath = rootProject.configurations.detachedConfiguration(
+        rootProject.dependencies.create("org.testng:testng:${buildParameters.apiBaselineVersion}"),
+    ).apply { isTransitive = false }
+}
+
+// The two manifest styles a consumer of 7.12.0 may have. 7.12.0 exported its packages without a
+// version, so a bnd-generated import carries no range either. No DynamicImport-Package: the
+// manifest alone has to make org.testng.Assert reachable.
+fun consumerBundle(taskName: String, symbolicName: String, wiring: Pair<String, String>) =
+    tasks.register<Jar>(taskName) {
+        description = "Packages the osgiConsumer classes as the $symbolicName bundle"
+        archiveBaseName.set(symbolicName)
+        destinationDirectory.set(layout.buildDirectory.dir("osgi-consumers"))
+        from(osgiConsumer.output)
+        manifest {
+            attributes(
+                "Bundle-ManifestVersion" to "2",
+                "Bundle-SymbolicName" to symbolicName,
+                "Bundle-Version" to "1.0.0",
+                wiring,
+            )
+        }
+    }
+
+val importPackageConsumerJar = consumerBundle(
+    "importPackageConsumerJar",
+    "testng.osgi.consumer.importpackage",
+    "Import-Package" to "org.testng,org.testng.annotations,org.testng.asserts",
+)
+val requireBundleConsumerJar = consumerBundle(
+    "requireBundleConsumerJar",
+    "testng.osgi.consumer.requirebundle",
+    "Require-Bundle" to "org.testng",
+)
+// Uses testng-asserts on its own: the mandatory attribute is how a bundle reaches the assertion
+// half of org.testng without the TestNG bundle. Only AssertionsOnlyConsumer may be loaded from it.
+val standaloneConsumerJar = consumerBundle(
+    "standaloneConsumerJar",
+    "testng.osgi.consumer.standalone",
+    "Import-Package" to "org.testng;split=asserts,org.testng.asserts",
+)
+// </editor-fold>
+
 val testngRepository = configurations.create("testngRepository") {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -101,7 +148,89 @@ val cleanCachedTestng = tasks.register<Delete>("cleanCachedTestng") {
     delete(paxLocalCacheRepository.map { it.dir("org/testng") })
 }
 
+// Shared by both test tasks: where the consumer bundles and the bundles under test are.
+tasks.withType<Test>().configureEach {
+    val importPackageConsumer = importPackageConsumerJar.flatMap { it.archiveFile }
+    val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
+    val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
+    inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
+    inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
+    inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
+    // The embedded tests start a framework of their own and install these bundles from their
+    // files, choosing which ones each scenario gets.
+    val frameworkBundles = setOf(
+        "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
+        "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
+    )
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts
+            .filter { "${it.moduleVersion.id.group}:${it.name}" in frameworkBundles && it.classifier == null }
+            .map { "-Dtestng.osgi.bundle.${it.moduleVersion.id.group}:${it.name}=${it.file.absolutePath}" }
+    })
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",
+        )
+    })
+}
+
+// The tests under embedded/ start an OSGi framework of their own and run once per framework
+// implementation: the split-package wiring #3643 relies on is resolver behaviour, and Felix and
+// Equinox each have their own resolver. They cannot share a task with the pax-exam ones:
+// @Listeners(PaxExam.class) on one class registers the listener for the whole TestNG run.
+val embeddedFrameworkClasses = "org/testng/test/osgi/embedded/**"
+val felixFramework = "org.apache.felix:org.apache.felix.framework"
+
+val equinoxFramework = configurations.create("equinoxFramework") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    description = "The Equinox framework the embedded OSGi tests run on instead of Felix"
+}
+
+dependencies {
+    equinoxFramework("org.eclipse.platform:org.eclipse.osgi:3.25.0")
+}
+
+fun embeddedFrameworkTest(
+    name: String,
+    framework: String,
+    symbolicName: String,
+    frameworkClasspath: () -> FileCollection,
+) =
+    tasks.register<Test>(name) {
+        description = "Runs the OSGi tests that start their own framework, on $framework"
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = frameworkClasspath()
+        useTestNG()
+        include(embeddedFrameworkClasses)
+        systemProperty("testng.osgi.framework", symbolicName)
+    }
+
+val embeddedFelixTest = embeddedFrameworkTest("embeddedFelixTest", "Felix", "org.apache.felix.framework") {
+    sourceSets.test.get().runtimeClasspath
+}
+
+val embeddedEquinoxTest = embeddedFrameworkTest("embeddedEquinoxTest", "Equinox", "org.eclipse.osgi") {
+    // Felix is on the test classpath for pax-exam. Swap it for Equinox, so the FrameworkFactory
+    // the tests look up is Equinox's.
+    val felixJars = configurations.testRuntimeClasspath.get().incoming.artifactView {
+        componentFilter {
+            it is ModuleComponentIdentifier && "${it.group}:${it.module}" == felixFramework
+        }
+    }.files
+    sourceSets.test.get().runtimeClasspath - felixJars + equinoxFramework
+}
+
+tasks.check {
+    dependsOn(embeddedFelixTest, embeddedEquinoxTest)
+}
+
 tasks.test {
+    exclude(embeddedFrameworkClasses)
     dependsOn(generateDependenciesProperties)
     dependsOn(cleanCachedTestng)
     dependsOn(testngRepository)

@@ -45,7 +45,7 @@ java {
 dependencies {
     // Note: it is enough to mention key projects here, and testng transitives
     // would be selected automatically
-    shadedDependencyElements("org.testng:testng-asserts:1.0.0")
+    shadedDependencyElements("org.testng:testng-asserts:1.0.1")
     shadedDependencyElements(projects.testngCore)
     // Brings testng-cli as well, so that `java -cp testng.jar org.testng.TestNG` keeps working
     shadedDependencyElements(projects.testngJcommander)
@@ -74,6 +74,14 @@ tasks.mergedJar {
             "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
             //TestNG loads classes "by name" from configuration files, this allows to load such classes without need to know the exact package name
             "DynamicImport-Package" to "*",
+            // The assertions (org.testng.Assert, org.testng.asserts, ...) ship in the
+            // org.testng.asserts bundle, which exports its halves of org.testng and
+            // org.testng.internal under the mandatory attribute split=asserts. Requiring it with
+            // visibility:=reexport makes this bundle the aggregate of both halves: a consumer of
+            // 7.12.0 that imports org.testng, or requires org.testng, still sees Assert next to
+            // TestNG without touching its manifest (#3643). Optional, so a runtime that uses no
+            // TestNG assertion needs neither testng-asserts nor AssertJ.
+            "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
                 com.beust.jcommander;version="2.0",
                 org.slf4j;version="2.0",
