@@ -203,9 +203,9 @@ reviewer can ask for more when the risk is higher.
 
 ## 4. Execution evidence
 
-- A new `testng-core` test class runs only when a suite file lists it. Most classes go in
-  `testng.xml`, as [`AGENTS.md`](../AGENTS.md) explains. A test that forks a child JVM goes in
-  `testng-memory.xml` instead, which runs one fork at a time.
+- A new `testng-core` test class runs only when a suite file lists it: `testng.xml`, or
+  `testng-memory.xml` for a test that forks a child JVM. [`AGENTS.md`](../AGENTS.md) gives the task
+  and the result directory of each.
 - Keep sample and fixture classes apart from the executable tests that run them.
 - Confirm from fresh result files that the new tests ran. An up-to-date task reports success
   without running anything.
@@ -215,7 +215,8 @@ reviewer can ask for more when the risk is higher.
   approval to run. Never report a check that did not run as passed.
 - A failure in the full build does not prove that the pull request caused it. To call it
   pre-existing, show the same failure on the base branch, or a cause outside the diff that you can
-  verify. A failure that you cannot explain counts as caused by the pull request.
+  verify. A failure that nobody has explained blocks the merge, until its cause is known or a
+  maintainer accepts a documented exception.
 
 ## 5. Performance and compatibility
 

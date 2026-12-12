@@ -1,4 +1,4 @@
-Fixes # . <!-- Use "Refs #" instead when this pull request resolves only part of the issue. -->
+Fixes # . <!-- Use "Refs #" when this pull request resolves only part of the issue. Delete the line when no issue applies. -->
 
 ### Cause
 
@@ -19,7 +19,7 @@ https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#pull-r
 ### Did you remember to?
 
 - [ ] Add test case(s), or say why the change needs none (documentation, dead code)
-- [ ] Update `CHANGELOG.md`, under `## [Unreleased]`
+- [ ] Update `CHANGELOG.md`, under `## [Unreleased]`, for a user-visible change or an intentional behavior change
 - [ ] Auto applied styling via `./gradlew autostyleApply`
 - [ ] Checked the wording of any javadoc, comments or docs you touched, via
       `./gradlew writingStyleCheckChanges` ([writing style](https://github.com/testng-team/testng/blob/master/docs/WRITING_STYLE.md))

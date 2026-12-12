@@ -81,10 +81,21 @@ Two things make a `--tests` set narrower or wider than it looks:
   inside its own test runs as a test in its own right — and a sample that fails on purpose then
   reads as a failure of yours. Measured: exact filter one result file, wildcard two.
 
-**A new `testng-core` test class does not run until it is listed in
-`testng-core/src/test/resources/testng.xml`.** The task is suite-driven, not classpath-scanned, so
-an unregistered class is skipped by `build` without a word — the file can be committed and never
-execute — and `--tests` rejects it with `No tests found for given includes`, which reads like a
+**A new `testng-core` test class does not run until a suite file lists it.** Two suites exist, and
+a class belongs in exactly one:
+
+|              | Ordinary tests              | Tests that fork a child JVM       |
+|--------------|-----------------------------|-----------------------------------|
+| Suite        | `testng.xml`                | `testng-memory.xml`               |
+| Gradle task  | `:testng-core:test`         | `:testng-core:memoryTest`         |
+| Result files | `build/test-results/test/`  | `build/test-results/memoryTest/`  |
+
+Both suites live in `testng-core/src/test/resources/`. `memoryTest` runs one fork at a time, because
+`test` hands its suite to every fork and a forking class would start a child per fork. The rest of
+this section uses `testng.xml`; read `memoryTest` and its directory for a forking test.
+
+Each task is suite-driven, not classpath-scanned, so an unregistered class is skipped by `build`
+without a word — the file can be committed and never execute — and `--tests` rejects it with `No tests found for given includes`, which reads like a
 typo in the filter. Register it in the same edit that creates it, next to its neighbours:
 `org.testng.xml.*` goes in `<test name="XML">`, `test.xml.*` in `<test name="Regression2">`. Then
 confirm it ran, rather than trusting the exit code:
