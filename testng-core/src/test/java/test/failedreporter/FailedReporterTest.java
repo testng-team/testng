@@ -3,8 +3,10 @@ package test.failedreporter;
 import static java.lang.String.format;
 import static java.lang.String.join;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -14,9 +16,12 @@ import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
+import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
+import org.testng.xml.internal.Parser;
 import test.SimpleBaseTest;
+import test.failedreporter.dependencies.XmlGroupDependencySample;
 import test.failedreporter.issue1297.depend.PassDependsOnFailureSample;
 import test.failedreporter.issue1297.depend_on_group.GroupDependFailureSample;
 import test.failedreporter.issue1297.depend_on_group.GroupDependPassSample;
@@ -30,6 +35,7 @@ import test.failedreporter.issue1297.straightforward.FailureSample;
 import test.failedreporter.issue2940.DependsOnGroupsDataProviderSample;
 import test.failedreporter.issue2940.DependsOnGroupsNestedClosureSample;
 import test.failedreporter.issue2940.DependsOnGroupsPassedMemberSample;
+import test.failedreporter.timeout.TestTimeOutSample;
 
 public class FailedReporterTest extends SimpleBaseTest {
   public static final String DEPENDENCY_GROUP = "failed";
@@ -183,6 +189,45 @@ public class FailedReporterTest extends SimpleBaseTest {
         Arrays.asList("baseSetup", "setup", "passedMember", "failedMember", "skippedDependent"));
     assertThat(tla.getFailedTests()).isEmpty();
     assertThat(tla.getSkippedTests()).isEmpty();
+  }
+
+  @Test
+  public void testRerunOfATimedOutMethodKeepsTheTimeOutOfItsTest() {
+    XmlSuite suite = createXmlSuite("timeout_suite");
+    XmlTest xmlTest = createXmlTest(suite, "timeout_test", TestTimeOutSample.class);
+    xmlTest.setTimeOut(200);
+    TestNG tng = create(mTempDirectory.toPath(), suite);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    runAssertions(mTempDirectory, new String[] {"200"}, "time-out=\"%s\"");
+
+    TestListenerAdapter tla = rerunFailedXml();
+    assertTestResultsEqual(tla.getFailedTests(), Collections.singletonList("slow"));
+    assertThat(tla.getFailedTests().get(0).getThrowable())
+        .isInstanceOf(ThreadTimeoutException.class);
+    assertThat(tla.getPassedTests()).isEmpty();
+  }
+
+  @Test
+  public void testRerunOfAMethodKeepsTheGroupDependenciesOfItsTest() throws IOException {
+    XmlSuite suite = createXmlSuite("dependencies_suite");
+    XmlTest xmlTest = createXmlTest(suite, "dependencies_test", XmlGroupDependencySample.class);
+    xmlTest.addXmlDependencyGroup("run", "setup");
+    TestNG tng = create(mTempDirectory.toPath(), suite);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(mTempDirectory, "testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed).hasSize(1);
+    assertThat(failed.get(0).getTests()).hasSize(1);
+    assertThat(failed.get(0).getTests().get(0).getXmlDependencyGroups())
+        .containsExactly(entry("run", "setup"));
+
+    // The method that depends on the failed one is skipped again, not run.
+    TestListenerAdapter tla = rerunFailedXml();
+    assertTestResultsEqual(tla.getFailedTests(), Collections.singletonList("setup"));
+    assertTestResultsEqual(tla.getSkippedTests(), Collections.singletonList("run"));
+    assertThat(tla.getPassedTests()).isEmpty();
   }
 
   @Test(description = "github-1297")
