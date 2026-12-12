@@ -21,6 +21,7 @@ import org.testng.TestNG;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.BaseParallelizationTest;
+import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestNgRunStateListener;
 import org.testng.concurrency.samples.parallelization.TestNgRunStateTracker.EventLog;
@@ -121,6 +122,9 @@ public class ParallelByMethodsTestCase3Scenario1 extends BaseParallelizationTest
             + TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class
                 .getCanonicalName()
             + ". Thread count: 15");
+
+    // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectTestMethods(SUITE, TEST, 5);
 
     tng.run();
 

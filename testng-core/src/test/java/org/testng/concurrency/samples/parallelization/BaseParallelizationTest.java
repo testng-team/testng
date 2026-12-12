@@ -22,7 +22,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.TestNgRunStateTracker.EventLog;
@@ -420,6 +419,9 @@ public class BaseParallelizationTest extends SimpleBaseTest {
     // the thread count. If not, it will be equal to the total number of methods.
     int blockSize = Math.min(testMethodEventLogs.size() / 3, threadCount);
 
+    // The positional read below is valid only because the first wave waits for all its members.
+    verifyFirstWaveOfTestMethods(testMethodEventLogs, testName, blockSize);
+
     // Get the start events for the first batch of methods.
     List<EventLog> eventLogTestMethodListenerStartEvents =
         testMethodEventLogs.subList(0, blockSize);
@@ -576,6 +578,9 @@ public class BaseParallelizationTest extends SimpleBaseTest {
     // their use of non-parallel data providers.
     Map<String, Integer> methodInvocationsCounts = new HashMap<>();
 
+    // Each invocation must end with exactly one test method pass event.
+    Map<String, Integer> methodPassCounts = new HashMap<>();
+
     // In order to verify that all invocations of test methods which use non-parallel data providers
     // occur in the
     // same thread, it is necessary to keep track of the thread IDs of methods that are executing
@@ -598,6 +603,9 @@ public class BaseParallelizationTest extends SimpleBaseTest {
     // up than the
     // thread count, so the block size is equal to the thread count.
     int blockSize = Math.min(numUniqueMethods, threadCount);
+
+    // The positional read below is valid only because the first wave waits for all its members.
+    verifyFirstWaveOfTestMethods(testMethodEventLogs, testName, blockSize);
 
     // Get the start events for the first batch of methods.
     List<EventLog> eventLogTestMethodListenerStartEvents =
@@ -648,15 +656,6 @@ public class BaseParallelizationTest extends SimpleBaseTest {
 
       String classAndMethodName =
           (String) eventLog.getData(CLASS_NAME) + "." + (String) eventLog.getData(METHOD_NAME);
-
-      if (i != blockSize) {
-        // All methods that are in the list of currently executing methods should still have
-        // invocations left.
-        // Otherwise, they would have been removed from that list and added to the completed methods
-        // list.
-        allExecutingMethodsHaveMoreInvocations(
-            methodsExecuting, methodInvocationsCounts, expectedInvocationCounts);
-      }
 
       if (eventLog.getEvent() == LISTENER_TEST_METHOD_START) {
         assertThat(
@@ -740,6 +739,18 @@ public class BaseParallelizationTest extends SimpleBaseTest {
             .withFailMessage("All the event logs for a given method should have the same thread ID")
             .isEqualTo(methodsExecuting.get(classAndMethodName).getThreadId());
 
+        int passes = methodPassCounts.merge(classAndMethodName, 1, Integer::sum);
+        assertThat(passes)
+            .withFailMessage(
+                "Method '"
+                    + classAndMethodName
+                    + "' has "
+                    + passes
+                    + " test method pass event logs for "
+                    + methodInvocationsCounts.get(classAndMethodName)
+                    + " start event logs")
+            .isLessThanOrEqualTo(methodInvocationsCounts.get(classAndMethodName));
+
         if (methodInvocationsCounts
             .get(classAndMethodName)
             .equals(expectedInvocationCounts.get(classAndMethodName))) {
@@ -757,6 +768,76 @@ public class BaseParallelizationTest extends SimpleBaseTest {
                 + " more times");
       }
     }
+
+    for (Map.Entry<String, Integer> invocations : methodInvocationsCounts.entrySet()) {
+      String classAndMethodName = invocations.getKey();
+      assertThat(methodPassCounts.getOrDefault(classAndMethodName, 0))
+          .withFailMessage(
+              "Method '"
+                  + classAndMethodName
+                  + "' is expected to pass "
+                  + expectedInvocationCounts.get(classAndMethodName)
+                  + " times, but event logs show "
+                  + methodPassCounts.getOrDefault(classAndMethodName, 0)
+                  + " test method pass event logs")
+          .isEqualTo(expectedInvocationCounts.get(classAndMethodName));
+    }
+  }
+
+  // Verify that the scenario declared the first wave that the positional read expects, and that
+  // TestNG started all of its members at the same time. See FirstWave and GITHUB-3306.
+  private static void verifyFirstWaveOfTestMethods(
+      List<EventLog> testMethodEventLogs, String testName, int blockSize) {
+    assertThat(testMethodEventLogs)
+        .withFailMessage("No test method event logs for test named " + testName)
+        .isNotEmpty();
+    String suiteName = (String) testMethodEventLogs.get(0).getData(SUITE_NAME);
+    assertThat(FirstWave.testMethodsTimedOut(suiteName, testName))
+        .withFailMessage(
+            "TestNG did not start "
+                + blockSize
+                + " test methods of "
+                + suiteName
+                + "/"
+                + testName
+                + " at the same time: the first wave waited "
+                + FirstWave.timeoutSeconds()
+                + " s for its last member")
+        .isFalse();
+    assertThat(FirstWave.testMethodsSize(suiteName, testName))
+        .withFailMessage(
+            "Call FirstWave.expectTestMethods(\""
+                + suiteName
+                + "\", \""
+                + testName
+                + "\", "
+                + blockSize
+                + ") before the run. Without a declared first wave, the order of the first "
+                + blockSize
+                + " events depends on the thread scheduler (GITHUB-3306)")
+        .isEqualTo(blockSize);
+  }
+
+  // Verify that the scenario declared the first wave of suites that the positional read expects,
+  // and that TestNG started all of its members at the same time. See FirstWave and GITHUB-3306.
+  private static void verifyFirstWaveOfSuites(int offset) {
+    assertThat(FirstWave.suitesTimedOut())
+        .withFailMessage(
+            "TestNG did not start "
+                + offset
+                + " suites at the same time, or did not start the next suite when one finished: a"
+                + " suite waited "
+                + FirstWave.timeoutSeconds()
+                + " s")
+        .isFalse();
+    assertThat(FirstWave.suitesSize())
+        .withFailMessage(
+            "Call FirstWave.expectSuites(poolSize, suiteCount) before the run, with a first wave of "
+                + offset
+                + " suites. Without a declared first wave, the order of the first "
+                + offset
+                + " events depends on the thread scheduler (GITHUB-3306)")
+        .isEqualTo(offset);
   }
 
   // Verify that the specified test method listener onTestStart event logs execute simultaneously in
@@ -948,6 +1029,9 @@ public class BaseParallelizationTest extends SimpleBaseTest {
               ? threadPoolSize
               : suiteLevelEventLogs.size() / 2;
 
+      // The positional read below is valid only because the first wave waits for all its members.
+      verifyFirstWaveOfSuites(offset);
+
       List<EventLog> suiteListenerStartEventLogs = suiteLevelEventLogs.subList(0, offset);
 
       verifyFirstBlockOfSimultaneouslyExecutingSuites(suiteListenerStartEventLogs, threadPoolSize);
@@ -1092,20 +1176,6 @@ public class BaseParallelizationTest extends SimpleBaseTest {
     }
 
     return new Pair<>(earliestTimestamp, latestTimestamp);
-  }
-
-  private static void allExecutingMethodsHaveMoreInvocations(
-      Map<String, EventLog> methodsExecuting,
-      Map<String, Integer> methodInvocationsCounts,
-      Map<String, Integer> expectedInvocationCounts) {
-
-    for (String methodAndClassName : methodsExecuting.keySet()) {
-      if (Objects.equals(
-          methodInvocationsCounts.get(methodAndClassName),
-          expectedInvocationCounts.get(methodAndClassName))) {
-        return;
-      }
-    }
   }
 
   private static String getStringForEventLogList(Collection<EventLog> list) {

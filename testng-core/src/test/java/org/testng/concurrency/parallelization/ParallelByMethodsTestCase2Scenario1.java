@@ -26,6 +26,7 @@ import org.testng.TestNG;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.BaseParallelizationTest;
+import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassBFourMethodsWithNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassCSixMethodsWithNoDepsSample;
@@ -175,6 +176,12 @@ public class ParallelByMethodsTestCase2Scenario1 extends BaseParallelizationTest
             + ", "
             + TestClassFSixMethodsWithNoDepsSample.class
             + ". Thread count: 14");
+
+    // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectTestMethods(SUITE_A, SUITE_A_TEST_A, 3);
+    FirstWave.expectTestMethods(SUITE_B, SUITE_B_TEST_A, 5);
+    FirstWave.expectTestMethods(SUITE_B, SUITE_B_TEST_B, 13);
+    FirstWave.expectSuites(THREAD_POOL_SIZE, 2);
 
     tng.run();
 
