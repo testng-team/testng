@@ -45,6 +45,7 @@ Next release: 7.13.0.
 
 ### Changed
 
+- [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): org.testng.internal.BaseTestMethod.findClassParameters(XmlTest) and org.testng.internal.WrappedTestNGMethod.findClassParameters(XmlTest) are new. They return the parameters of the `<class>` tag of a method, with those of the `<test>` and the suite, without those of its `<include>` tag. InstanceBasedParallelParallelWorker and ClassBasedParallelWorker give these to the class configuration methods. Existing public signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
 - The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
 - [GITHUB-3744](https://github.com/testng-team/testng/issues/3744): Script-based method selection requires an explicit runner opt-in.
@@ -160,7 +161,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
-- [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): With parallel="instances" and group-by-instances="true", the @BeforeClass and @AfterClass methods now get the parameters of their `<class>` tag, as they do without group-by-instances. InstanceBasedParallelParallelWorker gave them only the parameters of the `<suite>` and the `<test>`, so an @Optional parameter got its default value. BeforeClassTest.classConfigurationMethodsGetTheParametersOfTheirClassTag covers it (Eduardo Afonso)
+- [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): With parallel="instances" and group-by-instances="true", the @BeforeClass and @AfterClass methods now get the parameters of their `<class>` tag, as they do without group-by-instances. InstanceBasedParallelParallelWorker gave them only the parameters of the `<suite>` and the `<test>`, so an @Optional parameter got its default value. With parallel="instances", with or without group-by-instances, they also no longer get the parameters of the `<include>` tag of the first test method of the class, which belong to that test method alone. BeforeClassTest.classConfigurationMethodsGetTheParametersOfTheirClassTag and BeforeClassTest.classConfigurationMethodsDoNotGetTheParametersOfAnInclude cover it (Eduardo Afonso)
 - [GITHUB-3747](https://github.com/testng-team/testng/issues/3747): Report directory validation rejects Windows directory junctions and other special files.
 - testng-failed.xml now keeps the `<dependencies>` of a `<test>`. A group dependency declared there applies to the methods of the group, so FailedReporter runs the methods it depends on again with a failed or skipped method, but it did not copy the `<dependencies>` into the `<test>` it writes. In the rerun, a method that had been skipped because a method it depends on failed ran anyway and could pass. FailedReporterTest.testRerunOfAMethodKeepsTheGroupDependenciesOfItsTest covers it (Eduardo Afonso)
 - [GITHUB-3729](https://github.com/testng-team/testng/issues/3729): TestNG adds the reason from a class or package `@Ignore` once to the test description, even for inherited methods (Yash Chauhan)

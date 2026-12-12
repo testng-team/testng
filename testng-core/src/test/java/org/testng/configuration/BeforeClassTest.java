@@ -18,6 +18,8 @@ import org.testng.configuration.samples.ConfigurationOrder;
 import org.testng.configuration.samples.issue1035.MyFactory;
 import org.testng.configuration.samples.issue3000.TestClassSample;
 import org.testng.configuration.samples.issue3736.ClassParameterSample;
+import org.testng.configuration.samples.issue3736.IncludeParameterSample;
+import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlSuite.ParallelMode;
 import org.testng.xml.XmlTest;
@@ -119,6 +121,35 @@ public class BeforeClassTest extends SimpleBaseTest {
     assertThat(testng.getStatus()).isZero();
     assertThat(ClassParameterSample.VALUES)
         .containsExactly("beforeClass from-class", "test from-class", "afterClass from-class");
+  }
+
+  @Test(description = "GITHUB-3736", dataProvider = "groupByInstances")
+  public void classConfigurationMethodsDoNotGetTheParametersOfAnInclude(boolean groupByInstances) {
+    IncludeParameterSample.VALUES.clear();
+    XmlSuite suite = createXmlSuite("suite", Map.of("p", "from-suite"));
+    suite.setParallel(ParallelMode.INSTANCES);
+    suite.setGroupByInstances(groupByInstances);
+    XmlTest test = createXmlTest(suite, "test", Map.of("p", "from-test"));
+    XmlClass xmlClass =
+        createXmlClass(test, IncludeParameterSample.class, Map.of("p", "from-class"));
+    createXmlInclude(xmlClass, "a", Map.of("p", "from-a"));
+    createXmlInclude(xmlClass, "b", Map.of("p", "from-b"));
+
+    TestNG testng = create(suite);
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(IncludeParameterSample.VALUES).hasSize(8);
+    for (String instance : List.of("one", "two")) {
+      List<String> values =
+          IncludeParameterSample.VALUES.stream()
+              .filter(value -> value.startsWith(instance + " "))
+              .collect(Collectors.toList());
+      assertThat(values).first().isEqualTo(instance + " beforeClass from-class");
+      assertThat(values).last().isEqualTo(instance + " afterClass from-class");
+      assertThat(values.subList(1, values.size() - 1))
+          .containsExactlyInAnyOrder(instance + " a from-a", instance + " b from-b");
+    }
   }
 
   @DataProvider

@@ -29,7 +29,8 @@ class InstanceBasedParallelParallelWorker extends AbstractParallelWorker {
       // The methods of one instance belong to one class. As in ClassBasedParallelWorker, the first
       // method gives the parameters of its <class> tag to the class configuration methods.
       Map<String, String> parameters =
-          es.getValue().get(0).findMethodParameters(arguments.getTestContext().getCurrentXmlTest());
+          TestNgMethodUtils.findClassParameters(
+              es.getValue().get(0), arguments.getTestContext().getCurrentXmlTest());
       TestMethodWorker tmw =
           new TestMethodWorker(
               testInvoker,
