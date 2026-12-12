@@ -2,7 +2,7 @@ Fixes # . <!-- Use "Refs #" instead when this pull request resolves only part of
 
 ### Cause
 
-<!-- What was wrong, and how you reproduced it. Skip for documentation-only changes. -->
+<!-- What was wrong, and how you reproduced it. Skip it when the change does not fix a problem. -->
 
 ### Evidence
 
@@ -18,7 +18,7 @@ https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#pull-r
 
 ### Did you remember to?
 
-- [ ] Add test case(s), unless the change is documentation only
+- [ ] Add test case(s), or say why the change needs none (documentation, dead code)
 - [ ] Update `CHANGELOG.md`, under `## [Unreleased]`
 - [ ] Auto applied styling via `./gradlew autostyleApply`
 - [ ] Checked the wording of any javadoc, comments or docs you touched, via
