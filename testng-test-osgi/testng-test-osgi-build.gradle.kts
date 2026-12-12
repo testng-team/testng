@@ -47,6 +47,13 @@ val requireBundleConsumerJar = consumerBundle(
     "testng.osgi.consumer.requirebundle",
     "Require-Bundle" to "org.testng",
 )
+// Uses testng-asserts on its own: the mandatory attribute is how a bundle reaches the assertion
+// half of org.testng without the TestNG bundle. Only AssertionsOnlyConsumer may be loaded from it.
+val standaloneConsumerJar = consumerBundle(
+    "standaloneConsumerJar",
+    "testng.osgi.consumer.standalone",
+    "Import-Package" to "org.testng;split=asserts,org.testng.asserts",
+)
 // </editor-fold>
 
 val testngRepository = configurations.create("testngRepository") {
@@ -141,21 +148,56 @@ val cleanCachedTestng = tasks.register<Delete>("cleanCachedTestng") {
     delete(paxLocalCacheRepository.map { it.dir("org/testng") })
 }
 
-tasks.test {
-    dependsOn(generateDependenciesProperties)
-    dependsOn(cleanCachedTestng)
-    dependsOn(testngRepository)
-    systemProperty("logback.configurationFile", file("src/test/resources/logback-test.xml"))
+// Shared by both test tasks: where the consumer bundles and the bundles under test are.
+tasks.withType<Test>().configureEach {
     val importPackageConsumer = importPackageConsumerJar.flatMap { it.archiveFile }
     val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
+    val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
+    inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
     inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
+    // AssertionsInstalledLaterTest starts a framework of its own and installs these bundles from
+    // their files, in an order pax-exam cannot express.
+    val frameworkBundles = setOf(
+        "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
+        "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
+    )
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts
+            .filter { "${it.moduleVersion.id.group}:${it.name}" in frameworkBundles && it.classifier == null }
+            .map { "-Dtestng.osgi.bundle.${it.moduleVersion.id.group}:${it.name}=${it.file.absolutePath}" }
+    })
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
+            "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",
         )
     })
+}
+
+// @Listeners(PaxExam.class) on one class registers the listener for the whole TestNG run, so a
+// test that drives a framework of its own cannot share the task with the pax-exam ones.
+val embeddedFrameworkClasses = "**/AssertionsInstalledLaterTest*"
+val embeddedFrameworkTest = tasks.register<Test>("embeddedFrameworkTest") {
+    description = "Runs the OSGi tests that start their own framework instead of a pax-exam one"
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useTestNG()
+    include(embeddedFrameworkClasses)
+}
+
+tasks.check {
+    dependsOn(embeddedFrameworkTest)
+}
+
+tasks.test {
+    exclude(embeddedFrameworkClasses)
+    dependsOn(generateDependenciesProperties)
+    dependsOn(cleanCachedTestng)
+    dependsOn(testngRepository)
+    systemProperty("logback.configurationFile", file("src/test/resources/logback-test.xml"))
     // Regular systemProperty can't be used here as we need lazy evaluation of testngRepository
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(

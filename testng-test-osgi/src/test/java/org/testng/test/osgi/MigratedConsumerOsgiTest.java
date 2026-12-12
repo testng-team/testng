@@ -14,6 +14,8 @@ import org.ops4j.pax.exam.spi.reactors.PerClass;
 import org.ops4j.pax.exam.testng.listener.PaxExam;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.namespace.PackageNamespace;
+import org.osgi.framework.wiring.BundleWiring;
 import org.testng.annotations.Listeners;
 import org.testng.annotations.Test;
 
@@ -32,13 +34,15 @@ import org.testng.annotations.Test;
 public class MigratedConsumerOsgiTest {
   private static final String IMPORT_PACKAGE = "testng.osgi.consumer.importpackage";
   private static final String REQUIRE_BUNDLE = "testng.osgi.consumer.requirebundle";
+  private static final String STANDALONE = "testng.osgi.consumer.standalone";
 
   @Configuration
   public Option[] config() {
     return options(
         defaultTestngOsgiOptions(),
         consumer("testng.osgi.consumer.importPackageJar"),
-        consumer("testng.osgi.consumer.requireBundleJar"));
+        consumer("testng.osgi.consumer.requireBundleJar"),
+        consumer("testng.osgi.consumer.standaloneJar"));
   }
 
   private static Option consumer(String property) {
@@ -59,20 +63,56 @@ public class MigratedConsumerOsgiTest {
     runConsumer(REQUIRE_BUNDLE);
   }
 
+  /**
+   * testng-asserts used without the TestNG bundle: a consumer that asks for the assertion half of
+   * {@code org.testng} through the mandatory attribute is wired to org.testng.asserts directly.
+   */
+  @Test
+  public void standaloneConsumerIsWiredToTheAssertionsBundle() throws Exception {
+    Bundle consumer = activeBundle(STANDALONE);
+    assertThat(providerOf(consumer, "org.testng")).isEqualTo("org.testng.asserts");
+    assertThat(providerOf(consumer, "org.testng.asserts")).isEqualTo("org.testng.asserts");
+    run(consumer, "testng.osgi.consumer.AssertionsOnlyConsumer");
+  }
+
+  /** Every way in sees one org.testng.Assert, so assertion classes never clash across bundles. */
+  @Test
+  public void everyConsumerSeesTheSameAssertionClasses() throws Exception {
+    for (String className : new String[] {"org.testng.Assert", "org.testng.asserts.SoftAssert"}) {
+      Class<?> fromImports = activeBundle(IMPORT_PACKAGE).loadClass(className);
+      assertThat(activeBundle(REQUIRE_BUNDLE).loadClass(className)).isSameAs(fromImports);
+      assertThat(activeBundle(STANDALONE).loadClass(className)).isSameAs(fromImports);
+      assertThat(FrameworkUtil.getBundle(fromImports).getSymbolicName())
+          .isEqualTo("org.testng.asserts");
+    }
+  }
+
   private void runConsumer(String symbolicName) throws Exception {
-    Bundle consumer =
+    run(activeBundle(symbolicName), "testng.osgi.consumer.AssertionsConsumer");
+  }
+
+  private Bundle activeBundle(String symbolicName) {
+    Bundle bundle =
         Arrays.stream(FrameworkUtil.getBundle(getClass()).getBundleContext().getBundles())
             .filter(b -> symbolicName.equals(b.getSymbolicName()))
             .findFirst()
             .orElseThrow(() -> new AssertionError(symbolicName + " is not installed"));
     // A consumer whose manifest no longer resolves is installed but not active.
-    assertThat(consumer.getState()).as(symbolicName + " state").isEqualTo(Bundle.ACTIVE);
-    Runnable check =
-        (Runnable)
-            consumer
-                .loadClass("testng.osgi.consumer.AssertionsConsumer")
-                .getDeclaredConstructor()
-                .newInstance();
-    check.run();
+    assertThat(bundle.getState()).as(symbolicName + " state").isEqualTo(Bundle.ACTIVE);
+    return bundle;
+  }
+
+  private static String providerOf(Bundle consumer, String packageName) {
+    return consumer.adapt(BundleWiring.class).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
+        .stream()
+        .filter(
+            w -> packageName.equals(w.getCapability().getAttributes().get("osgi.wiring.package")))
+        .map(w -> w.getProvider().getBundle().getSymbolicName())
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(packageName + " is not imported"));
+  }
+
+  private static void run(Bundle consumer, String className) throws Exception {
+    ((Runnable) consumer.loadClass(className).getDeclaredConstructor().newInstance()).run();
   }
 }
