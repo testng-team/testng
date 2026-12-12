@@ -265,7 +265,8 @@ public class XmlSuiteTest extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3571")
   public void missingChildSuiteFileFailsRunWhenSetTestSuitesIsUsed() throws IOException {
-    Path directory = Files.createTempDirectory("testng-parent-&-");
+    // getCanonicalPath() in the parser rewrites symlinks and Windows 8.3 aliases (RUNNER~1)
+    Path directory = Files.createTempDirectory("testng-parent-&-").toRealPath();
     Path parentSuite = directory.resolve("parent.xml");
     Path missingSuite =
         parentSuite.resolveSibling("testng-missing-child-" + UUID.randomUUID() + ".xml");
