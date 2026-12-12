@@ -6,6 +6,12 @@ read those for the build model, the Java versions and the release process rather
 
 Where this file contradicts the build, the build wins: fix the file.
 
+**Acceptance policy.** Before you change code, read the
+[pull request acceptance criteria](.github/CONTRIBUTING.md#pull-request-acceptance-criteria). A
+coding agent applies them and reports the evidence that they ask for. A review agent verifies the
+same criteria before it approves, and follows the review discipline rules there. This file adds
+only the repository details that the policy links to.
+
 ## Verification
 
 **`./gradlew build -x test` does not compile test sources.** It is a smoke check, never the gate.

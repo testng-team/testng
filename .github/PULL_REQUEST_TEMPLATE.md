@@ -1,4 +1,20 @@
-Fixes # .
+Fixes # . <!-- Use "Refs #" instead when this pull request resolves only part of the issue. -->
+
+### Cause
+
+<!-- What was wrong, and how you reproduced it. Skip for documentation-only changes. -->
+
+### Evidence
+
+<!--
+See the acceptance criteria for what each kind of change needs:
+https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#pull-request-acceptance-criteria
+-->
+
+- **Red/green:** the command, and the failure that it printed before the fix
+- **Tests that ran:** the new or changed tests, confirmed from fresh result files
+- **Build and CI:** which checks passed locally, which passed on CI, and which did not run
+- **Measurements:** base versus head, for a performance change only
 
 ### Did you remember to?
 
