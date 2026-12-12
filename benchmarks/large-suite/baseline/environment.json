@@ -1,0 +1,33 @@
+{
+  "commit": "c89c0a58e578a7a22be6aa6332737cedcdd26f09",
+  "jar_sha256": "059F611B0E9B3FB0957AB7E38BC145E8E502291470BE0AC3A786BAE1A6DC01FE",
+  "jdk": "JAVA_VERSION=\"25.0.5.1\"",
+  "os": "Microsoft Windows NT 10.0.19045.0",
+  "cpu": "AMD Ryzen 7 4800H with Radeon Graphics",
+  "logical_processors": "16",
+  "physical_ram_bytes": 16495435776,
+  "available_ram_kib_before": 3768080,
+  "heap": "2g",
+  "sizes": [
+    100,
+    1000,
+    10000,
+    100000
+  ],
+  "kinds": [
+    "plain",
+    "factory",
+    "data"
+  ],
+  "repetitions": 3,
+  "reports": true,
+  "sampling_ms": 25,
+  "description": "Deterministic invocation counts, not distinct classes",
+  "jdk_vendor": "IMPLEMENTOR=\"Eclipse Adoptium\"",
+  "benchmark_sha256": "53EF1AB82DD25C1AF59498FAD46DABB29DA944751391D49D7CDA6B391A43D3A7",
+  "gradle_distribution": "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip",
+  "jvm_flags": "-Xms256m -Xmx2g -XX:+UseG1GC",
+  "warmups": 0,
+  "parallelism": 1,
+  "metadata_enriched_after_run": true
+}
