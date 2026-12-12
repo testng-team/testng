@@ -168,14 +168,15 @@ reviewer can ask for more when the risk is higher.
 | Performance change            | Reproducible base-versus-head measurements, and proof that behavior did not change                |
 | Test-only change              | Proof that the new or stricter test detects a representative regression, when that is feasible    |
 | Build, CI or dependency       | The check that the change affects, run before and after, and the published pom diff if relevant  |
-| Documentation or deletion     | The prose and format checks; no functional test when it adds nothing                              |
+| Documentation or dead code    | The prose and format checks; no functional test when it adds nothing                              |
 
 ## 1. Scope and issue traceability
 
 - Link the issue. Use `Fixes #N` only when the pull request resolves all of it.
 - Use `Refs #N` for a partial fix, and track the rest in a linked issue.
 - Never cite an issue that you did not read, or that does not exist.
-- Explain the root cause, not only the symptom. Say how you reproduced it.
+- When the change fixes a problem, explain the root cause, not only the symptom. Say how you
+  reproduced it.
 - Keep the change focused. Send unrelated cleanups, and large mechanical sweeps, in their own pull
   request.
 
@@ -183,8 +184,8 @@ reviewer can ask for more when the risk is higher.
 
 - For a bug fix, run the new test against the old code first. Report the command and the failure
   that it printed.
-- For a test-only change, show that the test catches a regression: revert the fix, or inject a
-  mutation, and show the failure.
+- For a test-only change, show that the test catches a regression when that is feasible: revert
+  the fix, or inject a mutation, and show the failure. Otherwise, say why it is not feasible.
 - For a feature, cover the expected contract and its edges: empty input, `null`, limits, and
   conflicting settings where they apply.
 
@@ -200,8 +201,9 @@ reviewer can ask for more when the risk is higher.
 
 ## 4. Execution evidence
 
-- A new `testng-core` test class runs only when the suite file lists it. [`AGENTS.md`](../AGENTS.md)
-  explains where to register it.
+- A new `testng-core` test class runs only when a suite file lists it. Most classes go in
+  `testng.xml`, as [`AGENTS.md`](../AGENTS.md) explains. A test that forks a child JVM goes in
+  `testng-memory.xml` instead, which runs one fork at a time.
 - Keep sample and fixture classes apart from the executable tests that run them.
 - Confirm from fresh result files that the new tests ran. An up-to-date task reports success
   without running anything.
@@ -234,7 +236,8 @@ These rules apply to human reviewers and to review agents.
 - Mark each finding as blocking or as a suggestion.
 - Verify that the test actually detects the regression that it claims to cover.
 - State the assumptions that you did not verify.
-- Do not ask for functional tests on pure documentation or deletion changes.
+- Do not ask for functional tests on pure documentation changes, or on deletions that do not change
+  behavior.
 
 Automated checks cover what a machine can decide: compilation, tests, formatting, OpenRewrite, API
 compatibility and prose rules. Review judgment covers the rest: scope, root cause, assertion quality
