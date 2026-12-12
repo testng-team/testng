@@ -566,6 +566,21 @@ public class ReportPathSecurityTest {
   }
 
   @Test
+  public void symbolicLinkBeforeParentSegmentRejectsLinkInResolvedOutputRoot() throws Exception {
+    Path base = tempDirectory();
+    Path nested = Files.createDirectories(base.resolve("other").resolve("nested"));
+    Path outside = Files.createDirectory(base.resolve("outside"));
+    createSymlinkOrSkip(base.resolve("link"), nested);
+    Path configuredOutput = base.resolve("link").resolve("..").resolve("out");
+    Path physicalOutput = Files.createDirectories(configuredOutput).toRealPath();
+    createSymlinkOrSkip(physicalOutput.resolve("ordinary"), outside);
+
+    assertThatThrownBy(() -> ReportPathResolver.directory(configuredOutput.toString(), "ordinary"))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("symbolic link");
+  }
+
+  @Test
   public void missingOutputUnderSymlinkKeepsReportPathsContained() throws Exception {
     Path workingDirectory = Path.of("").toAbsolutePath();
     Path base = Files.createTempDirectory(workingDirectory, "testng-report-path-");
