@@ -33,7 +33,7 @@ The runner accepts -GradleArguments to change its Gradle options.
 
 ## Build identity and dependencies
 
-The Gradle helper runs :testng:mergedJar and reads that task's archiveFile.
+The Gradle helper runs :testng:mergedJar and reads that task's `archiveFile`.
 It reads the runtime classpath from Gradle.
 It does not select a jar by a filename pattern or search a fixed dependency cache.
 GRADLE_USER_HOME and dependency versions follow the build configuration.
@@ -75,20 +75,20 @@ The runner requires the requested number of passes, zero failures, and zero skip
 ## Metrics
 
 Times use milliseconds.
-total_ms measures TestNG.run().
-pre_context_ms includes initialization and method discovery.
+`total_ms` measures TestNG.run().
+`pre_context_ms` includes initialization and method discovery.
 It does not isolate discovery.
-context_to_first_ms measures the remaining setup before the first invocation.
-invocation_window_ms spans the first beforeInvocation to the last afterInvocation.
-post_last_ms includes teardown and report generation.
+`context_to_first_ms` measures the remaining setup before the first invocation.
+`invocation_window_ms` spans the first beforeInvocation to the last afterInvocation.
+`post_last_ms` includes teardown and report generation.
 
-peak_heap_bytes samples the JVM heap every 20 ms.
-peak_working_set_bytes samples process memory every 25 ms.
+`peak_heap_bytes` samples the JVM heap every 20 ms.
+`peak_working_set_bytes` samples process memory every 25 ms.
 Sampling can miss short spikes.
 An exited process ends sampling.
 An unexpected memory-read failure stops the experiment.
 
-report_bytes counts report files before result.txt is written.
+`report_bytes` counts report files before result.txt is written.
 The baseline reports per-cell medians and ranges.
 raw.csv retains the individual samples.
 The experiment has no warmup samples.
