@@ -160,6 +160,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- [GITHUB-3772](https://github.com/testng-team/testng/issues/3772): Under parallel="tests", a suite whose every method times out now exits 1 (failed) instead of 8 (no tests). SuiteRunner reported the time-out failures it creates to the test listeners only, not to ExitCodeListener, so a run where no method had started before the suite time-out had no event telling it that tests existed. Issue3513Test.aSuiteWhoseEveryMethodTimesOutExitsAsFailed parks every `<test>` in onStart across the time-out (Julien Herr)
 - [GITHUB-3747](https://github.com/testng-team/testng/issues/3747): Report directory validation rejects Windows directory junctions and other special files.
 - testng-failed.xml now keeps the `<dependencies>` of a `<test>`. A group dependency declared there applies to the methods of the group, so FailedReporter runs the methods it depends on again with a failed or skipped method, but it did not copy the `<dependencies>` into the `<test>` it writes. In the rerun, a method that had been skipped because a method it depends on failed ran anyway and could pass. FailedReporterTest.testRerunOfAMethodKeepsTheGroupDependenciesOfItsTest covers it (Eduardo Afonso)
 - [GITHUB-3729](https://github.com/testng-team/testng/issues/3729): TestNG adds the reason from a class or package `@Ignore` once to the test description, even for inherited methods (Yash Chauhan)
