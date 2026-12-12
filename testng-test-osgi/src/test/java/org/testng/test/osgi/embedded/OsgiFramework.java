@@ -56,27 +56,42 @@ final class OsgiFramework implements AutoCloseable {
 
   static OsgiFramework start() throws IOException, BundleException {
     Path storage = Files.createTempDirectory("testng-osgi-");
-    Map<String, String> config = new HashMap<>();
-    config.put(Constants.FRAMEWORK_STORAGE, storage.toString());
-    config.put(Constants.FRAMEWORK_STORAGE_CLEAN, Constants.FRAMEWORK_STORAGE_CLEAN_ONFIRSTINIT);
-    // TestNG imports slf4j-api 2, whose bundle needs a service loader mediator: take it from the
-    // test classpath instead.
-    config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, "org.slf4j;version=\"2.0.0\"");
-    // This JVM's class path holds the TestNG running these tests. Felix would otherwise hand a
-    // bundle a class from it whenever a class of that class path is on the call stack, so the
-    // TestNG bundle would end up mixing its own classes with that copy. Equinox has no such rule.
-    config.put("felix.bootdelegation.implicit", "false");
-    Iterator<FrameworkFactory> factories = ServiceLoader.load(FrameworkFactory.class).iterator();
-    if (!factories.hasNext()) {
-      throw new IllegalStateException("No OSGi framework on the test classpath");
+    // No caller owns the storage until this returns: remove it here if the start fails.
+    Framework framework = null;
+    try {
+      Map<String, String> config = new HashMap<>();
+      config.put(Constants.FRAMEWORK_STORAGE, storage.toString());
+      config.put(Constants.FRAMEWORK_STORAGE_CLEAN, Constants.FRAMEWORK_STORAGE_CLEAN_ONFIRSTINIT);
+      // TestNG imports slf4j-api 2, whose bundle needs a service loader mediator: take it from the
+      // test classpath instead.
+      config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA, "org.slf4j;version=\"2.0.0\"");
+      // This JVM's class path holds the TestNG running these tests. Felix would otherwise hand a
+      // bundle a class from it whenever a class of that class path is on the call stack, so the
+      // TestNG bundle would end up mixing its own classes with that copy. Equinox has no such rule.
+      config.put("felix.bootdelegation.implicit", "false");
+      Iterator<FrameworkFactory> factories = ServiceLoader.load(FrameworkFactory.class).iterator();
+      if (!factories.hasNext()) {
+        throw new IllegalStateException("No OSGi framework on the test classpath");
+      }
+      framework = factories.next().newFramework(config);
+      // Each test task names the framework it puts on the class path: make sure it is that one.
+      assertThat(framework.getSymbolicName())
+          .as("OSGi framework")
+          .isEqualTo(System.getProperty("testng.osgi.framework"));
+      framework.start();
+      return new OsgiFramework(storage, framework);
+    } catch (Throwable failure) {
+      try {
+        if (framework != null) {
+          framework.stop();
+          framework.waitForStop(TimeUnit.SECONDS.toMillis(30));
+        }
+        delete(storage);
+      } catch (Exception cleanup) {
+        failure.addSuppressed(cleanup);
+      }
+      throw failure;
     }
-    Framework framework = factories.next().newFramework(config);
-    // Each test task names the framework it puts on the class path: make sure it is that one.
-    assertThat(framework.getSymbolicName())
-        .as("OSGi framework")
-        .isEqualTo(System.getProperty("testng.osgi.framework"));
-    framework.start();
-    return new OsgiFramework(storage, framework);
   }
 
   /** Installs a bundle from the file the build names in a system property. */
