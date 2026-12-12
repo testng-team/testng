@@ -172,7 +172,9 @@ reviewer can ask for more when the risk is higher.
 
 ## 1. Scope and issue traceability
 
-- Link the issue. Use `Fixes #N` only when the pull request resolves all of it.
+- Link the issue when one exists. A typo fix, an automated dependency update or a small
+  documentation change needs no issue of its own.
+- Use `Fixes #N` only when the pull request resolves all of it.
 - Use `Refs #N` for a partial fix, and track the rest in a linked issue.
 - Never cite an issue that you did not read, or that does not exist.
 - When the change fixes a problem, explain the root cause, not only the symptom. Say how you
@@ -207,8 +209,13 @@ reviewer can ask for more when the risk is higher.
 - Keep sample and fixture classes apart from the executable tests that run them.
 - Confirm from fresh result files that the new tests ran. An up-to-date task reports success
   without running anything.
+- Focused tests are the edit loop, not the gate. Before you call a pull request ready, run the
+  full-build gate that [`AGENTS.md`](../AGENTS.md#verification) defines.
 - Report each check with its real state: passed locally, passed on CI, flaky, failed, or waiting for
   approval to run. Never report a check that did not run as passed.
+- A failure in the full build does not prove that the pull request caused it. To call it
+  pre-existing, show the same failure on the base branch, or a cause outside the diff that you can
+  verify. A failure that you cannot explain counts as caused by the pull request.
 
 ## 5. Performance and compatibility
 
@@ -225,7 +232,22 @@ reviewer can ask for more when the risk is higher.
 - Take commands and toolchain versions from the build files and the existing documentation. Do not
   hard-code them in a pull request or in a new document.
 
-## 7. Review discipline
+## 7. Security and confidentiality
+
+- Reproduction steps, logs and test data in a public pull request must not reveal a private
+  security advisory, a secret or other sensitive data.
+- Report a vulnerability through
+  [private vulnerability reporting](https://github.com/testng-team/testng/security/advisories/new),
+  not in a public issue or pull request.
+
+## 8. Exceptions
+
+A maintainer can accept a pull request that does not meet a criterion, for a stated reason. For
+example, a regression appears only on infrastructure that the author cannot use, or no
+representative benchmark can run locally. Record the exception, its reason and the evidence that
+replaces it in the pull request. An exception is never silent.
+
+## 9. Review discipline
 
 These rules apply to human reviewers and to review agents.
 
