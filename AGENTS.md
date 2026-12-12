@@ -33,12 +33,17 @@ both:
 
 ```bash
 LOG="/tmp/testng-$(git branch --show-current | tr / -)-gate.log"   # parallel workspaces share /tmp
-rm -rf */build/test-results/test */build/test-results/memoryTest   # forces both test tasks to run
-./gradlew --console=plain build > "$LOG" 2>&1; echo "EXIT=$?" >> "$LOG"
+rm -rf */build/test-results/{test,memoryTest}   # forces both test tasks out of date
+./gradlew --console=plain --no-build-cache build > "$LOG" 2>&1; echo "EXIT=$?" >> "$LOG"
 grep -qE '^BUILD SUCCESSFUL' "$LOG" && grep -q '^EXIT=0' "$LOG" \
   || { echo 'GATE INCONCLUSIVE'; grep -A10 'What went wrong' "$LOG"; exit 1; }
-grep -ho 'failures="[0-9]*"\|errors="[0-9]*"' */build/test-results/*/TEST-*.xml | sort | uniq -c
+grep -ho 'failures="[0-9]*"\|errors="[0-9]*"' \
+  */build/test-results/{test,memoryTest}/TEST-*.xml | sort | uniq -c
 ```
+
+`--no-build-cache` matters where a build cache is on, in `~/.gradle/gradle.properties` or on CI: a
+test task restored `FROM-CACHE` writes result files without running a test. The braces need bash,
+not `sh`.
 
 Redirect rather than pipe: a pipeline reports grep's status unless `pipefail` is set, and the log
 you need for the failure is gone either way. `EXIT=` goes in the log for the same reason — whatever

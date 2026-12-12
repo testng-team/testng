@@ -197,9 +197,9 @@ reviewer can ask for more when the risk is higher.
   `@Factory` instances, lazy initialization and listeners, where they apply.
 - Assert exact outcomes: identities, counts and statuses. A file that exists, or a list that is not
   empty, rarely proves the behavior.
-- Check that the fixture puts the code in the state that the test claims. A regression test that
-  passes with the fix reverted is vacuous. An adjacent-behavior test can pass either way, because
-  it covers behavior that did not change.
+- Check that the fixture puts the code in the state that the test claims. A test that claims to
+  detect the fixed regression must fail when the fix is reverted. Tests covering unchanged behavior
+  may pass both before and after the fix.
 - Prefer deterministic synchronization to sleeps and timing thresholds.
 
 ## 4. Execution evidence
