@@ -9,6 +9,46 @@ pluginManager.withPlugin("io.github.andygoossens.modernizer") {
     }
 }
 
+// <editor-fold defaultstate="collapsed" desc="Consumer bundles written against the released TestNG">
+// An existing OSGi consumer is compiled against the release it was written for, and must keep
+// resolving against this build with its manifest unchanged (#3643). Same baseline as japicmp.
+val osgiConsumer = sourceSets.create("osgiConsumer") {
+    compileClasspath = rootProject.configurations.detachedConfiguration(
+        rootProject.dependencies.create("org.testng:testng:${buildParameters.apiBaselineVersion}"),
+    ).apply { isTransitive = false }
+}
+
+// The two manifest styles a consumer of 7.12.0 may have. 7.12.0 exported its packages without a
+// version, so a bnd-generated import carries no range either. No DynamicImport-Package: the
+// manifest alone has to make org.testng.Assert reachable.
+fun consumerBundle(taskName: String, symbolicName: String, wiring: Pair<String, String>) =
+    tasks.register<Jar>(taskName) {
+        description = "Packages the osgiConsumer classes as the $symbolicName bundle"
+        archiveBaseName.set(symbolicName)
+        destinationDirectory.set(layout.buildDirectory.dir("osgi-consumers"))
+        from(osgiConsumer.output)
+        manifest {
+            attributes(
+                "Bundle-ManifestVersion" to "2",
+                "Bundle-SymbolicName" to symbolicName,
+                "Bundle-Version" to "1.0.0",
+                wiring,
+            )
+        }
+    }
+
+val importPackageConsumerJar = consumerBundle(
+    "importPackageConsumerJar",
+    "testng.osgi.consumer.importpackage",
+    "Import-Package" to "org.testng,org.testng.annotations,org.testng.asserts",
+)
+val requireBundleConsumerJar = consumerBundle(
+    "requireBundleConsumerJar",
+    "testng.osgi.consumer.requirebundle",
+    "Require-Bundle" to "org.testng",
+)
+// </editor-fold>
+
 val testngRepository = configurations.create("testngRepository") {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -106,6 +146,16 @@ tasks.test {
     dependsOn(cleanCachedTestng)
     dependsOn(testngRepository)
     systemProperty("logback.configurationFile", file("src/test/resources/logback-test.xml"))
+    val importPackageConsumer = importPackageConsumerJar.flatMap { it.archiveFile }
+    val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
+    inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
+    inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",
+        )
+    })
     // Regular systemProperty can't be used here as we need lazy evaluation of testngRepository
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(

@@ -6,6 +6,6 @@ plugins {
 javaPlatform.allowDependencies()
 
 dependencies {
-    api("org.testng:testng-asserts:1.0.0")
+    api("org.testng:testng-asserts:1.0.1")
     api(projects.testngCoreApi)
 }
