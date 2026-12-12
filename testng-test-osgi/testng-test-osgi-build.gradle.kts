@@ -156,8 +156,8 @@ tasks.withType<Test>().configureEach {
     inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
     inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
-    // AssertionsInstalledLaterTest starts a framework of its own and installs these bundles from
-    // their files, in an order pax-exam cannot express.
+    // The embedded tests start a framework of their own and install these bundles from their
+    // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
         "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
@@ -176,20 +176,57 @@ tasks.withType<Test>().configureEach {
     })
 }
 
-// @Listeners(PaxExam.class) on one class registers the listener for the whole TestNG run, so a
-// test that drives a framework of its own cannot share the task with the pax-exam ones.
-val embeddedFrameworkClasses = "**/AssertionsInstalledLaterTest*"
-val embeddedFrameworkTest = tasks.register<Test>("embeddedFrameworkTest") {
-    description = "Runs the OSGi tests that start their own framework instead of a pax-exam one"
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useTestNG()
-    include(embeddedFrameworkClasses)
+// The tests under embedded/ start an OSGi framework of their own and run once per framework
+// implementation: the split-package wiring #3643 relies on is resolver behaviour, and Felix and
+// Equinox each have their own resolver. They cannot share a task with the pax-exam ones:
+// @Listeners(PaxExam.class) on one class registers the listener for the whole TestNG run.
+val embeddedFrameworkClasses = "org/testng/test/osgi/embedded/**"
+val felixFramework = "org.apache.felix:org.apache.felix.framework"
+
+val equinoxFramework = configurations.create("equinoxFramework") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    description = "The Equinox framework the embedded OSGi tests run on instead of Felix"
+}
+
+dependencies {
+    equinoxFramework("org.eclipse.platform:org.eclipse.osgi:3.25.0")
+}
+
+fun embeddedFrameworkTest(
+    name: String,
+    framework: String,
+    symbolicName: String,
+    frameworkClasspath: () -> FileCollection,
+) =
+    tasks.register<Test>(name) {
+        description = "Runs the OSGi tests that start their own framework, on $framework"
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = frameworkClasspath()
+        useTestNG()
+        include(embeddedFrameworkClasses)
+        systemProperty("testng.osgi.framework", symbolicName)
+    }
+
+val embeddedFelixTest = embeddedFrameworkTest("embeddedFelixTest", "Felix", "org.apache.felix.framework") {
+    sourceSets.test.get().runtimeClasspath
+}
+
+val embeddedEquinoxTest = embeddedFrameworkTest("embeddedEquinoxTest", "Equinox", "org.eclipse.osgi") {
+    // Felix is on the test classpath for pax-exam. Swap it for Equinox, so the FrameworkFactory
+    // the tests look up is Equinox's.
+    val felixJars = configurations.testRuntimeClasspath.get().incoming.artifactView {
+        componentFilter {
+            it is ModuleComponentIdentifier && "${it.group}:${it.module}" == felixFramework
+        }
+    }.files
+    sourceSets.test.get().runtimeClasspath - felixJars + equinoxFramework
 }
 
 tasks.check {
-    dependsOn(embeddedFrameworkTest)
+    dependsOn(embeddedFelixTest, embeddedEquinoxTest)
 }
 
 tasks.test {

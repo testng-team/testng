@@ -1,43 +1,55 @@
 package testng.osgi.consumer;
 
-import org.testng.Assert;
-import org.testng.AssertJUnit;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
-import org.testng.annotations.Test;
-import org.testng.asserts.SoftAssert;
 
 /**
- * What an OSGi test bundle written for TestNG 7.12.0 touches: assertions from {@code org.testng}
- * and {@code org.testng.asserts}, next to core types of the same {@code org.testng} package.
+ * What an OSGi test bundle written for TestNG 7.12.0 does: it hands a test class of its own to
+ * TestNG and reads the outcome back through a listener.
  *
- * <p>Compiled against the released 7.12.0 jar and packaged twice by the build, once per manifest
- * style a consumer of 7.12.0 may have, neither of which may change in 7.13.0 (#3643). The class is
- * loaded through its own bundle, so only that manifest decides what it can see.
+ * <p>Compiled against the released 7.12.0 jar and packaged once per manifest style a consumer of
+ * 7.12.0 may have, neither of which may change in 7.13.0 (#3643). The class is loaded through its
+ * own bundle, so only that manifest decides what it and TestNG's run of {@link SampleTest} can see.
  */
 public class AssertionsConsumer implements Runnable {
 
-  @Test
   @Override
   public void run() {
-    Assert.assertEquals(1 + 1, 2);
-    boolean failed = false;
-    try {
-      Assert.assertEquals(1, 2);
-    } catch (AssertionError expected) {
-      failed = true;
+    TestNG testng = new TestNG(false);
+    testng.setUseDefaultListeners(false);
+    testng.setVerbose(0);
+    testng.setTestClasses(new Class<?>[] {SampleTest.class});
+    TestListenerAdapter results = new TestListenerAdapter();
+    testng.addListener(results);
+    testng.run();
+
+    expect("passed", results.getPassedTests(), "assertPasses", "softAssertPasses");
+    expect("failed", results.getFailedTests(), "assertFails");
+    expect("skipped", results.getSkippedTests(), "skippedAfterFailure");
+    ITestResult failure = results.getFailedTests().get(0);
+    if (failure.getStatus() != ITestResult.FAILURE
+        || !(failure.getThrowable() instanceof AssertionError)
+        || !failure.getThrowable().getMessage().contains("fails on purpose")) {
+      throw new IllegalStateException(
+          "assertFails did not fail with its assertion", failure.getThrowable());
     }
-    if (!failed) {
-      throw new IllegalStateException("Assert.assertEquals(1, 2) did not fail");
+    if (testng.getStatus() == 0) {
+      throw new IllegalStateException("TestNG reported success despite a failed test");
     }
-    AssertJUnit.assertTrue(true);
-    SoftAssert soft = new SoftAssert();
-    soft.assertTrue(true);
-    soft.assertAll();
-    // Core types of the same package: they come from the TestNG half of org.testng.
-    if (ITestResult.SUCCESS != 1) {
-      throw new IllegalStateException("ITestResult.SUCCESS = " + ITestResult.SUCCESS);
+  }
+
+  private static void expect(String outcome, List<ITestResult> actual, String... expected) {
+    Set<String> names = new TreeSet<>();
+    for (ITestResult result : actual) {
+      names.add(result.getMethod().getMethodName());
     }
-    new TestNG();
+    if (!names.equals(new TreeSet<>(List.of(expected)))) {
+      throw new IllegalStateException(
+          outcome + " tests: expected " + List.of(expected) + " but were " + names);
+    }
   }
 }
