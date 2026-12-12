@@ -44,7 +44,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:GRADLE_USER_HOME = Join-Path $env:RUNNER_TEMP 'large-suite-gradle-home'
-          $resultsName = 'large-suite results'
+          $resultsName = 'large-suite results [1]'
           $results = Join-Path $env:RUNNER_TEMP $resultsName
           $benchmark = Join-Path (Get-Location).Path 'benchmarks\large-suite'
           New-Item -ItemType Directory -Force testng\build\libs | Out-Null
@@ -53,13 +53,13 @@ jobs:
           try {
             & (Join-Path $benchmark 'run.ps1') -Sizes 100 -Kinds plain,factory,data -Repetitions 1 -Reports -ResultsRoot $resultsName
           } finally { Pop-Location }
-          $run = Get-ChildItem -Directory $results | Select-Object -First 1
+          $run = Get-ChildItem -Directory -LiteralPath $results | Select-Object -First 1
           if (Test-Path -LiteralPath (Join-Path $run.FullName 'samples.csv.pending')) {
             throw 'The runner left a pending samples file after success.'
           }
           python (Join-Path $benchmark 'summarize.py') $run.FullName "$env:RUNNER_TEMP\large-suite-summary"
           if ($LASTEXITCODE -ne 0) { throw 'Summary validation failed.' }
-          $info = Get-Content -Raw (Join-Path $run.FullName 'build-info.json') | ConvertFrom-Json
+          $info = Get-Content -Raw -LiteralPath (Join-Path $run.FullName 'build-info.json') | ConvertFrom-Json
           if ([IO.Path]::GetFileName($info.archive_file) -eq '0-stale-all.jar') {
             throw 'Selected the stale artifact.'
           }
@@ -73,6 +73,6 @@ jobs:
         with:
           name: large-suite-smoke
           path: |
-            ${{ runner.temp }}/large-suite results/**
+            ${{ runner.temp }}/large-suite results*/**
             ${{ runner.temp }}/large-suite-summary/**
           if-no-files-found: ignore
