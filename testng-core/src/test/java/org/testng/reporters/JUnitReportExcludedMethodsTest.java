@@ -12,6 +12,8 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.samples.issue1830.BarSample;
+import org.testng.reporters.samples.issue1830.BaseSample;
+import org.testng.reporters.samples.issue1830.ChildSample;
 import org.testng.reporters.samples.issue1830.DisabledSetUpSample;
 import org.testng.reporters.samples.issue1830.FooSample;
 import org.testng.reporters.samples.issue1830.InheritingSample;
@@ -100,6 +102,46 @@ public class JUnitReportExcludedMethodsTest extends SimpleBaseTest {
         .containsExactlyInAnyOrder(FOO + "#a ignored", FOO + "#b", FOO + "#c ignored", BAR + "#a");
   }
 
+  @Test(description = "GITHUB-1830")
+  public void junitReportReporterListsALeftOutInheritedMethodUnderTheClassThatRunsIt()
+      throws Exception {
+    Path outputDir = runInheritedWithoutTheWindowsGroup(new JUnitReportReporter());
+
+    String base = BaseSample.class.getName();
+    String child = ChildSample.class.getName();
+    Element baseReport = parse(outputDir.resolve("junitreports").resolve("TEST-" + base + ".xml"));
+    assertThat(attributes(baseReport, "tests", "skipped", "failures", "errors"))
+        .isEqualTo("tests=3 skipped=2 failures=0 errors=0");
+    assertThat(testCases(baseReport))
+        .containsExactlyInAnyOrder(base + "#a skipped", base + "#b", base + "#c skipped");
+    Element childReport =
+        parse(outputDir.resolve("junitreports").resolve("TEST-" + child + ".xml"));
+    assertThat(attributes(childReport, "tests", "skipped", "failures", "errors"))
+        .isEqualTo("tests=3 skipped=2 failures=0 errors=0");
+    assertThat(testCases(childReport))
+        .containsExactlyInAnyOrder(child + "#a skipped", child + "#b", child + "#c skipped");
+  }
+
+  @Test(description = "GITHUB-1830")
+  public void junitXmlReporterListsALeftOutInheritedMethodOncePerClassThatRunsIt()
+      throws Exception {
+    Path outputDir = runInheritedWithoutTheWindowsGroup(new JUnitXMLReporter());
+
+    // This reporter names the declaring class in every test case, the ones that ran included.
+    String base = BaseSample.class.getName();
+    Element test = parse(outputDir.resolve(SUITE).resolve(TEST + ".xml"));
+    assertThat(attributes(test, "tests", "ignored", "failures", "errors"))
+        .isEqualTo("tests=2 ignored=4 failures=0 errors=0");
+    assertThat(testCases(test))
+        .containsExactlyInAnyOrder(
+            base + "#a ignored",
+            base + "#a ignored",
+            base + "#b",
+            base + "#b",
+            base + "#c ignored",
+            base + "#c ignored");
+  }
+
   @Test(description = "GITHUB-1265")
   public void junitReportReporterDoesNotListALeftOutConfigurationMethod() throws Exception {
     // Both classes have the @BeforeSuite method, so the run leaves out the second copy. That copy
@@ -126,6 +168,17 @@ public class JUnitReportExcludedMethodsTest extends SimpleBaseTest {
     XmlSuite suite = createXmlSuite(SUITE);
     XmlTest test = createXmlTest(suite, TEST, FooSample.class, BarSample.class);
     leaveOutA.apply(test);
+    TestNG tng = create(outputDir, suite);
+    tng.addListener(reporter);
+    tng.run();
+    return outputDir;
+  }
+
+  private static Path runInheritedWithoutTheWindowsGroup(ITestNGListener reporter)
+      throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    XmlSuite suite = createXmlSuite(SUITE);
+    createXmlTest(suite, TEST, BaseSample.class, ChildSample.class).addExcludedGroup("windows");
     TestNG tng = create(outputDir, suite);
     tng.addListener(reporter);
     tng.run();

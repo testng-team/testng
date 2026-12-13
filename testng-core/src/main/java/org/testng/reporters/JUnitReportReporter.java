@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IReporter;
 import org.testng.ISuite;
 import org.testng.ISuiteResult;
+import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
@@ -131,7 +132,7 @@ public class JUnitReportReporter implements IReporter {
       int ignored = mapping.get(entry.getKey()).size();
 
       for (ITestNGMethod eachMethod : mapping.get(entry.getKey())) {
-        testCases.add(createIgnoredTestTagFor(eachMethod));
+        testCases.add(createIgnoredTestTagFor(eachMethod, cls));
       }
 
       p1.setProperty(XMLConstants.ATTR_FAILURES, Integer.toString(failures));
@@ -205,8 +206,8 @@ public class JUnitReportReporter implements IReporter {
     }
   }
 
-  private TestTag createIgnoredTestTagFor(ITestNGMethod method) {
-    TestTag testTag = new TestTag(method.getRealClass().getName(), method.getMethodName());
+  private TestTag createIgnoredTestTagFor(ITestNGMethod method, Class<?> cls) {
+    TestTag testTag = new TestTag(cls.getName(), method.getMethodName());
     testTag.childTag = XMLConstants.SKIPPED;
     return testTag;
   }
@@ -343,8 +344,15 @@ public class JUnitReportReporter implements IReporter {
       // enabled = false left it out. The excluded methods also hold configuration methods, which
       // are not test cases (GITHUB-1265).
       if (method.isTest()) {
-        mapping.put(method.getRealClass(), method);
+        mapping.put(testClassOf(method), method);
       }
     }
+  }
+
+  // The results of a test method go under the test class that ran it, so an inherited method goes
+  // under each class that has it. getRealClass() is the class that declares the method.
+  private static Class<?> testClassOf(ITestNGMethod method) {
+    ITestClass testClass = method.getTestClass();
+    return testClass == null ? method.getRealClass() : testClass.getRealClass();
   }
 }
