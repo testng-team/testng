@@ -913,6 +913,8 @@ org.testng.listeners.github2522.IssueTest#testSkip	PASS 1
 org.testng.listeners.github551.Test551#testExecutionTimeOfFailedConfig	PASS 1
 org.testng.listeners.issue107.Issue107Test#testSuiteParameterModificationFromListener	PASS 1
 org.testng.listeners.issue107.Issue107Test#testSuiteParameterSetFromListener	PASS 1
+org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatTheRunIncludesAreAdded	PASS 1
+org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatTheRunLeavesOutAreNotAdded	PASS 1
 org.testng.listeners.issue1777.IssueTest#testOnStartInvokedForSkippedTests	PASS 1
 org.testng.listeners.issue2220.IssueTest#ensureAnnotatedListenersAreWiredInOnlyOnce	PASS 1
 org.testng.listeners.issue2328.IssueTest#testIfTestMethodInfoPassedToConfigListeners	PASS 1
