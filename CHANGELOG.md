@@ -96,6 +96,7 @@ Next release: 7.13.0.
 
 #### Possible backward incompatible changes
 
+- org.testng.internal.invokers.ExpectedExceptionsHolder.isExpectedException(Throwable) no longer rejects an exception whose class is exactly org.testng.TestException. A test method that throws a TestException itself, with expectedExceptions naming TestException or one of its supertypes such as Exception, now passes where it used to fail; a test that relied on that failure has to stop expecting the type. Existing signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` now rejects linked and special report directories and reports inspection failures. Callers must use ordinary directories and handle inspection failures. Existing public signatures remain unchanged.
 - Script-based method selection is disabled by default. Set `testng.script.selection.enabled=true` in the runner JVM or call `TestNG.setScriptSelectionEnabled(true)`.
 - Report paths for suite and test names with separators or reserved characters now differ. Custom reporters should use `ISuite.getOutputDirectory()` for the suite directory and read report references instead of rebuilding a path from the logical name.
