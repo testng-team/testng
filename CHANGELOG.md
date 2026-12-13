@@ -45,6 +45,7 @@ Next release: 7.13.0.
 
 ### Changed
 
+- [GITHUB-3784](https://github.com/testng-team/testng/issues/3784): A test method with expectedExceptions = TestException.class now passes when it throws org.testng.TestException itself. ExpectedExceptionsHolder rejected every exception whose class was exactly TestException before it compared it with the expected types, so the test failed with "Expected exception of type class org.testng.TestException but got org.testng.TestException". A subclass of TestException already passed.
 - [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): org.testng.internal.BaseTestMethod.findClassParameters(XmlTest) and org.testng.internal.WrappedTestNGMethod.findClassParameters(XmlTest) are new. They return the parameters of the `<class>` tag of a method, with those of the `<test>` and the suite, without those of its `<include>` tag. InstanceBasedParallelParallelWorker and ClassBasedParallelWorker give these to the class configuration methods. Existing public signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
 - The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
