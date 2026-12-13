@@ -26,7 +26,14 @@ java {
     // third-party dependencies would be left as regular dependencies
     optionalFeatures {
         shadedDependenciesFilter.set {
-            it.owner.let { id -> id is ProjectComponentIdentifier && id.build.buildPath == ":" }
+            it.owner.let { id ->
+                (id is ProjectComponentIdentifier && id.build.buildPath == ":") ||
+                    // The assertions ship inside testng.jar, as in 7.12.0, rather than next to
+                    // it: on the module path both jars would hold org.testng and
+                    // org.testng.internal, which the JPMS rejects as a split package (#3771).
+                    // AssertJ, the only dependency of testng-asserts, stays a regular dependency.
+                    (id is ModuleComponentIdentifier && id.group == "org.testng" && id.module == "testng-asserts")
+            }
         }
 
         create("guice") {
@@ -52,6 +59,9 @@ dependencies {
 }
 
 tasks.mergedJar {
+    // testng-asserts brings its Maven descriptor; left in, it would name this jar testng-asserts
+    // to the tools that read META-INF/maven.
+    exclude("META-INF/maven/**")
     // No two modules declare the same service today; this future-proofs the merge if they ever do
     mergeServiceFiles()
     manifest {
@@ -74,17 +84,19 @@ tasks.mergedJar {
             "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
             //TestNG loads classes "by name" from configuration files, this allows to load such classes without need to know the exact package name
             "DynamicImport-Package" to "*",
-            // The assertions (org.testng.Assert, org.testng.asserts, ...) ship in the
+            // The assertions (org.testng.Assert, org.testng.asserts, ...) are part of this jar,
+            // as in 7.12.0 (#3771), so this bundle serves them on its own. They also ship in the
             // org.testng.asserts bundle, which exports its halves of org.testng and
-            // org.testng.internal under the mandatory attribute split=asserts. Requiring it with
-            // visibility:=reexport makes this bundle the aggregate of both halves: a consumer of
-            // 7.12.0 that imports org.testng, or requires org.testng, still sees Assert next to
-            // TestNG without touching its manifest (#3643). Optional, so a runtime that uses no
-            // TestNG assertion needs neither testng-asserts nor AssertJ.
+            // org.testng.internal under the mandatory attribute split=asserts. When that bundle is
+            // installed, requiring it with visibility:=reexport makes the framework search it
+            // before this bundle's own content: every consumer, whether it imports org.testng,
+            // requires org.testng or uses testng-asserts alone, then sees one org.testng.Assert
+            // (#3643). Optional, so a runtime with no testng-asserts falls back to the copy here.
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
                 com.beust.jcommander;version="2.0",
                 org.slf4j;version="2.0",
+                org.assertj.core.api;version="[3.27,4)";resolution:=optional,
                 com.google.inject;version="1.4";resolution:=optional,
                 org.yaml.snakeyaml;version="2.0";resolution:=optional,
                 org.yaml.snakeyaml.nodes;version="2.0";resolution:=optional,
@@ -93,6 +105,7 @@ tasks.mergedJar {
             "Export-Package" to """
                 org.testng
                 org.testng.annotations
+                org.testng.asserts
                 org.testng.cli
                 org.testng.cli.jcommander
                 org.testng.collections
@@ -133,10 +146,10 @@ val verifyPublishedPomDependencies = tasks.register("verifyPublishedPomDependenc
 
     val expected = listOf(
         "com.google.inject:guice scope=compile optional=true",
+        "org.assertj:assertj-core scope=compile optional=false",
         "org.jcommander:jcommander scope=compile optional=false",
         "org.jspecify:jspecify scope=compile optional=false",
         "org.slf4j:slf4j-api scope=compile optional=false",
-        "org.testng:testng-asserts scope=compile optional=false",
         "org.yaml:snakeyaml scope=runtime optional=true",
     ).sorted()
 
@@ -170,4 +183,14 @@ val verifyPublishedPomDependencies = tasks.register("verifyPublishedPomDependenc
 
 tasks.check {
     dependsOn(verifyPublishedPomDependencies)
+}
+
+// ModulePathConsumerTest puts exactly what a build resolves for org.testng:testng on the module
+// path: the published jar and its runtime dependencies (#3771).
+tasks.test {
+    val modulePath = configurations.runtimeClasspath.map { it.files }
+    inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.modulePath=${modulePath.get().joinToString(File.pathSeparator)}")
+    })
 }
