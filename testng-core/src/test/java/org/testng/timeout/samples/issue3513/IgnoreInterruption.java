@@ -28,15 +28,26 @@ public final class IgnoreInterruption {
   }
 
   /**
+   * The phase that the test arrived at and still waits on, or {@code -1}. A retry after a timed-out
+   * wait waits on it again rather than arriving twice, which would advance the phase while a hold
+   * is still in progress.
+   */
+  private static int pendingPhase = -1;
+
+  /**
    * Ends every hold, then waits until each has returned.
    *
    * @param timeoutMillis how long to wait for the holds to return.
    * @throws TimeoutException if a hold is still in progress after {@code timeoutMillis}.
    */
-  public static void releaseAll(long timeoutMillis) throws InterruptedException, TimeoutException {
+  public static synchronized void releaseAll(long timeoutMillis)
+      throws InterruptedException, TimeoutException {
     release.countDown();
-    int phase = holders.arrive();
-    holders.awaitAdvanceInterruptibly(phase, timeoutMillis, TimeUnit.MILLISECONDS);
+    if (pendingPhase < 0) {
+      pendingPhase = holders.arrive();
+    }
+    holders.awaitAdvanceInterruptibly(pendingPhase, timeoutMillis, TimeUnit.MILLISECONDS);
+    pendingPhase = -1;
   }
 
   static void hold() {

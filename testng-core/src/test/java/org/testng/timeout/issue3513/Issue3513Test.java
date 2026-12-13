@@ -92,6 +92,7 @@ public class Issue3513Test extends SimpleBaseTest {
     assertReportsContainFailedMethod(outputDir, "stubborn", true);
 
     IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    run.awaitEveryTestFinished();
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
         .as(outcomes(run.tla))
@@ -204,6 +205,7 @@ public class Issue3513Test extends SimpleBaseTest {
     assertThat(run.tla.getFailedTests()).isEmpty();
 
     IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    run.awaitEveryTestFinished();
     assertThat(run.testng.getStatus()).isEqualTo(0);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
@@ -454,8 +456,10 @@ public class Issue3513Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) tla);
     SuiteHolder holder = new SuiteHolder();
     testng.addListener((ITestNGListener) holder);
+    TestFinishGate finished = new TestFinishGate(suite.getTests().size());
+    testng.addListener((ITestNGListener) finished);
     testng.run();
-    return new Run(testng, tla, holder.suite);
+    return new Run(testng, tla, holder.suite, finished);
   }
 
   private static void assertReportsContainFailedMethod(
@@ -485,11 +489,40 @@ public class Issue3513Test extends SimpleBaseTest {
     private final TestNG testng;
     private final TestListenerAdapter tla;
     private final ISuite suite;
+    private final TestFinishGate finished;
 
-    private Run(TestNG testng, TestListenerAdapter tla, ISuite suite) {
+    private Run(TestNG testng, TestListenerAdapter tla, ISuite suite, TestFinishGate finished) {
       this.testng = testng;
       this.tla = tla;
       this.suite = suite;
+      this.finished = finished;
+    }
+
+    /**
+     * Waits until every {@code <test>} worker has run to its end, past the result that the released
+     * sample hands back to TestNG. A late result would be recorded by then.
+     */
+    private void awaitEveryTestFinished() throws InterruptedException {
+      assertThat(finished.latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
+          .as("every <test> worker ran to its end after the release")
+          .isTrue();
+    }
+  }
+
+  /**
+   * Counts {@code onFinish(ITestContext)}. A {@code <test>} worker calls it after its last method,
+   * so it also comes after a worker that the suite time-out left running, once that worker ends.
+   */
+  private static final class TestFinishGate implements ITestListener {
+    private final CountDownLatch latch;
+
+    private TestFinishGate(int tests) {
+      latch = new CountDownLatch(tests);
+    }
+
+    @Override
+    public void onFinish(ITestContext context) {
+      latch.countDown();
     }
   }
 
