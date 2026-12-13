@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.testng.IMethodInstance;
 import org.testng.IMethodInterceptor;
@@ -22,6 +23,8 @@ import org.testng.ITestNGListener;
 import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.IConfiguration;
@@ -33,6 +36,7 @@ import org.testng.reporters.FailedReporter;
 import org.testng.reporters.RuntimeBehavior;
 import org.testng.timeout.samples.issue3513.AfterMethodBlockedSample;
 import org.testng.timeout.samples.issue3513.FastSample;
+import org.testng.timeout.samples.issue3513.IgnoreInterruption;
 import org.testng.timeout.samples.issue3513.InterceptorSample;
 import org.testng.timeout.samples.issue3513.InterruptibleSample;
 import org.testng.timeout.samples.issue3513.MixedDataProviderSample;
@@ -51,28 +55,73 @@ import test.SimpleBaseTest;
 public class Issue3513Test extends SimpleBaseTest {
 
   /**
-   * Long enough that an empty {@code <test>} always finishes, and short enough that a 2s sample is
-   * cut rather than run to completion. The whole suite runs once per Gradle fork.
+   * The time the {@code fast-test} beside each slow sample has to finish. The slow samples overrun
+   * it for as long as the test holds them, so it bounds only the side that must win the race.
    */
-  private static final long SUITE_TIME_OUT_MILLIS = 400L;
+  private static final long SUITE_TIME_OUT_MILLIS = 1_000L;
+
+  /** How long a test waits for the held samples to return once it releases them. */
+  private static final long DRAIN_MILLIS = 10_000L;
+
+  @BeforeMethod
+  public void armHolds() {
+    IgnoreInterruption.arm();
+  }
+
+  /**
+   * The {@code <test>} workers that the current test method started. The holds are static, so no
+   * worker may still be running its methods once the method that started it ends: one that reached
+   * {@code hold()} after the release would wait on the next method's latch.
+   */
+  private final List<TestFinishGate> workers = new CopyOnWriteArrayList<>();
+
+  @AfterMethod(alwaysRun = true)
+  public void releaseHolds() throws InterruptedException, TimeoutException {
+    IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    try {
+      for (TestFinishGate gate : workers) {
+        gate.await();
+      }
+    } finally {
+      workers.clear();
+    }
+  }
+
+  /**
+   * Registers a listener that tells when every {@code <test>} of {@code suite} has finished its
+   * methods.
+   */
+  private TestFinishGate track(TestNG testng, XmlSuite suite) {
+    TestFinishGate gate = new TestFinishGate(suite.getTests().size());
+    testng.addListener((ITestNGListener) gate);
+    workers.add(gate);
+    return gate;
+  }
 
   @Test(description = "GITHUB-3513")
   public void aMethodThatIgnoresInterruptionIsReportedWhenParallelTestsTimesOut()
-      throws IOException, InterruptedException {
+      throws IOException, InterruptedException, TimeoutException {
     File outputDir = createDirInTempDir("issue3513-stubborn");
     Run run =
         runParallelSuite(outputDir, "stubborn-test", StubbornSample.class, /* interceptor */ null);
 
     assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
-    assertThat(run.tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("fast");
+    assertThat(run.tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
+        .containsExactly("fast");
     assertThat(run.tla.getFailedTests()).hasSize(1);
     ITestResult failed = run.tla.getFailedTests().get(0);
     assertThat(failed.getName()).isEqualTo("stubborn");
     assertThat(failed.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
     assertReportsContainFailedMethod(outputDir, "stubborn", true);
 
-    Thread.sleep(2_500);
-    assertThat(run.tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("fast");
+    IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    run.awaitEveryTestFinished();
+    assertThat(run.tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
+        .containsExactly("fast");
     assertThat(run.tla.getFailedTests())
         .extracting(ITestResult::getName)
         .containsExactly("stubborn");
@@ -87,7 +136,10 @@ public class Issue3513Test extends SimpleBaseTest {
         runParallelSuite(outputDir, "slow-test", InterruptibleSample.class, /* interceptor */ null);
 
     assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
-    assertThat(run.tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("fast");
+    assertThat(run.tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
+        .containsExactly("fast");
     assertThat(run.tla.getFailedTests()).extracting(ITestResult::getName).contains("interruptible");
     assertThat(run.suite.getResults()).containsKeys("slow-test", "fast-test");
     ITestContext slow = run.suite.getResults().get("slow-test").getTestContext();
@@ -108,6 +160,7 @@ public class Issue3513Test extends SimpleBaseTest {
     assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
         .contains("fast", "mixedInvocations");
     List<ITestResult> mixedFailed =
         run.tla.getFailedTests().stream()
@@ -128,6 +181,7 @@ public class Issue3513Test extends SimpleBaseTest {
     assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
         .contains("fast", "mixedRows");
     List<ITestResult> mixedFailed =
         run.tla.getFailedTests().stream()
@@ -149,7 +203,10 @@ public class Issue3513Test extends SimpleBaseTest {
     Run run = runParallelSuite(outputDir, "stubborn-test", InterceptorSample.class, interceptor);
 
     assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
-    assertThat(run.tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("fast");
+    assertThat(run.tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
+        .containsExactly("fast");
     assertThat(run.tla.getFailedTests())
         .extracting(ITestResult::getName)
         .containsExactly("stubborn");
@@ -158,7 +215,8 @@ public class Issue3513Test extends SimpleBaseTest {
   }
 
   @Test(description = "GITHUB-3513")
-  public void aBlockedAfterMethodDoesNotInventATimeoutFailure() throws InterruptedException {
+  public void aBlockedAfterMethodDoesNotInventATimeoutFailure()
+      throws InterruptedException, TimeoutException {
     File outputDir = createDirInTempDir("issue3513-after-method");
     Run run =
         runParallelSuite(
@@ -167,13 +225,16 @@ public class Issue3513Test extends SimpleBaseTest {
     assertThat(run.testng.getStatus()).isEqualTo(0);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
         .contains("fast", "recorded");
     assertThat(run.tla.getFailedTests()).isEmpty();
 
-    Thread.sleep(2_500);
+    IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    run.awaitEveryTestFinished();
     assertThat(run.testng.getStatus()).isEqualTo(0);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
+        .as(outcomes(run.tla))
         .contains("fast", "recorded");
     assertThat(run.tla.getFailedTests()).isEmpty();
   }
@@ -193,6 +254,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     TestListenerAdapter tla = new TestListenerAdapter();
@@ -230,6 +292,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingStartListener blocking = new BlockingStartListener();
@@ -241,7 +304,8 @@ public class Issue3513Test extends SimpleBaseTest {
     runner.start();
     try {
       assertThat(blocking.entered.await(5, TimeUnit.SECONDS)).isTrue();
-      assertThat(gate.stubbornFailed.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
+          .isTrue();
       assertThat(gate.stubborn.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
     } finally {
       blocking.release.countDown();
@@ -264,6 +328,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "stubborn-test", StubbornSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingSuccessListener blocking = new BlockingSuccessListener();
@@ -277,7 +342,8 @@ public class Issue3513Test extends SimpleBaseTest {
     runner.start();
     try {
       assertThat(blocking.entered.await(5, TimeUnit.SECONDS)).isTrue();
-      assertThat(gate.stubbornFailed.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
+          .isTrue();
       assertThat(blocking.statuses).containsExactly(ITestResult.SUCCESS);
     } finally {
       blocking.release.countDown();
@@ -285,7 +351,10 @@ public class Issue3513Test extends SimpleBaseTest {
     }
 
     assertThat(blocking.statuses).containsExactly(ITestResult.SUCCESS);
-    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).contains("fast");
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(tla))
+        .contains("fast");
     assertThat(tla.getFailedTests()).extracting(ITestResult::getName).doesNotContain("fast");
   }
 
@@ -305,6 +374,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "stubborn-test", StubbornSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingSuccessListener blocking = new BlockingSuccessListener();
@@ -318,7 +388,8 @@ public class Issue3513Test extends SimpleBaseTest {
     runner.start();
     try {
       assertThat(blocking.entered.await(5, TimeUnit.SECONDS)).isTrue();
-      assertThat(gate.stubbornFailed.await(2, TimeUnit.SECONDS)).isTrue();
+      assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
+          .isTrue();
       assertThat(snapshot.generated.await(10, TimeUnit.SECONDS)).isTrue();
       runner.join(10_000);
       assertThat(runner.isAlive()).isFalse();
@@ -375,6 +446,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     testng.setDataProviderThreadCount(2);
@@ -383,7 +455,10 @@ public class Issue3513Test extends SimpleBaseTest {
     testng.run();
 
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
-    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).contains("fast", "mixedRows");
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .as(outcomes(tla))
+        .contains("fast", "mixedRows");
     List<ITestResult> mixedFailed =
         tla.getFailedTests().stream()
             .filter(r -> "mixedRows".equals(r.getName()))
@@ -407,7 +482,29 @@ public class Issue3513Test extends SimpleBaseTest {
         .isEqualTo(void.class);
   }
 
-  private static Run runParallelSuite(
+  /**
+   * Names every result of the run with its status and throwable, so that a failed assertion on
+   * {@code fast} says whether it was cut by the suite time-out or not reported at all.
+   */
+  private static String outcomes(TestListenerAdapter tla) {
+    StringBuilder sb = new StringBuilder("results of the run:");
+    tla.getPassedTests().forEach(r -> sb.append(" passed ").append(r.getName()).append(';'));
+    tla.getSkippedTests().forEach(r -> sb.append(" skipped ").append(r.getName()).append(';'));
+    tla.getFailedTests()
+        .forEach(
+            r ->
+                sb.append(" failed ")
+                    .append(r.getName())
+                    .append(" (")
+                    .append(
+                        r.getThrowable() == null
+                            ? "no throwable"
+                            : r.getThrowable().getClass().getSimpleName())
+                    .append(");"));
+    return sb.toString();
+  }
+
+  private Run runParallelSuite(
       File outputDir, String slowTestName, Class<?> slowSample, IMethodInterceptor interceptor) {
     XmlSuite suite = createXmlSuite("issue3513");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
@@ -426,8 +523,9 @@ public class Issue3513Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) tla);
     SuiteHolder holder = new SuiteHolder();
     testng.addListener((ITestNGListener) holder);
+    TestFinishGate finished = track(testng, suite);
     testng.run();
-    return new Run(testng, tla, holder.suite);
+    return new Run(testng, tla, holder.suite, finished);
   }
 
   private static void assertReportsContainFailedMethod(
@@ -457,11 +555,47 @@ public class Issue3513Test extends SimpleBaseTest {
     private final TestNG testng;
     private final TestListenerAdapter tla;
     private final ISuite suite;
+    private final TestFinishGate finished;
 
-    private Run(TestNG testng, TestListenerAdapter tla, ISuite suite) {
+    private Run(TestNG testng, TestListenerAdapter tla, ISuite suite, TestFinishGate finished) {
       this.testng = testng;
       this.tla = tla;
       this.suite = suite;
+      this.finished = finished;
+    }
+
+    /**
+     * Waits until every {@code <test>} has finished its methods, past the result that the released
+     * sample hands back to TestNG. A late result would be recorded by then.
+     */
+    private void awaitEveryTestFinished() throws InterruptedException {
+      finished.await();
+    }
+  }
+
+  /**
+   * Counts {@code onFinish(ITestContext)}. A {@code <test>} worker calls it after its last method,
+   * so it also comes after a worker that the suite time-out left running, once that worker is past
+   * its methods. It does not mark the end of the thread: {@code TestRunner} still notifies the
+   * other listeners and clears its method caches after it, none of which touches the holds or the
+   * results that these tests read.
+   */
+  private static final class TestFinishGate implements ITestListener {
+    private final CountDownLatch latch;
+
+    private TestFinishGate(int tests) {
+      latch = new CountDownLatch(tests);
+    }
+
+    @Override
+    public void onFinish(ITestContext context) {
+      latch.countDown();
+    }
+
+    private void await() throws InterruptedException {
+      assertThat(latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
+          .as("every <test> finished its methods after the release")
+          .isTrue();
     }
   }
 
