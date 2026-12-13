@@ -128,7 +128,7 @@ public class JUnitReportReporter implements IReporter {
         testTag.properties.setProperty(XMLConstants.ATTR_TIME, "" + formatTime(time));
         testCases.add(testTag);
       }
-      int ignored = getDisabledTestCount(mapping.get(entry.getKey()));
+      int ignored = mapping.get(entry.getKey()).size();
 
       for (ITestNGMethod eachMethod : mapping.get(entry.getKey())) {
         testCases.add(createIgnoredTestTagFor(eachMethod));
@@ -203,16 +203,6 @@ public class JUnitReportReporter implements IReporter {
       // ignore
       return null;
     }
-  }
-
-  private static int getDisabledTestCount(Set<ITestNGMethod> methods) {
-    int count = 0;
-    for (ITestNGMethod method : methods) {
-      if (!method.getEnabled()) {
-        count = count + 1;
-      }
-    }
-    return count;
   }
 
   private TestTag createIgnoredTestTagFor(ITestNGMethod method) {
@@ -349,7 +339,10 @@ public class JUnitReportReporter implements IReporter {
   private void addMapping(
       SetMultiMap<Class<?>, ITestNGMethod> mapping, Collection<ITestNGMethod> methods) {
     for (ITestNGMethod method : methods) {
-      if (!method.getEnabled()) {
+      // A test method that the run left out did not run, whether a group, the suite file or
+      // enabled = false left it out. The excluded methods also hold configuration methods, which
+      // are not test cases (GITHUB-1265).
+      if (method.isTest()) {
         mapping.put(method.getRealClass(), method);
       }
     }
