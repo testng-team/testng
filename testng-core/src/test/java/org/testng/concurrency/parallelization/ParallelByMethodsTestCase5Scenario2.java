@@ -32,6 +32,7 @@ import org.testng.concurrency.samples.parallelization.FactoryForTestClassBFourMe
 import org.testng.concurrency.samples.parallelization.FactoryForTestClassCSixMethodsWithNoDepsThreeInstancesSample;
 import org.testng.concurrency.samples.parallelization.FactoryForTestClassDThreeMethodsWithNoDepsFourInstancesSample;
 import org.testng.concurrency.samples.parallelization.FactoryForTestClassFSixMethodsWithNoDepsSixInstancesSample;
+import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassBFourMethodsWithNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassCSixMethodsWithNoDepsSample;
@@ -191,6 +192,29 @@ public class ParallelByMethodsTestCase5Scenario2 extends BaseParallelizationTest
             + ", "
             + TestClassFSixMethodsWithNoDepsSample.class
             + ". Thread count: 20");
+
+    // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample.class,
+        TestClassAFiveMethodsWithNoDepsSample.class,
+        2);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassBFourMethodsWithNoDepsFiveInstancesSample.class,
+        TestClassBFourMethodsWithNoDepsSample.class,
+        5);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassCSixMethodsWithNoDepsThreeInstancesSample.class,
+        TestClassCSixMethodsWithNoDepsSample.class,
+        3);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassDThreeMethodsWithNoDepsFourInstancesSample.class,
+        TestClassDThreeMethodsWithNoDepsSample.class,
+        4);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassFSixMethodsWithNoDepsSixInstancesSample.class,
+        TestClassFSixMethodsWithNoDepsSample.class,
+        6);
+    FirstWave.expectFirstWaves(suiteOne, suiteTwo);
 
     tng.run();
 

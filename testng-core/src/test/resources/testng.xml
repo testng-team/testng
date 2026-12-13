@@ -984,6 +984,7 @@
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase7Scenario1"/>
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase7Scenario2"/>
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase8Scenario1"/>
+      <class name="org.testng.concurrency.parallelization.FirstWaveTest"/>
     </classes>
   </test>
 
