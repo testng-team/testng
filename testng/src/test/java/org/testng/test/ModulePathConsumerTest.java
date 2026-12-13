@@ -2,12 +2,9 @@ package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +14,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.testng.annotations.Test;
@@ -98,15 +94,17 @@ public class ModulePathConsumerTest {
             work.resolve("test-output").toString(),
             "-testclass",
             "com.example.consumer.ConsumerTest"));
-    Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-    String output;
-    try (InputStream in = process.getInputStream()) {
-      output =
-          new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))
-              .lines()
-              .collect(Collectors.joining(System.lineSeparator()));
+    // The output goes to a file, so a child that hangs cannot block a read: the wait below is
+    // what bounds the test.
+    Path log = work.resolve("child.log");
+    Process process =
+        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+    boolean finished = process.waitFor(2, TimeUnit.MINUTES);
+    if (!finished) {
+      process.destroyForcibly().waitFor(30, TimeUnit.SECONDS);
     }
-    assertThat(process.waitFor(2, TimeUnit.MINUTES)).as("the child JVM finished").isTrue();
+    String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+    assertThat(finished).as("the child JVM finished within 2 minutes:%n%s", output).isTrue();
     assertThat(process.exitValue()).as("TestNG on the module path:%n%s", output).isZero();
     assertThat(output)
         .contains("RAN IN " + MODULE + " WITH org.testng")

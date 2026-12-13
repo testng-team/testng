@@ -194,3 +194,38 @@ tasks.test {
         listOf("-Dtestng.modulePath=${modulePath.get().joinToString(File.pathSeparator)}")
     })
 }
+
+// testng-asserts is shaded from Maven, not from a project of this build, so it has no
+// source-folders variant: mergedSourcesJar and mergedJavadoc would leave the assertion classes
+// out. Its published sources jar fills that gap (#3771).
+val testngAssertsSources = configurations.create("testngAssertsSources") {
+    description = "Resolves the sources jar of the testng-asserts version shaded into testng.jar"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+        attribute(DocsType.DOCS_TYPE_ATTRIBUTE, objects.named(DocsType.SOURCES))
+    }
+}
+
+dependencies {
+    testngAssertsSources("org.testng:testng-asserts:1.0.1")
+}
+
+val unpackTestngAssertsSources = tasks.register<Sync>("unpackTestngAssertsSources") {
+    description = "Unpacks the testng-asserts sources for the merged sources and javadoc jars"
+    from(testngAssertsSources.elements.map { files -> files.map { zipTree(it.asFile) } })
+    include("**/*.java")
+    into(layout.buildDirectory.dir("testng-asserts-sources"))
+}
+
+tasks.named<Jar>("mergedSourcesJar") {
+    from(unpackTestngAssertsSources)
+}
+
+tasks.named<Javadoc>("mergedJavadoc") {
+    source(unpackTestngAssertsSources)
+}
