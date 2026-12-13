@@ -60,8 +60,8 @@ public class Issue1333Test extends SimpleBaseTest {
   private static final long CUT_SHORT_BOUND_MILLIS = 5 * TEST_TIME_OUT_MILLIS;
 
   /**
-   * The time-out clock starts when the worker takes the method, a little before the sample's own
-   * first instruction, and {@code System.currentTimeMillis()} ticks by up to ~16 ms on Windows.
+   * The result and the time-out clock both read {@code System.currentTimeMillis()}, which ticks by
+   * up to ~16 ms on Windows.
    */
   private static final long TIME_OUT_CLOCK_SLACK_MILLIS = 50L;
 
@@ -137,7 +137,7 @@ public class Issue1333Test extends SimpleBaseTest {
    * it must keep reaching the method, or it is silently dropped.
    */
   @Test(description = "GITHUB-1333")
-  public void aTestTimeOutIsStillEnforcedUnderParallelTests() {
+  public void aTestTimeOutIsStillEnforcedUnderParallelTests() throws InterruptedException {
     XmlSuite suite = createXmlSuite("issue1333");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
     createXmlTest(suite, "slow", SlowSample.class).setTimeOut(TEST_TIME_OUT_MILLIS);
@@ -152,7 +152,8 @@ public class Issue1333Test extends SimpleBaseTest {
    * only the method-level inheritance enforces anything.
    */
   @Test(description = "GITHUB-1333")
-  public void aTestTimeOutIsStillEnforcedWhenOnlyTheTestSaysParallelTests() {
+  public void aTestTimeOutIsStillEnforcedWhenOnlyTheTestSaysParallelTests()
+      throws InterruptedException {
     XmlSuite suite = createXmlSuite("issue1333");
     XmlTest test = createXmlTest(suite, "slow", SlowSample.class);
     test.setParallel(XmlSuite.ParallelMode.TESTS);
@@ -161,7 +162,7 @@ public class Issue1333Test extends SimpleBaseTest {
     assertSlowIsCutShort(suite);
   }
 
-  private void assertSlowIsCutShort(XmlSuite suite) {
+  private void assertSlowIsCutShort(XmlSuite suite) throws InterruptedException {
     TestNG testng = create(suite);
     TestListenerAdapter tla = new TestListenerAdapter();
     testng.addListener((ITestNGListener) tla);
@@ -173,11 +174,18 @@ public class Issue1333Test extends SimpleBaseTest {
     assertThat(tla.getFailedTests()).hasSize(1);
     ITestResult failed = tla.getFailedTests().get(0);
     assertThat(failed.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
-    // Measured by the sample from its own start: the result's start is stamped before the
-    // listeners and the time-out executor run, and a stall there is not the method running.
+    assertThat(SlowSample.awaitEnd(CUT_SHORT_BOUND_MILLIS))
+        .as("slow() must have ended once the run returned, its time-out having interrupted it")
+        .isTrue();
+    // Each bound reads the clock that cannot make it fail by a stall. The result's start is stamped
+    // before the time-out clock starts, so a stall can only lengthen what it measures; the sample
+    // starts after it, so a stall before its first instruction is not in what it measures.
+    assertThat(failed.getEndMillis() - failed.getStartMillis())
+        .as("slow() must not be cut before its time-out")
+        .isGreaterThanOrEqualTo(TEST_TIME_OUT_MILLIS - TIME_OUT_CLOCK_SLACK_MILLIS);
     assertThat(SlowSample.interruptedAfterMillis())
         .as("how long slow() ran before its time-out interrupted it (-1: never interrupted)")
-        .isBetween(TEST_TIME_OUT_MILLIS - TIME_OUT_CLOCK_SLACK_MILLIS, CUT_SHORT_BOUND_MILLIS);
+        .isBetween(0L, CUT_SHORT_BOUND_MILLIS);
   }
 
   private Map<String, Long> timeOutsSeenBy(XmlSuite.ParallelMode mode) {

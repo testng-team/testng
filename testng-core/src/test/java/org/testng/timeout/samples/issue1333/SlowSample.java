@@ -1,5 +1,6 @@
 package org.testng.timeout.samples.issue1333;
 
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.testng.annotations.Test;
 
@@ -19,8 +20,20 @@ public class SlowSample {
 
   private static volatile long interruptedAfterMillis = -1L;
 
+  /**
+   * Opened once {@code slow()} returns or throws. The time-out interrupts the worker without
+   * waiting for it, so the run can return before the sample has recorded anything.
+   */
+  private static volatile CountDownLatch ended = new CountDownLatch(1);
+
   public static void reset() {
     interruptedAfterMillis = -1L;
+    ended = new CountDownLatch(1);
+  }
+
+  /** Waits until {@code slow()} has ended, for at most {@code millis}; answers whether it did. */
+  public static boolean awaitEnd(long millis) throws InterruptedException {
+    return ended.await(millis, TimeUnit.MILLISECONDS);
   }
 
   /** How long {@code slow()} ran before it was interrupted, or -1 if nothing interrupted it. */
@@ -30,12 +43,15 @@ public class SlowSample {
 
   @Test
   public void slow() throws InterruptedException {
+    CountDownLatch end = ended;
     long start = System.nanoTime();
     try {
       Thread.sleep(SLEEP_MILLIS);
     } catch (InterruptedException e) {
       interruptedAfterMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
       throw e;
+    } finally {
+      end.countDown();
     }
   }
 }
