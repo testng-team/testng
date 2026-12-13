@@ -519,8 +519,14 @@ public class TestRunner
     //
     Set<Class<? extends ITestNGListener>> listenerClasses = new LinkedHashSet<>();
     Class<? extends ITestNGListenerFactory> listenerFactoryClass = null;
+    Set<Class<?>> classesOfTheRun = classesWithATestMethodInTheRun();
 
-    for (IClass cls : getTestClasses()) {
+    for (ITestClass cls : getTestClasses()) {
+      // GITHUB-1195. A class whose test methods the run leaves all out is not part of the run. So
+      // its @Listeners annotation does not apply to the run.
+      if (isLeftOut(cls, classesOfTheRun)) {
+        continue;
+      }
       Class<?> realClass = cls.getRealClass();
       TestListenerHelper.ListenerHolder listenerHolder =
           TestListenerHelper.findAllListeners(realClass, m_annotationFinder);
@@ -551,6 +557,35 @@ public class TestRunner
         addListener(created);
       }
     }
+  }
+
+  /**
+   * Returns the classes that have a test method in the run.
+   *
+   * @return the real class of each test method of the run. A method without a test class adds no
+   *     class.
+   */
+  private Set<Class<?>> classesWithATestMethodInTheRun() {
+    return Arrays.stream(testMethodsContainer.getItems())
+        .map(ITestNGMethod::getTestClass)
+        .filter(Objects::nonNull)
+        .map(ITestClass::getRealClass)
+        .collect(Collectors.toSet());
+  }
+
+  /**
+   * Tells if the run has no test method of {@code testClass}, although the class has test methods.
+   *
+   * <p>Such a class is not part of the run. A class without test methods is part of the run. For
+   * example, a {@code @Factory} class has no test method.
+   *
+   * @param testClass the test class.
+   * @param classesOfTheRun the classes that have a test method in the run.
+   * @return {@code true} when the run has no test method of the class.
+   */
+  private static boolean isLeftOut(ITestClass testClass, Set<Class<?>> classesOfTheRun) {
+    return testClass.getTestMethods().length != 0
+        && !classesOfTheRun.contains(testClass.getRealClass());
   }
 
   /** Reads the groups that the {@code <define>} tags of the {@code <test>} make. */
