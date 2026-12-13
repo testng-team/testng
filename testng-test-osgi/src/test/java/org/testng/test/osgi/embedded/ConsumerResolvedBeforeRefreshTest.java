@@ -17,12 +17,12 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * A consumer that resolves after testng-asserts is installed, but before the TestNG bundle is
- * refreshed, sees two {@code org.testng.Assert} classes: the TestNG bundle still serves its own
- * copy in {@code org.testng}, while {@code org.testng.asserts} comes from testng-asserts, which
+ * A consumer can resolve after testng-asserts is installed, but before the TestNG bundle is
+ * refreshed. It then sees two {@code org.testng.Assert} classes. The TestNG bundle still serves its
+ * own copy in {@code org.testng}. {@code org.testng.asserts} comes from testng-asserts, which
  * exports it at a higher version, and its {@code SoftAssert} calls the {@code Assert} of
  * testng-asserts. No API type passes between the two packages, so the consumer still runs. A
- * refresh of the TestNG bundle leaves one {@code Assert}. This pins both halves, so that the
+ * refresh of the TestNG bundle leaves one {@code Assert}. This test pins both halves, so the
  * documented need for a refresh stays true. The methods run in order and share the framework.
  */
 public class ConsumerResolvedBeforeRefreshTest {

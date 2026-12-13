@@ -28,10 +28,10 @@ java {
         shadedDependenciesFilter.set {
             it.owner.let { id ->
                 (id is ProjectComponentIdentifier && id.build.buildPath == ":") ||
-                    // The assertions ship inside testng.jar, as in 7.12.0, rather than next to
-                    // it: on the module path both jars would hold org.testng and
-                    // org.testng.internal, which the JPMS rejects as a split package (#3771).
-                    // AssertJ, the only dependency of testng-asserts, stays a regular dependency.
+                    // The assertions ship inside testng.jar, as in 7.12.0 (#3771). Next to it,
+                    // both jars would hold org.testng and org.testng.internal. On the module path,
+                    // the JPMS rejects that as a split package. AssertJ, the only dependency of
+                    // testng-asserts, stays a regular dependency.
                     (id is ModuleComponentIdentifier && id.group == "org.testng" && id.module == "testng-asserts")
             }
         }
@@ -86,12 +86,13 @@ tasks.mergedJar {
             "DynamicImport-Package" to "*",
             // The assertions (org.testng.Assert, org.testng.asserts, ...) are part of this jar,
             // as in 7.12.0 (#3771), so this bundle serves them on its own. They also ship in the
-            // org.testng.asserts bundle, which exports its halves of org.testng and
-            // org.testng.internal under the mandatory attribute split=asserts. When that bundle is
-            // installed, requiring it with visibility:=reexport makes the framework search it
-            // before this bundle's own content: every consumer, whether it imports org.testng,
-            // requires org.testng or uses testng-asserts alone, then sees one org.testng.Assert
-            // (#3643). Optional, so a runtime with no testng-asserts falls back to the copy here.
+            // org.testng.asserts bundle. It exports its halves of org.testng and
+            // org.testng.internal under the mandatory attribute split=asserts. This bundle
+            // requires it with visibility:=reexport. When it is installed, the framework searches
+            // it before this bundle's own content. Every consumer then sees one org.testng.Assert,
+            // whether it imports org.testng, requires org.testng or uses testng-asserts alone
+            // (#3643). Refresh this bundle after installing it. The requirement is optional, so a
+            // runtime with no testng-asserts falls back to the copy here.
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
                 com.beust.jcommander;version="2.0",
@@ -211,8 +212,15 @@ val testngAssertsSources = configurations.create("testngAssertsSources") {
     }
 }
 
-dependencies {
-    testngAssertsSources("org.testng:testng-asserts:1.0.1")
+// The version is the one mergedJar shades, read from the same resolution, so the sources and
+// javadoc jars cannot drift from the classes when a declaration of testng-asserts changes.
+testngAssertsSources.withDependencies {
+    val shaded = configurations["shadedDependencyFullRuntimeClasspath"].incoming.resolutionResult
+        .allComponents
+        .map { it.id }
+        .filterIsInstance<ModuleComponentIdentifier>()
+        .single { it.group == "org.testng" && it.module == "testng-asserts" }
+    add(project.dependencies.create("org.testng:testng-asserts:${shaded.version}"))
 }
 
 val unpackTestngAssertsSources = tasks.register<Sync>("unpackTestngAssertsSources") {

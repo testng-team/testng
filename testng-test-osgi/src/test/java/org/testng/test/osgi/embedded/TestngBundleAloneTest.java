@@ -18,11 +18,11 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * The TestNG bundle holds the assertions itself (#3771), so a runtime set up for 7.12.0, with no
- * testng-asserts bundle, runs its consumers as before. Its requirement on org.testng.asserts is
- * optional and only wired when the bundle resolves: an assertions bundle installed afterwards is
- * used once the TestNG bundle is refreshed, and the consumers keep working across the switch. The
- * methods run in order and share the framework.
+ * The TestNG bundle holds the assertions itself (#3771). A runtime with no testng-asserts bundle,
+ * but with AssertJ and Byte Buddy, therefore runs its consumers. The requirement on {@code
+ * org.testng.asserts} is optional, and the framework wires it only when the bundle resolves. An
+ * assertions bundle installed afterwards is used once the TestNG bundle is refreshed. The consumers
+ * keep working across the switch. The methods run in order and share the framework.
  */
 public class TestngBundleAloneTest {
   private static final String CONSUMER_CLASS = "testng.osgi.consumer.AssertionsConsumer";

@@ -24,10 +24,11 @@ import org.testng.annotations.Test;
  * GITHUB-3771. A project on the module path that used 7.12.0 keeps its {@code module-info.java}
  * ({@code requires org.testng;}) and its imports.
  *
- * <p>The consumer is a named module compiled here against the jars a build resolves for
- * org.testng:testng (the published jar and its runtime dependencies), then run by TestNG in a child
- * JVM where every one of those jars is a module. A second jar holding classes of {@code org.testng}
- * or {@code org.testng.internal}, as testng-asserts does, fails both steps as a split package.
+ * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
+ * for {@code org.testng:testng}: the published jar and its runtime dependencies. Then TestNG runs
+ * it in a child JVM, with every one of those jars as a module. A second jar with classes of {@code
+ * org.testng} or {@code org.testng.internal}, as testng-asserts has, fails both steps as a split
+ * package.
  */
 public class ModulePathConsumerTest {
 

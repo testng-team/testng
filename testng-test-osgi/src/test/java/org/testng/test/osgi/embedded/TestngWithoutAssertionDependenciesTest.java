@@ -15,10 +15,10 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * The TestNG bundle requires org.testng.asserts and imports AssertJ optionally, so a runtime that
- * uses no TestNG assertion provisions TestNG and JCommander only: no testng-asserts, AssertJ or
- * Byte Buddy. Its consumers resolve and run their tests. An assertion, which delegates to AssertJ,
- * is the first thing to fail there.
+ * The TestNG bundle requires {@code org.testng.asserts} and imports AssertJ optionally. A runtime
+ * that uses no TestNG assertion therefore provisions TestNG and JCommander only. It needs no
+ * testng-asserts, AssertJ or Byte Buddy. Its consumers resolve and run their tests. An assertion,
+ * which delegates to AssertJ, is the first thing to fail there.
  */
 public class TestngWithoutAssertionDependenciesTest {
   private OsgiFramework framework;

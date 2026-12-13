@@ -56,13 +56,20 @@ val baselineClasspath = rootProject.configurations.detachedConfiguration(
 // mergedJar starts from, with the TestNG modules it shades left out.
 val currentClasspath = configurations.named("shadedDependencyFullRuntimeClasspath")
 
-// testng-asserts is left out as well: mergedJar shades its classes, so they are compared in the
-// merged jar itself (#3771).
+// Every module mergedJar shades is left out, testng-asserts included (#3771): its classes are
+// compared in the merged jar itself. mergedJars resolves that set, from the same
+// shadedDependenciesFilter that decides what mergedJar shades, so no second rule is kept here.
+val shadedModules = configurations.named("mergedJars").map { merged ->
+    merged.incoming.resolutionResult.allComponents
+        .map { it.id }
+        .filterIsInstance<ModuleComponentIdentifier>()
+        .map { it.moduleIdentifier }
+        .toSet()
+}
+
 val externalDependencies = currentClasspath.map { classpath ->
     classpath.incoming.artifactView {
-        componentFilter {
-            it is ModuleComponentIdentifier && !(it.group == "org.testng" && it.module == "testng-asserts")
-        }
+        componentFilter { it is ModuleComponentIdentifier && it.moduleIdentifier !in shadedModules.get() }
     }.files
 }
 
