@@ -5,7 +5,7 @@ import org.testng.annotations.Test;
 
 /**
  * Two rows share one method and run at the same time. The fast row returns at once. The slow row
- * ignores interruption and overruns a suite time-out of a few hundred milliseconds.
+ * ignores interruption and overruns the suite time-out.
  */
 public class ParallelMixedDataProviderSample {
 
@@ -19,6 +19,6 @@ public class ParallelMixedDataProviderSample {
     if ("fast".equals(row)) {
       return;
     }
-    IgnoreInterruption.forMillis(2_000);
+    IgnoreInterruption.hold();
   }
 }

@@ -2,21 +2,30 @@ package test.timeout;
 
 import org.testng.annotations.Test;
 
+/**
+ * An {@code invocationTimeOut} bounds the whole run of an {@code invocationCount}, not each
+ * invocation. The budgets keep a wide margin either way, so a slow runner cannot flip a status.
+ */
 public class InvocationTimeOutSampleTest {
 
-  @Test(invocationCount = 5, invocationTimeOut = 2_000)
+  /** Five naps of 50 ms: 250 ms of work under a 5 s budget. */
+  @Test(invocationCount = 5, invocationTimeOut = 5_000)
   public void shouldPass() {
-    try {
-      Thread.sleep(250);
-    } catch (InterruptedException handled) {
-      Thread.currentThread().interrupt();
-    }
+    nap(50);
   }
 
-  @Test(invocationCount = 5, invocationTimeOut = 1_000)
+  /**
+   * Five naps of 250 ms: at least 1,250 ms of work under a 500 ms budget. Each nap alone fits the
+   * budget, so this fails only when the budget covers all the invocations together.
+   */
+  @Test(invocationCount = 5, invocationTimeOut = 500)
   public void shouldFail() {
+    nap(250);
+  }
+
+  private static void nap(long millis) {
     try {
-      Thread.sleep(250);
+      Thread.sleep(millis);
     } catch (InterruptedException handled) {
       Thread.currentThread().interrupt();
     }

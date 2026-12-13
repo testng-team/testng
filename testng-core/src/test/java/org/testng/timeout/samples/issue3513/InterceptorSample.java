@@ -13,6 +13,6 @@ public class InterceptorSample {
 
   @Test
   public void stubborn() {
-    IgnoreInterruption.forMillis(2_000);
+    IgnoreInterruption.hold();
   }
 }

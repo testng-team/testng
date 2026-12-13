@@ -5,3 +5,6 @@ alwaysApply: true
 
 Read `AGENTS.md` in the repository root, and follow the `## Writing` section for every javadoc
 comment, code comment, commit message, issue and pull request you produce. `vale` checks it in CI.
+
+Before you change code or review a pull request, read the acceptance criteria in
+`.github/CONTRIBUTING.md#pull-request-acceptance-criteria`, and apply them.

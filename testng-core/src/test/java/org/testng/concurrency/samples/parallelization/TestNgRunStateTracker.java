@@ -861,6 +861,7 @@ public class TestNgRunStateTracker {
 
   public static void reset() {
     eventLogs.clear();
+    FirstWave.reset();
   }
 
   private static boolean isSuiteLevelEventLog(EventLog eventLog) {
