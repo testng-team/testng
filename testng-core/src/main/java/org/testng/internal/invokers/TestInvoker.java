@@ -1168,6 +1168,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       if (arguments.getTestMethod() instanceof IInvocationStatus) {
         ((IInvocationStatus) arguments.getTestMethod()).setInvokedAt(invokedMethod.getDate());
       }
+      // The result keeps the date of this call. The method keeps the date of its last call only
+      // (GITHUB-3785).
+      testResult.setInvokedAt(invokedMethod.getDate());
 
       Method thisMethod = arguments.getTestMethod().getConstructorOrMethod().requireMethod();
 
