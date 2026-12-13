@@ -136,7 +136,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     }
 
     if (!MethodHelper.isEnabled(
-        testMethod.getConstructorOrMethod().requireMethod(), annotationFinder())) {
+        instance != null ? instance.getClass() : testMethod.getRealClass(),
+        testMethod.getConstructorOrMethod().requireMethod(),
+        annotationFinder())) {
       // return if the method is not enabled. No need to do any more calculations
       return Collections.emptyList();
     }
