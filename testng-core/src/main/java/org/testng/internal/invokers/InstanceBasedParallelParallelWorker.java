@@ -11,13 +11,19 @@ import org.testng.internal.IInstanceIdentity;
 import org.testng.internal.MethodHelper;
 import org.testng.thread.IWorker;
 
+/**
+ * The worker factory for {@code parallel="instances"} with {@code group-by-instances}. It makes one
+ * worker for each test instance, for the methods of that instance in the list. Each worker gets the
+ * parameters of the {@code <test>}, not those of the {@code <class>}. So the before-class and
+ * after-class methods do not get the {@code <class>} parameters (GITHUB-3736).
+ */
 class InstanceBasedParallelParallelWorker extends AbstractParallelWorker {
   @Override
   public List<IWorker<ITestNGMethod>> createWorkers(Arguments arguments) {
     ListMultiMap<Object, ITestNGMethod> lmm = Maps.newSortedListMultiMap();
     for (ITestNGMethod m : arguments.getMethods()) {
-      // Group by the per-instance id rather than the instantiated instance so that a lazy @Factory
-      // instance is not created up-front merely to partition the methods into per-instance workers.
+      // Group by the instance id, not by the instance. So a lazy @Factory instance is not created
+      // only to sort the methods into workers.
       lmm.put(IInstanceIdentity.getInstanceId(m), m);
     }
     List<IWorker<ITestNGMethod>> result = new ArrayList<>();

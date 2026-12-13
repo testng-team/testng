@@ -32,6 +32,7 @@ import org.testng.internal.thread.TestNGThreadFactory;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlSuite;
 
+/** The default {@link IMethodRunner}. */
 public class MethodRunner implements IMethodRunner {
 
   @Override
@@ -44,15 +45,15 @@ public class MethodRunner implements IMethodRunner {
       Iterator<Object @Nullable []> allParamValues,
       boolean skipFailedInvocationCounts) {
     List<ITestResult> result = new ArrayList<>();
-    // The caller keeps this context for the next invocations of the method, so every failure of
-    // this one has to end up in it, the failures of a retry included.
+    // The caller keeps this context for the next invocations of the method. So each failure of
+    // this invocation must go into it, the failures of a retry too.
     FailureContext owner = failure;
     // Read once: the accessor sorts the resolvers, and every row would otherwise re-sort them.
     Collection<IParameterResolver> resolvers = testInvoker.getParameterResolvers();
     int parametersIndex = 0;
     for (Object @Nullable [] next : CollectionUtils.asIterable(allParamValues)) {
       if (next == null) {
-        // skipped value
+        // A null row is a skipped position. It still takes an index.
         parametersIndex++;
         continue;
       }
@@ -65,7 +66,7 @@ public class MethodRunner implements IMethodRunner {
         // A sequential provider still stops at the first row that does not fit.
         throw mismatch;
       } catch (TestNGException resolverFailed) {
-        // A resolver that throws fails this row and the later rows still run.
+        // A resolver that throws fails this row. The later rows still run.
         result.add(
             testInvoker.failRowThatDoesNotFit(arguments.getTestMethod(), row, resolverFailed));
         parametersIndex++;
@@ -97,14 +98,14 @@ public class MethodRunner implements IMethodRunner {
           FailureContext retried =
               testInvoker.retryFailed(tmArguments, retryResults, failure.count.get(), context);
           owner.count.set(retried.count.get());
-          // The rows that follow count in the context of the caller as well. They used to run
-          // with the context of the retry, and their failures were lost for the next invocations.
+          // The rows that follow count in the context of the caller too, not in the context of the
+          // retry. So their failures count for the next invocations.
           failure = owner.withoutInstances();
           result.addAll(retryResults);
         }
 
-        // If we have a failure, skip all the
-        // other invocationCounts
+        // After a failure, cancel the invocations of invocationCount that remain, when the method
+        // or the <test> asks for it.
         result.addAll(
             testInvoker.cancelRemainingInvocations(
                 tmArguments.getTestMethod(),
@@ -140,12 +141,12 @@ public class MethodRunner implements IMethodRunner {
     int parametersIndex = 0;
     for (Object @Nullable [] next : CollectionUtils.asIterable(allParamValues)) {
       if (next == null) {
-        // skipped value
+        // A null row is a skipped position. It still takes an index.
         parametersIndex++;
         continue;
       }
-      // Deferred to the worker: the row is matched, and its owned parameters resolved, on the
-      // thread that will invoke the method, not here where every row would be built at once.
+      // The worker matches the row, and resolves the parameters that a resolver owns. It does so on
+      // the thread that calls the method. Here, all the rows would be built at once.
       Object[] row = next;
       workers.add(
           new TestMethodWithDataProviderMethodWorker(
@@ -165,7 +166,7 @@ public class MethodRunner implements IMethodRunner {
               invocationCount,
               failure.count.get(),
               failure.counter));
-      // testng387: increment the param index in the bag.
+      // Each row takes the next index. See the testng387 test.
       parametersIndex += 1;
     }
 
@@ -182,13 +183,10 @@ public class MethodRunner implements IMethodRunner {
   }
 
   /**
-   * Runs the data-rows on the shared, global {@link ForkJoinPool}. The data-driven test method that
-   * triggers this executes on a worker of that very same pool, so joining the per-row {@link
-   * ForkJoinTask}s makes the calling worker actively help run the still-pending rows
-   * (work-stealing) instead of parking a pooled thread while it waits. That keeps the pool busy -
-   * rather than only {@code (thread-count - number-of-data-driven-tests)} threads - so the
-   * effective parallelism no longer degrades as more data-driven tests are added, and the pool can
-   * never be dead-locked by parked workers. See GITHUB-3242.
+   * Runs the rows on a {@link ForkJoinPool}, such as the global pool. The test method can run on a
+   * worker of the same pool, as with the global pool and a parallel {@code <test>}. Then, while it
+   * waits for the {@link ForkJoinTask} of each row, the worker can run rows that are still waiting.
+   * So the threads that data-driven test methods hold can also do work. See GITHUB-3242.
    */
   private static List<ITestResult> runWithWorkStealing(
       ForkJoinPool pool, List<TestMethodWithDataProviderMethodWorker> workers) {
@@ -196,23 +194,22 @@ public class MethodRunner implements IMethodRunner {
     for (TestMethodWithDataProviderMethodWorker worker : workers) {
       tasks.add(pool.submit(worker));
     }
-    // First, wait for the whole batch to finish. quietlyJoin() blocks (helping via work-stealing)
-    // but never throws, so one failing row cannot stop us waiting for the rest - once this loop
-    // ends every row has completed and none is left running. This mirrors the async path's all-of
-    // semantics. See GITHUB-3242.
+    // First, wait for each row to finish. quietlyJoin() waits, and runs other rows in the meantime,
+    // but does not throw. So a failed row does not stop the wait for the others. After this loop,
+    // no row still runs. The path for the other pools waits for each row too. See GITHUB-3242.
     //
-    // Join the newest row first. The rows sit in this worker's own queue, and the other workers
-    // steal from its oldest end. Joining the oldest row first makes JDK 17's ForkJoinPool remove
-    // it from that end and shift every later row down one slot, during which a worker woken to
-    // steal can see the queue as empty and go back to sleep. Nothing wakes it again, so this
-    // worker ends up running every row on its own. Joining from the newest end never touches the
-    // slots the other workers read. See GITHUB-3440.
+    // Join the newest row first. The rows are in the queue of this worker, and the other workers
+    // take rows from its oldest end. When this worker joins the oldest row first, the ForkJoinPool
+    // of JDK 17 removes it from that end, and moves each later row down one slot. During that
+    // move, a worker that wakes up to take a row can see an empty queue and go back to sleep.
+    // Nothing wakes it again, so this worker runs each row alone. A join from the newest end does
+    // not touch the slots that the other workers read. See GITHUB-3440.
     for (int i = tasks.size() - 1; i >= 0; i--) {
       tasks.get(i).quietlyJoin();
     }
-    // Now that every row has finished, collect the results. join() here only reports an
-    // already-computed outcome: it returns the result, or re-throws the first failure (exactly as
-    // the async path did) without leaving any sibling row still running.
+    // Each row has finished. Collect the results. Here join() only reports the outcome of a
+    // finished row: it returns the result, or throws the failure of the row. No other row still
+    // runs.
     List<ITestResult> results = new ArrayList<>();
     for (ForkJoinTask<List<ITestResult>> task : tasks) {
       results.addAll(task.join());
@@ -221,8 +218,9 @@ public class MethodRunner implements IMethodRunner {
   }
 
   /**
-   * Runs the data-rows on a regular (non {@link ForkJoinPool}) {@link ExecutorService}, i.e. a
-   * dedicated data-provider thread-pool that is distinct from the one running the test methods.
+   * Runs the rows on an {@link ExecutorService} that is not a {@link ForkJoinPool}. Usually this is
+   * the data provider thread pool. It can also be a global pool that a custom {@code
+   * IExecutorServiceFactory} creates.
    */
   private static List<ITestResult> runAsync(
       ExecutorService service, List<TestMethodWithDataProviderMethodWorker> workers) {
@@ -231,7 +229,7 @@ public class MethodRunner implements IMethodRunner {
       all.add(Async.run(worker, service));
     }
 
-    // Wait for the data-rows to finish and then collect their results, preserving submission order.
+    // Wait for the rows to finish. Then collect their results in the order of the rows.
     CompletableFuture<Void> combined = allOf(all.toArray(new CompletableFuture[0]));
     return combined
         .thenApply(
@@ -246,10 +244,10 @@ public class MethodRunner implements IMethodRunner {
   private static ExecutorService getOrCreate(
       boolean reUse, XmlSuite suite, ObjectBag objectBag, IConfiguration configuration) {
     if (reUse && suite.useGlobalThreadPool()) {
-      // Reuse the single common pool that is shared with the regular test-method execution
-      // (normally already created by TestTaskExecutor via the same factory method). Running the
-      // data-rows on it lets the data-driven method worker help execute them via work-stealing
-      // (see runWithWorkStealing) rather than parking and starving the pool. See GITHUB-3242.
+      // Use the global pool. A parallel <test> also runs its test methods on it, and
+      // TestTaskExecutor usually creates it first, with the same factory method. When the pool is a
+      // ForkJoinPool, and the data-driven method runs on a worker of it, that worker runs rows
+      // while it waits. See runWithWorkStealing and GITHUB-3242.
       return (ExecutorService)
           objectBag.createIfRequired(
               ExecutorService.class,
@@ -259,9 +257,9 @@ public class MethodRunner implements IMethodRunner {
                       .createGlobalThreadPool(
                           suite.getThreadCount(), ThreadUtil.THREAD_NAME + "-test"));
     }
-    // Dedicated data-provider pool (shared across the suite when isShareThreadPoolForDataProviders
-    // is set, otherwise per data-driven method). Built through the configured factory so a custom
-    // -threadpoolfactoryclass is honoured here too, matching TestTaskExecutor and ThreadUtil.
+    // The data provider pool. The suite shares one pool when isShareThreadPoolForDataProviders is
+    // set. Otherwise each data-driven method gets its own pool. The configured factory builds it,
+    // so a custom -threadpoolfactoryclass applies here too, as in TestTaskExecutor and ThreadUtil.
     int dataProviderThreadCount = suite.getDataProviderThreadCount();
     Supplier<Object> supplier =
         () ->
