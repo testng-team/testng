@@ -139,6 +139,7 @@ classpath
 clazz
 cli
 closeable
+closeableSource
 cls
 colspan
 combinatorics
@@ -147,6 +148,7 @@ confFail
 config
 configfailurepolicy
 configMethod
+configurableInstance
 configurationAnnotation
 configurers
 confSkip
@@ -176,6 +178,7 @@ doctype
 docType
 doctypes
 dotDefinition
+dph
 dtd
 embeddable
 embedder
@@ -407,6 +410,7 @@ serializer
 setParameters
 sha
 shas
+shutdownNow
 singleThreaded
 skipMessage
 skippedTests
@@ -436,6 +440,7 @@ superset
 supertypes?
 tagName
 targetClass
+targetInstance
 tc
 teardown
 tearDown
@@ -446,6 +451,7 @@ testCls
 testConstructor
 testContext
 testcontext
+testInstance
 testInstances
 testInvoker
 testMethod

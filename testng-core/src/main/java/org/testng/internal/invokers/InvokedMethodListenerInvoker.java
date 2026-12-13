@@ -9,7 +9,8 @@ import org.testng.ITestContext;
 import org.testng.ITestResult;
 
 /**
- * Hides complexity of calling methods of {@link IInvokedMethodListener}.
+ * Calls one method of an {@link IInvokedMethodListener}: {@code beforeInvocation} or {@code
+ * afterInvocation}.
  *
  * @author Ansgar Konermann
  */
@@ -20,13 +21,11 @@ public class InvokedMethodListenerInvoker {
   private final ITestResult m_testResult;
 
   /**
-   * Creates a new invoker instance which can be used to call the specified {@code listenerMethod}
-   * on any number of {@link IInvokedMethodListener}s.
+   * Creates an invoker that calls {@code listenerMethod} on listeners.
    *
-   * @param listenerMethod method which should be called.
-   * @param testResult test result which should be passed to the listener method upon invocation.
-   * @param testContext test context which should be passed to the listener method upon invocation.
-   *     This parameter is only used when calling methods on an {@link IInvokedMethodListener}.
+   * @param listenerMethod the listener method to call.
+   * @param testResult the result to pass to the listener method.
+   * @param testContext the test context to pass to the form of the listener method that takes one.
    */
   public InvokedMethodListenerInvoker(
       InvokedMethodListenerMethod listenerMethod,
@@ -38,16 +37,15 @@ public class InvokedMethodListenerInvoker {
   }
 
   /**
-   * Invokes the given {@code listenerInstance}, calling the method specified in the constructor of
-   * this {@link InvokedMethodListenerInvoker}.
+   * Calls the method that the constructor names on a listener. It calls both forms of that method:
+   * first the form without the test context, then the form with it.
    *
-   * @param listenerInstance the listener instance which should be invoked.
-   * @param invokedMethod the {@link IInvokedMethod} instance which should be passed to the {@link
+   * @param listenerInstance the listener.
+   * @param invokedMethod the call to pass to {@link
    *     IInvokedMethodListener#beforeInvocation(IInvokedMethod, ITestResult)}, {@link
    *     IInvokedMethodListener#afterInvocation(IInvokedMethod, ITestResult)}, {@link
    *     IInvokedMethodListener#beforeInvocation(IInvokedMethod, ITestResult, ITestContext)} or
-   *     {@link IInvokedMethodListener#afterInvocation(IInvokedMethod, ITestResult, ITestContext)}
-   *     method.
+   *     {@link IInvokedMethodListener#afterInvocation(IInvokedMethod, ITestResult, ITestContext)}.
    */
   public void invokeListener(
       IInvokedMethodListener listenerInstance, IInvokedMethod invokedMethod) {
