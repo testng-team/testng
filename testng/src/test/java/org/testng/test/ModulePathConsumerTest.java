@@ -11,9 +11,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.testng.annotations.Test;
@@ -38,6 +40,16 @@ public class ModulePathConsumerTest {
             System.getProperty("testng.modulePath"),
             "the build passes the runtime classpath of org.testng:testng as testng.modulePath");
     Path work = Files.createTempDirectory("module-path-consumer");
+    try {
+      runConsumer(modulePath, work);
+    } finally {
+      // The assertion messages carry the compiler output and the child log, so nothing in the
+      // folder is needed after a failure.
+      deleteRecursively(work);
+    }
+  }
+
+  private static void runConsumer(String modulePath, Path work) throws Exception {
     Path sources = work.resolve("src").resolve(MODULE);
     write(
         sources.resolve("module-info.java"),
@@ -109,6 +121,14 @@ public class ModulePathConsumerTest {
     assertThat(output)
         .contains("RAN IN " + MODULE + " WITH org.testng")
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  private static void deleteRecursively(Path directory) throws IOException {
+    try (Stream<Path> paths = Files.walk(directory)) {
+      for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+        Files.delete(path);
+      }
+    }
   }
 
   private static void write(Path file, String... lines) throws IOException {
