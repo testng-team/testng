@@ -197,6 +197,7 @@ failedTests
 failMessage
 failover
 failsafe
+failureContext
 failureCount
 failure_but_within_successPercentage
 failurePolicy
@@ -219,12 +220,14 @@ getContent
 getObjects
 getters
 grep
+groupMethods
 groupRegexp
 hashCode
 hashcode
 hashmaps
 hasNext
 hhmm
+hookable
 href
 html
 https
@@ -391,6 +394,7 @@ retryAnalyzer
 returnCode
 returnType
 rewraps
+rootCause
 rootClass
 rootNode
 runInfo
@@ -443,6 +447,7 @@ testConstructor
 testContext
 testcontext
 testInstances
+testInvoker
 testMethod
 testMethods
 testName
@@ -455,6 +460,7 @@ testResult
 testsuite
 testsuites
 thirdParameter
+thisMethod
 threadCount
 threadFactory
 threadId
