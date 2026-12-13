@@ -68,9 +68,33 @@ public class Issue3513Test extends SimpleBaseTest {
     IgnoreInterruption.arm();
   }
 
+  /**
+   * The {@code <test>} workers that the current test method started. The holds are static, so no
+   * worker may outlive the method that started it: one that reached {@code hold()} after the
+   * release would wait on the next method's latch.
+   */
+  private final List<TestFinishGate> workers = new CopyOnWriteArrayList<>();
+
   @AfterMethod(alwaysRun = true)
   public void releaseHolds() throws InterruptedException, TimeoutException {
     IgnoreInterruption.releaseAll(DRAIN_MILLIS);
+    try {
+      for (TestFinishGate gate : workers) {
+        gate.await();
+      }
+    } finally {
+      workers.clear();
+    }
+  }
+
+  /**
+   * Registers a listener that tells when every {@code <test>} worker of {@code suite} has ended.
+   */
+  private TestFinishGate track(TestNG testng, XmlSuite suite) {
+    TestFinishGate gate = new TestFinishGate(suite.getTests().size());
+    testng.addListener((ITestNGListener) gate);
+    workers.add(gate);
+    return gate;
   }
 
   @Test(description = "GITHUB-3513")
@@ -229,6 +253,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingStartListener blocking = new BlockingStartListener();
@@ -264,6 +289,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "stubborn-test", StubbornSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingSuccessListener blocking = new BlockingSuccessListener();
@@ -309,6 +335,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "stubborn-test", StubbornSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     BlockingSuccessListener blocking = new BlockingSuccessListener();
@@ -380,6 +407,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     testng.setDataProviderThreadCount(2);
@@ -437,7 +465,7 @@ public class Issue3513Test extends SimpleBaseTest {
     return sb.toString();
   }
 
-  private static Run runParallelSuite(
+  private Run runParallelSuite(
       File outputDir, String slowTestName, Class<?> slowSample, IMethodInterceptor interceptor) {
     XmlSuite suite = createXmlSuite("issue3513");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
@@ -456,8 +484,7 @@ public class Issue3513Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) tla);
     SuiteHolder holder = new SuiteHolder();
     testng.addListener((ITestNGListener) holder);
-    TestFinishGate finished = new TestFinishGate(suite.getTests().size());
-    testng.addListener((ITestNGListener) finished);
+    TestFinishGate finished = track(testng, suite);
     testng.run();
     return new Run(testng, tla, holder.suite, finished);
   }
@@ -503,9 +530,7 @@ public class Issue3513Test extends SimpleBaseTest {
      * sample hands back to TestNG. A late result would be recorded by then.
      */
     private void awaitEveryTestFinished() throws InterruptedException {
-      assertThat(finished.latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
-          .as("every <test> worker ran to its end after the release")
-          .isTrue();
+      finished.await();
     }
   }
 
@@ -523,6 +548,12 @@ public class Issue3513Test extends SimpleBaseTest {
     @Override
     public void onFinish(ITestContext context) {
       latch.countDown();
+    }
+
+    private void await() throws InterruptedException {
+      assertThat(latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
+          .as("every <test> worker ran to its end after the release")
+          .isTrue();
     }
   }
 

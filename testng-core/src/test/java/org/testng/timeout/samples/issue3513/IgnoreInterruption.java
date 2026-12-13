@@ -22,8 +22,17 @@ public final class IgnoreInterruption {
 
   private IgnoreInterruption() {}
 
-  /** Starts a new run: holds that begin from now on wait for the next {@link #releaseAll}. */
-  public static void arm() {
+  /**
+   * Starts a new run: holds that begin from now on wait for the next {@link #releaseAll}.
+   *
+   * @throws IllegalStateException if a hold of the previous run is still in progress: it would wait
+   *     on this run's latch, so one test would end another's hold.
+   */
+  public static synchronized void arm() {
+    int stale = holders.getRegisteredParties() - 1;
+    if (stale != 0) {
+      throw new IllegalStateException(stale + " hold(s) of the previous run still in progress");
+    }
     release = new CountDownLatch(1);
   }
 
