@@ -82,6 +82,10 @@ public class TimeOutTest extends BaseTest {
     run();
     verifyPassedTests("shouldPass");
     verifyFailedTests("shouldFail");
+    assertThat(getFailedTests().get("shouldFail"))
+        .singleElement()
+        .extracting(ITestResult::getThrowable)
+        .isInstanceOf(ThreadTimeoutException.class);
   }
 
   @Test
