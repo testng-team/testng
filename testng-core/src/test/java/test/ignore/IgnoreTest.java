@@ -9,6 +9,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Ignore;
 import org.testng.annotations.Test;
 import test.InvokedMethodListener;
+import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.ignore.ignorePackage.IgnorePackageSample;
 import test.ignore.ignorePackage.subPackage.SubPackageSample;
@@ -16,6 +17,10 @@ import test.ignore.issue2396.FirstTest;
 import test.ignore.issue2613.LocalClassListener;
 import test.ignore.issue2613.SampleTestClassWithEnabledDisabledIgnoredTestMethods;
 import test.ignore.issue2613.SampleTestClassWithEnabledIgnoredTestMethods;
+import test.ignore.issue2868.IgnoredSiblingOneSample;
+import test.ignore.issue2868.IgnoredSiblingTwoSample;
+import test.ignore.issue2868.RunnerSiblingOneSample;
+import test.ignore.issue2868.RunnerSiblingTwoSample;
 
 public class IgnoreTest extends SimpleBaseTest {
 
@@ -92,6 +97,26 @@ public class IgnoreTest extends SimpleBaseTest {
   public void test_parent_class_tests_ignored_when_ignored_at_child() {
     InvokedMethodListener listener = runTest(ChildClassTestSample.class);
     assertThat(listener.getInvokedMethods()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-2868", dataProvider = "siblingOrders")
+  public void class_ignore_on_one_sibling_leaves_the_other_sibling_untouched(
+      Class<?> first, Class<?> second, Class<?> runner) {
+    InvokedMethodNameListener listener = run(first, second);
+    // Only an instance of the non-ignored sibling may invoke the inherited test method. The
+    // inherited method belongs to the shared parent, so the instances are what tell the
+    // siblings apart.
+    assertThat(listener.getTestInstances()).extracting(Object::getClass).containsExactly(runner);
+  }
+
+  @DataProvider
+  public Object[][] siblingOrders() {
+    return new Object[][] {
+      // The class carrying @Ignore is handed to TestNG first.
+      {IgnoredSiblingOneSample.class, RunnerSiblingOneSample.class, RunnerSiblingOneSample.class},
+      // The class carrying @Ignore is handed to TestNG second.
+      {RunnerSiblingTwoSample.class, IgnoredSiblingTwoSample.class, RunnerSiblingTwoSample.class}
+    };
   }
 
   @Test(description = "GITHUB-2396")

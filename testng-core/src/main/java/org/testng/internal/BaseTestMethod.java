@@ -1,5 +1,6 @@
 package org.testng.internal;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -680,15 +681,8 @@ public abstract class BaseTestMethod
    * @param annotationClass the type of the annotation to read, for example {@code ITestAnnotation}.
    */
   protected void initGroups(Class<? extends ITestOrConfiguration> annotationClass) {
-    ITestOrConfiguration annotation =
-        getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
-    Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
-    if (isInstanceInstantiated()) {
-      Object object = getInstance();
-      if (object != null) {
-        clazz = object.getClass();
-      }
-    }
+    Class<?> clazz = runningClass();
+    ITestOrConfiguration annotation = findAnnotationForRunningClass(annotationClass, clazz);
     // When the lazy @Factory instance does not exist yet, keep the declaring class. Only a
     // constructor factory makes lazy instances, and it creates exactly that class. So there is no
     // need to create the instance to read its class.
@@ -701,6 +695,30 @@ public abstract class BaseTestMethod
             null != classAnnotation ? classAnnotation.getGroups() : null));
 
     initRestOfGroupDependencies(annotationClass);
+  }
+
+  // The class that runs this method: the instance's class when TestNG holds an instance, the
+  // declaring class otherwise.
+  private Class<?> runningClass() {
+    Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
+    if (isInstanceInstantiated()) {
+      Object object = getInstance();
+      if (object != null) {
+        clazz = object.getClass();
+      }
+    }
+    return clazz;
+  }
+
+  // Reads the annotation for the class that runs the method, so a class-level annotation of that
+  // class reaches it and the annotation transformers answer once per class.
+  private @Nullable ITestOrConfiguration findAnnotationForRunningClass(
+      Class<? extends ITestOrConfiguration> annotationClass, Class<?> clazz) {
+    Method method = getConstructorOrMethod().getMethod();
+    if (method != null) {
+      return getAnnotationFinder().findAnnotation(clazz, method, annotationClass);
+    }
+    return getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
   }
 
   /**
@@ -724,7 +742,7 @@ public abstract class BaseTestMethod
       Class<? extends ITestOrConfiguration> annotationClass, String @Nullable [] groups) {
     if (groups == null || groups.length == 0) {
       ITestOrConfiguration annotation =
-          getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
+          findAnnotationForRunningClass(annotationClass, runningClass());
       groups = null != annotation ? annotation.getGroups() : null;
     }
     return groups;
@@ -735,7 +753,7 @@ public abstract class BaseTestMethod
     // Find the groups that this method depends on
     //
     ITestOrConfiguration annotation =
-        getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
+        findAnnotationForRunningClass(annotationClass, runningClass());
     ITestOrConfiguration classAnnotation =
         getAnnotationFinder()
             .findAnnotation(getConstructorOrMethod().getDeclaringClass(), annotationClass);

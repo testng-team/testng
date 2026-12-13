@@ -175,7 +175,14 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
       annotation = AnnotationHelper.getAnnotationFromClass(testClass, a);
     }
     return findAnnotation(
-        testClass, annotation, annotationClass, null, null, m, new Pair<>(annotation, m), null);
+        testClass,
+        annotation,
+        annotationClass,
+        testClass,
+        null,
+        m,
+        new Pair<>(annotation, m),
+        testClass);
   }
 
   @Override
@@ -320,9 +327,18 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
       return null;
     }
 
+    // The same reflected method or constructor can be looked up for several classes, for
+    // example an inherited test method read once per subclass. A transformer such as
+    // IgnoreListener answers with the class it was handed, so a cached value keyed by the
+    // method alone would leak the answer of the first class to every other class. Key the
+    // cache by the class the lookup is about as well: the viewed class when one was given,
+    // and the test class otherwise.
+    Class<?> contextClass = whichClass != null ? whichClass : testClass;
+    String cacheKey =
+        new Pair<>(p.toString(), contextClass == null ? "" : contextClass.getName()).toString();
     IAnnotation result =
         m_annotations.computeIfAbsent(
-            p.toString(),
+            cacheKey,
             key -> {
               IAnnotation obj = m_tagFactory.createTag(cls, testMethod, a, annotationClass);
               transform(obj, testClass, testConstructor, testMethod, whichClass);

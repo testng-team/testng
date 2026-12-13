@@ -1679,6 +1679,7 @@ test.hook.HookableTest#tesFailuresFromCallbackInvocationSkipsCanBeDisabledViaJVM
 test.hook.issue2251.IssueTest#runTest	PASS 1
 test.hook.issue2257.IssueTest#ensureConfigurationsCanBeRetriedViaCallBacks	PASS 1
 test.hook.issue2266.IssueTest#ensureTestsCanBeRetriedViaCallBacks	PASS 1
+test.ignore.IgnoreTest#class_ignore_on_one_sibling_leaves_the_other_sibling_untouched	PASS 2
 test.ignore.IgnoreTest#each_ignore_annotation_contributes_its_reason_once	PASS 4
 test.ignore.IgnoreTest#ignore_class_should_not_ignore_nested_class	PASS 1
 test.ignore.IgnoreTest#ignore_class_should_not_run_tests	PASS 1
