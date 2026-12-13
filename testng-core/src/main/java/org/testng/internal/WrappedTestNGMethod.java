@@ -408,6 +408,22 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
     return testNGMethod.findMethodParameters(test);
   }
 
+  /**
+   * @param test the {@code <test>} that runs this method.
+   * @return the parameters for the class configuration methods that run around the wrapped method,
+   *     as {@link BaseTestMethod#findClassParameters(XmlTest)} finds them. For a method of another
+   *     type, those that {@link #findMethodParameters(XmlTest)} finds.
+   */
+  public Map<String, String> findClassParameters(XmlTest test) {
+    if (testNGMethod instanceof BaseTestMethod) {
+      return ((BaseTestMethod) testNGMethod).findClassParameters(test);
+    }
+    if (testNGMethod instanceof WrappedTestNGMethod) {
+      return ((WrappedTestNGMethod) testNGMethod).findClassParameters(test);
+    }
+    return testNGMethod.findMethodParameters(test);
+  }
+
   @Override
   public String getQualifiedName() {
     return testNGMethod.getQualifiedName();

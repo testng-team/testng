@@ -32,12 +32,17 @@ class InstanceBasedParallelParallelWorker extends AbstractParallelWorker {
     IConfigInvoker configInvoker = invoker.getConfigInvoker();
     for (Map.Entry<Object, List<ITestNGMethod>> es : lmm.entrySet()) {
       List<IMethodInstance> methodInstances = MethodHelper.methodsToMethodInstances(es.getValue());
+      // The methods of one instance belong to one class. As in ClassBasedParallelWorker, the first
+      // method gives the parameters of its <class> tag to the class configuration methods.
+      Map<String, String> parameters =
+          TestNgMethodUtils.findClassParameters(
+              es.getValue().get(0), arguments.getTestContext().getCurrentXmlTest());
       TestMethodWorker tmw =
           new TestMethodWorker(
               testInvoker,
               configInvoker,
               methodInstances,
-              arguments.getTestContext().getCurrentXmlTest().getAllParameters(),
+              parameters,
               arguments.getConfigMethods(),
               arguments.getClassMethodMap(),
               arguments.getTestContext(),
