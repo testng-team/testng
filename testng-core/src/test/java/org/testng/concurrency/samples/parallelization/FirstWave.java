@@ -1,10 +1,16 @@
 package org.testng.concurrency.samples.parallelization;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.testng.annotations.Factory;
+import org.testng.xml.XmlClass;
+import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 
 /**
  * Holds the first wave of a parallel run until all of its members have started.
@@ -14,37 +20,37 @@ import java.util.concurrent.atomic.AtomicInteger;
  * thread scheduler of the machine decides when each worker starts. GITHUB-3306 shows starts spread
  * over more than 800 ms on CI runners.
  *
- * <p>A scenario declares the size of each first wave before the run. {@link TestNgRunStateListener}
- * then logs each start event through this class. The first {@code N} arrivals wait until all {@code
- * N} have arrived. No member of the wave can log a later event before the last member logs its
- * start, so the first {@code N} events are the {@code N} start events on every machine.
+ * <p>A scenario declares its first waves before the run, usually with {@link
+ * #expectFirstWaves(XmlSuite...)}, which derives them from the configuration. {@link
+ * TestNgRunStateListener} then logs each start event through this class. The first {@code N}
+ * arrivals wait until all {@code N} have arrived. No member of the wave can log a later event
+ * before the last member logs its start, so the first {@code N} events are the {@code N} start
+ * events on every machine.
  *
- * <p>Suites also have a refill rule. When a suite finishes, the verification expects the pool to be
- * full again before another suite finishes, unless no suite is left to start. A delay cannot make
- * this true either, because two suites can finish within a few milliseconds. {@link #finishSuite}
- * makes a suite wait to log its finish event until the pool is full again.
+ * <p>This class only holds the first wave. It does not control the order of the later start and
+ * finish events, so the verifications check those events for every order that TestNG can produce.
  *
  * <p>If TestNG starts fewer members at the same time than declared, a wait times out and this class
- * records it. The verification then fails with an explicit message. So a wave removes the
- * dependency on the thread scheduler, but it does not hide a loss of parallelism.
+ * records it. The first timeout also opens the wave for good, so the later members do not wait
+ * again. The verification then fails with an explicit message. So a wave removes the dependency on
+ * the thread scheduler, but it does not hide a loss of parallelism.
  */
 public final class FirstWave {
 
   /** The default time that a member waits for the other members of its wave. */
   public static final long DEFAULT_TIMEOUT_SECONDS = 30;
 
-  private static volatile long timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
+  private static final String SUITES = "<suites>";
 
   private static final Map<String, Wave> WAVES = new ConcurrentHashMap<>();
 
-  private static volatile SuitePool suitePool;
+  private static volatile long timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
 
   private FirstWave() {}
 
   /** Removes all the declared waves. {@link TestNgRunStateTracker#reset()} calls this method. */
   static void reset() {
     WAVES.clear();
-    suitePool = null;
     timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
   }
 
@@ -64,31 +70,56 @@ public final class FirstWave {
     return timeoutSeconds;
   }
 
-  /** Declares that the first {@code size} test methods of a {@code <test>} start together. */
-  public static void expectTestMethods(String suiteName, String testName, int size) {
-    if (size < 1) {
-      throw new IllegalArgumentException("A wave has at least one member: " + size);
-    }
-    String key = key(suiteName, testName);
-    if (WAVES.putIfAbsent(key, new Wave(size)) != null) {
-      throw new IllegalStateException("The wave is already declared: " + key);
+  /**
+   * Declares the first wave of each {@code <test>} that runs its methods in parallel.
+   *
+   * <p>The size of a wave is the smaller of two numbers from the configuration: the thread count of
+   * the {@code <test>}, and the number of test methods of its classes, one per instance that a
+   * factory creates. Data provider rows do not count, because the rows of one method run on the
+   * thread of that method.
+   */
+  public static void expectFirstWaves(XmlSuite... suites) {
+    for (XmlSuite suite : suites) {
+      for (XmlTest test : suite.getTests()) {
+        if (test.getParallel() != XmlSuite.ParallelMode.METHODS) {
+          continue;
+        }
+        int testMethods = 0;
+        for (XmlClass xmlClass : test.getXmlClasses()) {
+          testMethods += testMethodInstances(xmlClass.getSupportClass(), test);
+        }
+        expectTestMethods(
+            suite.getName(), test.getName(), Math.min(test.getThreadCount(), testMethods));
+      }
     }
   }
 
   /**
-   * Declares that {@code suiteCount} suites run on a pool of {@code poolSize} threads. The first
-   * {@code min(poolSize, suiteCount)} suites start together, and the pool is full again before the
-   * next suite finishes.
+   * Declares the first wave of each {@code <test>}, as {@link #expectFirstWaves(XmlSuite...)} does,
+   * and the first wave of suites when they run on a pool of {@code suiteThreadPoolSize} threads.
+   */
+  public static void expectFirstWaves(int suiteThreadPoolSize, XmlSuite... suites) {
+    expectFirstWaves(suites);
+    if (suiteThreadPoolSize > 1) {
+      expectSuites(suiteThreadPoolSize, suites.length);
+    }
+  }
+
+  /** Declares that the first {@code size} test methods of a {@code <test>} start together. */
+  public static void expectTestMethods(String suiteName, String testName, int size) {
+    declare(key(suiteName, testName), size);
+  }
+
+  /**
+   * Declares that {@code suiteCount} suites run on a pool of {@code poolSize} threads, so that the
+   * first {@code min(poolSize, suiteCount)} suites start together.
    */
   public static void expectSuites(int poolSize, int suiteCount) {
     if (poolSize < 1 || suiteCount < 1) {
       throw new IllegalArgumentException(
           "A suite pool has at least one thread and one suite: " + poolSize + ", " + suiteCount);
     }
-    if (suitePool != null) {
-      throw new IllegalStateException("The suite pool is already declared");
-    }
-    suitePool = new SuitePool(poolSize, suiteCount);
+    declare(SUITES, Math.min(poolSize, suiteCount));
   }
 
   /**
@@ -97,8 +128,48 @@ public final class FirstWave {
    * @return {@code false} when no wave is declared for the {@code <test>}
    */
   static boolean startTestMethod(String suiteName, String testName, Runnable logStartEvent) {
+    return start(key(suiteName, testName), logStartEvent);
+  }
+
+  /**
+   * Logs the start event of a suite, then waits for the first wave of suites if one is declared.
+   */
+  static void startSuite(Runnable logStartEvent) {
+    start(SUITES, logStartEvent);
+  }
+
+  /** Returns the declared size of the first wave of a {@code <test>}, or -1 when none is. */
+  public static int testMethodsSize(String suiteName, String testName) {
+    return size(key(suiteName, testName));
+  }
+
+  /** Returns {@code true} when a member of the wave of a {@code <test>} stopped waiting. */
+  public static boolean testMethodsTimedOut(String suiteName, String testName) {
+    return timedOut(key(suiteName, testName));
+  }
+
+  /** Returns the declared size of the first wave of suites, or -1 when none is. */
+  public static int suitesSize() {
+    return size(SUITES);
+  }
+
+  /** Returns {@code true} when a member of the wave of suites stopped waiting. */
+  public static boolean suitesTimedOut() {
+    return timedOut(SUITES);
+  }
+
+  private static void declare(String key, int size) {
+    if (size < 1) {
+      throw new IllegalArgumentException("A wave has at least one member: " + key + ", " + size);
+    }
+    if (WAVES.putIfAbsent(key, new Wave(size)) != null) {
+      throw new IllegalStateException("The wave is already declared: " + key);
+    }
+  }
+
+  private static boolean start(String key, Runnable logStartEvent) {
     logStartEvent.run();
-    Wave wave = WAVES.get(key(suiteName, testName));
+    Wave wave = WAVES.get(key);
     if (wave == null) {
       return false;
     }
@@ -106,57 +177,86 @@ public final class FirstWave {
     return true;
   }
 
-  /**
-   * Logs the start event of a suite, then waits for the first wave of suites if one is declared.
-   */
-  static void startSuite(Runnable logStartEvent) {
-    SuitePool pool = suitePool;
-    if (pool == null) {
-      logStartEvent.run();
-      return;
-    }
-    pool.start(logStartEvent);
-  }
-
-  /**
-   * Logs the finish event of a suite. When a suite pool is declared, waits first until the pool is
-   * full again or no suite is left to start.
-   */
-  static void finishSuite(Runnable logFinishEvent) {
-    SuitePool pool = suitePool;
-    if (pool == null) {
-      logFinishEvent.run();
-      return;
-    }
-    pool.finish(logFinishEvent);
-  }
-
-  /** Returns the declared size of the first wave of a {@code <test>}, or -1 when none is. */
-  public static int testMethodsSize(String suiteName, String testName) {
-    Wave wave = WAVES.get(key(suiteName, testName));
+  private static int size(String key) {
+    Wave wave = WAVES.get(key);
     return wave == null ? -1 : wave.size;
   }
 
-  /** Returns {@code true} when a member of the wave of a {@code <test>} stopped waiting. */
-  public static boolean testMethodsTimedOut(String suiteName, String testName) {
-    Wave wave = WAVES.get(key(suiteName, testName));
+  private static boolean timedOut(String key) {
+    Wave wave = WAVES.get(key);
     return wave != null && wave.timedOut;
-  }
-
-  /** Returns the declared size of the first wave of suites, or -1 when none is. */
-  public static int suitesSize() {
-    SuitePool pool = suitePool;
-    return pool == null ? -1 : pool.firstWave.size;
-  }
-
-  /** Returns {@code true} when a starting or a finishing suite stopped waiting. */
-  public static boolean suitesTimedOut() {
-    SuitePool pool = suitePool;
-    return pool != null && (pool.timedOut || pool.firstWave.timedOut);
   }
 
   private static String key(String suiteName, String testName) {
     return suiteName + "/" + testName;
+  }
+
+  // Counts the test methods that a class adds to a <test>, one per instance.
+  private static int testMethodInstances(Class<?> testClass, XmlTest test) {
+    Method factoryMethod = factoryMethod(testClass);
+    if (factoryMethod != null) {
+      int count = 0;
+      for (Object instance : invokeFactory(testClass, factoryMethod)) {
+        count += BaseParallelizationTest.getDeclaredTestMethods(instance.getClass()).size();
+      }
+      return count;
+    }
+    int testMethods = BaseParallelizationTest.getDeclaredTestMethods(testClass).size();
+    if (hasFactoryConstructor(testClass)) {
+      return testMethods * factoryRows(testClass, test);
+    }
+    return testMethods;
+  }
+
+  private static Method factoryMethod(Class<?> testClass) {
+    for (Method method : testClass.getDeclaredMethods()) {
+      if (method.isAnnotationPresent(Factory.class)) {
+        return method;
+      }
+    }
+    return null;
+  }
+
+  private static boolean hasFactoryConstructor(Class<?> testClass) {
+    for (Constructor<?> constructor : testClass.getDeclaredConstructors()) {
+      if (constructor.isAnnotationPresent(Factory.class)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static Object[] invokeFactory(Class<?> factoryClass, Method factoryMethod) {
+    try {
+      factoryMethod.setAccessible(true);
+      Object target =
+          java.lang.reflect.Modifier.isStatic(factoryMethod.getModifiers())
+              ? null
+              : factoryClass.getDeclaredConstructor().newInstance();
+      return (Object[]) factoryMethod.invoke(target);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("Cannot count the instances of " + factoryClass, e);
+    }
+  }
+
+  // The factory data providers of the samples read their rows from the "dataProviderParam"
+  // parameter: "rowOne,rowTwo", or "<class name>(rowOne,rowTwo)" for each class. See addParams.
+  private static int factoryRows(Class<?> testClass, XmlTest test) {
+    String param = test.getAllParameters().get("dataProviderParam");
+    if (param == null) {
+      throw new IllegalStateException(
+          "No dataProviderParam parameter for the factory of "
+              + testClass.getSimpleName()
+              + " in test "
+              + test.getName()
+              + ": call addParams before FirstWave.expectFirstWaves");
+    }
+    String pattern = testClass.getSimpleName() + "(";
+    int start = param.indexOf(pattern);
+    // Without the pattern, the data provider reads the whole parameter as its rows.
+    String rows =
+        start < 0 ? param : param.substring(start + pattern.length(), param.indexOf(')', start));
+    return rows.split(",", -1).length;
   }
 
   private static final class Wave {
@@ -176,61 +276,20 @@ public final class FirstWave {
         return;
       }
       latch.countDown();
+      boolean complete;
       try {
-        if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
-          timedOut = true;
-        }
+        complete = latch.await(timeoutSeconds, TimeUnit.SECONDS);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
+        complete = false;
+      }
+      if (!complete) {
         timedOut = true;
-      }
-    }
-  }
-
-  private static final class SuitePool {
-    private final int poolSize;
-    private final int suiteCount;
-    private final Wave firstWave;
-    private int started;
-    private int finished;
-    private volatile boolean timedOut;
-
-    private SuitePool(int poolSize, int suiteCount) {
-      this.poolSize = poolSize;
-      this.suiteCount = suiteCount;
-      this.firstWave = new Wave(Math.min(poolSize, suiteCount));
-    }
-
-    private void start(Runnable logStartEvent) {
-      synchronized (this) {
-        logStartEvent.run();
-        started++;
-        notifyAll();
-      }
-      // Outside the lock: a member of the first wave must not stop the others from starting.
-      firstWave.arrive();
-    }
-
-    private synchronized void finish(Runnable logFinishEvent) {
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
-      // The finish event that empties a slot must come after the start event that refills the
-      // previous one. Otherwise, two finish events in a row leave the pool short.
-      while (started - finished < poolSize && started < suiteCount) {
-        long remaining = deadline - System.nanoTime();
-        if (remaining <= 0) {
-          timedOut = true;
-          break;
-        }
-        try {
-          TimeUnit.NANOSECONDS.timedWait(this, remaining);
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-          timedOut = true;
-          break;
+        // Open the wave for good: the later members do not wait for the timeout again.
+        while (latch.getCount() > 0) {
+          latch.countDown();
         }
       }
-      logFinishEvent.run();
-      finished++;
     }
   }
 }

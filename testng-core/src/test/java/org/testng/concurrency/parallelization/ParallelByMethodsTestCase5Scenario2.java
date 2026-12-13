@@ -194,9 +194,7 @@ public class ParallelByMethodsTestCase5Scenario2 extends BaseParallelizationTest
             + ". Thread count: 20");
 
     // The positional verifications need the first wave of each run to start together.
-    FirstWave.expectTestMethods(SUITE_A, SUITE_A_TEST_A, 10);
-    FirstWave.expectTestMethods(SUITE_B, SUITE_B_TEST_A, 3);
-    FirstWave.expectTestMethods(SUITE_B, SUITE_B_TEST_B, 20);
+    FirstWave.expectFirstWaves(suiteOne, suiteTwo);
 
     tng.run();
 

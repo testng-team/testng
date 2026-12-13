@@ -1,7 +1,6 @@
 package org.testng.concurrency.samples.parallelization;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 import static org.testng.concurrency.samples.parallelization.TestNgRunStateTracker.EventInfo.CLASS_NAME;
 import static org.testng.concurrency.samples.parallelization.TestNgRunStateTracker.EventInfo.METHOD_NAME;
 import static org.testng.concurrency.samples.parallelization.TestNgRunStateTracker.EventInfo.SUITE_NAME;
@@ -634,6 +633,7 @@ public class BaseParallelizationTest extends SimpleBaseTest {
               "The first block of test method events " + "should all have different thread IDs")
           .isNull();
 
+      verifyExpectedMethod(classAndMethodName, expectedInvocationCounts);
       methodsExecuting.put(classAndMethodName, eventLog);
       executingMethodThreadIds.put(classAndMethodName, eventLog.getThreadId());
       allThreadIds.add(eventLog.getThreadId());
@@ -685,6 +685,7 @@ public class BaseParallelizationTest extends SimpleBaseTest {
             .isTrue();
 
         if (methodsExecuting.get(classAndMethodName) == null) {
+          verifyExpectedMethod(classAndMethodName, expectedInvocationCounts);
           assertThat(methodsExecuting.size() < threadCount)
               .withFailMessage(
                   "The current event log is a test method start "
@@ -769,19 +770,37 @@ public class BaseParallelizationTest extends SimpleBaseTest {
       }
     }
 
-    for (Map.Entry<String, Integer> invocations : methodInvocationsCounts.entrySet()) {
-      String classAndMethodName = invocations.getKey();
-      assertThat(methodPassCounts.getOrDefault(classAndMethodName, 0))
+    // Every expected method must have run all its invocations, including a method that never
+    // started.
+    for (Map.Entry<String, Integer> expected : expectedInvocationCounts.entrySet()) {
+      String classAndMethodName = expected.getKey();
+      int starts = methodInvocationsCounts.getOrDefault(classAndMethodName, 0);
+      int passes = methodPassCounts.getOrDefault(classAndMethodName, 0);
+      assertThat(starts == expected.getValue() && passes == expected.getValue())
           .withFailMessage(
               "Method '"
                   + classAndMethodName
-                  + "' is expected to pass "
-                  + expectedInvocationCounts.get(classAndMethodName)
+                  + "' is expected to start and pass "
+                  + expected.getValue()
                   + " times, but event logs show "
-                  + methodPassCounts.getOrDefault(classAndMethodName, 0)
+                  + starts
+                  + " start event logs and "
+                  + passes
                   + " test method pass event logs")
-          .isEqualTo(expectedInvocationCounts.get(classAndMethodName));
+          .isTrue();
     }
+  }
+
+  // Verify that a method of a non-parallel data provider test is one that the scenario expects.
+  private static void verifyExpectedMethod(
+      String classAndMethodName, Map<String, Integer> expectedInvocationCounts) {
+    assertThat(expectedInvocationCounts)
+        .withFailMessage(
+            "Found event logs for method '"
+                + classAndMethodName
+                + "', which the scenario does not expect: "
+                + expectedInvocationCounts.keySet())
+        .containsKey(classAndMethodName);
   }
 
   // Verify that the scenario declared the first wave that the positional read expects, and that
@@ -806,7 +825,7 @@ public class BaseParallelizationTest extends SimpleBaseTest {
         .isFalse();
     assertThat(FirstWave.testMethodsSize(suiteName, testName))
         .withFailMessage(
-            "Call FirstWave.expectTestMethods(\""
+            "Call FirstWave.expectFirstWaves(suites) or FirstWave.expectTestMethods(\""
                 + suiteName
                 + "\", \""
                 + testName
@@ -825,19 +844,39 @@ public class BaseParallelizationTest extends SimpleBaseTest {
         .withFailMessage(
             "TestNG did not start "
                 + offset
-                + " suites at the same time, or did not start the next suite when one finished: a"
-                + " suite waited "
+                + " suites at the same time: the first wave waited "
                 + FirstWave.timeoutSeconds()
-                + " s")
+                + " s for its last member")
         .isFalse();
     assertThat(FirstWave.suitesSize())
         .withFailMessage(
-            "Call FirstWave.expectSuites(poolSize, suiteCount) before the run, with a first wave of "
+            "Call FirstWave.expectFirstWaves(suiteThreadPoolSize, suites) before the run, for a first wave of "
                 + offset
                 + " suites. Without a declared first wave, the order of the first "
                 + offset
                 + " events depends on the thread scheduler (GITHUB-3306)")
         .isEqualTo(offset);
+  }
+
+  // Return the expected invocation counts of the methods that the specified test classes declare.
+  // A scenario keeps one map for all its tests, and the verification of one test needs its own
+  // methods only.
+  public static Map<String, Integer> expectedInvocationCountsFor(
+      Map<String, Integer> expectedInvocationCounts, Class<?>... testClasses) {
+    Map<String, Integer> result = new HashMap<>();
+    for (Class<?> testClass : testClasses) {
+      String prefix = testClass.getCanonicalName() + ".";
+      int before = result.size();
+      for (Map.Entry<String, Integer> entry : expectedInvocationCounts.entrySet()) {
+        if (entry.getKey().startsWith(prefix) && entry.getKey().indexOf('.', prefix.length()) < 0) {
+          result.put(entry.getKey(), entry.getValue());
+        }
+      }
+      assertThat(result.size())
+          .withFailMessage("No expected invocation counts for the methods of " + testClass)
+          .isGreaterThan(before);
+    }
+    return result;
   }
 
   // Verify that the specified test method listener onTestStart event logs execute simultaneously in
@@ -1041,21 +1080,25 @@ public class BaseParallelizationTest extends SimpleBaseTest {
         executingSuiteThreadIds.add(eventLog.getThreadId());
       }
 
+      // After the first wave, the verification does not expect an order of the later start and
+      // finish events. TestNG does not promise when a free thread takes the next suite, so the
+      // checks below hold for every order: the pool limit, one execution per suite, and the
+      // thread of each suite (GITHUB-3306).
       for (int i = offset; i < suiteLevelEventLogs.size(); i++) {
 
         EventLog eventLog = suiteLevelEventLogs.get(i);
         String suiteName = (String) eventLog.getData(SUITE_NAME);
 
         if (eventLog.getEvent() == LISTENER_SUITE_START) {
-          if (suitesExecuting.keySet().size() == threadPoolSize) {
-            fail(
-                "The thread pool size is "
-                    + threadPoolSize
-                    + ", so there should be no more than "
-                    + threadPoolSize
-                    + " suites executing at the same time: "
-                    + suiteLevelEventLogs);
-          }
+          assertThat(suitesExecuting.size())
+              .withFailMessage(
+                  "The thread pool size is "
+                      + threadPoolSize
+                      + ", so there should be no more than "
+                      + threadPoolSize
+                      + " suites executing at the same time: "
+                      + suiteLevelEventLogs)
+              .isLessThan(threadPoolSize);
 
           assertThat(
                   suitesExecuting.get(suiteName) != null || suitesCompleted.get(suiteName) != null)
@@ -1068,30 +1111,6 @@ public class BaseParallelizationTest extends SimpleBaseTest {
 
           suitesExecuting.put(suiteName, eventLog);
           executingSuiteThreadIds.add(eventLog.getThreadId());
-
-          if (!suitesCompleted.isEmpty()) {
-            EventLog priorEventLog = suiteLevelEventLogs.get(i - 1);
-
-            assertThat(priorEventLog.getEvent())
-                .withFailMessage(
-                    "When suites are executing in "
-                        + "parallel and a new suite begins execution when the active thread count was last "
-                        + "known to be equal to the maximum thread pool size, the previously logged suite "
-                        + "level event should be a suite listener onFinish event.")
-                .isEqualTo(LISTENER_SUITE_FINISH);
-          }
-        }
-
-        if (suitesExecuting.keySet().size() < threadPoolSize
-            && suiteLevelEventLogs.size() - i + 1 > threadPoolSize) {
-          fail(
-              "The thread pool size is "
-                  + threadPoolSize
-                  + ", so there should be at least "
-                  + threadPoolSize
-                  + " suites executing at the same time unless there are no suites left to "
-                  + "queue and the final block of suites is currently in execution: "
-                  + suiteLevelEventLogs);
         }
 
         if (eventLog.getEvent() == LISTENER_SUITE_FINISH) {
@@ -1113,6 +1132,17 @@ public class BaseParallelizationTest extends SimpleBaseTest {
           suitesCompleted.put((String) eventLog.getData(SUITE_NAME), eventLog);
         }
       }
+
+      assertThat(suitesExecuting)
+          .withFailMessage(
+              "Every suite that starts should finish. Suites without a finish event: "
+                  + suitesExecuting.keySet())
+          .isEmpty();
+      assertThat(suitesCompleted)
+          .withFailMessage(
+              "Each suite should have exactly one start and one finish event: "
+                  + suiteLevelEventLogs)
+          .hasSize(suiteLevelEventLogs.size() / 2);
     }
   }
 

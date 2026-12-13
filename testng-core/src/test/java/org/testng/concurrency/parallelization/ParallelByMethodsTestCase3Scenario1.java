@@ -124,7 +124,7 @@ public class ParallelByMethodsTestCase3Scenario1 extends BaseParallelizationTest
             + ". Thread count: 15");
 
     // The positional verifications need the first wave of each run to start together.
-    FirstWave.expectTestMethods(SUITE, TEST, 5);
+    FirstWave.expectFirstWaves(suite);
 
     tng.run();
 
@@ -249,7 +249,13 @@ public class ParallelByMethodsTestCase3Scenario1 extends BaseParallelizationTest
   @Test
   public void verifyThatTestMethodsRunInParallelThreads() {
     verifyParallelTestMethodsWithNonParallelDataProvider(
-        getTestMethodLevelEventLogsForTest(SUITE, TEST), TEST, expectedInvocationCounts, 5, 5);
+        getTestMethodLevelEventLogsForTest(SUITE, TEST),
+        TEST,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class),
+        5,
+        5);
   }
 
   // Verifies that all the test method level events for any given test method run in the same

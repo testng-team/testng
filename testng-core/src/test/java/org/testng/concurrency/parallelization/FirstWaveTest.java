@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.testng.ITestNGListener;
 import org.testng.TestNG;
 import org.testng.annotations.BeforeMethod;
@@ -46,6 +47,12 @@ public class FirstWaveTest extends BaseParallelizationTest {
   // Longer than the 100 ms body of a sample method and the 500 ms delay that the listener applied
   // after each start before GITHUB-3306.
   private static final long LATE_WORKER_DELAY_MILLIS = 1_000;
+
+  private static final long SEQUENTIAL_TIMEOUT_SECONDS = 5;
+
+  // Event logs only read the ID of a thread, so these threads never start.
+  private static final Thread THREAD_ONE = new Thread(() -> {});
+  private static final Thread THREAD_TWO = new Thread(() -> {});
 
   @BeforeMethod
   public void resetTracker() {
@@ -98,15 +105,22 @@ public class FirstWaveTest extends BaseParallelizationTest {
 
   @Test(description = "GITHUB-3306")
   public void theWaveFailsWhenTheTestMethodsRunSequentially() {
-    // Each of the first four starts waits for the full timeout, so keep it short.
-    FirstWave.useTimeoutSeconds(1);
+    FirstWave.useTimeoutSeconds(SEQUENTIAL_TIMEOUT_SECONDS);
+    long start = System.nanoTime();
     runFiveMethods(XmlSuite.ParallelMode.NONE, 5, 5, new TestNgRunStateListener());
+    long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
     assertThatThrownBy(
             () ->
                 verifySimultaneousTestMethods(
                     getTestMethodLevelEventLogsForTest(SUITE, TEST), TEST, 5))
         .hasMessageContaining("TestNG did not start 5 test methods of " + SUITE + "/" + TEST);
+    // The first timeout opens the wave, so only the first method waits: the run takes about one
+    // timeout plus 5 s of listener delays. If each of the four waiting methods waited for the
+    // timeout, the run would take at least four timeouts.
+    assertThat(elapsedMillis)
+        .as("a timed-out wave lets the later members start at once")
+        .isLessThan(TimeUnit.SECONDS.toMillis(SEQUENTIAL_TIMEOUT_SECONDS) * 4);
   }
 
   @Test(description = "GITHUB-3306")
@@ -118,7 +132,7 @@ public class FirstWaveTest extends BaseParallelizationTest {
                 verifySimultaneousTestMethods(
                     getTestMethodLevelEventLogsForTest(SUITE, TEST), TEST, 5))
         .hasMessageContaining(
-            "Call FirstWave.expectTestMethods(\"" + SUITE + "\", \"" + TEST + "\", 5)");
+            "FirstWave.expectTestMethods(\"" + SUITE + "\", \"" + TEST + "\", 5)");
   }
 
   @Test(description = "GITHUB-3306")
@@ -153,37 +167,97 @@ public class FirstWaveTest extends BaseParallelizationTest {
   @Test(description = "GITHUB-3306")
   public void aMissingPassEventFailsTheNonParallelDataProviderVerification() {
     FirstWave.expectTestMethods(SUITE, TEST, 2);
-    Thread one = new Thread(() -> {});
-    Thread two = new Thread(() -> {});
-    List<EventLog> logs = new ArrayList<>();
-    logs.add(event(LISTENER_TEST_METHOD_START, one, "testMethodA"));
-    logs.add(event(LISTENER_TEST_METHOD_START, two, "testMethodB"));
-    logs.add(event(TEST_METHOD_EXECUTION, one, "testMethodA"));
-    logs.add(event(TEST_METHOD_EXECUTION, two, "testMethodB"));
-    logs.add(event(LISTENER_TEST_METHOD_PASS, one, "testMethodA"));
-    logs.add(event(LISTENER_TEST_METHOD_PASS, two, "testMethodB"));
-    logs.add(event(LISTENER_TEST_METHOD_START, one, "testMethodA"));
-    logs.add(event(TEST_METHOD_EXECUTION, one, "testMethodA"));
-    logs.add(event(LISTENER_TEST_METHOD_PASS, one, "testMethodA"));
-    logs.add(event(LISTENER_TEST_METHOD_START, two, "testMethodB"));
-    logs.add(event(TEST_METHOD_EXECUTION, two, "testMethodB"));
-    Map<String, Integer> expected = new HashMap<>();
-    expected.put(className() + ".testMethodA", 2);
-    expected.put(className() + ".testMethodB", 2);
+    List<EventLog> logs = twoMethodsTwoRows();
 
     // The complete log passes.
-    List<EventLog> complete = new ArrayList<>(logs);
-    complete.add(event(LISTENER_TEST_METHOD_PASS, two, "testMethodB"));
-    verifyParallelTestMethodsWithNonParallelDataProvider(complete, TEST, expected, 2, 2);
+    verifyParallelTestMethodsWithNonParallelDataProvider(logs, TEST, twoRowsOfAAndB(), 2, 2);
 
     // The same log without the last pass event fails.
+    logs.remove(logs.size() - 1);
     assertThatThrownBy(
-            () -> verifyParallelTestMethodsWithNonParallelDataProvider(logs, TEST, expected, 2, 2))
+            () ->
+                verifyParallelTestMethodsWithNonParallelDataProvider(
+                    logs, TEST, twoRowsOfAAndB(), 2, 2))
         .hasMessageContaining(
             "Method '"
                 + className()
-                + ".testMethodB' is expected to pass 2 times, but event logs show 1 test method"
-                + " pass event logs");
+                + ".testMethodB' is expected to start and pass 2 times, but event logs show 2 start"
+                + " event logs and 1 test method pass event logs");
+  }
+
+  @Test(description = "GITHUB-3306")
+  public void anExpectedMethodWithoutEventsFailsTheNonParallelDataProviderVerification() {
+    FirstWave.expectTestMethods(SUITE, TEST, 2);
+    Map<String, Integer> expected = twoRowsOfAAndB();
+    expected.put(className() + ".testMethodC", 2);
+
+    assertThatThrownBy(
+            () ->
+                verifyParallelTestMethodsWithNonParallelDataProvider(
+                    twoMethodsTwoRows(), TEST, expected, 2, 2))
+        .hasMessageContaining(
+            "Method '"
+                + className()
+                + ".testMethodC' is expected to start and pass 2 times, but event logs show 0 start"
+                + " event logs and 0 test method pass event logs");
+  }
+
+  @Test(description = "GITHUB-3306")
+  public void aDuplicatePassEventFailsTheNonParallelDataProviderVerification() {
+    FirstWave.expectTestMethods(SUITE, TEST, 2);
+    List<EventLog> logs = twoMethodsTwoRows();
+    // The first row of testMethodA reports its pass twice.
+    logs.add(5, event(LISTENER_TEST_METHOD_PASS, THREAD_ONE, "testMethodA"));
+
+    assertThatThrownBy(
+            () ->
+                verifyParallelTestMethodsWithNonParallelDataProvider(
+                    logs, TEST, twoRowsOfAAndB(), 2, 2))
+        .hasMessageContaining(
+            "Method '"
+                + className()
+                + ".testMethodA' has 2 test method pass event logs for 1 start event logs");
+  }
+
+  @Test(description = "GITHUB-3306")
+  public void anUnexpectedMethodFailsTheNonParallelDataProviderVerification() {
+    FirstWave.expectTestMethods(SUITE, TEST, 2);
+    Map<String, Integer> expected = new HashMap<>();
+    expected.put(className() + ".testMethodA", 2);
+
+    assertThatThrownBy(
+            () ->
+                verifyParallelTestMethodsWithNonParallelDataProvider(
+                    twoMethodsTwoRows(), TEST, expected, 2, 2))
+        .hasMessageContaining(
+            "Found event logs for method '"
+                + className()
+                + ".testMethodB', which the scenario does not expect");
+  }
+
+  // Two methods with two rows each, on two threads, in an order that the verification accepts.
+  private static List<EventLog> twoMethodsTwoRows() {
+    List<EventLog> logs = new ArrayList<>();
+    logs.add(event(LISTENER_TEST_METHOD_START, THREAD_ONE, "testMethodA"));
+    logs.add(event(LISTENER_TEST_METHOD_START, THREAD_TWO, "testMethodB"));
+    logs.add(event(TEST_METHOD_EXECUTION, THREAD_ONE, "testMethodA"));
+    logs.add(event(TEST_METHOD_EXECUTION, THREAD_TWO, "testMethodB"));
+    logs.add(event(LISTENER_TEST_METHOD_PASS, THREAD_ONE, "testMethodA"));
+    logs.add(event(LISTENER_TEST_METHOD_PASS, THREAD_TWO, "testMethodB"));
+    logs.add(event(LISTENER_TEST_METHOD_START, THREAD_ONE, "testMethodA"));
+    logs.add(event(TEST_METHOD_EXECUTION, THREAD_ONE, "testMethodA"));
+    logs.add(event(LISTENER_TEST_METHOD_PASS, THREAD_ONE, "testMethodA"));
+    logs.add(event(LISTENER_TEST_METHOD_START, THREAD_TWO, "testMethodB"));
+    logs.add(event(TEST_METHOD_EXECUTION, THREAD_TWO, "testMethodB"));
+    logs.add(event(LISTENER_TEST_METHOD_PASS, THREAD_TWO, "testMethodB"));
+    return logs;
+  }
+
+  private static Map<String, Integer> twoRowsOfAAndB() {
+    Map<String, Integer> expected = new HashMap<>();
+    expected.put(className() + ".testMethodA", 2);
+    expected.put(className() + ".testMethodB", 2);
+    return expected;
   }
 
   private static TestNG runFiveMethods(

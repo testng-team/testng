@@ -32,7 +32,7 @@ public class TestNgRunStateListener implements ISuiteListener, ITestListener {
 
   @Override
   public void onStart(ISuite suite) {
-    // A declared suite pool makes the suites start together: see FirstWave. The delay still
+    // A declared first wave makes the suites start together: see FirstWave. The delay still
     // separates the timestamps of the suite level and test level events.
     FirstWave.startSuite(() -> logEvent(buildEventLog(suite, LISTENER_SUITE_START).build()));
     delayAfterEvent(LISTENER_SUITE_START);
@@ -40,7 +40,7 @@ public class TestNgRunStateListener implements ISuiteListener, ITestListener {
 
   @Override
   public void onFinish(ISuite suite) {
-    FirstWave.finishSuite(() -> logEvent(buildEventLog(suite, LISTENER_SUITE_FINISH).build()));
+    logEvent(buildEventLog(suite, LISTENER_SUITE_FINISH).build());
     delayAfterEvent(LISTENER_SUITE_FINISH);
   }
 
