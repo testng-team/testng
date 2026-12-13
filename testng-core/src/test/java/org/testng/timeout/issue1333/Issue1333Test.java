@@ -49,12 +49,26 @@ public class Issue1333Test extends SimpleBaseTest {
    */
   private static final long SUITE_TIME_OUT_MILLIS = 10_000L;
 
-  /** A third of {@code SlowSample}'s sleep: enforced returns at 1s, dropped at 3s. */
+  /** Enforced, it ends {@code SlowSample} after 1s; dropped, the sample passes after 30s. */
   private static final long TEST_TIME_OUT_MILLIS = 1_000L;
+
+  /**
+   * The latest {@code slow()} may be interrupted and still count as cut at its time-out: four
+   * seconds of slack for a stalled runner, and still half of {@code
+   * MethodInvocationHelper.TIMEOUT_STARTUP_GRACE_MILLIS}, the next bound that could end it.
+   */
+  private static final long CUT_SHORT_BOUND_MILLIS = 5 * TEST_TIME_OUT_MILLIS;
+
+  /**
+   * The time-out clock starts when the worker takes the method, a little before the sample's own
+   * first instruction, and {@code System.currentTimeMillis()} ticks by up to ~16 ms on Windows.
+   */
+  private static final long TIME_OUT_CLOCK_SLACK_MILLIS = 50L;
 
   @BeforeMethod
   public void resetRecorder() {
     ThreadIdRecorder.reset();
+    SlowSample.reset();
   }
 
   /**
@@ -159,9 +173,11 @@ public class Issue1333Test extends SimpleBaseTest {
     assertThat(tla.getFailedTests()).hasSize(1);
     ITestResult failed = tla.getFailedTests().get(0);
     assertThat(failed.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
-    assertThat(failed.getEndMillis() - failed.getStartMillis())
-        .as("slow() must be cut short at its time-out, not sleep its full 3s")
-        .isLessThan(2 * TEST_TIME_OUT_MILLIS);
+    // Measured by the sample from its own start: the result's start is stamped before the
+    // listeners and the time-out executor run, and a stall there is not the method running.
+    assertThat(SlowSample.interruptedAfterMillis())
+        .as("how long slow() ran before its time-out interrupted it (-1: never interrupted)")
+        .isBetween(TEST_TIME_OUT_MILLIS - TIME_OUT_CLOCK_SLACK_MILLIS, CUT_SHORT_BOUND_MILLIS);
   }
 
   private Map<String, Long> timeOutsSeenBy(XmlSuite.ParallelMode mode) {
