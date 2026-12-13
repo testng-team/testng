@@ -70,8 +70,8 @@ public class Issue3513Test extends SimpleBaseTest {
 
   /**
    * The {@code <test>} workers that the current test method started. The holds are static, so no
-   * worker may outlive the method that started it: one that reached {@code hold()} after the
-   * release would wait on the next method's latch.
+   * worker may still be running its methods once the method that started it ends: one that reached
+   * {@code hold()} after the release would wait on the next method's latch.
    */
   private final List<TestFinishGate> workers = new CopyOnWriteArrayList<>();
 
@@ -88,7 +88,8 @@ public class Issue3513Test extends SimpleBaseTest {
   }
 
   /**
-   * Registers a listener that tells when every {@code <test>} worker of {@code suite} has ended.
+   * Registers a listener that tells when every {@code <test>} of {@code suite} has finished its
+   * methods.
    */
   private TestFinishGate track(TestNG testng, XmlSuite suite) {
     TestFinishGate gate = new TestFinishGate(suite.getTests().size());
@@ -253,6 +254,7 @@ public class Issue3513Test extends SimpleBaseTest {
     createXmlTest(suite, "fast-test", FastSample.class);
 
     TestNG testng = create(suite);
+    track(testng, suite);
     testng.setUseDefaultListeners(true);
     testng.setOutputDirectory(outputDir.getAbsolutePath());
     TestListenerAdapter tla = new TestListenerAdapter();
@@ -563,7 +565,7 @@ public class Issue3513Test extends SimpleBaseTest {
     }
 
     /**
-     * Waits until every {@code <test>} worker has run to its end, past the result that the released
+     * Waits until every {@code <test>} has finished its methods, past the result that the released
      * sample hands back to TestNG. A late result would be recorded by then.
      */
     private void awaitEveryTestFinished() throws InterruptedException {
@@ -573,7 +575,10 @@ public class Issue3513Test extends SimpleBaseTest {
 
   /**
    * Counts {@code onFinish(ITestContext)}. A {@code <test>} worker calls it after its last method,
-   * so it also comes after a worker that the suite time-out left running, once that worker ends.
+   * so it also comes after a worker that the suite time-out left running, once that worker is past
+   * its methods. It does not mark the end of the thread: {@code TestRunner} still notifies the
+   * other listeners and clears its method caches after it, none of which touches the holds or the
+   * results that these tests read.
    */
   private static final class TestFinishGate implements ITestListener {
     private final CountDownLatch latch;
@@ -589,7 +594,7 @@ public class Issue3513Test extends SimpleBaseTest {
 
     private void await() throws InterruptedException {
       assertThat(latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
-          .as("every <test> worker ran to its end after the release")
+          .as("every <test> finished its methods after the release")
           .isTrue();
     }
   }
