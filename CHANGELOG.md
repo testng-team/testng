@@ -45,7 +45,7 @@ Next release: 7.13.0.
 
 ### Changed
 
-- org.testng.internal.Parameters.handleParameters() has a new overload with a boolean iterated parameter. With false, hasMoreInvocation() does not ask the rows that the call returns: TestNG passes false when a retry asks the data provider again. org.testng.internal.invokers.InvokeMethodRunnable.stop() is new: TestNG calls it at the time-out, so that the call starts no other invocation. InvokeMethodRunnable no longer changes the invocation count: TestInvoker counts the invocations when it has the result. Existing public signatures are unchanged.
+- org.testng.internal.Parameters.handleParameters() has a new overload with a boolean iterated parameter. With false, hasMoreInvocation() does not ask the rows that the call returns: TestNG passes false when a retry asks the data provider again. org.testng.internal.invokers.InvokeMethodRunnable.stop() is new: TestNG calls it at the time-out, so that the call starts no other invocation. InvokeMethodRunnable no longer changes the invocation count: TestInvoker counts the invocations when it has the result. Existing public signatures are unchanged. The new stop() is listed under Possible backward incompatible changes below.
 - [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): org.testng.internal.BaseTestMethod.findClassParameters(XmlTest) and org.testng.internal.WrappedTestNGMethod.findClassParameters(XmlTest) are new. They return the parameters of the `<class>` tag of a method, with those of the `<test>` and the suite, without those of its `<include>` tag. InstanceBasedParallelParallelWorker and ClassBasedParallelWorker give these to the class configuration methods. Existing public signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
 - The build logic temporarily pins the Kotlin Gradle plugin to 2.4.21 for GitHub CodeQL java-kotlin analysis compatibility. Remove this pin when the CodeQL Kotlin extractor supports Kotlin 2.5.x.
@@ -96,6 +96,8 @@ Next release: 7.13.0.
 
 #### Possible backward incompatible changes
 
+- org.testng.internal.invokers.InvokeMethodRunnable has a new public method, stop(). The class is public and not final, so a subclass outside TestNG that declares a stop() method with a weaker access, another return type or a checked exception stops compiling, and TestNG calls a public void stop() of a subclass at the time-out. Rename that method.
+- With a timeOut or an invocationTimeOut, the IInvokedMethodListener and IRetryAnalyzer callbacks of a call read in getCurrentInvocationCount() the invocations of the calls before it, as without a time-out. They used to read one more, which the worker added before TestInvoker counted the call again.
 - `org.testng.internal.reporters.ReportPathResolver` now rejects linked and special report directories and reports inspection failures. Callers must use ordinary directories and handle inspection failures. Existing public signatures remain unchanged.
 - Script-based method selection is disabled by default. Set `testng.script.selection.enabled=true` in the runner JVM or call `TestNG.setScriptSelectionEnabled(true)`.
 - Report paths for suite and test names with separators or reserved characters now differ. Custom reporters should use `ISuite.getOutputDirectory()` for the suite directory and read report references instead of rebuilding a path from the logical name.
