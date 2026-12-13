@@ -24,8 +24,10 @@ REPO = "https://github.com/testng-team/testng"
 # GitHub releases and Maven Central publication records. Consulted before the date
 # the section carries, so an entry here also overrides one: 4.6 recorded
 # "2006/27/02", and month 27 does not exist. In an era spelling dates YYYY/MM/DD
-# the day and the month are swapped. The dates of 4.5 and 5.0 are chronologically
-# impossible and are left alone, because correcting them would be inventing.
+# the day and the month are swapped. The dates of 4.5 and 5.0 were chronologically
+# impossible and the conversion left them alone, because correcting them would have
+# been inventing. CHANGELOG.md has since taken them, and a few others, from the
+# announcement posts on beust.com (GITHUB-3682), so a new conversion would undo that.
 DATES = {
     "7.12.0": "2026-01-22", "7.11.0": "2025-02-13", "7.10.2": "2024-04-28",
     "7.10.1": "2024-04-09", "7.10.0": "2024-04-07", "7.9.0": "2023-12-26",
