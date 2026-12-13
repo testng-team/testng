@@ -139,6 +139,7 @@ classpath
 clazz
 cli
 closeable
+closeableSource
 cls
 colspan
 combinatorics
@@ -147,6 +148,7 @@ confFail
 config
 configfailurepolicy
 configMethod
+configurableInstance
 configurationAnnotation
 configurers
 confSkip
@@ -176,6 +178,7 @@ doctype
 docType
 doctypes
 dotDefinition
+dph
 dtd
 embeddable
 embedder
@@ -197,6 +200,7 @@ failedTests
 failMessage
 failover
 failsafe
+failureContext
 failureCount
 failure_but_within_successPercentage
 failurePolicy
@@ -219,12 +223,14 @@ getContent
 getObjects
 getters
 grep
+groupMethods
 groupRegexp
 hashCode
 hashcode
 hashmaps
 hasNext
 hhmm
+hookable
 href
 html
 https
@@ -391,6 +397,7 @@ retryAnalyzer
 returnCode
 returnType
 rewraps
+rootCause
 rootClass
 rootNode
 runInfo
@@ -403,6 +410,7 @@ serializer
 setParameters
 sha
 shas
+shutdownNow
 singleThreaded
 skipMessage
 skippedTests
@@ -432,6 +440,7 @@ superset
 supertypes?
 tagName
 targetClass
+targetInstance
 tc
 teardown
 tearDown
@@ -442,7 +451,9 @@ testCls
 testConstructor
 testContext
 testcontext
+testInstance
 testInstances
+testInvoker
 testMethod
 testMethods
 testName
@@ -455,6 +466,7 @@ testResult
 testsuite
 testsuites
 thirdParameter
+thisMethod
 threadCount
 threadFactory
 threadId

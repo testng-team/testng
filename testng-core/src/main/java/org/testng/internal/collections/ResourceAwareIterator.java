@@ -42,11 +42,10 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
    * <ul>
    *   <li>When the return type has no type argument, each element is a row as it is.
    *   <li>When the first type argument is an array of objects, such as {@code Object[]} or {@code
-   *       T[]}, each element is a row as it is.
+   *       T[]}, each element is a row as it is. A wildcard such as {@code ? extends Object[]}
+   *       counts as its upper bound.
    *   <li>For any other first type argument, each element becomes a row with one value. So for
-   *       {@code Stream<List<Object[]>>}, each list is one value. A wildcard such as {@code ?
-   *       extends Object[]} also counts as another type, so each array becomes one value
-   *       (GITHUB-3735).
+   *       {@code Stream<List<Object[]>>}, each list is one value.
    * </ul>
    *
    * @param iterator the iterator that the data provider returns, or the iterator of its stream.

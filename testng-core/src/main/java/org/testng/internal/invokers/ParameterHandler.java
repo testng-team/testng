@@ -21,6 +21,10 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.util.Strings;
 import org.testng.xml.XmlSuite;
 
+/**
+ * Builds the parameter values of a test method, from a data provider, from testng.xml or by native
+ * injection. When that fails, it returns a result that carries the cause in place of the values.
+ */
 class ParameterHandler {
   private final @Nullable ITestObjectFactory objectFactory;
   private final IAnnotationFinder finder;
@@ -139,10 +143,7 @@ class ParameterHandler {
     return new ParameterBag(result, bubbleUpFailure);
   }
 
-  /**
-   * This class holds a {@code ParameterHolder} or in case of an error, a non-null {@code
-   * TestResult} containing the cause
-   */
+  /** Holds the parameter values, or, when building them fails, a result that carries the cause. */
   static class ParameterBag {
     final @Nullable ParameterHolder parameterHolder;
     final @Nullable ITestResult errorResult;

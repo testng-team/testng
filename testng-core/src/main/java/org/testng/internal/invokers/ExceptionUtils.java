@@ -7,10 +7,13 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 
-/** A utility class that houses mechanisms to retrieve exception information. */
+/**
+ * Finds the exception to put on the result of a method that TestNG skips because of a configuration
+ * failure.
+ */
 final class ExceptionUtils {
   private ExceptionUtils() {
-    // Utility class. Defeat instantiation.
+    // Prevents instances. The class has only static methods.
   }
 
   static @Nullable Throwable getExceptionDetails(ITestContext context, Object instance) {
@@ -19,11 +22,9 @@ final class ExceptionUtils {
       configResults = context.getSkippedConfigurations().getAllResults();
     }
     if (configResults.isEmpty()) {
-      // if we are here it means we have a test method skip due to a @BeforeSuite failure in a
-      // different <test> maybe
-      // So we will have to find out that first failure/skip and get its throwable and pack that
-      // information into our
-      // current test method's test result.
+      // No configuration method of this <test> failed or was skipped. So the skip can come from a
+      // before-suite method, for example of another <test>. Use the throwable of the first
+      // before-suite method that did not pass.
       return getConfigFailureException(context);
     }
     for (ITestResult configResult : configResults) {
@@ -31,23 +32,22 @@ final class ExceptionUtils {
         return configResult.getThrowable();
       }
     }
-    // The failed configurations hold no result for this instance, but its own configuration can
-    // still have been skipped, for example by a SkipException in its @BeforeClass. That skip is the
-    // reason, not the failure of another class.
+    // The failed configurations hold no result for this instance. Its own configuration can still
+    // be skipped, for example by a SkipException in its @BeforeClass. Then that skip is the reason,
+    // not the failure of another class.
     for (ITestResult configResult : context.getSkippedConfigurations().getAllResults()) {
       if (sameInstance(configResult, instance) && configResult.getThrowable() != null) {
         return configResult.getThrowable();
       }
     }
-    // If we are here it perhaps means that the test method is being skipped because there was a
-    // configuration
-    // failure in a different class due to @BeforeGroups being used.
-    // So lets just find the first exception information and then just pack it in.
+    // No result is for this instance. The skip can come from a configuration failure in another
+    // class, for example of a before-groups method. Use the throwable of the result that the set
+    // returns first.
     return configResults.iterator().next().getThrowable();
   }
 
-  // Identity, not equals: two @Factory instances can be equal and still have their own
-  // configuration results. TestNG does not own the equals method of a test class.
+  // Compare by identity, not by equals. Two @Factory instances can be equal and still have their
+  // own configuration results. TestNG does not control the equals method of a test class.
   @SuppressWarnings("ReferenceEquality")
   private static boolean sameInstance(ITestResult configResult, Object instance) {
     return configResult.getInstance() == instance;

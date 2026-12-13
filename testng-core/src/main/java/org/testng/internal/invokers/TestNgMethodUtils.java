@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -19,6 +20,7 @@ import org.testng.internal.IInstanceIdentity;
 import org.testng.internal.ITestClassConfigInfo;
 import org.testng.internal.Utils;
 import org.testng.internal.WrappedTestNGMethod;
+import org.testng.xml.XmlTest;
 
 /** Collections of helper methods to help deal with TestNG configuration methods */
 class TestNgMethodUtils {
@@ -284,6 +286,22 @@ class TestNgMethodUtils {
     }
     // A retry is one more invocation, even when the count has reached the invocationCount.
     return !cm.isLastTimeOnly() || (!retrying && !tm.hasMoreInvocation());
+  }
+
+  /**
+   * @return the parameters for the class configuration methods that run around {@code tm}: those of
+   *     its {@code <class>} tag, with those of the {@code <test>} and the suite, but not those of
+   *     its {@code <include>} tag. For a method of another type, those that {@link
+   *     ITestNGMethod#findMethodParameters(XmlTest)} finds.
+   */
+  static Map<String, String> findClassParameters(ITestNGMethod tm, XmlTest xmlTest) {
+    if (tm instanceof BaseTestMethod) {
+      return ((BaseTestMethod) tm).findClassParameters(xmlTest);
+    }
+    if (tm instanceof WrappedTestNGMethod) {
+      return ((WrappedTestNGMethod) tm).findClassParameters(xmlTest);
+    }
+    return tm.findMethodParameters(xmlTest);
   }
 
   /**
