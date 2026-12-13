@@ -1,0 +1,39 @@
+# TEMPORARY (#3306): installs every distribution x version pair that the Test matrix can draw on
+# setup-java, on macos-latest, without an architecture, to show each publishes a native aarch64
+# build. To be removed from the branch before merge.
+name: aarch64 probe
+
+on:
+  push:
+    branches:
+      - claude/rosetta-3306
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [corretto, liberica, temurin, zulu]
+        version: ['11', '17', '21', '25', '26']
+        include:
+          - {distribution: microsoft, version: '11'}
+          - {distribution: microsoft, version: '17'}
+          - {distribution: microsoft, version: '21'}
+          - {distribution: microsoft, version: '25'}
+          - {distribution: oracle, version: '21'}
+          - {distribution: oracle, version: '25'}
+          - {distribution: oracle, version: '26'}
+    name: '${{ matrix.version }}, ${{ matrix.distribution }}'
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: ${{ matrix.version }}
+          distribution: ${{ matrix.distribution }}
+      - name: Check the JVM is native
+        run: |
+          "$JAVA_HOME/bin/java" -XshowSettings:properties -version 2>&1 | grep -E 'os.arch|java.vm.vendor|java.version ='
+          test "$("$JAVA_HOME/bin/java" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *os.arch = //p')" = aarch64
