@@ -141,7 +141,9 @@ jobs:
             ${{ matrix.non_ea_java_version }}
             25
           distribution: ${{ matrix.java_distribution }}
-          architecture: x64
+          # No architecture: setup-java then installs the runner's own, so macOS (Apple silicon)
+          # tests a native aarch64 JDK rather than an x64 one under Rosetta (#3306). x64 stays
+          # covered by the Linux and Windows rows.
       - name: Steps to reproduce
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
