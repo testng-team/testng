@@ -1,20 +1,24 @@
 package org.testng;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.testng.collections.ListMultiMap;
 import org.testng.collections.Maps;
 import org.testng.internal.BaseTestMethod;
+import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.IInstanceIdentity;
 import org.testng.internal.MethodHelper;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.Utils;
+import org.testng.xml.XmlTest;
 
 /**
  * Finds the test methods that a test method depends on.
@@ -44,6 +48,8 @@ public class DependencyMap {
    * Returns the test methods in the groups whose names match a regular expression.
    *
    * <p>The list holds each method once, also when the method is in several of the matching groups.
+   * With {@code group-by-instances}, a method on the instance of {@code fromMethod} takes the place
+   * of its copies on other instances of the same test class.
    *
    * @param group a regular expression for the group names.
    * @param fromMethod the test method that depends on the groups.
@@ -61,7 +67,12 @@ public class DependencyMap {
             .filter(k -> pattern.matcher(k).matches())
             .flatMap(k -> m_groups.get(k).stream())
             .distinct()
-            .collect(Collectors.toList());
+            .collect(Collectors.toCollection(ArrayList::new));
+
+    XmlTest test = fromMethod.getXmlTest();
+    if (result.size() > 1 && test != null && test.getGroupByInstances()) {
+      preferSameInstance(fromMethod, result);
+    }
 
     if (result.isEmpty() && !fromMethod.ignoreMissingDependencies()) {
       throw new TestNGException(
@@ -73,6 +84,32 @@ public class DependencyMap {
     } else {
       return result;
     }
+  }
+
+  private static void preferSameInstance(ITestNGMethod from, List<ITestNGMethod> members) {
+    ITestClass owner = from.getTestClass();
+    // Reading the instances here would create lazy @Factory instances before their tests run.
+    Object id = IInstanceIdentity.getInstanceId(from);
+    if (owner == null || !(id instanceof UUID)) {
+      return;
+    }
+    // An interceptor can leave a group member on another instance only. Keep that method even
+    // when other members of the group have a copy on this instance.
+    Set<ConstructorOrMethod> local =
+        members.stream()
+            .filter(m -> id.equals(IInstanceIdentity.getInstanceId(m)))
+            .map(ITestNGMethod::getConstructorOrMethod)
+            .collect(Collectors.toSet());
+    members.removeIf(
+        member -> {
+          ITestClass other = member.getTestClass();
+          Object memberId = IInstanceIdentity.getInstanceId(member);
+          return memberId instanceof UUID
+              && !id.equals(memberId)
+              && other != null
+              && owner.getRealClass().equals(other.getRealClass())
+              && local.contains(member.getConstructorOrMethod());
+        });
   }
 
   /**
