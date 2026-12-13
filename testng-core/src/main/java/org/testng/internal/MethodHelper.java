@@ -435,6 +435,27 @@ public class MethodHelper {
   }
 
   /**
+   * Tells if {@code m} is enabled for {@code testClass}. Its {@code @Test} annotation decides.
+   * Without one, the {@code @Test} annotation of its class decides. The annotation transformers see
+   * {@code testClass}, so a class-level {@code @Ignore} of it reaches the method.
+   *
+   * @param testClass the class that runs the method.
+   * @param m the method.
+   * @param finder the finder that reads the annotations.
+   * @return {@code true} when the method is enabled, or neither has a {@code @Test} annotation.
+   */
+  public static boolean isEnabled(Class<?> testClass, Method m, IAnnotationFinder finder) {
+    ITestAnnotation annotation = AnnotationHelper.findTest(finder, testClass, m);
+
+    // If no method annotation, look for one on the class
+    if (null == annotation) {
+      annotation = AnnotationHelper.findTest(finder, m.getDeclaringClass());
+    }
+
+    return isEnabled(annotation);
+  }
+
+  /**
    * Tells if {@code test} enables its method.
    *
    * @param test the annotation, or {@code null}.

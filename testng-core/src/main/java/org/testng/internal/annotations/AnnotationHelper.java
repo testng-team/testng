@@ -89,6 +89,21 @@ public class AnnotationHelper {
   }
 
   /**
+   * Returns the {@code @Test} of a method, read for the class that runs it. The annotation
+   * transformers see that class, so a class-level {@code @Ignore} of it reaches the method. The
+   * default finder does not look at the class for a method annotation.
+   *
+   * @param finder finds the annotation.
+   * @param testClass the class that runs the method.
+   * @param m the method.
+   * @return the annotation, or {@code null} when there is none.
+   */
+  public static @Nullable ITestAnnotation findTest(
+      IAnnotationFinder finder, Class<?> testClass, Method m) {
+    return finder.findAnnotation(testClass, m, ITestAnnotation.class);
+  }
+
+  /**
    * Returns the {@code @Test} of a test method. When the method has none, the default finder looks
    * at the class that runs the method.
    *
@@ -349,10 +364,11 @@ public class AnnotationHelper {
         boolean hasClassAnnotation = isAnnotationPresent(annotationFinder, cls, annotationClass);
         Method[] methods = ReflectionHelper.getLocalMethods(cls);
         for (Method m : methods) {
-          boolean hasMethodAnnotation = isAnnotationPresent(annotationFinder, m, annotationClass);
+          boolean hasMethodAnnotation =
+              isAnnotationPresent(annotationFinder, cls, m, annotationClass);
           boolean hasTestNGAnnotation =
               isAnnotationPresent(annotationFinder, m, IFactoryAnnotation.class)
-                  || isAnnotationPresent(annotationFinder, m, ITestAnnotation.class)
+                  || isAnnotationPresent(annotationFinder, cls, m, ITestAnnotation.class)
                   || isAnnotationPresent(annotationFinder, m);
           boolean isPublic = Modifier.isPublic(m.getModifiers());
           boolean isSynthetic = m.isSynthetic();
@@ -454,6 +470,16 @@ public class AnnotationHelper {
       }
     }
     return found;
+  }
+
+  // Reads the annotation for the class that runs the method, so a class-level @Ignore of that
+  // class reaches it and the annotation transformers answer once per class.
+  private static boolean isAnnotationPresent(
+      IAnnotationFinder annotationFinder,
+      Class<?> testClass,
+      Method m,
+      Class<? extends IAnnotation> annotationClass) {
+    return annotationFinder.findAnnotation(testClass, m, annotationClass) != null;
   }
 
   private static boolean isAnnotationPresent(

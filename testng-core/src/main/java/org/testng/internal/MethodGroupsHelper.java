@@ -52,7 +52,7 @@ public class MethodGroupsHelper {
       if (forTests) {
         in =
             MethodGroupsHelper.includeMethod(
-                AnnotationHelper.findTest(finder, m),
+                AnnotationHelper.findTest(finder, tm),
                 runInfo,
                 tm,
                 forTests,

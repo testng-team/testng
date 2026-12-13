@@ -104,8 +104,15 @@ public class TestNGMethod extends BaseTestMethod {
     }
     setInvocationNumbers(xmlTest.getInvocationNumbers(className + "." + m_method.getName()));
 
+    // Read the annotation for the class that runs the method. An inherited method is read once
+    // per subclass, and a class-level @Ignore of that subclass reaches the method only when the
+    // transformers see the subclass.
+    Class<?> testClass =
+        isInstanceInstantiated() && getInstance() != null
+            ? getInstance().getClass()
+            : getRealClass();
     ITestAnnotation testAnnotation =
-        AnnotationHelper.findTest(getAnnotationFinder(), m_method.requireMethod());
+        AnnotationHelper.findTest(getAnnotationFinder(), testClass, m_method.requireMethod());
 
     if (testAnnotation == null) {
       // Try on the class
