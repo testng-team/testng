@@ -614,6 +614,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     List<ITestResult> created = tr.addTimeoutFailuresForUnfinishedInvocations(timeOut);
     for (ITestResult result : created) {
       TestListenerHelper.runTestListeners(result, tr.getTestListeners());
+      TestListenerHelper.runTestListeners(
+          result, Collections.singletonList(tr.getExitCodeListener()));
     }
   }
 
