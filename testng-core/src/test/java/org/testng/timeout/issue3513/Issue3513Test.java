@@ -239,6 +239,43 @@ public class Issue3513Test extends SimpleBaseTest {
   }
 
   /**
+   * No method starts before the suite time-out, so the timeout failures are the only results of the
+   * run. They must still make it fail, rather than report that it found no tests.
+   */
+  @Test(description = "GITHUB-3772")
+  public void aSuiteWhoseEveryMethodTimesOutExitsAsFailed() {
+    File outputDir = createDirInTempDir("issue3772-nothing-started");
+    XmlSuite suite = createXmlSuite("issue3772");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    suite.setTimeOut(Long.toString(SUITE_TIME_OUT_MILLIS));
+    createXmlTest(suite, "mixed-test", MixedInvocationSample.class);
+    createXmlTest(suite, "fast-test", FastSample.class);
+
+    TestNG testng = create(suite);
+    testng.setUseDefaultListeners(true);
+    testng.setOutputDirectory(outputDir.getAbsolutePath());
+    TestListenerAdapter tla = new TestListenerAdapter();
+    BlockingTestStartListener blocking = new BlockingTestStartListener();
+    testng.addListener((ITestNGListener) tla);
+    testng.addListener((ITestNGListener) blocking);
+    try {
+      testng.run();
+
+      assertThat(tla.getPassedTests()).isEmpty();
+      assertThat(tla.getFailedTests())
+          .extracting(ITestResult::getName)
+          .containsExactlyInAnyOrder("mixedInvocations", "mixedInvocations", "fast");
+      assertThat(tla.getFailedTests())
+          .extracting(ITestResult::getThrowable)
+          .allMatch(ThreadTimeoutException.class::isInstance);
+      assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+    } finally {
+      blocking.release.countDown();
+    }
+  }
+
+  /**
    * A listener admitted before the freeze may finish after it. Timeout finalization must not wait
    * for that callback.
    */
@@ -598,6 +635,26 @@ public class Issue3513Test extends SimpleBaseTest {
         return;
       }
       statuses.add(result.getStatus());
+    }
+  }
+
+  /**
+   * Parks every {@code <test>} in {@code onStart} across the suite time-out, so that no method
+   * starts before it. Ignores interruption, as a stubborn method does.
+   */
+  private static final class BlockingTestStartListener implements ITestListener {
+    private final CountDownLatch release = new CountDownLatch(1);
+
+    @Override
+    public void onStart(ITestContext context) {
+      long end = System.currentTimeMillis() + 10_000;
+      while (release.getCount() > 0 && System.currentTimeMillis() < end) {
+        try {
+          release.await(50, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+          // Keep the <test> parked across suite cancellation.
+        }
+      }
     }
   }
 
