@@ -10,7 +10,7 @@ import java.util.ServiceLoader;
 import org.ops4j.pax.exam.Configuration;
 import org.ops4j.pax.exam.Option;
 import org.ops4j.pax.exam.spi.reactors.ExamReactorStrategy;
-import org.ops4j.pax.exam.spi.reactors.PerMethod;
+import org.ops4j.pax.exam.spi.reactors.PerClass;
 import org.ops4j.pax.exam.testng.listener.PaxExam;
 import org.testng.IModuleFactory;
 import org.testng.ITestNGCliRunner;
@@ -26,7 +26,7 @@ import org.testng.xml.XmlSuite;
  * {@code org.osgi.service.jdbc} is not available.
  */
 @Listeners(PaxExam.class)
-@ExamReactorStrategy(PerMethod.class)
+@ExamReactorStrategy(PerClass.class)
 public class PlainOsgiTest {
   @Configuration
   public Option[] config() {

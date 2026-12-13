@@ -56,13 +56,20 @@ val baselineClasspath = rootProject.configurations.detachedConfiguration(
 // mergedJar starts from, with the TestNG modules it shades left out.
 val currentClasspath = configurations.named("shadedDependencyFullRuntimeClasspath")
 
-val externalDependencies = currentClasspath.map { classpath ->
-    classpath.incoming.artifactView { componentFilter { it is ModuleComponentIdentifier } }.files
+// Every module mergedJar shades is left out, testng-asserts included (#3771): its classes are
+// compared in the merged jar itself. mergedJars resolves that set, from the same
+// shadedDependenciesFilter that decides what mergedJar shades, so no second rule is kept here.
+val shadedModules = configurations.named("mergedJars").map { merged ->
+    merged.incoming.resolutionResult.allComponents
+        .map { it.id }
+        .filterIsInstance<ModuleComponentIdentifier>()
+        .map { it.moduleIdentifier }
+        .toSet()
 }
 
-val testngAssertsJar = currentClasspath.map { classpath ->
+val externalDependencies = currentClasspath.map { classpath ->
     classpath.incoming.artifactView {
-        componentFilter { it is ModuleComponentIdentifier && it.group == "org.testng" && it.module == "testng-asserts" }
+        componentFilter { it is ModuleComponentIdentifier && it.moduleIdentifier !in shadedModules.get() }
     }.files
 }
 
@@ -78,17 +85,15 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     oldArchives.from(baselineJar)
     oldClasspath.from(baselineClasspath)
     // The assertion classes (org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts,
-    // org.testng.internal.junit, EclipseInterface) left the merged jar for org.testng:testng-asserts
-    // in #3287, and the published pom depends on that jar at compile scope. Comparing it too keeps
-    // the moved API under the gate, at the version the pom resolves, instead of reporting it as
-    // removed. It cannot show that testng-asserts exports no OSGi package (#3643).
-    newArchives.from(mergedJarFile, testngAssertsJar)
+    // org.testng.internal.junit, EclipseInterface) are maintained in org.testng:testng-asserts
+    // since #3287 and shaded into the merged jar (#3771), so they stay under the gate here.
+    newArchives.from(mergedJarFile)
     newClasspath.from(mergedJarFile, externalDependencies)
 
     // Every class of both jars is compared, internal and non-exported packages included, so a
     // package nobody exports is not skipped silently. The summary flags the rows whose package
-    // either side exports through OSGi (7.12.0 exported org.testng.asserts, which now ships in
-    // testng-asserts, so the union is needed).
+    // either side exports through OSGi (the union, so a package one side stopped exporting still
+    // shows).
     val oldPackages = baselineJar.elements.map { jars -> jars.flatMap { exportedPackages(it.asFile) } }
     val newPackages = mergedJarFile.map { exportedPackages(it.asFile) }
     configureApiCompatibilityGate(

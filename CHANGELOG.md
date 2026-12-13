@@ -143,7 +143,7 @@ Next release: 7.13.0.
 - org.testng.internal.Utils.escapeHtml(String) and escapeUnicode(String) reject null instead of answering null with null. Both are public members of an internal, OSGi exported package: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.reporters.XMLUtils.escape(String) rejects null instead of answering null with null. The package is now @NullMarked, so the parameter is declared non-null: a Kotlin caller passing a String? stops compiling, and a Java caller passing null gets a NullPointerException from the first character read rather than a null result. Callers that relied on null-in/null-out must test for null themselves.
 - org.testng.internal.IObject.getInstanceHashCodes() is renamed getObjectHashCodes(), and the static org.testng.internal.IObject.instanceHashCodes(Object) is renamed objectHashCodes(Object). The package is internal and OSGi exported, so an implementor or a caller outside TestNG stops compiling and must follow the rename. No deprecated bridge is kept under the old names: keeping getInstanceHashCodes() on IObject is exactly what made it collide with the deprecated org.testng.IClass.getInstanceHashCodes(), which every implementor of both had to satisfy with one body. org.testng.ITestNGMethod.getInstanceHashCodes() keeps its name and its meaning.
-- org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts, org.testng.internal.junit and org.testng.internal.EclipseInterface are no longer in the testng jar: they moved to org.testng:testng-asserts, which the testng pom declares as a compile dependency, with an identical API (PR #3287). A Maven or Gradle build keeps compiling and linking, but it now also gets org.assertj:assertj-core, a compile dependency of testng-asserts, transitively. The testng-asserts jar carries no OSGi headers, so no bundle exports org.testng.asserts any more; see #3643.
+- org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts, org.testng.internal.junit and org.testng.internal.EclipseInterface are now maintained in org.testng:testng-asserts (PR #3287), with an identical API. The testng jar still holds them, merged from testng-asserts at build time, and the testng pom does not depend on testng-asserts (#3771). org.testng.Assert now delegates to AssertJ, so the testng pom declares org.assertj:assertj-core as a compile dependency, and a Maven or Gradle build gets it, and Byte Buddy, transitively. Do not add testng-asserts to a build that already depends on testng, directly or through another library: the assertion classes are then there twice. Maven and Gradle put testng-asserts, which has no Automatic-Module-Name, on the class path even for a named module, so such a build compiles and runs; only a launch that puts every jar on the module path rejects the two jars as a split package. On the class path, the order of the path decides which copy loads, so once the two versions differ, classes of both can mix and fail at run time.
 - org.testng.internal.reflect.ReflectionRecipes.lenientMatch(`Parameter[]`, `Object[]`) and lenientMatch(`Class[]`, `Object[]`) are removed (PR #3383, see [GITHUB-3378](https://github.com/testng-team/testng/issues/3378) above). The package is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method replaces them: call ReflectionRecipes.isInstanceOf(Class, Object) on each leading argument instead.
 - org.testng.internal.ClassInfoMap.put(Class, XmlClass) is removed (PR #3438). The package is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method adds one class with its `<class>` tag: pass every `<class>` tag to the ClassInfoMap(List`<XmlClass>`, boolean) constructor instead, with includeNested false to add no nested classes, as put did. The constructor maps each tag to the class the tag names. The map now keeps each tag that names a class, where put replaced the earlier one.
 - org.testng.internal.IInstanceIdentity.isIdentityAware(`Object[]`) is removed (PR #3399). The package is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. No method replaces it: test each object with instanceof IInstanceIdentity, which is what it did.
@@ -162,6 +162,10 @@ Next release: 7.13.0.
 ### Fixed
 
 - Each invocation of a test method with a timeOut or an invocationTimeOut now counts once in getCurrentInvocationCount(). InvokeMethodRunnable counted the timed call, and TestInvoker counted it again when it had the result. So with invocationCount = 3 and a timeOut, an @AfterMethod(lastTimeOnly = true) method ran after the second invocation and again after the third. With a threadPoolSize, the count reached twice the invocationCount. Without a thread pool, the invocations of a method with an invocationTimeOut run in one timed call, which counted 2, so with invocationCount = 3 the @AfterMethod(lastTimeOnly = true) method did not run. TestInvoker now counts that call as all its invocations when it has the result, also when a setup failure, a failure or the time-out ends the call early, and the call no longer changes the count. After the time-out, the call starts no other invocation. The stop is cooperative: an invocation that checked for it just before it was set can still start, and TestNG waits for no invocation, so one that ignores the interrupt can still be running when the teardown runs. An @AfterMethod(lastTimeOnly = true) method now waits for a retry of the test method and runs once, after it. When the last invocation failed and was retried, it ran before the retry and again after it. When a retry with cacheDataForTestRetries = false gets no row it can use and invokes nothing, the @AfterMethod(lastTimeOnly = true) method runs then only when no row of the original data provider call is left, and for a threadPoolSize the pool runs it once, after all its invocations. Asking the data provider again for a retry no longer changes what ITestNGMethod.hasMoreInvocation() answers: it still answers for the rows of the original call. FirstAndLastTimeTest and TimedInvocationCountTest cover it (Eduardo Afonso)
+- [GITHUB-3771](https://github.com/testng-team/testng/issues/3771): A project on the module path that used 7.12.0 moves to 7.13.0 without changing its module-info.java or its imports. testng.jar and testng-asserts.jar both held classes of org.testng and org.testng.internal, so with both on the module path javac and the JVM rejected the split package ("module org.testng reads package org.testng from both org.testng and testng.asserts"), and with testng-asserts on the class path org.testng.Assert was not found, since its package belongs to the module org.testng. testng.jar holds the assertion classes again and the testng pom no longer depends on testng-asserts. ModulePathConsumerTest compiles a named module that requires org.testng against the published jar and its runtime dependencies, then has TestNG run its test class with all of them on the module path (Julien Herr)
+- [GITHUB-3772](https://github.com/testng-team/testng/issues/3772): Under parallel="tests", a suite whose every method times out now exits 1 (failed) instead of 8 (no tests). SuiteRunner reported the time-out failures it creates to the test listeners only, not to ExitCodeListener, so a run where no method had started before the suite time-out had no event telling it that tests existed. Issue3513Test.aSuiteWhoseEveryMethodTimesOutExitsAsFailed parks every `<test>` in onStart across the time-out (Julien Herr)
+- [GITHUB-3643](https://github.com/testng-team/testng/issues/3643): An OSGi consumer of TestNG 7.12.0 moves to 7.13.0 without changing its imports or its manifest. The TestNG bundle exports org.testng and org.testng.asserts with the assertion classes in them, as 7.12.0 did, and imports org.assertj.core.api optionally: a runtime that uses the assertions has to provision AssertJ and Byte Buddy, and one that does not needs neither. testng-asserts 1.0.1 is also the bundle org.testng.asserts, and the TestNG bundle requires it optionally with visibility:=reexport: when it is installed, the framework searches it before the TestNG bundle's own content, so every consumer sees one org.testng.Assert, whether it imports the packages, requires org.testng or uses testng-asserts alone. An optional requirement is wired when the TestNG bundle resolves: testng-asserts installed after that is used once the TestNG bundle is refreshed, and until then the TestNG bundle serves its own copy. Refresh it before new consumers start: a consumer that resolves in between gets org.testng.asserts from testng-asserts, which exports it at a higher version, and org.testng.Assert from the TestNG bundle, so it sees two Assert classes until the refresh. testng-test-osgi installs bundles compiled against 7.12.0 with strict manifests, one per form, and each one has TestNG run a test class it ships and checks the passed, failed and skipped methods through a listener. It also covers TestNG without testng-asserts, testng-asserts installed later and then a refresh, a consumer that resolves before that refresh, testng-asserts on its own in a framework without TestNG, and one Assert class shared by every consumer. These scenarios run in a framework of their own, once on Felix and once on Equinox (Julien Herr)
+- [GITHUB-3390](https://github.com/testng-team/testng/issues/3390): The OSGi tests start one container per class instead of one per method, so the failure of one container no longer turns every following method of the class into a misleading OverlappingFileLockException. This only stops the cascade: why the first container leaves its bundle cache locked is not fixed, and the pax-exam tests still resolve bundles from Maven Central over the network (Julien Herr)
 - [GITHUB-3747](https://github.com/testng-team/testng/issues/3747): Report directory validation rejects Windows directory junctions and other special files.
 - testng-failed.xml now keeps the `<dependencies>` of a `<test>`. A group dependency declared there applies to the methods of the group, so FailedReporter runs the methods it depends on again with a failed or skipped method, but it did not copy the `<dependencies>` into the `<test>` it writes. In the rerun, a method that had been skipped because a method it depends on failed ran anyway and could pass. FailedReporterTest.testRerunOfAMethodKeepsTheGroupDependenciesOfItsTest covers it (Eduardo Afonso)
 - [GITHUB-3729](https://github.com/testng-team/testng/issues/3729): TestNG adds the reason from a class or package `@Ignore` once to the test description, even for inherited methods (Yash Chauhan)
@@ -1285,7 +1289,7 @@ No changes recorded.
 ### Added
 
 - @DataProvider(indices) to return specific indices of a data provider
-- New HTML reports
+- New HTML reports ([announcement](https://beust.com/posts/ushering-testng-into-the-new-year/))
 - configfailurepolicy=continue with DataProviders (toddq)
 - ITestResult#getTestContext (bpedman)
 - **Eclipse:** You can now add the testng.jar sources as a library (Nick Tan)
@@ -1440,10 +1444,12 @@ No changes recorded.
 - **Eclipse:** @BeforeClass/@AfterClass from JUnit4 are not being properly converted
 - **Eclipse:** Conversions generate @Test() instead of @Test
 
-## [6.0] - 2011-03-16
+## [6.0] - 2011-03-15
 
 ### Added
 
+- YAML suite files, as an alternative to testng.xml
+- Guice support: @Guice on a test class lets Guice create its instances
 - @Guice(moduleFactory) and IModuleFactory
 - @Guice(module)
 - timeOut for configuration methods
@@ -1599,7 +1605,7 @@ Release for IDEA
 
 Maven update
 
-## [5.12]
+## [5.12] - 2010-03-27
 
 ### Added
 
@@ -1873,6 +1879,7 @@ Maven update
 
 ### Added
 
+- Annotation transformers (IAnnotationTransformer)
 - @Before/@AfterMethod can declare a java.lang.reflect.Method parameter to be informed about the @Test method
 - improved multiple suite summary page report
 - -target option deprecated in favor of -annotations javadoc|jdk
@@ -1972,7 +1979,7 @@ Maven update
 
 - reports generated by SuiteHTMLReporter do not work with JDK1.4
 
-## [5.0] - 2009-04-01
+## [5.0] - 2006-07-19
 
 ### Added
 
@@ -2050,7 +2057,7 @@ Maven update
 - **Eclipse plugin:** TESTNG-18: Eclipse plugin ignores Factory annotation
 - **Eclipse plugin:** TESTNG-21: Show differences when double clicking assertion exceptions
 
-## [4.5] - 2007-07-02
+## [4.5] - 2006-02-07
 
 **Eclipse plug-in:** New look for the progress view.
 
@@ -2132,7 +2139,7 @@ Maven update
 
 - Superclass test methods were not called in the presence of a class @Test
 
-## [4.0] - 2005-11-10
+## [4.0] - 2005-10-11
 
 ### Added
 
@@ -2203,7 +2210,7 @@ Maven update
 
 ### Changed
 
-- New package:  testng.org
+- New package:  org.testng
 
 ### Fixed
 
@@ -2225,6 +2232,7 @@ Maven update
 
 - documentation for @Factory
 - beforeSuite and afterSuite
+- beforeTest and afterTest
 - Better stack traces
 - Better syntax for included/excluded methods
 - Can specify a class name on the command line
@@ -2302,9 +2310,9 @@ Maven update
 - `<methods>`
 - `<fileset>` to `<testng>`
 
-## [1.0] - 2004-04-28
+## [1.0] - 2004-09-01
 
-https://beust.com/weblog/2004/04/28/
+https://beust.com/posts/announcing-testng-1-0/
 
 ### Added
 
@@ -2327,7 +2335,7 @@ https://beust.com/weblog/2004/04/28/
 - Suite table of contents displays failures first
 - Bug in afterTestClass
 
-## [0.9]
+## [0.9] - 2004-08-06
 
 ### Added
 
@@ -2335,7 +2343,7 @@ https://beust.com/weblog/2004/04/28/
 - Groups for Configuration methods
 - Parameters
 
-## [0.2]
+## [0.2] - 2004-05-10
 
 ### Added
 

@@ -27,6 +27,7 @@ import org.testng.TestNG;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.BaseParallelizationTest;
+import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassBFourMethodsWithDataProviderOnAllMethodsAndNoDepsSample;
@@ -325,6 +326,9 @@ public class ParallelByMethodsTestCase4Scenario1 extends BaseParallelizationTest
             + TestClassBSixMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class
                 .getCanonicalName()
             + ". Thread count: 12.");
+
+    // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectFirstWaves(THREAD_POOL_SIZE, suiteOne, suiteTwo, suiteThree);
 
     tng.run();
 
@@ -1136,42 +1140,63 @@ public class ParallelByMethodsTestCase4Scenario1 extends BaseParallelizationTest
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_A, SUITE_A_TEST_A),
         SUITE_A_TEST_A,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassAFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassBSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         11,
         3);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_B, SUITE_B_TEST_A),
         SUITE_B_TEST_A,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassCFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         5,
         6);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_B, SUITE_B_TEST_B),
         SUITE_B_TEST_B,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassDThreeMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassEFourMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassFSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         13,
         20);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_C, SUITE_C_TEST_A),
         SUITE_C_TEST_A,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassDThreeMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class,
+            TestClassGFourMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class),
         12,
         10);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_C, SUITE_C_TEST_B),
         SUITE_C_TEST_B,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassBFourMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class,
+            TestClassHFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         9,
         5);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_C, SUITE_C_TEST_C),
         SUITE_C_TEST_C,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassIThreeMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassJFourMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassKFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassBSixMethodsWithDataProviderOnAllMethodsAndNoDepsSample.class),
         18,
         12);
   }
