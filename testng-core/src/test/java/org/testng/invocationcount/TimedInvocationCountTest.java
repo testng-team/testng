@@ -16,6 +16,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.invokers.InvokeMethodRunnable;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.invocationcount.samples.ObservedInvocationCountSample;
 import org.testng.invocationcount.samples.StoppedTimedInvocationsSample;
 import org.testng.invocationcount.samples.TimedInvocationsSample;
 import org.testng.xml.XmlSuite;
@@ -220,6 +221,82 @@ public class TimedInvocationCountTest extends SimpleBaseTest {
     assertThat(calls).filteredOn("rows for the retry"::equals).hasSize(3);
   }
 
+  @DataProvider
+  public Object[][] retriesWhoseRowsFail() {
+    return new Object[][] {
+      {
+        StoppedTimedInvocationsSample.LastRetryFailsInHasNext.class,
+        "hasNext of the retry",
+        List.of("beforeMethod", "f1", "afterMethod")
+      },
+      {
+        StoppedTimedInvocationsSample.LastRetryFailsInNext.class,
+        "next of the retry",
+        List.of("beforeMethod", "f1", "afterMethod")
+      },
+      {
+        StoppedTimedInvocationsSample.RetryFailsInHasNextWithARowLeft.class,
+        "hasNext of the retry",
+        List.of("beforeMethod", "f1", "f2", "afterMethod")
+      },
+      {
+        StoppedTimedInvocationsSample.RetryFailsInNextWithARowLeft.class,
+        "next of the retry",
+        List.of("beforeMethod", "f1", "f2", "afterMethod")
+      }
+    };
+  }
+
+  /**
+   * A retry whose data provider fails while its rows are read invokes nothing, and its result
+   * carries that failure. The {@code lastTimeOnly} configuration method that waited for it runs
+   * once, after the rows of the first call that are left.
+   */
+  @Test(dataProvider = "retriesWhoseRowsFail")
+  public void aRetryWhoseRowsFailIsReportedAndTheLastTimeOnlyConfigurationRuns(
+      Class<?> sample, String failure, List<String> calls) {
+    StoppedTimedInvocationsSample.reset();
+    TestNG testng = create(sample);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+
+    assertThat(StoppedTimedInvocationsSample.CALLS).containsExactlyElementsOf(calls);
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests())
+        .filteredOn(result -> !result.wasRetried())
+        .singleElement()
+        .satisfies(
+            result ->
+                assertThat(result.getThrowable())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage(failure));
+  }
+
+  /**
+   * The retries of two rows of a parallel data provider ask the data provider again at the same
+   * time. Neither changes which rows the method has left, so the {@code lastTimeOnly} configuration
+   * method runs as it does without a retry. The parallel runner reads all the rows before they run,
+   * so it runs after the last attempt of each row.
+   */
+  @Test
+  public void parallelRetriesLeaveTheRowsOfTheMethodAsTheyAre() {
+    StoppedTimedInvocationsSample.reset();
+    TestNG testng = create(StoppedTimedInvocationsSample.ParallelRetries.class);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+
+    List<String> calls = StoppedTimedInvocationsSample.CALLS;
+    assertThat(calls).as("%s", calls).filteredOn(call -> call.startsWith("timed out")).isEmpty();
+    assertThat(calls).as("%s", calls).filteredOn("f1"::equals).hasSize(2);
+    assertThat(calls).as("%s", calls).filteredOn("f2"::equals).hasSize(2);
+    assertThat(calls).as("%s", calls).filteredOn("afterMethod"::equals).hasSize(2);
+    assertThat(calls).last().isEqualTo("afterMethod");
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getPassedTests()).hasSize(2);
+  }
+
   /**
    * The time-out stops the invocations of a method with an {@code invocationTimeOut}, and the call
    * counts as all of them. The invocation that ignores the interrupt ends after the run, and it
@@ -255,6 +332,46 @@ public class TimedInvocationCountTest extends SimpleBaseTest {
         worker.join(TimeUnit.SECONDS.toMillis(10));
       }
     }
+  }
+
+  @DataProvider
+  public Object[][] observedCounts() {
+    List<String> oneInvocationACall =
+        List.of("before 0", "after 0", "retry 0", "before 1", "after 1", "before 2", "after 2");
+    return new Object[][] {
+      {ObservedInvocationCountSample.WithoutTimeOut.class, oneInvocationACall, 3},
+      {ObservedInvocationCountSample.WithTimeOut.class, oneInvocationACall, 3},
+      {
+        ObservedInvocationCountSample.WithInvocationTimeOut.class,
+        List.of("before 0", "after 0", "retry 0", "before 2", "after 2"),
+        4
+      }
+    };
+  }
+
+  /**
+   * The listeners and the retry analyzer of a call see the invocations of the calls before it.
+   * TestNG counts the call after them, with or without a time-out, as it always did without one. A
+   * call of a method with an {@code invocationTimeOut} counts as all its invocations, and so does
+   * its retry.
+   */
+  @Test(dataProvider = "observedCounts")
+  public void theCallbacksOfACallSeeTheInvocationsOfTheCallsBeforeIt(
+      Class<?> sample, List<String> seen, int count) {
+    ObservedInvocationCountSample.reset();
+    TestNG testng = create(sample);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+
+    assertThat(ObservedInvocationCountSample.SEEN).containsExactlyElementsOf(seen);
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests())
+        .singleElement()
+        .satisfies(result -> assertThat(result.wasRetried()).isTrue());
+    assertThat(listener.getPassedTests())
+        .allSatisfy(
+            result -> assertThat(result.getMethod().getCurrentInvocationCount()).isEqualTo(count));
   }
 
   private static ITestResult runOne(Class<?> sample) {

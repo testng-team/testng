@@ -7,7 +7,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
@@ -296,20 +295,6 @@ class TestNgMethodUtils {
    */
   static boolean isPooledInvocationClone(ITestNGMethod tm) {
     return tm instanceof BaseTestMethod && ((BaseTestMethod) tm).skipFirstAndLastTimeOnlyConfigs();
-  }
-
-  /**
-   * @return the checker that {@code tm.hasMoreInvocation()} asks, or {@code null} when {@code tm}
-   *     has none or does not tell it.
-   */
-  static @Nullable Callable<Boolean> getMoreInvocationChecker(ITestNGMethod tm) {
-    if (tm instanceof BaseTestMethod) {
-      return ((BaseTestMethod) tm).getMoreInvocationChecker();
-    }
-    if (tm instanceof WrappedTestNGMethod) {
-      return ((WrappedTestNGMethod) tm).getMoreInvocationChecker();
-    }
-    return null;
   }
 
   /**

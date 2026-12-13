@@ -1077,14 +1077,6 @@ public abstract class BaseTestMethod
     m_moreInvocationChecker = moreInvocationChecker;
   }
 
-  /**
-   * @return what {@link #hasMoreInvocation()} asks, as {@link #setMoreInvocationChecker(Callable)}
-   *     set it, or {@code null} when it was not set.
-   */
-  public @Nullable Callable<Boolean> getMoreInvocationChecker() {
-    return m_moreInvocationChecker;
-  }
-
   @Override
   public boolean hasMoreInvocation() {
     if (m_moreInvocationChecker != null) {

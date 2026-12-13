@@ -942,6 +942,44 @@ public class Parameters {
       DataProviderHolder holder,
       String annotationName,
       Collection<IParameterResolver> parameterResolvers) {
+    return handleParameters(
+        objectFactory,
+        testMethod,
+        allParameterNames,
+        instance,
+        methodParams,
+        xmlSuite,
+        annotationFinder,
+        fedInstance,
+        holder,
+        annotationName,
+        parameterResolvers,
+        true);
+  }
+
+  /**
+   * Finds the arguments of a method, as {@link #handleParameters(ITestObjectFactory, ITestNGMethod,
+   * Map, Object, MethodParameters, XmlSuite, IAnnotationFinder, Object, DataProviderHolder, String,
+   * Collection)} does.
+   *
+   * @param iterated whether the runner iterates the rows that this call returns. Then {@link
+   *     ITestNGMethod#hasMoreInvocation()} asks them. A retry that asks the data provider again
+   *     passes {@code false}: the rows that are left are those of the call that the runner
+   *     iterates.
+   */
+  public static ParameterHolder handleParameters(
+      ITestObjectFactory objectFactory,
+      ITestNGMethod testMethod,
+      Map<String, String> allParameterNames,
+      @Nullable Object instance,
+      MethodParameters methodParams,
+      XmlSuite xmlSuite,
+      IAnnotationFinder annotationFinder,
+      @Nullable Object fedInstance,
+      DataProviderHolder holder,
+      String annotationName,
+      Collection<IParameterResolver> parameterResolvers,
+      boolean iterated) {
     // With a @DataProvider, the method has one set of arguments for each row.
     final IDataProviderMethod dataProviderMethod =
         findDataProvider(
@@ -1042,7 +1080,9 @@ public class Parameters {
             new FilteredParameters(
                 closeableSource, testMethod, dataProviderMethod.getName(), allIndices);
 
-        testMethod.setMoreInvocationChecker(filteredParameters::hasNext);
+        if (iterated) {
+          testMethod.setMoreInvocationChecker(filteredParameters::hasNext);
+        }
         for (IDataProviderInterceptor interceptor : holder.getInterceptors()) {
           filteredParameters =
               interceptor.intercept(

@@ -303,20 +303,6 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
     testNGMethod.setMoreInvocationChecker(moreInvocationChecker);
   }
 
-  /**
-   * @return the invocation checker of the wrapped method, or {@code null} when it has none or does
-   *     not tell it.
-   */
-  public @Nullable Callable<Boolean> getMoreInvocationChecker() {
-    if (testNGMethod instanceof BaseTestMethod) {
-      return ((BaseTestMethod) testNGMethod).getMoreInvocationChecker();
-    }
-    if (testNGMethod instanceof WrappedTestNGMethod) {
-      return ((WrappedTestNGMethod) testNGMethod).getMoreInvocationChecker();
-    }
-    return null;
-  }
-
   @Override
   public boolean hasMoreInvocation() {
     return testNGMethod.hasMoreInvocation();

@@ -21,7 +21,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -350,18 +349,12 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 resolvers,
                 verbose);
 
-        // Asking the data provider again points the invocation checker of the method at the rows of
-        // this call. Whether rows are left is a question for the call the runner iterates, so its
-        // checker goes back.
-        @Nullable
-        Callable<Boolean> moreInvocationChecker =
-            TestNgMethodUtils.getMoreInvocationChecker(arguments.getTestMethod());
+        // Whether rows are left is a question for the call the runner iterates, so asking the data
+        // provider again does not point the invocation checker of the method at the rows of this
+        // call. The rows of parallel workers share that checker.
         ParameterBag bag =
-            handler.createParameters(
+            handler.createParametersForRetry(
                 arguments.getTestMethod(), arguments.getParameters(), allParameters, testContext);
-        if (moreInvocationChecker != null) {
-          arguments.getTestMethod().setMoreInvocationChecker(moreInvocationChecker);
-        }
         if (bag.hasErrors()) {
           // The row could not be rebuilt -- a provider that answers only once, say. That is the
           // outcome of this retry, and it is reported the way the first attempt would have been.
@@ -376,8 +369,26 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           try {
             Iterator<Object @Nullable []> it = bag.parameterHolder.parameters;
             int targetIndex = arguments.getParametersIndex();
-            for (int i = 0; it.hasNext(); i++) {
-              Object @Nullable [] current = it.next();
+            for (int i = 0; ; i++) {
+              Object @Nullable [] current;
+              try {
+                if (!it.hasNext()) {
+                  break;
+                }
+                current = it.next();
+              } catch (Throwable providerFailed) {
+                // The data provider fails while its rows are read again. That is the outcome of
+                // this retry, as when it fails before it returns its rows.
+                ITestResult tr =
+                    classifyParameterFailure(
+                        handler.failedParameters(
+                            arguments.getTestMethod(), testContext, providerFailed));
+                reportUninvoked(arguments.getTestMethod(), tr);
+                result.add(tr);
+                reported = true;
+                uninvoked = tr;
+                break;
+              }
               if (i == targetIndex) {
                 // An interceptor that drops or reorders rows can move the target onto an
                 // excluded position; fall back to the values the retry came in with rather

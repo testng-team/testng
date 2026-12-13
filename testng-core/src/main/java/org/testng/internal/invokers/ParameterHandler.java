@@ -61,7 +61,28 @@ class ParameterHandler {
         allParameterNames,
         parameters,
         testContext,
-        fedInstance);
+        fedInstance,
+        true);
+  }
+
+  /**
+   * Finds the arguments of a retry again. Unlike {@link #createParameters(ITestNGMethod, Map, Map,
+   * ITestContext)}, it leaves {@link ITestNGMethod#hasMoreInvocation()} to the rows of the call
+   * that the runner iterates.
+   */
+  ParameterBag createParametersForRetry(
+      ITestNGMethod testMethod,
+      Map<String, String> parameters,
+      Map<String, String> allParameterNames,
+      ITestContext testContext) {
+    return handleParameters(
+        testMethod,
+        testMethod.getInstance(),
+        allParameterNames,
+        parameters,
+        testContext,
+        null,
+        false);
   }
 
   private ParameterBag handleParameters(
@@ -70,7 +91,8 @@ class ParameterHandler {
       Map<String, String> allParameterNames,
       Map<String, String> parameters,
       ITestContext testContext,
-      @Nullable Object fedInstance) {
+      @Nullable Object fedInstance,
+      boolean iterated) {
     XmlSuite suite = testContext.getCurrentXmlTest().getSuite();
     try {
       MethodParameters methodParams =
@@ -87,25 +109,34 @@ class ParameterHandler {
               fedInstance,
               holder,
               Parameters.TEST_ANNOTATION,
-              parameterResolvers);
+              parameterResolvers,
+              iterated);
       return new ParameterBag(paramHolder);
     } catch (Throwable cause) {
-      if (verbose >= 2) {
-        String msg =
-            Utils.longStackTrace(cause.getCause() != null ? cause.getCause() : cause, true);
-        if (Strings.isNotNullAndNotEmpty(msg)) {
-          Utils.error(msg);
-        }
-      }
-
-      ITestResult result = TestResult.newTestResultWithCauseAs(testMethod, testContext, cause);
-
-      boolean bubbleUpFailure =
-          Optional.ofNullable(testMethod.getDataProviderMethod())
-              .map(IDataProviderMethod::propagateFailureAsTestFailure)
-              .orElse(false);
-      return new ParameterBag(result, bubbleUpFailure);
+      return failedParameters(testMethod, testContext, cause);
     }
+  }
+
+  /**
+   * The bag for arguments that could not be found because of {@code cause}: the data provider
+   * failed, for example, also while its rows were read.
+   */
+  ParameterBag failedParameters(
+      ITestNGMethod testMethod, ITestContext testContext, Throwable cause) {
+    if (verbose >= 2) {
+      String msg = Utils.longStackTrace(cause.getCause() != null ? cause.getCause() : cause, true);
+      if (Strings.isNotNullAndNotEmpty(msg)) {
+        Utils.error(msg);
+      }
+    }
+
+    ITestResult result = TestResult.newTestResultWithCauseAs(testMethod, testContext, cause);
+
+    boolean bubbleUpFailure =
+        Optional.ofNullable(testMethod.getDataProviderMethod())
+            .map(IDataProviderMethod::propagateFailureAsTestFailure)
+            .orElse(false);
+    return new ParameterBag(result, bubbleUpFailure);
   }
 
   /**

@@ -1,16 +1,24 @@
 package org.testng.invocationcount.samples;
 
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.testng.IDataProviderInterceptor;
+import org.testng.IDataProviderMethod;
 import org.testng.IRetryAnalyzer;
+import org.testng.ITestContext;
+import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
+import org.testng.annotations.Listeners;
 import org.testng.annotations.Test;
 
 /**
@@ -31,6 +39,8 @@ public class StoppedTimedInvocationsSample {
 
   public static void reset() {
     CALLS.clear();
+    ParallelRetries.reset();
+    RetryEachRowOnce.reset();
     release = new CountDownLatch(1);
     worker = null;
   }
@@ -182,6 +192,202 @@ public class StoppedTimedInvocationsSample {
     @AfterMethod(lastTimeOnly = true)
     public void afterMethod() {
       CALLS.add("afterMethod");
+    }
+  }
+
+  /**
+   * The call of {@link #f(int)} for the first row fails. The retry asks the data provider again,
+   * and reading the rows it gets fails, in {@code hasNext()} or in {@code next()}, so the retry
+   * invokes nothing. The rows of the first call that are left still have to run.
+   */
+  public abstract static class RetryWhoseRowsFail {
+    private final List<Object[]> rows;
+    private final boolean inHasNext;
+    private int calls;
+
+    RetryWhoseRowsFail(boolean inHasNext, Object[]... rows) {
+      this.inHasNext = inHasNext;
+      this.rows = List.of(rows);
+    }
+
+    @DataProvider(cacheDataForTestRetries = false)
+    public Iterator<Object[]> rows() {
+      if (calls++ == 0) {
+        return rows.iterator();
+      }
+      return new Iterator<Object[]>() {
+        @Override
+        public boolean hasNext() {
+          if (inHasNext) {
+            throw new IllegalStateException("hasNext of the retry");
+          }
+          return true;
+        }
+
+        @Override
+        public Object[] next() {
+          throw new IllegalStateException("next of the retry");
+        }
+      };
+    }
+
+    @BeforeMethod(firstTimeOnly = true)
+    public void beforeMethod() {
+      CALLS.add("beforeMethod");
+    }
+
+    @Test(dataProvider = "rows", retryAnalyzer = RetryOnce.class)
+    public void f(int row) {
+      CALLS.add("f" + row);
+      if (row == 1) {
+        throw new IllegalStateException("first row");
+      }
+    }
+
+    @AfterMethod(lastTimeOnly = true)
+    public void afterMethod() {
+      CALLS.add("afterMethod");
+    }
+  }
+
+  /** The retry of the only row fails in {@code hasNext()}. */
+  public static class LastRetryFailsInHasNext extends RetryWhoseRowsFail {
+    public LastRetryFailsInHasNext() {
+      super(true, new Object[] {1});
+    }
+  }
+
+  /** The retry of the only row fails in {@code next()}. */
+  public static class LastRetryFailsInNext extends RetryWhoseRowsFail {
+    public LastRetryFailsInNext() {
+      super(false, new Object[] {1});
+    }
+  }
+
+  /** The retry of the first row fails in {@code hasNext()}, and the second row is left. */
+  public static class RetryFailsInHasNextWithARowLeft extends RetryWhoseRowsFail {
+    public RetryFailsInHasNextWithARowLeft() {
+      super(true, new Object[] {1}, new Object[] {2});
+    }
+  }
+
+  /** The retry of the first row fails in {@code next()}, and the second row is left. */
+  public static class RetryFailsInNextWithARowLeft extends RetryWhoseRowsFail {
+    public RetryFailsInNextWithARowLeft() {
+      super(false, new Object[] {1}, new Object[] {2});
+    }
+  }
+
+  /**
+   * Both rows of a parallel data provider fail once, and their retries ask the data provider again
+   * at the same time. {@link ParallelRetriesInterceptor} and {@link RetryEachRowOnce} order them:
+   * the retry of row 2 starts while the retry of row 1 has its rows from the data provider, and
+   * gets its own rows after the retry of row 1 has read its row.
+   */
+  @Listeners(ParallelRetriesInterceptor.class)
+  public static class ParallelRetries {
+    /** The row whose retry asks the data provider on this thread. */
+    static final ThreadLocal<@Nullable Integer> RETRYING_ROW = new ThreadLocal<>();
+
+    static volatile CountDownLatch firstHasItsRows = new CountDownLatch(1);
+    static volatile CountDownLatch secondAsks = new CountDownLatch(1);
+    static volatile CountDownLatch firstReadItsRow = new CountDownLatch(1);
+
+    static final Set<Integer> FAILED_ROWS = ConcurrentHashMap.newKeySet();
+
+    static void reset() {
+      firstHasItsRows = new CountDownLatch(1);
+      secondAsks = new CountDownLatch(1);
+      firstReadItsRow = new CountDownLatch(1);
+      FAILED_ROWS.clear();
+    }
+
+    @DataProvider(parallel = true, cacheDataForTestRetries = false)
+    public Object[][] rows() {
+      if (Integer.valueOf(2).equals(RETRYING_ROW.get())) {
+        secondAsks.countDown();
+      }
+      return new Object[][] {{1}, {2}};
+    }
+
+    @Test(dataProvider = "rows", retryAnalyzer = RetryEachRowOnce.class)
+    public void f(int row) {
+      CALLS.add("f" + row);
+      if (FAILED_ROWS.add(row)) {
+        throw new IllegalStateException("first attempt of row " + row);
+      }
+    }
+
+    @AfterMethod(lastTimeOnly = true)
+    public void afterMethod() {
+      CALLS.add("afterMethod");
+    }
+  }
+
+  /** Orders the data provider calls of the retries of {@link ParallelRetries}. */
+  public static class ParallelRetriesInterceptor implements IDataProviderInterceptor {
+    @Override
+    public Iterator<Object[]> intercept(
+        Iterator<Object[]> original,
+        IDataProviderMethod dataProviderMethod,
+        ITestNGMethod method,
+        ITestContext iTestContext) {
+      @Nullable Integer row = ParallelRetries.RETRYING_ROW.get();
+      ParallelRetries.RETRYING_ROW.remove();
+      if (Integer.valueOf(1).equals(row)) {
+        ParallelRetries.firstHasItsRows.countDown();
+        awaitOrRecord(ParallelRetries.secondAsks, "the retry of row 2 asks");
+        return new Iterator<Object[]>() {
+          @Override
+          public boolean hasNext() {
+            return original.hasNext();
+          }
+
+          @Override
+          public Object[] next() {
+            Object[] next = original.next();
+            ParallelRetries.firstReadItsRow.countDown();
+            return next;
+          }
+        };
+      }
+      if (Integer.valueOf(2).equals(row)) {
+        awaitOrRecord(ParallelRetries.firstReadItsRow, "the retry of row 1 reads its row");
+      }
+      return original;
+    }
+  }
+
+  /** Retries each row of {@link ParallelRetries} once. */
+  public static class RetryEachRowOnce implements IRetryAnalyzer {
+    private static final Set<Integer> RETRIED_ROWS = ConcurrentHashMap.newKeySet();
+
+    static void reset() {
+      RETRIED_ROWS.clear();
+    }
+
+    @Override
+    public boolean retry(ITestResult result) {
+      int row = (Integer) result.getParameters()[0];
+      if (!RETRIED_ROWS.add(row)) {
+        return false;
+      }
+      if (row == 2) {
+        awaitOrRecord(ParallelRetries.firstHasItsRows, "the retry of row 1 has its rows");
+      }
+      ParallelRetries.RETRYING_ROW.set(row);
+      return true;
+    }
+  }
+
+  private static void awaitOrRecord(CountDownLatch latch, String what) {
+    try {
+      if (!latch.await(10, TimeUnit.SECONDS)) {
+        CALLS.add("timed out waiting until " + what);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      CALLS.add("interrupted waiting until " + what);
     }
   }
 
