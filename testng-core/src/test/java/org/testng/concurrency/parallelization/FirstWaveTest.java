@@ -23,6 +23,7 @@ import org.testng.TestNG;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.BaseParallelizationTest;
+import org.testng.concurrency.samples.parallelization.FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample;
 import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.LateWorkerTestNgRunStateListener;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithDataProviderOnAllMethodsAndNoDepsSample;
@@ -165,6 +166,26 @@ public class FirstWaveTest extends BaseParallelizationTest {
   }
 
   @Test(description = "GITHUB-3306")
+  public void aFactoryMethodMustBeDeclaredBeforeTheWavesAreDerived() {
+    XmlSuite suite = createXmlSuite(SUITE);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(10);
+    createXmlTest(suite, TEST, FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample.class);
+
+    assertThatThrownBy(() -> FirstWave.expectFirstWaves(suite))
+        .hasMessageContaining(
+            "Call FirstWave.expectFactoryInstances("
+                + "FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample.class");
+
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample.class,
+        TestClassAFiveMethodsWithNoDepsSample.class,
+        2);
+    FirstWave.expectFirstWaves(suite);
+    assertThat(FirstWave.testMethodsSize(SUITE, TEST)).isEqualTo(10);
+  }
+
+  @Test(description = "GITHUB-3306")
   public void aMissingPassEventFailsTheNonParallelDataProviderVerification() {
     FirstWave.expectTestMethods(SUITE, TEST, 2);
     List<EventLog> logs = twoMethodsTwoRows();
@@ -217,6 +238,26 @@ public class FirstWaveTest extends BaseParallelizationTest {
             "Method '"
                 + className()
                 + ".testMethodA' has 2 test method pass event logs for 1 start event logs");
+  }
+
+  @Test(description = "GITHUB-3306")
+  public void aStartAfterTheLastExpectedPassFailsTheNonParallelDataProviderVerification() {
+    FirstWave.expectTestMethods(SUITE, TEST, 2);
+    List<EventLog> logs = twoMethodsTwoRows();
+    // testMethodA runs a third row after both expected rows passed.
+    logs.add(event(LISTENER_TEST_METHOD_START, THREAD_ONE, "testMethodA"));
+    logs.add(event(TEST_METHOD_EXECUTION, THREAD_ONE, "testMethodA"));
+    logs.add(event(LISTENER_TEST_METHOD_PASS, THREAD_ONE, "testMethodA"));
+
+    assertThatThrownBy(
+            () ->
+                verifyParallelTestMethodsWithNonParallelDataProvider(
+                    logs, TEST, twoRowsOfAAndB(), 2, 2))
+        .hasMessageContaining(
+            "Method '"
+                + className()
+                + ".testMethodA' is expected to execute only 2 times, but event logs show that it"
+                + " was executed at least 3 times");
   }
 
   @Test(description = "GITHUB-3306")

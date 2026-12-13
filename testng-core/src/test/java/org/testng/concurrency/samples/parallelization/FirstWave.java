@@ -44,6 +44,8 @@ public final class FirstWave {
 
   private static final Map<String, Wave> WAVES = new ConcurrentHashMap<>();
 
+  private static final Map<Class<?>, FactoryInstances> FACTORIES = new ConcurrentHashMap<>();
+
   private static volatile long timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
 
   private FirstWave() {}
@@ -51,6 +53,7 @@ public final class FirstWave {
   /** Removes all the declared waves. {@link TestNgRunStateTracker#reset()} calls this method. */
   static void reset() {
     WAVES.clear();
+    FACTORIES.clear();
     timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
   }
 
@@ -77,6 +80,10 @@ public final class FirstWave {
    * the {@code <test>}, and the number of test methods of its classes, one per instance that a
    * factory creates. Data provider rows do not count, because the rows of one method run on the
    * thread of that method.
+   *
+   * <p>This method does not run a factory method: a class with one must be declared first with
+   * {@link #expectFactoryInstances(Class, Class, int)}. The rows of a factory constructor are read
+   * from the {@code dataProviderParam} parameter of the {@code <test>}.
    */
   public static void expectFirstWaves(XmlSuite... suites) {
     for (XmlSuite suite : suites) {
@@ -102,6 +109,22 @@ public final class FirstWave {
     expectFirstWaves(suites);
     if (suiteThreadPoolSize > 1) {
       expectSuites(suiteThreadPoolSize, suites.length);
+    }
+  }
+
+  /**
+   * Declares that the {@code @Factory} method of {@code factoryClass} creates {@code instances}
+   * instances of {@code testClass}. Call it before {@link #expectFirstWaves(XmlSuite...)}, which
+   * cannot count these instances without running the factory before TestNG does.
+   */
+  public static void expectFactoryInstances(
+      Class<?> factoryClass, Class<?> testClass, int instances) {
+    if (instances < 1) {
+      throw new IllegalArgumentException(
+          "A factory creates at least one instance: " + factoryClass + ", " + instances);
+    }
+    if (FACTORIES.putIfAbsent(factoryClass, new FactoryInstances(testClass, instances)) != null) {
+      throw new IllegalStateException("The factory is already declared: " + factoryClass);
     }
   }
 
@@ -193,13 +216,16 @@ public final class FirstWave {
 
   // Counts the test methods that a class adds to a <test>, one per instance.
   private static int testMethodInstances(Class<?> testClass, XmlTest test) {
-    Method factoryMethod = factoryMethod(testClass);
-    if (factoryMethod != null) {
-      int count = 0;
-      for (Object instance : invokeFactory(testClass, factoryMethod)) {
-        count += BaseParallelizationTest.getDeclaredTestMethods(instance.getClass()).size();
+    if (hasFactoryMethod(testClass)) {
+      FactoryInstances declared = FACTORIES.get(testClass);
+      if (declared == null) {
+        throw new IllegalStateException(
+            "Call FirstWave.expectFactoryInstances("
+                + testClass.getSimpleName()
+                + ".class, <test class>.class, <instances>) before FirstWave.expectFirstWaves");
       }
-      return count;
+      return BaseParallelizationTest.getDeclaredTestMethods(declared.testClass).size()
+          * declared.instances;
     }
     int testMethods = BaseParallelizationTest.getDeclaredTestMethods(testClass).size();
     if (hasFactoryConstructor(testClass)) {
@@ -208,13 +234,13 @@ public final class FirstWave {
     return testMethods;
   }
 
-  private static Method factoryMethod(Class<?> testClass) {
+  private static boolean hasFactoryMethod(Class<?> testClass) {
     for (Method method : testClass.getDeclaredMethods()) {
       if (method.isAnnotationPresent(Factory.class)) {
-        return method;
+        return true;
       }
     }
-    return null;
+    return false;
   }
 
   private static boolean hasFactoryConstructor(Class<?> testClass) {
@@ -224,19 +250,6 @@ public final class FirstWave {
       }
     }
     return false;
-  }
-
-  private static Object[] invokeFactory(Class<?> factoryClass, Method factoryMethod) {
-    try {
-      factoryMethod.setAccessible(true);
-      Object target =
-          java.lang.reflect.Modifier.isStatic(factoryMethod.getModifiers())
-              ? null
-              : factoryClass.getDeclaredConstructor().newInstance();
-      return (Object[]) factoryMethod.invoke(target);
-    } catch (ReflectiveOperationException e) {
-      throw new IllegalStateException("Cannot count the instances of " + factoryClass, e);
-    }
   }
 
   // The factory data providers of the samples read their rows from the "dataProviderParam"
@@ -257,6 +270,16 @@ public final class FirstWave {
     String rows =
         start < 0 ? param : param.substring(start + pattern.length(), param.indexOf(')', start));
     return rows.split(",", -1).length;
+  }
+
+  private static final class FactoryInstances {
+    private final Class<?> testClass;
+    private final int instances;
+
+    private FactoryInstances(Class<?> testClass, int instances) {
+      this.testClass = testClass;
+      this.instances = instances;
+    }
   }
 
   private static final class Wave {

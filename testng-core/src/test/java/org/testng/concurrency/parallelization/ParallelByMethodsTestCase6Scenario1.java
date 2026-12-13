@@ -316,6 +316,26 @@ public class ParallelByMethodsTestCase6Scenario1 extends BaseParallelizationTest
             + ". Thread count: 12.");
 
     // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassAFiveMethodsWithNoDepsTwoInstancesSample.class,
+        TestClassAFiveMethodsWithNoDepsSample.class,
+        2);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassBFourMethodsWithNoDepsFiveInstancesSample.class,
+        TestClassBFourMethodsWithNoDepsSample.class,
+        5);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassCSixMethodsWithNoDepsThreeInstancesSample.class,
+        TestClassCSixMethodsWithNoDepsSample.class,
+        3);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassDThreeMethodsWithNoDepsFourInstancesSample.class,
+        TestClassDThreeMethodsWithNoDepsSample.class,
+        4);
+    FirstWave.expectFactoryInstances(
+        FactoryForTestClassFSixMethodsWithNoDepsSixInstancesSample.class,
+        TestClassFSixMethodsWithNoDepsSample.class,
+        6);
     FirstWave.expectFirstWaves(THREAD_POOL_SIZE, suiteOne, suiteTwo, suiteThree);
 
     tng.run();

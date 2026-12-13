@@ -637,7 +637,7 @@ public class BaseParallelizationTest extends SimpleBaseTest {
       methodsExecuting.put(classAndMethodName, eventLog);
       executingMethodThreadIds.put(classAndMethodName, eventLog.getThreadId());
       allThreadIds.add(eventLog.getThreadId());
-      methodInvocationsCounts.put(classAndMethodName, 1);
+      verifyInvocationCount(classAndMethodName, expectedInvocationCounts, methodInvocationsCounts);
     }
 
     // Verify that all the events in the sublist extracted for the test method execution events of
@@ -698,24 +698,11 @@ public class BaseParallelizationTest extends SimpleBaseTest {
 
           methodsExecuting.put(classAndMethodName, eventLog);
           executingMethodThreadIds.put(classAndMethodName, eventLog.getThreadId());
-          methodInvocationsCounts.put(classAndMethodName, 1);
-        } else {
-          methodInvocationsCounts.put(
-              classAndMethodName, methodInvocationsCounts.get(classAndMethodName) + 1);
-          assertThat(
-                  methodInvocationsCounts.get(classAndMethodName)
-                      <= expectedInvocationCounts.get(classAndMethodName))
-              .withFailMessage(
-                  "Method '"
-                      + classAndMethodName
-                      + "' is expected to execute only "
-                      + expectedInvocationCounts.get(classAndMethodName)
-                      + " times, but event logs show "
-                      + "that it was execute at least "
-                      + methodInvocationsCounts.get(classAndMethodName)
-                      + " times")
-              .isTrue();
         }
+        // Cumulative on purpose: a method that starts again after its last expected pass must
+        // exceed its expected count, not restart from one.
+        verifyInvocationCount(
+            classAndMethodName, expectedInvocationCounts, methodInvocationsCounts);
       }
 
       if (eventLog.getEvent() == TEST_METHOD_EXECUTION) {
@@ -792,6 +779,24 @@ public class BaseParallelizationTest extends SimpleBaseTest {
   }
 
   // Verify that a method of a non-parallel data provider test is one that the scenario expects.
+  private static void verifyInvocationCount(
+      String classAndMethodName,
+      Map<String, Integer> expectedInvocationCounts,
+      Map<String, Integer> methodInvocationsCounts) {
+    int starts = methodInvocationsCounts.merge(classAndMethodName, 1, Integer::sum);
+    int expected = expectedInvocationCounts.get(classAndMethodName);
+    assertThat(starts)
+        .withFailMessage(
+            "Method '"
+                + classAndMethodName
+                + "' is expected to execute only "
+                + expected
+                + " times, but event logs show that it was executed at least "
+                + starts
+                + " times")
+        .isLessThanOrEqualTo(expected);
+  }
+
   private static void verifyExpectedMethod(
       String classAndMethodName, Map<String, Integer> expectedInvocationCounts) {
     assertThat(expectedInvocationCounts)
