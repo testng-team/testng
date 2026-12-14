@@ -2,12 +2,22 @@ package test.ignore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.testng.ITestNGMethod;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.Ignore;
 import org.testng.annotations.Test;
+import org.testng.internal.annotations.IgnoreListener;
+import org.testng.internal.collections.Pair;
 import test.InvokedMethodListener;
 import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
@@ -21,6 +31,7 @@ import test.ignore.issue2868.IgnoredSiblingOneSample;
 import test.ignore.issue2868.IgnoredSiblingTwoSample;
 import test.ignore.issue2868.RunnerSiblingOneSample;
 import test.ignore.issue2868.RunnerSiblingTwoSample;
+import test.ignore.issue2868.SharedParentSample;
 
 public class IgnoreTest extends SimpleBaseTest {
 
@@ -117,6 +128,61 @@ public class IgnoreTest extends SimpleBaseTest {
       // The class carrying @Ignore is handed to TestNG second.
       {RunnerSiblingTwoSample.class, IgnoredSiblingTwoSample.class, RunnerSiblingTwoSample.class}
     };
+  }
+
+  @Test(description = "GITHUB-2868")
+  public void the_transformer_answers_once_per_running_sibling_for_an_inherited_method()
+      throws Exception {
+    SiblingCountingTransformer transformer = new SiblingCountingTransformer();
+    TestNG tng = create(IgnoredSiblingOneSample.class, RunnerSiblingOneSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.addListener(transformer);
+    tng.run();
+
+    // The inherited method is transformed once per class that runs it, with that class as the
+    // context. The declaring parent runs nothing, so no answer carries its class.
+    assertThat(transformer.traces).isEmpty();
+    assertThat(transformer.inheritedContexts())
+        .containsExactlyInAnyOrder(IgnoredSiblingOneSample.class, RunnerSiblingOneSample.class);
+    // The per-sibling answers still decide the run: only the non-ignored sibling runs.
+    assertThat(listener.getTestInstances())
+        .extracting(Object::getClass)
+        .containsExactly(RunnerSiblingOneSample.class);
+  }
+
+  /** Applies {@code @Ignore} like the default transformer and records what it was handed. */
+  static final class SiblingCountingTransformer extends IgnoreListener {
+
+    private final List<Pair<Method, Class<?>>> calls = new ArrayList<>();
+
+    List<Class<?>> inheritedContexts() throws Exception {
+      Method inherited = SharedParentSample.class.getDeclaredMethod("inherited");
+      return calls.stream()
+          .filter(call -> call.first().equals(inherited))
+          .map(Pair::second)
+          .collect(Collectors.toList());
+    }
+
+    final List<String> traces = new ArrayList<>();
+
+    @Override
+    public void transform(
+        ITestAnnotation annotation,
+        Class testClass,
+        Constructor tc,
+        Method testMethod,
+        Class<?> clazz) {
+      super.transform(annotation, testClass, tc, testMethod, clazz);
+      if (testMethod != null) {
+        if (SharedParentSample.class.equals(clazz)) {
+          StringWriter sw = new StringWriter();
+          new Exception("trace").printStackTrace(new PrintWriter(sw));
+          traces.add(sw.toString());
+        }
+        calls.add(new Pair<>(testMethod, clazz));
+      }
+    }
   }
 
   @Test(description = "GITHUB-2396")

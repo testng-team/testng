@@ -326,9 +326,13 @@ public class TestNGClassFinder extends BaseClassFinder {
     try {
       for (Class<? extends IAnnotation> annotation : AnnotationHelper.getAllAnnotations()) {
         for (cls = c; cls != null; cls = cls.getSuperclass()) {
-          // Try on the methods
+          // Try on the methods. Every level asks for the class under scan, so the wrapped
+          // annotation of an inherited method is created once, for the class that runs it, and
+          // the reads that decide the run share that entry: a lookup for the declaring level
+          // would create one more entry, and the transformers would answer once more than the
+          // classes that run the method do.
           for (Method m : getAvailableMethods(cls)) {
-            IAnnotation ma = annotationFinder.findAnnotation(cls, m, annotation);
+            IAnnotation ma = annotationFinder.findAnnotation(c, m, annotation);
             if (null != ma) {
               // Do not stop at the first match. A lookup can run the annotation transformers, such
               // as IgnoreListener. So look at each method, class and constructor.

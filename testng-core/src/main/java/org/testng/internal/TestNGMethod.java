@@ -37,6 +37,27 @@ public class TestNGMethod extends BaseTestMethod {
   private boolean isDataDriven = false;
   private CustomAttribute[] m_attributes = NO_ATTRIBUTES;
   private @Nullable IDataProviderMethod dataProviderMethod = null;
+  // The class that will run this method, handed over by method discovery while no instance
+  // exists yet. Null when the declaring class is the answer.
+  private @Nullable Class<?> m_runningClass;
+
+  /** {@inheritDoc} */
+  @Override
+  protected Class<?> runningClass() {
+    if (isInstanceInstantiated()) {
+      Object object = getInstance();
+      if (object != null) {
+        return object.getClass();
+      }
+    }
+    if (m_runningClass != null) {
+      // A template that discovery built has no instance yet, but it knows the class that will
+      // run the method. Every read of the method answers for that class, so the group reads
+      // share the entry of the copy that binding creates later.
+      return m_runningClass;
+    }
+    return super.runningClass();
+  }
 
   /**
    * Creates the test method and reads its settings from {@code @Test} and from the {@code <test>}.
@@ -56,6 +77,32 @@ public class TestNGMethod extends BaseTestMethod {
       XmlTest xmlTest,
       IObject.@Nullable IdentifiableObject instance) {
     this(objectFactory, method, finder, instance);
+    init(xmlTest);
+  }
+
+  /**
+   * Creates the test method the way {@link #TestNGMethod(ITestObjectFactory, Method,
+   * IAnnotationFinder, XmlTest, IObject.IdentifiableObject)} does, and reads the {@code @Test} for
+   * {@code runningClass} while the method has no instance yet. Method discovery creates the
+   * template with the class that runs the method, so the template shares the annotation instance
+   * with the copy that binding reads later, and the annotation transformers answer once per class
+   * that runs the method.
+   *
+   * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
+   * @param method the test method.
+   * @param finder finds the {@code @Test} annotation.
+   * @param xmlTest the {@code <test>} that runs the method.
+   * @param runningClass the class that will run the method, or {@code null} to read the annotation
+   *     for the declaring class.
+   */
+  public TestNGMethod(
+      ITestObjectFactory objectFactory,
+      Method method,
+      IAnnotationFinder finder,
+      XmlTest xmlTest,
+      @Nullable Class<?> runningClass) {
+    this(objectFactory, method, finder, (IObject.@Nullable IdentifiableObject) null);
+    m_runningClass = runningClass;
     init(xmlTest);
   }
 
@@ -106,11 +153,16 @@ public class TestNGMethod extends BaseTestMethod {
 
     // Read the annotation for the class that runs the method. An inherited method is read once
     // per subclass, and a class-level @Ignore of that subclass reaches the method only when the
-    // transformers see the subclass.
-    Class<?> testClass =
-        isInstanceInstantiated() && getInstance() != null
-            ? getInstance().getClass()
-            : getRealClass();
+    // transformers see the subclass. A template that discovery built hands that class over,
+    // which is what keeps its read on the entry of the copy that binding creates later.
+    Class<?> testClass;
+    if (isInstanceInstantiated() && getInstance() != null) {
+      testClass = getInstance().getClass();
+    } else if (m_runningClass != null) {
+      testClass = m_runningClass;
+    } else {
+      testClass = getRealClass();
+    }
     ITestAnnotation testAnnotation =
         AnnotationHelper.findTest(getAnnotationFinder(), testClass, m_method.requireMethod());
 
