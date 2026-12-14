@@ -37,9 +37,12 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
+import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.TestHelper;
 import test.junitreports.issue2124.TestClassSample;
+import test.junitreports.issue421.ParallelRunSample;
+import test.junitreports.issue421.RunOrderSample;
 import test.junitreports.issue993.SampleTestClass;
 
 public class JUnitReportsTest extends SimpleBaseTest {
@@ -121,6 +124,56 @@ public class JUnitReportsTest extends SimpleBaseTest {
       actual.add(testcase.getName().trim());
     }
     assertThat(actual).isEqualTo(expected);
+  }
+
+  @Test(description = "GITHUB-421")
+  public void testCasesFollowTheRunOrderWhenPrioritiesAreEqual() throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    TestNG tng = createTests(outputDir, "suite", RunOrderSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    LocalJUnitReportReporter reportReporter = new LocalJUnitReportReporter();
+    tng.addListener(listener);
+    tng.addListener(reportReporter);
+    tng.run();
+    // The dependencies of the sample set this run order. It is not the order of the names.
+    assertThat(listener.getInvokedMethodNames())
+        .containsExactly("golf", "charlie", "hotel", "alpha", "foxtrot", "bravo", "echo", "delta");
+    Testsuite suite = reportReporter.getTestsuite(RunOrderSample.class.getName());
+    assertThat(testCaseNames(suite)).isEqualTo(listener.getInvokedMethodNames());
+  }
+
+  @Test(description = "GITHUB-421")
+  public void testCasesFollowTheStartTimesInAParallelRun() throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    XmlSuite xmlSuite = createXmlSuite("suite");
+    xmlSuite.setParallel(XmlSuite.ParallelMode.METHODS);
+    xmlSuite.setThreadCount(2);
+    createXmlTest(xmlSuite, "test", ParallelRunSample.class);
+    TestNG tng = create(outputDir, xmlSuite);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    LocalJUnitReportReporter reportReporter = new LocalJUnitReportReporter();
+    tng.addListener(listener);
+    tng.addListener(reportReporter);
+    tng.run();
+    Testsuite suite = reportReporter.getTestsuite(ParallelRunSample.class.getName());
+    List<String> names = testCaseNames(suite);
+    assertThat(names)
+        .containsExactlyInAnyOrder("one", "two", "three", "four", "five", "six", "seven", "eight");
+    // Two methods run at the same time, so the run order changes from one run to the next. The
+    // report follows the start times, and two methods can share one.
+    List<Long> startTimes = new ArrayList<>();
+    for (String name : names) {
+      startTimes.add(listener.getResult(name).getStartMillis());
+    }
+    assertThat(startTimes).withFailMessage("%s started at %s", names, startTimes).isSorted();
+  }
+
+  private static List<String> testCaseNames(Testsuite suite) {
+    List<String> names = new ArrayList<>();
+    for (Testcase testcase : suite.getTestcase()) {
+      names.add(testcase.getName().trim());
+    }
+    return names;
   }
 
   @Test
