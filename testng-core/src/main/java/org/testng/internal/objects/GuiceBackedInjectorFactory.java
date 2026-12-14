@@ -7,6 +7,10 @@ import com.google.inject.Stage;
 import org.jspecify.annotations.Nullable;
 import org.testng.IInjectorFactory;
 
+/**
+ * The default {@link IInjectorFactory}. With no parent, it creates an injector in the given stage.
+ * With a parent, it creates a child injector of the parent, and the stage does not apply.
+ */
 public class GuiceBackedInjectorFactory implements IInjectorFactory {
 
   @Override

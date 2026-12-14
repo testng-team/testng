@@ -1,4 +1,4 @@
-/** Suite-level state the invokers carry forward, detached from the XML model it came from. */
+/** Settings that TestNG copies from a suite and from the configuration of the run. */
 @NullMarked
 package org.testng.internal.invokers.objects;
 

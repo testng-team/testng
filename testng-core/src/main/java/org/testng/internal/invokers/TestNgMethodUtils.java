@@ -22,32 +22,31 @@ import org.testng.internal.Utils;
 import org.testng.internal.WrappedTestNGMethod;
 import org.testng.xml.XmlTest;
 
-/** Collections of helper methods to help deal with TestNG configuration methods */
+/** Helper methods that pick the configuration methods to run around a test method. */
 class TestNgMethodUtils {
 
   private TestNgMethodUtils() {
-    // Utility class. So hiding the constructor.
+    // A class of static methods. Do not create instances of it.
   }
 
   /**
-   * A helper method that checks to see if a method is a configuration method or not.
+   * Tells whether a method is a configuration method. The before-groups and after-groups methods do
+   * not count.
    *
-   * @param method - A {@link ITestNGMethod} object which needs to be checked.
-   * @return - <code>true</code> if the method is a configuration method and false if its a test
-   *     method.
+   * @param method the method to check.
+   * @return {@code true} for a suite, test, class or method configuration method.
    */
   static boolean isConfigurationMethod(ITestNGMethod method) {
     return isConfigurationMethod(method, false);
   }
 
   /**
-   * A helper method that checks to see if a method is a configuration method or not.
+   * Tells whether a method is a configuration method.
    *
-   * @param method - A {@link ITestNGMethod} object which needs to be checked.
-   * @param includeGroupConfigs - <code>true</code> if before/after group configuration annotations
-   *     are also to be taken into consideration.
-   * @return - <code>true</code> if the method is a configuration method and false if its a test
-   *     method.
+   * @param method the method to check.
+   * @param includeGroupConfigs {@code true} to count the before-groups and after-groups methods
+   *     too.
+   * @return {@code true} for a configuration method.
    */
   private static boolean isConfigurationMethod(ITestNGMethod method, boolean includeGroupConfigs) {
     boolean flag =
@@ -66,13 +65,12 @@ class TestNgMethodUtils {
   }
 
   /**
-   * A helper method which checks if a given method is a configuration method and is part of list of
-   * TestNG methods
+   * Tells whether a method is a configuration method, the group methods included, and the list
+   * holds it.
    *
-   * @param method - A {@link ITestNGMethod} object which needs to be checked.
-   * @param methods - A List of {@link ITestNGMethod} in which the check needs to be done.
-   * @return - <code>true</code> if the method is a configuration method and exists in the list of
-   *     methods passed.
+   * @param method the method to check.
+   * @param methods the list to look in.
+   * @return {@code true} when both are true.
    */
   private static boolean containsConfigurationMethod(
       ITestNGMethod method, List<ITestNGMethod> methods) {
@@ -110,9 +108,12 @@ class TestNgMethodUtils {
   }
 
   /**
-   * The flat accessors copy every {@code @Factory} instance. The index answers one instance, but
-   * only when the test class overrides it. The empty default on {@link ITestClassConfigInfo} is not
-   * an index: treating it as one would drop method configurations for an older implementation.
+   * Returns the before-method or after-method methods to filter. {@link
+   * ITestClass#getBeforeTestMethods()} and {@link ITestClass#getAfterTestMethods()} hold the
+   * methods of each {@code @Factory} instance. The index of {@link ITestClassConfigInfo} holds
+   * those of one instance, but only when the test class overrides the index method. The default of
+   * the interface returns an empty list. If TestNG read that list as the index, an older
+   * implementation would lose its before-method and after-method methods.
    */
   private static ITestNGMethod[] methodsFor(
       ITestClass testClass, @Nullable UUID instanceId, boolean before) {
@@ -128,8 +129,8 @@ class TestNgMethodUtils {
   }
 
   /**
-   * Per-class memo of whether the method index is overridden. A {@link ClassValue} drops the answer
-   * with the class, so a one-off test class does not stay pinned.
+   * For each test class type, whether it overrides the two index methods. A {@link ClassValue}
+   * drops the answer when the class is unloaded. So the cache does not keep a class in memory.
    */
   private static final ClassValue<boolean[]> METHOD_INDEX =
       new ClassValue<>() {
@@ -167,9 +168,10 @@ class TestNgMethodUtils {
   }
 
   /**
-   * The id the invoker should use to read the method index. A {@link WrappedTestNGMethod} around a
-   * non-{@link org.testng.internal.BaseTestMethod} invents a UUID so the graph can hold a
-   * duplicate. That UUID is not an index key, so the flat scan is the compatible path.
+   * Returns the id to read the index of before-method and after-method methods with. A {@link
+   * WrappedTestNGMethod} around a method that is not a {@link BaseTestMethod} makes up a new id, so
+   * that the graph can hold a copy of the method. That id is not a key of the index. So this method
+   * returns {@code null}, and the caller uses the methods of each instance.
    */
   static @Nullable UUID configInstanceId(ITestNGMethod method) {
     if (method instanceof WrappedTestNGMethod
@@ -179,7 +181,13 @@ class TestNgMethodUtils {
     return instanceIdOf(method);
   }
 
-  /** @return Only the ITestNGMethods applicable for this testClass */
+  /**
+   * Keeps the methods that the predicate accepts for the class and whose instance equals the
+   * instance. With a {@code null} instance, the instance does not matter. It keeps a configuration
+   * method only once.
+   *
+   * @return the methods that it keeps.
+   */
   static ITestNGMethod[] filterMethods(
       @Nullable Object instance,
       @Nullable IClass testClass,
@@ -205,9 +213,7 @@ class TestNgMethodUtils {
     if (instance == null) {
       return true;
     }
-    // A missing instance (tm null, or no instance bound yet) never matches a real one. The previous
-    // form used Optional.ofNullable(tm).map(...).orElse(new Object()), which allocated a throwaway
-    // Object on every call — orElse evaluates its argument eagerly even when it is not used.
+    // A method with no instance, or no method, does not match an instance.
     Object tmObject = tm == null ? null : tm.getInstance();
     return tmObject != null && instance.equals(tmObject);
   }
@@ -238,9 +244,8 @@ class TestNgMethodUtils {
   }
 
   /**
-   * @param tm - The {@link ITestNGMethod} object which is to be tested.
-   * @return - <code>true</code> if the method depends on other methods and cannot be run
-   *     independently.
+   * @param tm the method to check.
+   * @return {@code true} when the method has {@code dependsOnMethods}.
    */
   static boolean cannotRunMethodIndependently(ITestNGMethod tm) {
     String[] methods = tm.getMethodsDependedUpon();
@@ -248,20 +253,21 @@ class TestNgMethodUtils {
   }
 
   /**
-   * Identity of one invocation. {@code invocationCount} is the value captured when that invocation
-   * started, not a fresh {@link ITestNGMethod#getCurrentInvocationCount()}. Parallel workers share
-   * the counter and increment it when a sibling finishes, so reading it again at lookup can miss
-   * the failure this invocation just recorded. The row index is the invocation's own, not {@link
-   * ITestNGMethod#getParameterInvocationCount()}: parallel data-provider workers share that field
-   * too.
+   * Returns the key of one invocation, for a configuration failure. Pass the {@code
+   * invocationCount} that the invocation read when it started, not a new read of {@link
+   * ITestNGMethod#getCurrentInvocationCount()}. Parallel workers share that counter, and another
+   * invocation can change it. Then a new read can miss the failure that this invocation recorded.
+   * For the same reason, pass the row index of the invocation, not {@link
+   * ITestNGMethod#getParameterInvocationCount()}.
    */
   static Object getMethodInvocationToken(Object instance, int invocationCount, int parameterIndex) {
     return String.format("%s+%d+%d", instance.toString(), invocationCount, parameterIndex);
   }
 
   /**
-   * Identity of a {@code firstTimeOnly} failure. That setup runs once for the method, so every row
-   * looks here. Keying it by the row that happened to run it hides the failure from the others.
+   * Returns the key of a {@code firstTimeOnly} failure. That method runs once for the test method,
+   * so each row looks up this key. A key with the row that ran it would hide the failure from the
+   * other rows.
    */
   static Object getSharedConfigToken(Object instance) {
     return instance.toString() + "+shared";
@@ -270,8 +276,8 @@ class TestNgMethodUtils {
   private static boolean doesSetupMethodPassFirstTimeFilter(
       ConfigurationMethod cm, ITestNGMethod tm) {
     if (cm.isFirstTimeOnly() && isPooledInvocationClone(tm)) {
-      // This is one invocation of a parallel invocationCount; the firstTimeOnly
-      // @BeforeMethod is run once around the thread pool, not inside the invocation.
+      // This is one invocation of a parallel invocationCount. The firstTimeOnly before-method
+      // methods run once before the thread pool, not in the invocation.
       return false;
     }
     return !cm.isFirstTimeOnly() || tm.getCurrentInvocationCount() == 0;
@@ -280,11 +286,12 @@ class TestNgMethodUtils {
   private static boolean doesTeardownMethodPassLastTimeFilter(
       ConfigurationMethod cm, ITestNGMethod tm, boolean retrying) {
     if (cm.isLastTimeOnly() && isPooledInvocationClone(tm)) {
-      // This is one invocation of a parallel invocationCount; the lastTimeOnly
-      // @AfterMethod is run once around the thread pool, not inside the invocation.
+      // This is one invocation of a parallel invocationCount. The lastTimeOnly after-method
+      // methods run once after the thread pool, not in the invocation.
       return false;
     }
-    // A retry is one more invocation, even when the count has reached the invocationCount.
+    // A retry adds one more invocation, even when the count has reached the invocationCount. So
+    // the lastTimeOnly methods wait for the retry.
     return !cm.isLastTimeOnly() || (!retrying && !tm.hasMoreInvocation());
   }
 
@@ -305,19 +312,20 @@ class TestNgMethodUtils {
   }
 
   /**
-   * @return {@code true} when {@code tm} is one invocation of a parallel {@code invocationCount},
-   *     i.e. one of the clones {@code TestInvoker.invokePooledTestMethods} runs in its thread pool.
-   *     Whatever must happen once for the whole method - running the firstTimeOnly/lastTimeOnly
-   *     configuration methods, reporting an empty data provider - is handled around the pool
-   *     instead of inside these invocations.
+   * @return {@code true} when {@code tm} is one invocation of a parallel {@code invocationCount}.
+   *     That is one of the clones that {@code TestInvoker.invokePooledTestMethods} runs in its
+   *     thread pool. What must happen once for the method happens outside the pool, not in these
+   *     invocations. This covers the firstTimeOnly and lastTimeOnly methods, and the report of an
+   *     empty data provider.
    */
   static boolean isPooledInvocationClone(ITestNGMethod tm) {
     return tm instanceof BaseTestMethod && ((BaseTestMethod) tm).skipFirstAndLastTimeOnlyConfigs();
   }
 
   /**
-   * Records that {@code tm}, one invocation of a parallel {@code invocationCount}, ran against an
-   * empty data provider. A data provider whose indices leave out each of its rows counts as empty.
+   * Records that {@code tm} found its data provider empty. A data provider whose indices leave out
+   * each of its rows counts as empty. It records nothing for a method that is not a {@link
+   * BaseTestMethod}.
    */
   static void markEmptyDataProviderSeen(ITestNGMethod tm) {
     if (tm instanceof BaseTestMethod) {
@@ -331,9 +339,9 @@ class TestNgMethodUtils {
   }
 
   /**
-   * @return the subset of {@code methods} that are firstTimeOnly @BeforeMethod configuration
-   *     methods applicable to {@code tm}. Used to run them once, as a barrier, before a parallel
-   *     invocationCount thread pool starts.
+   * @return the {@code firstTimeOnly} methods of {@code methods} whose group filters accept {@code
+   *     tm}. TestNG runs them once, before the thread pool of a parallel invocationCount starts. So
+   *     no invocation starts before they finish.
    */
   static ITestNGMethod[] filterFirstTimeOnlySetupMethods(
       ITestNGMethod tm, ITestNGMethod[] methods) {
@@ -341,9 +349,9 @@ class TestNgMethodUtils {
   }
 
   /**
-   * @return the subset of {@code methods} that are lastTimeOnly @AfterMethod configuration methods
-   *     applicable to {@code tm}. Used to run them once, as a barrier, after a parallel
-   *     invocationCount thread pool completes.
+   * @return the {@code lastTimeOnly} methods of {@code methods} whose group filters accept {@code
+   *     tm}. TestNG runs them once for a parallel invocationCount, when the wait for its thread
+   *     pool ends.
    */
   static ITestNGMethod[] filterLastTimeOnlyTeardownMethods(
       ITestNGMethod tm, ITestNGMethod[] methods) {
@@ -366,11 +374,11 @@ class TestNgMethodUtils {
       ConfigurationMethod cm, ITestNGMethod tm) {
     String[] groupFilters = cm.getGroupFilters();
     if (groupFilters.length == 0) {
-      return true; // no group filters means all groups accepted
+      return true; // With no group filter, each method passes.
     }
     String[] groups = tm.getGroups();
     if (groups.length == 0) {
-      return false; // a method with no groups won't pass any filter
+      return false; // A method with no group does not pass a filter.
     }
     return !Collections.disjoint(
         new HashSet<>(Arrays.asList(groups)), new HashSet<>(Arrays.asList(groupFilters)));
