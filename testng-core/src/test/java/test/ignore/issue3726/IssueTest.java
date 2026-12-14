@@ -103,6 +103,44 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(run.skipped()).isEmpty();
   }
 
+  /**
+   * The test class sits in a child package of the ignored package, and the parent package holds no
+   * loaded class of the isolated loader, so the search must step from the child package to the
+   * parent and read its annotated {@code package-info} there. The lookup of the parent package must
+   * answer in the context of the class loader of the test class: the loader of these tests holds
+   * {@link test.ignore.issue3726.split.Marker} in the same-named parent package without an
+   * annotated {@code package-info}, so a caller-loader lookup reads the unannotated package and
+   * leaves the test enabled.
+   */
+  @Test(description = "GITHUB-3726")
+  public void parentPackageIgnoreIsReadInTheLoaderOfTheTestClass()
+      throws IOException, ClassNotFoundException {
+    Class.forName(SPLIT_PACKAGE + ".Marker");
+    TestNGSimpleClassLoader loader = new TestNGSimpleClassLoader();
+    String childPackage = SPLIT_PACKAGE + ".child";
+    String sampleSource =
+        "package "
+            + childPackage
+            + ";\n"
+            + "public class IsolatedChildSample {\n"
+            + "  @org.testng.annotations.Test\n"
+            + "  public void isolatedChildTest() {}\n"
+            + "}\n";
+    String packageInfoSource =
+        "@org.testng.annotations.Ignore\n" + "package " + SPLIT_PACKAGE + ";\n";
+    File output = SimpleCompiler.createTempDir();
+    List<CompiledCode> compiled =
+        SimpleCompiler.compileSourceCode(
+            new SourceCode(childPackage, "IsolatedChildSample", sampleSource, output, false),
+            new SourceCode(SPLIT_PACKAGE, "package-info", packageInfoSource, output, false));
+    // The package-info of the parent package comes first, so the parent carries its annotation
+    // when the search steps up to it.
+    loader.injectByteCode(compiled.get(1));
+    Run run = new Run(loader.injectByteCode(compiled.get(0)));
+    assertThat(run.passed()).isEmpty();
+    assertThat(run.skipped()).isEmpty();
+  }
+
   /** Runs the given classes and keeps the names of the passed and skipped test methods. */
   private static final class Run {
 
