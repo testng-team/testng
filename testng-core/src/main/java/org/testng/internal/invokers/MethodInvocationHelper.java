@@ -476,6 +476,7 @@ public class MethodInvocationHelper {
                 }
                 if (!finished.get()) {
                   interruptByMonitor.set(true);
+                  imr.stop();
                   currentThread.interrupt();
                 }
               });
@@ -572,6 +573,7 @@ public class MethodInvocationHelper {
       if (realStackTrace != null) {
         exception.setStackTrace(realStackTrace);
       }
+      imr.stop();
       // Call shutdownNow only after reading the stack trace. The default executor interrupts the
       // thread. The method can ignore the interrupt and keep running.
       exec.shutdownNow();

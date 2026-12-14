@@ -36,6 +36,9 @@ public class InvokeMethodRunnable implements Callable<Boolean> {
    */
   private volatile long m_executionStartMillis = -1;
 
+  /** Set by {@link #stop()}. Read before each invocation starts. */
+  private volatile boolean m_stopped;
+
   /**
    * Creates the runnable.
    *
@@ -110,20 +113,29 @@ public class InvokeMethodRunnable implements Callable<Boolean> {
   @Override
   public Boolean call() throws Exception {
     m_executionStartMillis = System.currentTimeMillis();
+    // This method does not change the invocation count. TestInvoker counts the invocations when it
+    // has the result, so an invocation that ends after the time-out cannot change the count.
+    // With an invocationTimeOut, one call runs all the invocations. Otherwise it runs one.
+    int invocations = m_method.getInvocationTimeOut() > 0 ? m_method.getInvocationCount() : 1;
     boolean flag = true;
-    try {
-      if (m_method.getInvocationTimeOut() > 0) {
-        for (int i = 0; i < m_method.getInvocationCount(); i++) {
-          flag = flag && runOne();
-        }
-      } else {
-        flag = runOne();
-      }
-      return flag;
-    } finally {
-      // Add one to the invocation count of the method, also when the method throws.
-      m_method.incrementCurrentInvocationCount();
+    for (int i = 0; flag && i < invocations && !m_stopped; i++) {
+      flag = runOne();
     }
+    return flag;
+  }
+
+  /**
+   * Stops this call from starting invocations. TestNG calls it when the time-out expires and it
+   * stops waiting for the call.
+   *
+   * <p>The stop is cooperative. The worker reads the flag before each invocation, without a lock,
+   * so after this method returns, at most one invocation can still start: the one whose check came
+   * before the flag was set. An invocation that has already started runs to its end, and TestNG
+   * waits for neither of them. An invocation that ignores the interrupt can thus still be running
+   * when TestNG records the time-out and runs the teardown configuration methods.
+   */
+  public void stop() {
+    m_stopped = true;
   }
 
   /** The unchecked exception that wraps the exception of the method. */

@@ -322,6 +322,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     failure.count.set(failureCount);
     // Read once: the accessor sorts the resolvers, and every attempt would otherwise re-sort them.
     Collection<IParameterResolver> resolvers = getParameterResolvers();
+    // The result of a retry that invoked nothing, because its row could not be built again.
+    @Nullable ITestResult uninvoked = null;
     do {
       failure.instances = new ArrayList<>();
       boolean cacheData =
@@ -347,8 +349,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 resolvers,
                 verbose);
 
+        // Whether rows are left is a question for the call the runner iterates, so asking the data
+        // provider again does not point the invocation checker of the method at the rows of this
+        // call. The rows of parallel workers share that checker.
         ParameterBag bag =
-            handler.createParameters(
+            handler.createParametersForRetry(
                 arguments.getTestMethod(), arguments.getParameters(), allParameters, testContext);
         if (bag.hasErrors()) {
           // The row could not be rebuilt -- a provider that answers only once, say. That is the
@@ -358,13 +363,32 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           reportUninvoked(arguments.getTestMethod(), tr);
           result.add(tr);
           reported = true;
+          uninvoked = tr;
         }
         if (!reported && bag.parameterHolder != null) {
           try {
             Iterator<Object @Nullable []> it = bag.parameterHolder.parameters;
             int targetIndex = arguments.getParametersIndex();
-            for (int i = 0; it.hasNext(); i++) {
-              Object @Nullable [] current = it.next();
+            for (int i = 0; ; i++) {
+              Object @Nullable [] current;
+              try {
+                if (!it.hasNext()) {
+                  break;
+                }
+                current = it.next();
+              } catch (Throwable providerFailed) {
+                // The data provider fails while its rows are read again. That is the outcome of
+                // this retry, as when it fails before it returns its rows.
+                ITestResult tr =
+                    classifyParameterFailure(
+                        handler.failedParameters(
+                            arguments.getTestMethod(), testContext, providerFailed));
+                reportUninvoked(arguments.getTestMethod(), tr);
+                result.add(tr);
+                reported = true;
+                uninvoked = tr;
+                break;
+              }
               if (i == targetIndex) {
                 // An interceptor that drops or reorders rows can move the target onto an
                 // excluded position; fall back to the values the retry came in with rather
@@ -387,6 +411,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                     reportUninvoked(arguments.getTestMethod(), tr);
                     result.add(tr);
                     reported = true;
+                    uninvoked = tr;
                   }
                   rebuilt = true;
                 }
@@ -415,6 +440,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                   arguments.getTestMethod(), parameterValues, resolverFailed);
           reportUninvoked(arguments.getTestMethod(), tr);
           result.add(tr);
+          uninvoked = tr;
           break;
         }
       }
@@ -431,6 +457,25 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       failure.ignoredFailureMark = invoker.currentFailureMark();
       result.add(invokeMethod(tma, testContext.getSuite().getXmlSuite(), failure));
     } while (!failure.instances.isEmpty());
+    if (uninvoked != null
+        && !arguments.getTestMethod().hasMoreInvocation()
+        // The pool runs the lastTimeOnly teardown of its invocations, once, after all of them.
+        && !TestNgMethodUtils.isPooledInvocationClone(arguments.getTestMethod())) {
+      // The attempt before this retry left its lastTimeOnly teardown to the retry, which invoked
+      // nothing. Without this, the teardown would not run at all.
+      ITestNGMethod[] lastTimeOnly =
+          TestNgMethodUtils.filterLastTimeOnlyTeardownMethods(
+              arguments.getTestMethod(), arguments.getAfterMethods());
+      if (lastTimeOnly.length > 0) {
+        runConfigMethods(
+            arguments,
+            testContext.getSuite().getXmlSuite(),
+            uninvoked,
+            lastTimeOnly,
+            failure.ignoredFailureMark,
+            arguments.getTestMethod().getCurrentInvocationCount());
+      }
+    }
     // The caller keeps this context for the invocations that follow, and those are not retries.
     failure.ignoredFailureMark = IConfigInvoker.NO_IGNORED_FAILURES;
     return failure;
@@ -1127,11 +1172,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           registerSkippedTestResult(
               arguments.getTestMethod(), System.currentTimeMillis(), exception, testResult);
       m_notifier.addSkippedTest(arguments.getTestMethod(), result);
-      arguments.getTestMethod().incrementCurrentInvocationCount();
+      // The skip ends this call as a result does: with an invocationTimeOut, no invocation of the
+      // batch is left to run.
+      countInvocations(arguments.getTestMethod());
       invokedMethod = new InvokedMethod(startTime, result);
       invokeListenersForSkippedTestResult(result, invokedMethod);
       runAfterConfigurations(
-          arguments, suite, result, failureContext.ignoredFailureMark, teardownCount);
+          arguments, suite, result, failureContext.ignoredFailureMark, teardownCount, false);
       runAfterGroupsConfigurations(arguments);
 
       return result;
@@ -1287,14 +1334,19 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       //
       // Increment the invocation count for this method
       //
-      arguments.getTestMethod().incrementCurrentInvocationCount();
+      countInvocations(arguments.getTestMethod());
 
       runTestResultListener(testResult);
 
       collectResults(arguments.getTestMethod(), testResult);
 
       runAfterConfigurations(
-          arguments, suite, testResult, failureContext.ignoredFailureMark, teardownCount);
+          arguments,
+          suite,
+          testResult,
+          failureContext.ignoredFailureMark,
+          teardownCount,
+          willRetryMethod);
       if (!willRetryMethod) {
         runAfterGroupsConfigurations(arguments);
       }
@@ -1307,21 +1359,45 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return testResult;
   }
 
+  /**
+   * Counts the invocations that one call of a test method stands for. With an {@code
+   * invocationTimeOut}, one call runs all the {@code invocationCount} invocations, so it counts as
+   * all of them, even when a setup failure, a failure or the time-out stops it before the last one.
+   * Then a {@code lastTimeOnly} configuration method runs after the call, unless the call is to be
+   * retried.
+   *
+   * <p>The count is the invocations whose result TestNG has, not the invocations that have ended.
+   * After the time-out, an invocation that ignores the interrupt can still be running, and TestNG
+   * does not wait for it.
+   */
+  private static void countInvocations(ITestNGMethod method) {
+    int invocations = method.getInvocationTimeOut() > 0 ? method.getInvocationCount() : 1;
+    for (int i = 0; i < invocations; i++) {
+      method.incrementCurrentInvocationCount();
+    }
+  }
+
   private static void cleanInterruptStatus() {
     if (Thread.currentThread().isInterrupted()) {
       Thread.interrupted();
     }
   }
 
+  /**
+   * @param retrying whether the invocation is to be retried. Then a {@code lastTimeOnly}
+   *     configuration method waits for the retry: what it releases can be needed by the retry, and
+   *     it would run once more after the retry.
+   */
   private void runAfterConfigurations(
       TestMethodArguments arguments,
       XmlSuite suite,
       ITestResult testResult,
       long ignoredFailureMark,
-      int invocationCount) {
+      int invocationCount,
+      boolean retrying) {
     ITestNGMethod[] teardownConfigMethods =
         TestNgMethodUtils.filterTeardownConfigurationMethods(
-            arguments.getTestMethod(), arguments.getAfterMethods());
+            arguments.getTestMethod(), arguments.getAfterMethods(), retrying);
     runConfigMethods(
         arguments, suite, testResult, teardownConfigMethods, ignoredFailureMark, invocationCount);
   }
