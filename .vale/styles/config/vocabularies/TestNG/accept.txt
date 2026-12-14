@@ -309,6 +309,7 @@ m_testContext
 m_testListeners
 m_verbose
 maintainer
+matchers?
 maxDepth
 maxTime
 memoize
@@ -517,7 +518,7 @@ uri
 url
 validator
 validators
-vararg
+varargs?
 wasRetried
 workQueue
 xml

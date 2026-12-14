@@ -20,7 +20,8 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.XmlTest;
 
 /**
- * Utility class to handle reflection.
+ * Helpers that match the parameters of a method to a set of arguments, and that add the values that
+ * TestNG injects.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
@@ -29,17 +30,17 @@ public final class ReflectionRecipes {
   private static final Map<Class<?>, Class<?>> PRIMITIVE_MAPPING = new HashMap<>();
 
   /**
-   * Boxed types that widen to each primitive. Keyed by exactly the primitives of {@link
-   * #PRIMITIVE_MAPPING}, so a lookup never returns null; one with no widening source maps to an
-   * empty list.
+   * The boxed types that widen to each primitive type. The keys are the primitive types of {@link
+   * #PRIMITIVE_MAPPING}, so a lookup does not return null. A primitive type that nothing widens to
+   * maps to an empty list.
    */
   private static final Map<Class<?>, List<Class<?>>> ASSIGNABLE_MAPPING = new HashMap<>();
 
   static {
     initPrimitiveMapping();
     initAssignableMapping();
-    // Primitives nothing widens to are left out above; give them an entry so the two tables share
-    // one key set and callers never have to guard the lookup.
+    // The code above leaves out the primitive types that nothing widens to. Give them an empty
+    // list, so that both maps have the same keys.
     for (final Class<?> primitive : PRIMITIVE_MAPPING.keySet()) {
       ASSIGNABLE_MAPPING.putIfAbsent(primitive, Collections.emptyList());
     }
@@ -76,12 +77,12 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Checks if an instance is an instance of the given class.
+   * Checks whether a value can be passed to a parameter of the given type. For a primitive type,
+   * its boxed type fits, and so do the boxed types that widen to it.
    *
-   * @param reference reference class.
-   * @param object instance to be tested. A null one is an instance of any reference type and of no
-   *     primitive one, which is what a data provider supplying a null value already relied on.
-   * @return is an instance-of or not
+   * @param reference the parameter type.
+   * @param object the value. {@code null} fits each type that is not primitive.
+   * @return {@code true} when the value fits.
    */
   public static boolean isInstanceOf(final Class<?> reference, final @Nullable Object object) {
     if (object == null) {
@@ -90,8 +91,8 @@ public final class ReflectionRecipes {
     boolean isInstanceOf;
     final boolean directInstance = reference.isInstance(object);
     if (!directInstance && reference.isPrimitive()) {
-      // Both tables share one key set (see the static initialiser) and isPrimitive() was just
-      // checked, so neither lookup misses.
+      // Both maps have a key for each primitive type, and the type is primitive. So neither lookup
+      // returns null.
       isInstanceOf = Objects.requireNonNull(PRIMITIVE_MAPPING.get(reference)).isInstance(object);
       if (!isInstanceOf) {
         isInstanceOf =
@@ -105,11 +106,14 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Checks a class instance for being a given interface or its implementation.
+   * Tells whether a class is the given interface, or lists it directly: in {@code implements} for a
+   * class, or in {@code extends} for an interface. It does not check superclasses, or the
+   * interfaces that the listed interfaces extend.
    *
-   * @param reference reference interface instance.
-   * @param clazz class instance to be tested.
-   * @return would an instance of 'clazz' be an instance of reference interface.
+   * @param reference the interface.
+   * @param clazz the class to check.
+   * @return {@code true} when the class is the interface or lists it. {@code false} when {@code
+   *     reference} is not an interface.
    */
   public static boolean isOrImplementsInterface(final Class<?> reference, final Class<?> clazz) {
     boolean implementsInterface = false;
@@ -130,11 +134,12 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Checks a class instance for being a given class or its sub-class.
+   * Tells whether a class is the given class or a subclass of it.
    *
-   * @param reference reference class instance.
-   * @param clazz class instance to be tested.
-   * @return would an instance of 'clazz' be an instance of reference class.
+   * @param reference the class.
+   * @param clazz the class to check.
+   * @return {@code true} when the class is the given class or a subclass of it. {@code false} when
+   *     {@code reference} is an interface.
    */
   public static boolean isOrExtends(final Class<?> reference, final Class<?> clazz) {
     boolean extendsGiven = false;
@@ -151,10 +156,10 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Extracts class instances from parameters.
+   * Returns the types of the parameters.
    *
-   * @param parameters an array of parameters.
-   * @return parameter types.
+   * @param parameters the parameters.
+   * @return the types, in the same order.
    */
   public static Class<?>[] classesFromParameters(final Parameter[] parameters) {
     final Class<?>[] classes = new Class<?>[parameters.length];
@@ -167,10 +172,10 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Extracts method parameters.
+   * Returns the parameters of a method.
    *
-   * @param method any valid method.
-   * @return extracted method parameters.
+   * @param method the method, or {@code null}.
+   * @return the parameters, or an empty array when {@code method} is {@code null}.
    */
   public static Parameter[] getMethodParameters(final @Nullable Method method) {
     if (method == null) {
@@ -180,10 +185,10 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Extracts constructor parameters.
+   * Returns the parameters of a constructor.
    *
-   * @param constructor any valid constructor.
-   * @return extracted constructor parameters.
+   * @param constructor the constructor.
+   * @return the parameters, or an empty array when {@code constructor} is {@code null}.
    */
   public static Parameter[] getConstructorParameters(final Constructor<?> constructor) {
     if (constructor == null) {
@@ -193,25 +198,28 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * @return matches or not
-   * @see #matchArrayEnding(Class[], Object[])
+   * Checks whether the arguments fit the parameters when the last parameter is an array. See {@link
+   * #matchArrayEnding(Class[], Object[])}.
+   *
+   * @param parameters the parameters.
+   * @param param the arguments.
+   * @return {@code true} when the arguments fit.
    */
   public static boolean matchArrayEnding(final Parameter[] parameters, final Object[] param) {
     return matchArrayEnding(classesFromParameters(parameters), param);
   }
 
   /**
-   * Matches an array of class instances to an array of instances having last class instance an
-   * array.
+   * Checks whether the arguments fit the types when the last type is an array. The first arguments
+   * must fit the first types, one to one. Each argument after them must fit the element type of the
+   * array, and there must be at least one such argument.
    *
-   * <p>Assuming upper case letters denote classes and corresponding lowercase its instances.
-   * Classes {A,B,C...}, instances {a,b,c1,c2} ==&gt; check for {a,b,{c1,c2}} match or Classes
-   * {A,B,C[]}, instances {a,b,c1,c2} ==&gt; check for {a,b,{c1,c2}} match both of the above cases
-   * are equivalent.
+   * <p>For example, the types {@code {A, B, C[]}} fit the arguments {@code {a, b, c1, c2}} as
+   * {@code {a, b, {c1, c2}}}. A varargs parameter {@code C...} is the same as {@code C[]}.
    *
-   * @param classes array of class instances to check against.
-   * @param args instances to be verified.
-   * @return matches or not
+   * @param classes the types.
+   * @param args the arguments.
+   * @return {@code true} when the arguments fit. {@code false} when the last type is not an array.
    */
   public static boolean matchArrayEnding(final Class<?>[] classes, final Object[] args) {
     if (classes.length < 1) {
@@ -251,21 +259,24 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Matches an array of parameters to an array of instances.
+   * Checks whether the arguments fit the parameters one to one. See {@link #exactMatch(Class[],
+   * Object[])}.
    *
-   * @return matches or not
-   * @see #exactMatch(Class[], Object[])
+   * @param parameters the parameters.
+   * @param args the arguments.
+   * @return {@code true} when the arguments fit.
    */
   public static boolean exactMatch(final Parameter[] parameters, final Object[] args) {
     return exactMatch(classesFromParameters(parameters), args);
   }
 
   /**
-   * Matches an array of class instances to an array of instances.
+   * Checks whether the arguments fit the types one to one.
    *
-   * @param classes array of class instances to check against.
-   * @param args instances to be verified.
-   * @return matches or not
+   * @param classes the types.
+   * @param args the arguments.
+   * @return {@code true} when there are as many arguments as types, and each argument fits its
+   *     type.
    */
   public static boolean exactMatch(final Class<?>[] classes, final Object[] args) {
     boolean matching = true;
@@ -285,16 +296,17 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Omits 1. org.testng.ITestContext or its implementations from input array 2.
-   * org.testng.ITestResult or its implementations from input array 3. org.testng.xml.XmlTest or its
-   * implementations from input array 4. First method depending on filters.
+   * Returns the parameters that are left when the kinds in {@code filters} are left out. For {@link
+   * InjectableParameter#CURRENT_TEST_METHOD}, it leaves out only the first {@code Method} parameter
+   * that has no {@link NoInjection}. A parameter with {@link NoInjection} stays.
    *
-   * <p>An example would be Input: {ITestContext.class, int.class, Boolean.class, TestContext.class}
-   * Output: {int.class, Boolean.class}
+   * <p>For example, with all the kinds, the parameter types {@code (ITestContext, int, Boolean,
+   * XmlTest)} give {@code (int, Boolean)}.
    *
-   * @param parameters array of parameter instances under question.
-   * @param filters filters to use.
-   * @return Injects free array of class instances.
+   * @param parameters the parameters.
+   * @param filters the kinds of parameter to leave out. {@code null} means none.
+   * @return the parameters that are left, in order. When there is no filter, {@code parameters}
+   *     itself.
    */
   public static Parameter[] filter(
       final Parameter[] parameters, final Set<InjectableParameter> filters) {
@@ -302,22 +314,22 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * The same, also omitting the parameters an {@link org.testng.IParameterResolver} owns: they are
-   * supplied by the resolver, so they must not be matched against the user supplied arguments
-   * either.
+   * Returns the parameters that are left when the kinds in filters are left out. It works as {@link
+   * #filter(Parameter[], Set)} does, and also leaves out the parameters that an {@link
+   * org.testng.IParameterResolver} owns.
    *
-   * @param parameters array of parameter instances under question.
-   * @param filters filters to use.
-   * @param resolved the parameters supplied by a resolver rather than by the caller.
-   * @return Injects free array of class instances.
+   * @param parameters the parameters.
+   * @param filters the kinds of parameter to leave out. {@code null} means none.
+   * @param resolved the parameters that a resolver owns.
+   * @return the parameters that are left, in order. When there is no filter and no resolver owns a
+   *     parameter, {@code parameters} itself.
    */
   public static Parameter[] filter(
       final Parameter[] parameters,
       final Set<InjectableParameter> filters,
       final ResolvedParameters resolved) {
-    // Both entry points have always tolerated a null filter set. The guard used to be the only
-    // thing standing between that null and the loop; a resolver is now reason enough to walk the
-    // parameters, so normalize once here instead.
+    // A null filter set means no filter. A resolver can own parameters even with no filter, so the
+    // loop can run with an empty set.
     final Set<InjectableParameter> injects =
         Objects.requireNonNullElse(filters, InjectableParameter.Assistant.NONE);
     if (injects.isEmpty() && resolved.isEmpty()) {
@@ -351,15 +363,24 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Injects appropriate arguments.
+   * Builds the arguments to call a method with. For each parameter, in order, it uses the injected
+   * value when {@link #filter(Parameter[], Set)} would leave the parameter out. Otherwise, it uses
+   * the next value of {@code args}. When {@code args} runs out first, the parameter gets no value,
+   * and the result is shorter than {@code parameters}.
    *
-   * @param parameters array of parameter instances under question.
-   * @param filters filters to use.
-   * @param args user supplied arguments.
-   * @param injectionMethod current test method, or {@code null} when there is no holder.
-   * @param context current test context.
-   * @param testResult on going test results.
-   * @return injected arguments.
+   * <p>When {@code args} has values left over, and the result is not {@code args} itself, this
+   * method prints a warning. When the system property {@code strictParameterMatch} is {@code true},
+   * it throws a {@link MethodMatcherException} instead.
+   *
+   * @param parameters the parameters.
+   * @param filters the kinds of parameter to inject. {@code null} means none.
+   * @param args the values from the caller.
+   * @param injectionMethod the value for the first {@code Method} parameter that has no {@link
+   *     NoInjection}. The warning also names it. It can be {@code null}.
+   * @param context the value for an {@code ITestContext} parameter. Its current {@code XmlTest} is
+   *     the value for an {@code XmlTest} parameter. It can be {@code null}.
+   * @param testResult the value for an {@code ITestResult} parameter, or {@code null}.
+   * @return the arguments. When there is no filter, {@code args} itself.
    */
   public static Object[] inject(
       final Parameter[] parameters,
@@ -373,17 +394,22 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * The same, also placing back the values an {@link org.testng.IParameterResolver} supplies. A
-   * parameter TestNG injects natively is injected first, so a resolver never displaces one.
+   * Builds the arguments as {@link #inject(Parameter[], Set, Object[], Method, ITestContext,
+   * ITestResult)} does. A parameter that an {@link org.testng.IParameterResolver} owns gets its
+   * value from {@link ResolvedParameters#resolve}, and takes no value from {@code args}. This
+   * method checks for an injected value first, so a resolver does not replace one.
    *
-   * @param parameters array of parameter instances under question.
-   * @param filters filters to use.
-   * @param resolved the parameters supplied by a resolver rather than by the caller.
-   * @param args user supplied arguments.
-   * @param injectionMethod current test method, or {@code null} when there is no holder.
-   * @param context current test context.
-   * @param testResult on going test results.
-   * @return injected arguments.
+   * @param parameters the parameters.
+   * @param filters the kinds of parameter to inject. {@code null} means none.
+   * @param resolved the parameters that a resolver owns.
+   * @param args the values from the caller.
+   * @param injectionMethod the value for the first {@code Method} parameter that has no {@link
+   *     NoInjection}. The warning also names it. It can be {@code null}.
+   * @param context the value for an {@code ITestContext} parameter. Its current {@code XmlTest} is
+   *     the value for an {@code XmlTest} parameter. It can be {@code null}.
+   * @param testResult the value for an {@code ITestResult} parameter, or {@code null}.
+   * @return the arguments. When there is no filter and no resolver owns a parameter, {@code args}
+   *     itself.
    */
   public static Object[] inject(
       final Parameter[] parameters,
@@ -448,7 +474,7 @@ public final class ReflectionRecipes {
       }
 
       if (!inject && resolved.owns(parameter)) {
-        // Native injection had its say first, so this cannot be overriding one.
+        // Native injection comes first, so this does not replace an injected value.
         arguments.add(resolved.resolve(parameter));
         inject = true;
       }
@@ -490,15 +516,18 @@ public final class ReflectionRecipes {
   }
 
   /**
-   * Injects appropriate arguments.
+   * Builds the arguments to call a constructor with, as {@link #inject(Parameter[], Set, Object[],
+   * Method, ITestContext, ITestResult)} does for a method.
    *
-   * @param parameters array of parameter instances under question.
-   * @param filters filters to use.
-   * @param args user supplied arguments.
-   * @param constructor current test method.
-   * @param context current test context.
-   * @param testResult on going test results.
-   * @return injected arguments.
+   * @param parameters the parameters.
+   * @param filters the kinds of parameter to inject. {@code null} means none.
+   * @param args the values from the caller.
+   * @param constructor the constructor. The warning names it. It is also the value for the first
+   *     {@code Method} parameter that this method fills in.
+   * @param context the value for an {@code ITestContext} parameter. Its current {@code XmlTest} is
+   *     the value for an {@code XmlTest} parameter. It can be {@code null}.
+   * @param testResult the value for an {@code ITestResult} parameter, or {@code null}.
+   * @return the arguments. When there is no filter, {@code args} itself.
    */
   public static Object[] inject(
       final Parameter[] parameters,

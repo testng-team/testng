@@ -7,7 +7,8 @@ import org.testng.ITestContext;
 import org.testng.ITestResult;
 
 /**
- * Input context for MethodMatchers.
+ * The values that a {@link MethodMatcher} checks: the method, its parameters, the arguments, the
+ * values that TestNG can inject, and the parameters that a resolver owns.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
@@ -20,12 +21,13 @@ public class MethodMatcherContext {
   private final ResolvedParameters resolvedParameters;
 
   /**
-   * Constructs a context for MethodMatchers.
+   * Creates a context in which no resolver owns a parameter.
    *
-   * @param method current method.
-   * @param arguments user arguments.
-   * @param testContext current test context.
-   * @param testResult current test results.
+   * @param method the method to call.
+   * @param arguments the arguments to check, for example a data provider row.
+   * @param testContext the context of the {@code <test>}.
+   * @param testResult the result to inject into an {@link org.testng.ITestResult} parameter, or
+   *     {@code null}.
    */
   public MethodMatcherContext(
       final Method method,
@@ -36,13 +38,16 @@ public class MethodMatcherContext {
   }
 
   /**
-   * The same, for a method some of whose parameters an {@link org.testng.IParameterResolver} owns.
+   * Creates a context for a method in which an {@link org.testng.IParameterResolver} can own
+   * parameters.
    *
-   * @param method current method.
-   * @param arguments user arguments.
-   * @param testContext current test context.
-   * @param testResult current test results.
-   * @param resolvedParameters the parameters supplied by a resolver rather than by the arguments.
+   * @param method the method to call.
+   * @param arguments the arguments to check, for example a data provider row.
+   * @param testContext the context of the {@code <test>}.
+   * @param testResult the result to inject into an {@link org.testng.ITestResult} parameter, or
+   *     {@code null}.
+   * @param resolvedParameters the parameters that a resolver gives a value for, in place of the
+   *     arguments.
    */
   public MethodMatcherContext(
       final Method method,
@@ -58,26 +63,56 @@ public class MethodMatcherContext {
     this.resolvedParameters = resolvedParameters;
   }
 
+  /**
+   * Returns the parameters that a resolver owns.
+   *
+   * @return the parameters that a resolver owns.
+   */
   public ResolvedParameters getResolvedParameters() {
     return resolvedParameters;
   }
 
+  /**
+   * Returns the parameters of the method.
+   *
+   * @return the parameters.
+   */
   public Parameter[] getMethodParameter() {
     return methodParameter;
   }
 
+  /**
+   * Returns the method to call.
+   *
+   * @return the method.
+   */
   public Method getMethod() {
     return method;
   }
 
+  /**
+   * Returns the arguments to check.
+   *
+   * @return the arguments.
+   */
   public Object[] getArguments() {
     return arguments;
   }
 
+  /**
+   * Returns the context of the {@code <test>}.
+   *
+   * @return the context.
+   */
   public ITestContext getTestContext() {
     return testContext;
   }
 
+  /**
+   * Returns the result to inject into an {@link ITestResult} parameter.
+   *
+   * @return the result, or {@code null}.
+   */
   public @Nullable ITestResult getTestResult() {
     return testResult;
   }

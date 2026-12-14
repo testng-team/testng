@@ -9,13 +9,22 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Checks for array ending method argument match with or without filtering injectables.
+ * Matches when the last parameter is an array that takes the trailing arguments, and those
+ * arguments fit its element type. To match, it leaves out all the parameters that TestNG can
+ * inject, and the parameters that a resolver owns. {@code isTail} decides which parameter counts as
+ * the last one. It leaves out only the parameters that TestNG can inject, so a parameter that a
+ * resolver owns still counts there.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  * @see ReflectionRecipes#matchArrayEnding(Class[], Object[])
  */
 public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
 
+  /**
+   * Creates a matcher for the method and the arguments in the context.
+   *
+   * @param context the method, the arguments, and the other values that the matcher checks.
+   */
   public ArrayEndingMethodMatcher(final MethodMatcherContext context) {
     super(context);
   }
@@ -40,11 +49,10 @@ public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
   }
 
   /**
-   * An array absorbs the trailing arguments only when it is the last parameter the caller supplies
-   * in the signature as declared. Dropping the parameters a resolver owns can leave an array last
-   * in the filtered set although another parameter follows it in the method -- that array is an
-   * ordinary one, and a row with more values than parameters is a mismatch, as it is with no
-   * resolver at all.
+   * Tells whether the last of the given parameters is also the last parameter that the caller
+   * gives, in the declared order. When a resolver owns a parameter after the array, the array is
+   * last only after the filter. Then this matcher does not apply, and a row with more values than
+   * parameters is a mismatch, as it is with no resolver.
    */
   private boolean isTail(final Parameter[] parameters) {
     if (parameters.length == 0) {
