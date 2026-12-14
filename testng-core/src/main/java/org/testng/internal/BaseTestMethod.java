@@ -29,6 +29,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestObjectFactory;
 import org.testng.ITestResult;
 import org.testng.annotations.CustomAttribute;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.annotations.DisabledRetryAnalyzer;
 import org.testng.internal.annotations.IAnnotationFinder;
@@ -698,8 +699,9 @@ public abstract class BaseTestMethod
   }
 
   // The class that runs this method: the instance's class when TestNG holds an instance, the
-  // declaring class otherwise.
-  private Class<?> runningClass() {
+  // declaring class otherwise. A method that discovery built before any instance exists hands
+  // its class over instead.
+  protected Class<?> runningClass() {
     Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
     if (isInstanceInstantiated()) {
       Object object = getInstance();
@@ -711,12 +713,18 @@ public abstract class BaseTestMethod
   }
 
   // Reads the annotation for the class that runs the method, so a class-level annotation of that
-  // class reaches it and the annotation transformers answer once per class.
+  // class reaches it and the annotation transformers answer once per class. The class context is
+  // @Test's alone: a configuration annotation has no class-level form and its transformer does
+  // not learn the running class, so the scoped lookup would only hand an inherited configuration
+  // method a second entry, transformed once more with no new answer.
   private @Nullable ITestOrConfiguration findAnnotationForRunningClass(
       Class<? extends ITestOrConfiguration> annotationClass, Class<?> clazz) {
     Method method = getConstructorOrMethod().getMethod();
     if (method != null) {
-      return getAnnotationFinder().findAnnotation(clazz, method, annotationClass);
+      if (ITestAnnotation.class.equals(annotationClass)) {
+        return getAnnotationFinder().findAnnotation(clazz, method, annotationClass);
+      }
+      return getAnnotationFinder().findAnnotation(method, annotationClass);
     }
     return getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
   }
