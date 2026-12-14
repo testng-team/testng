@@ -439,6 +439,7 @@ stringified
 subclassable
 sublist
 successPercentage
+suiteContext
 suiteGraph
 suiteName
 suiteResult

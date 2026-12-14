@@ -6,8 +6,16 @@ import org.testng.ITestObjectFactory;
 import org.testng.TestNGException;
 
 /**
- * Default factory for test creation. Note that if no constructor is found matching the specified
- * parameters, this factory will try to invoke a constructor that takes in a string object
+ * An {@link ITestObjectFactory} that can try a second constructor when the first one fails. A suite
+ * uses it when its configuration has no object factory.
+ *
+ * <p>This applies only to {@link #newInstance(Constructor, Object...)}, and only when {@code
+ * InstanceCreator.newInstance} throws a {@link TestNGException}. That happens, for example, when
+ * the given constructor throws an exception, or when the class is abstract. Then it calls the
+ * public constructor of the class that takes a {@code String}. It passes {@code "Default test
+ * name"}. When the class has no modifiers at all, it returns {@code null} instead. Another
+ * exception gets no second try. For example, an {@code IllegalArgumentException} for an argument of
+ * the wrong type becomes a {@link TestNGException}.
  *
  * @since 5.6
  */
@@ -34,7 +42,8 @@ public class ObjectFactoryImpl implements ITestObjectFactory {
   private static <T> @Nullable T tryOtherConstructor(Class<T> declaringClass) {
     T result;
     try {
-      // Special case for inner classes
+      // A class with no modifiers gets no instance. For example, a class that is package-private,
+      // not static, not final and not abstract.
       if (declaringClass.getModifiers() == 0) {
         return null;
       }
