@@ -23,9 +23,10 @@ import org.testng.Reporter;
 import org.testng.TestNGException;
 import org.testng.collections.Lists;
 import org.testng.collections.Objects;
+import org.testng.internal.invokers.IInvocationStatus;
 
 /** This class represents the result of a test. */
-public class TestResult implements ITestResult {
+public class TestResult implements ITestResult, IInvocationStatus {
 
   private static final Object[] NO_FACTORY_PARAMETERS = {};
 
@@ -37,6 +38,7 @@ public class TestResult implements ITestResult {
   private @Nullable Throwable m_throwable = null;
   private long m_startMillis = 0;
   private long m_endMillis = 0;
+  private long m_invocationTime = 0;
   private String m_name;
   private @Nullable String m_host;
   private Object[] m_parameters = {};
@@ -269,6 +271,28 @@ public class TestResult implements ITestResult {
   @Override
   public long getStartMillis() {
     return m_startMillis;
+  }
+
+  /**
+   * Records the date of the call that this result reports on. TestNG gives it the date that the
+   * invoked-method listeners get for the call.
+   *
+   * @param date the date of the call, in milliseconds.
+   */
+  @Override
+  public void setInvokedAt(long date) {
+    m_invocationTime = date;
+  }
+
+  /**
+   * Returns the date of the call that this result reports on.
+   *
+   * @return the date of the call, in milliseconds, or 0 when TestNG recorded no call for this
+   *     result.
+   */
+  @Override
+  public long getInvocationTime() {
+    return m_invocationTime;
   }
 
   @Override
