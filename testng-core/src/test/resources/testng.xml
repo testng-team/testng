@@ -199,6 +199,7 @@
       <class name="org.testng.parameters.ParameterInjectAndOptionTest" />
       <class name="org.testng.parameters.ParametersPackageLevelMethodTest" />
       <class name="org.testng.parameters.issue2238.IssueTest"/>
+      <class name="org.testng.parameters.issue3806.IssueTest"/>
       <class name="test.reports.FailedReporterTest" />
       <class name="test.reports.EmailableReporterTest"/>
       <class name="test.failedreporter.FailedReporterScenariosTest"/>
