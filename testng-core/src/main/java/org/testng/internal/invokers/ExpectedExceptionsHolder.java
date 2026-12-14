@@ -50,8 +50,7 @@ public class ExpectedExceptionsHolder {
 
   /**
    * Returns whether the method expects an exception. It does when the class of the exception is one
-   * of the expected types, or a subclass of one, and its message matches. An exception whose class
-   * is exactly {@link TestException} never counts (GITHUB-3784).
+   * of the expected types, or a subclass of one, and its message matches.
    *
    * @param ite the exception that the method threw.
    * @return {@code true} when the method expects this exception. {@code false} when the method
@@ -59,13 +58,6 @@ public class ExpectedExceptionsHolder {
    */
   public boolean isExpectedException(Throwable ite) {
     if (hasNoExpectedClasses()) {
-      return false;
-    }
-
-    // This check is for the TestException that TestNG throws when an expected exception is not
-    // thrown. TestNG creates that exception only after this check, so a TestException here comes
-    // from the test (GITHUB-3784).
-    if (ite.getClass() == TestException.class) {
       return false;
     }
 

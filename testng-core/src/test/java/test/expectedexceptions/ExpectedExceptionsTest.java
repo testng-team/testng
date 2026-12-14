@@ -41,6 +41,15 @@ public class ExpectedExceptionsTest extends BaseTest {
         new String[] {});
   }
 
+  @Test(description = "GITHUB-3784")
+  public void expectedTestExceptionIsAcceptedWhenTheTestThrowsIt() {
+    runTest(
+        "test.expectedexceptions.issue3784.TestClassSample",
+        new String[] {"throwsTestException", "throwsSubclassOfTestException"},
+        new String[] {"throwsNothing", "throwsTestExceptionWhenAnotherTypeIsExpected"},
+        new String[] {});
+  }
+
   @Test
   public void expectedExceptionsMessage() {
     getFailedTests().clear();
