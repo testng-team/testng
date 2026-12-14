@@ -45,6 +45,7 @@ Next release: 7.13.0.
 
 ### Changed
 
+- [GITHUB-3788](https://github.com/testng-team/testng/issues/3788): A test method with a timeOut now fails with a TestNotInvokedException when an IHookable does not call it, as a test method without a timeOut already did. org.testng.internal.invokers.MethodInvocationHelper.invokeWithTimeout set the status SUCCESS whenever the call ended in time, so the test passed although the method never ran. It now leaves the status alone when the IHookable does not call the method. The same applies under parallel="methods". Existing signatures are unchanged.
 - [GITHUB-3785](https://github.com/testng-team/testng/issues/3785): org.testng.internal.TestResult implements org.testng.internal.invokers.IInvocationStatus, so its setInvokedAt(long) and getInvocationTime() are new. A result keeps the date of the call that it reports on. Existing public signatures are unchanged (Mohanad Yehia)
 - [GITHUB-3736](https://github.com/testng-team/testng/issues/3736): org.testng.internal.BaseTestMethod.findClassParameters(XmlTest) and org.testng.internal.WrappedTestNGMethod.findClassParameters(XmlTest) are new. They return the parameters of the `<class>` tag of a method, with those of the `<test>` and the suite, without those of its `<include>` tag. InstanceBasedParallelParallelWorker and ClassBasedParallelWorker give these to the class configuration methods. Existing public signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` rejects derived report directories that are links or special files. Inspection failures also prevent report writes. Its existing public signatures are unchanged.
@@ -96,6 +97,7 @@ Next release: 7.13.0.
 
 #### Possible backward incompatible changes
 
+- A test method with a timeOut fails with a TestNotInvokedException when an IHookable does not call it. It used to pass. A suite whose IHookable skips such a method on purpose now fails, as it already did for a test method without a timeOut. org.testng.internal.invokers.MethodInvocationHelper.invokeWithTimeout no longer sets the status SUCCESS in that case; its signatures are unchanged.
 - `org.testng.internal.reporters.ReportPathResolver` now rejects linked and special report directories and reports inspection failures. Callers must use ordinary directories and handle inspection failures. Existing public signatures remain unchanged.
 - Script-based method selection is disabled by default. Set `testng.script.selection.enabled=true` in the runner JVM or call `TestNG.setScriptSelectionEnabled(true)`.
 - Report paths for suite and test names with separators or reserved characters now differ. Custom reporters should use `ISuite.getOutputDirectory()` for the suite directory and read report references instead of rebuilding a path from the logical name.

@@ -411,7 +411,8 @@ public class MethodInvocationHelper {
    * @param parameterValues the arguments.
    * @param testResult the result of the call. On the current thread, it gets the status, and the
    *     exception of a failure or a time-out. On a new thread, it gets a status for a pass and for
-   *     a time-out, and the exception of a time-out.
+   *     a time-out, and the exception of a time-out. When an {@link IHookable} does not call the
+   *     method and the call ends in time, the status does not change.
    * @param hookable the {@link IHookable} that runs the method, or {@code null}.
    * @return {@code false} when the call throws on the current thread, when it times out on a new
    *     thread, or when an {@link IHookable} does not call the method in one invocation of the
@@ -482,7 +483,11 @@ public class MethodInvocationHelper {
       wasInvoked = imr.run();
       notTimedout = System.currentTimeMillis() <= startTime + realTimeOut;
       if (notTimedout) {
-        testResult.setStatus(ITestResult.SUCCESS);
+        // A hookable that did not call the method leaves the status alone, so that the caller
+        // fails the test with a TestNotInvokedException (GITHUB-3788).
+        if (wasInvoked) {
+          testResult.setStatus(ITestResult.SUCCESS);
+        }
       } else {
         failureMarker.accept(new ThreadTimeoutException(tm, realTimeOut));
       }
@@ -581,7 +586,12 @@ public class MethodInvocationHelper {
     }
     try {
       boolean flag = future.get();
-      testResult.setStatus(ITestResult.SUCCESS); // No exception, so the method passed.
+      if (flag) {
+        // No exception, so the method passed. A hookable that did not call the method leaves the
+        // status alone, so that the caller fails the test with a TestNotInvokedException
+        // (GITHUB-3788).
+        testResult.setStatus(ITestResult.SUCCESS);
+      }
       return flag;
     } catch (ExecutionException e) {
       // A FutureTask that fails always has a cause. The code that catches this wrapper reads the
