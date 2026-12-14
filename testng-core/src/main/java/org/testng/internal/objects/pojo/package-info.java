@@ -1,4 +1,4 @@
-/** The attribute bundles the object dispensers are handed to create a test instance. */
+/** The values that an object dispenser gets when TestNG asks it to create an object. */
 @NullMarked
 package org.testng.internal.objects.pojo;
 
