@@ -6,11 +6,15 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
+import org.testng.IInvokedMethod;
+import org.testng.IInvokedMethodListener;
 import org.testng.IMethodInstance;
 import org.testng.IMethodInterceptor;
 import org.testng.IReporter;
@@ -127,6 +131,27 @@ public class Issue3513Test extends SimpleBaseTest {
         .containsExactly("stubborn");
     assertThat(run.tla.getFailedTests().get(0).getThrowable())
         .isInstanceOf(ThreadTimeoutException.class);
+  }
+
+  @Test(description = "GITHUB-3785")
+  public void aTimeOutFailureHasTheDateOfTheCallThatItStandsFor() throws IOException {
+    File outputDir = createDirInTempDir("issue3785-stubborn");
+    InvocationDates dates = new InvocationDates();
+    Run run =
+        runParallelSuite(
+            outputDir, "stubborn-test", StubbornSample.class, /* interceptor */ null, dates);
+
+    // The suite time-out reports the call that ignores interruption with a new failure. In
+    // getAllInvokedMethods, that failure has the date of the call, as it had before GITHUB-3785.
+    assertThat(run.suite.getAllInvokedMethods())
+        .filteredOn(m -> "stubborn".equals(m.getTestMethod().getMethodName()))
+        .singleElement()
+        .satisfies(
+            m -> {
+              assertThat(m.getTestResult().getThrowable())
+                  .isInstanceOf(ThreadTimeoutException.class);
+              assertThat(m.getDate()).isEqualTo(dates.byMethod.get("stubborn"));
+            });
   }
 
   @Test(description = "GITHUB-3513")
@@ -505,7 +530,11 @@ public class Issue3513Test extends SimpleBaseTest {
   }
 
   private Run runParallelSuite(
-      File outputDir, String slowTestName, Class<?> slowSample, IMethodInterceptor interceptor) {
+      File outputDir,
+      String slowTestName,
+      Class<?> slowSample,
+      IMethodInterceptor interceptor,
+      ITestNGListener... listeners) {
     XmlSuite suite = createXmlSuite("issue3513");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
     suite.setThreadCount(2);
@@ -523,6 +552,9 @@ public class Issue3513Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) tla);
     SuiteHolder holder = new SuiteHolder();
     testng.addListener((ITestNGListener) holder);
+    for (ITestNGListener listener : listeners) {
+      testng.addListener(listener);
+    }
     TestFinishGate finished = track(testng, suite);
     testng.run();
     return new Run(testng, tla, holder.suite, finished);
@@ -596,6 +628,16 @@ public class Issue3513Test extends SimpleBaseTest {
       assertThat(latch.await(DRAIN_MILLIS, TimeUnit.MILLISECONDS))
           .as("every <test> finished its methods after the release")
           .isTrue();
+    }
+  }
+
+  /** Keeps the date that the invoked-method listeners get for each method. */
+  private static final class InvocationDates implements IInvokedMethodListener {
+    private final Map<String, Long> byMethod = new ConcurrentHashMap<>();
+
+    @Override
+    public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
+      byMethod.put(method.getTestMethod().getMethodName(), method.getDate());
     }
   }
 

@@ -34,6 +34,13 @@ import org.testng.xml.XmlSuite;
 
 public class JUnitReportReporter implements IReporter {
 
+  // The priority comes first, as in the fix for GITHUB-1262. Results with the same priority follow
+  // their start time, the order testng-results.xml uses. The results come from hash sets, so
+  // without the start time their order was random (GITHUB-421).
+  private static final Comparator<ITestResult> REPORT_ORDER =
+      Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
+          .thenComparingLong(ITestResult::getStartMillis);
+
   @Override
   public void generateReport(
       List<XmlSuite> xmlSuites, List<ISuite> suites, String defaultOutputDirectory) {
@@ -175,7 +182,7 @@ public class JUnitReportReporter implements IReporter {
 
   private static Collection<ITestResult> sort(Set<ITestResult> results) {
     List<ITestResult> sortedResults = new ArrayList<>(results);
-    sortedResults.sort(Comparator.comparingInt(o -> o.getMethod().getPriority()));
+    sortedResults.sort(REPORT_ORDER);
     return Collections.unmodifiableList(sortedResults);
   }
 
