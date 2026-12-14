@@ -32,23 +32,27 @@ import org.testng.internal.Utils;
 import org.testng.thread.IWorker;
 
 /**
- * FIXME: reduce contention when this class is used through parallel invocation due to
- * invocationCount and threadPoolSize by not invoking the @BeforeClass and @AfterClass which are
- * already invoked on the original method.
+ * Runs a list of test methods, each on its instance. The worker runs on one thread. Some
+ * invocations run on other threads, for example those of a method with a threadPoolSize. For each
+ * method, the worker first runs the before-class methods of the instance when they have not run
+ * yet. Then it runs the test method. Then it runs the after-class methods when the method is the
+ * last one of the instance.
  *
- * <p>This class implements Runnable and will invoke the ITestMethod passed in its constructor on
- * its run() method.
+ * <p>When {@code lazyInstantiationFailure} returns a failure, the worker reports the method as
+ * skipped. It runs nothing else for that method.
+ *
+ * <p>A worker with no {@link ClassMethodMap} runs no before-class or after-class methods. {@link
+ * SingleTestMethodWorker} is such a worker.
  */
 public class TestMethodWorker implements IWorker<ITestNGMethod> {
 
-  // Map of the test methods and their associated instances
-  // It has to be a set because the same method can be passed several times
-  // and associated to a different instance
+  // The test methods to run, each with its instance. The same method can be in the list more than
+  // once, with a different instance.
   private final List<IMethodInstance> m_methodInstances;
   private final Map<String, String> m_parameters;
-  // There is one worker per test method, so a big @Factory suite holds a lot of these at once.
-  // Built on the first result rather than up front, since a worker that is still waiting to run
-  // has nothing to put in it. Only the thread running the worker adds to it.
+  // A large @Factory suite can hold many workers at once. The worker creates the list at the first
+  // result, because a worker that waits to run has
+  // nothing to put in it. Only the thread that runs the worker adds to it.
   private @Nullable List<ITestResult> m_testResults;
   private final ConfigurationGroupMethods m_groupMethods;
   private final @Nullable ClassMethodMap m_classMethodMap;
@@ -62,6 +66,19 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
 
   private static final KeyAwareAutoCloseableLock lock = new KeyAwareAutoCloseableLock();
 
+  /**
+   * Creates a worker.
+   *
+   * @param testInvoker runs the test methods.
+   * @param configInvoker runs the before-class and after-class methods.
+   * @param testMethods the test methods to run, each with its instance.
+   * @param parameters the testng.xml parameters for the class methods.
+   * @param groupMethods the before-groups and after-groups configuration methods.
+   * @param classMethodMap tells when the before-class and after-class methods run, or {@code null}
+   *     to run none of them.
+   * @param testContext the context of the {@code <test>}.
+   * @param listeners the class listeners.
+   */
   public TestMethodWorker(
       ITestInvoker testInvoker,
       IConfigInvoker configInvoker,
@@ -82,9 +99,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
   }
 
   /**
-   * Retrieves the maximum specified timeout of all ITestNGMethods to be run.
+   * Returns the largest time-out of the test methods of this worker.
    *
-   * @return the max timeout or 0 if no timeout was specified
+   * @return the time-out in milliseconds, or 0 when no method has one.
    */
   @Override
   public long getTimeOut() {
@@ -118,9 +135,8 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
   }
 
   /**
-   * Run all the ITestNGMethods passed in through the constructor.
-   *
-   * @see java.lang.Runnable#run()
+   * Runs the test methods of this worker. When thread affinity is on, and the worker must run on
+   * another thread, it runs nothing, and {@link #completed()} returns {@code false}.
    */
   @Override
   public void run() {
@@ -137,10 +153,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       ITestClass testClassOfMethod = Utils.requireTestClassOf(testMethod);
       Object key = IInstanceIdentity.getInstanceId(testMethod);
 
-      // For a lazy @Factory instance this is the just-in-time construction point. Trigger creation
-      // here so that a constructor failure is localized to this instance's method (reported as a
-      // skip carrying the constructor exception) instead of propagating out and aborting the run;
-      // the other instances of the same factory keep running.
+      // TestNG creates a lazy @Factory instance here. So a failure of the constructor affects only
+      // the methods of this instance. TestNG reports the method as skipped, with the exception of
+      // the constructor, and does not stop the run. The other instances of the factory still run.
       testMethodInstance.getInstance();
       Throwable instantiationFailure = lazyInstantiationFailure(testMethodInstance);
       if (instantiationFailure != null) {
@@ -159,7 +174,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
         }
       }
 
-      // Invoke test method
+      // Run the test method.
       try {
         invokeTestMethods(testMethod, testMethod.getInstance());
       } finally {
@@ -174,12 +189,13 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     return threadIdToRunOn != -1;
   }
 
+  /**
+   * Runs each invocation of a test method on an instance, and keeps the results.
+   *
+   * @param tm the test method.
+   * @param instance the test instance.
+   */
   protected void invokeTestMethods(ITestNGMethod tm, @Nullable Object instance) {
-    // Potential bug here:  we look up the method index of tm among all
-    // the test methods (not very efficient) but if this method appears
-    // several times and these methods are run in parallel, the results
-    // are unpredictable...  Need to think about this more (and make it
-    // more efficient)
     List<ITestResult> testResults =
         m_testInvoker.invokeTestMethods(tm, m_groupMethods, instance, m_testContext);
 
@@ -192,12 +208,19 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     return m_classMethodMap != null;
   }
 
-  /** Invoke the @BeforeClass methods if not done already */
+  /**
+   * Runs the before-class methods of the instance, when they have not run for it yet. Before them,
+   * it calls {@link IClassListener#onBeforeClass} of each class listener.
+   *
+   * @param testClass the class of the test method.
+   * @param mi the test method and its instance.
+   */
   protected void invokeBeforeClassMethods(ITestClass testClass, IMethodInstance mi) {
-    // Guarded by canInvokeBeforeClassMethods().
+    // run() calls this method only when canInvokeBeforeClassMethods() is true.
     Map<ITestClass, Set<Object>> invokedBeforeClassMethods =
         Objects.requireNonNull(m_classMethodMap).getInvokedBeforeClassMethods();
-    // Each equal @Factory instance must run its own @BeforeClass methods. See newInstanceSet().
+    // Two @Factory instances that are equal each run their own before-class methods. See
+    // newInstanceSet().
     Set<Object> instances =
         invokedBeforeClassMethods.computeIfAbsent(testClass, key -> newInstanceSet());
     Object instance = mi.getInstance();
@@ -222,15 +245,22 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
   }
 
-  /** Invoke the @AfterClass methods if this test method is the last one of the instance */
+  /**
+   * Runs the after-class methods of the instance, when this test method is the last one of the
+   * instance. It also calls {@link IClassListener#onAfterClass} of each class listener. {@link
+   * RuntimeBehavior#useSymmetricListenerExecution()} decides which runs first.
+   *
+   * @param testClass the class of the test method.
+   * @param mi the test method and its instance.
+   */
   protected void invokeAfterClassMethods(ITestClass testClass, IMethodInstance mi) {
-    // if no BeforeClass than return immediately
-    // used for parallel case when BeforeClass were already invoked
+    // A worker with no class method map runs no class methods. A SingleTestMethodWorker runs one
+    // invocation of a method with a threadPoolSize, and the worker of that method runs them.
     if (m_classMethodMap == null) {
       return;
     }
 
-    // Invoke the @AfterClass methods only if this test method is the last one.
+    // Run the after-class methods only when this test method is the last one of the instance.
     if (!m_classMethodMap.removeAndCheckIfLast(mi.getMethod(), mi.getInstance())) {
       return;
     }
@@ -271,17 +301,16 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
   }
 
   // A set for the before-class or after-class map of ClassMethodMap. It compares the test instances
-  // by identity, never with equals: two @Factory instances can be equal and still be two test
-  // instances. It is synchronized because the lock is per instance, so the workers of other
+  // by identity, not with equals: two @Factory instances can be equal and still be two instances.
+  // It is synchronized, because there is one lock for each instance. So the workers of other
   // instances can add to the same set at the same time.
   private static Set<Object> newInstanceSet() {
     return Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
   }
 
   /**
-   * @return - The per-instance id (UUID) associated with the given method instance, or {@code null}
-   *     when the method is not identity-aware (in which case the per-instance config lookup yields
-   *     none).
+   * @return the id of the instance of the method, or {@code null} when the method is not an {@link
+   *     IInstanceIdentity}.
    */
   private static @Nullable UUID instanceIdOf(IMethodInstance mi) {
     ITestNGMethod method = mi.getMethod();
@@ -291,12 +320,14 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
   }
 
   /**
-   * @return - The throwable raised while lazily constructing the instance this method is bound to,
-   *     or {@code null} if there is none (eager instance, successful construction, or no factory).
+   * @return what the constructor threw when TestNG created the lazy instance of the method, or
+   *     {@code null}. It is {@code null} when the instance is not lazy, when the constructor did
+   *     not throw, when no factory created the instance, and when the method is not a {@link
+   *     BaseTestMethod}.
    */
   private static @Nullable Throwable lazyInstantiationFailure(IMethodInstance mi) {
-    // A lazy-instantiation detail, so it is read from the internal factory metadata rather than
-    // from the public IFactoryInstance the method hands out.
+    // This is a detail of lazy instances. So read it from the internal factory data, not from the
+    // public IFactoryInstance of the method.
     ITestNGMethod method = mi.getMethod();
     IParameterInfo info =
         method instanceof BaseTestMethod
@@ -313,10 +344,15 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
   }
 
-  // Identity on purpose, as far as anything here can say: nothing in TestNG calls this, and the
-  // one subclass, SingleTestMethodWorker below, does not either. Widening it to equals would make
-  // it answer a different index for two equal methods, with nothing in the tree to check that
-  // against. It is protected in an exported package, so deleting it is a separate decision.
+  /**
+   * Returns the index of a test method in an array. It compares by identity.
+   *
+   * @return the index, or -1 when the array does not hold the method.
+   */
+  // This compares by identity on purpose. Nothing in TestNG calls this method, and the subclass
+  // SingleTestMethodWorker does not either. With equals, it would return another index for two
+  // equal methods, and no code here could check that. It is protected, and the OSGi bundle exports
+  // the package. So removing it needs a separate decision.
   @SuppressWarnings("ReferenceEquality")
   protected int indexOf(ITestNGMethod tm, ITestNGMethod[] allTestMethods) {
     for (int i = 0; i < allTestMethods.length; i++) {
@@ -327,6 +363,11 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     return -1;
   }
 
+  /**
+   * Returns the results of the test methods of this worker.
+   *
+   * @return the results, or an empty list when there is none yet.
+   */
   public List<ITestResult> getTestResults() {
     return m_testResults == null ? Collections.emptyList() : m_testResults;
   }
@@ -360,7 +401,11 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
         m_methodInstances.get(0).getMethod(), otherTasks.get(0));
   }
 
-  /** The priority of a worker is the priority of the first method it's going to run. */
+  /**
+   * Returns the priority of the first test method of this worker.
+   *
+   * @return the priority, or 0 when the worker has no method.
+   */
   @Override
   public int getPriority() {
     return !m_methodInstances.isEmpty() ? m_methodInstances.get(0).getMethod().getPriority() : 0;
@@ -382,12 +427,16 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
   }
 }
 
-/** Extends {@code TestMethodWorker} and is used to work on only a single method instance */
+/**
+ * A {@link TestMethodWorker} for one invocation of a method with a threadPoolSize. It runs no class
+ * methods and no group methods.
+ */
 class SingleTestMethodWorker extends TestMethodWorker {
   private static final ConfigurationGroupMethods EMPTY_GROUP_METHODS =
       new ConfigurationGroupMethods(
           new TestMethodContainer(() -> new ITestNGMethod[0]), new HashMap<>(), new HashMap<>());
 
+  /** Creates a worker for one method instance. */
   public SingleTestMethodWorker(
       TestInvoker testInvoker,
       ConfigInvoker configInvoker,
