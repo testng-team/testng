@@ -768,6 +768,9 @@ org.testng.invocationcount.FirstAndLastTimeTest#verifyInvocationCountFalseTrue	P
 org.testng.invocationcount.FirstAndLastTimeTest#verifyInvocationCountTrueFalse	PASS 1
 org.testng.invocationcount.FirstAndLastTimeTest#verifyInvocationCountTrueTrue	PASS 1
 org.testng.invocationcount.issue1719.IssueTest#testSuccessPercentageCalculation	PASS 4
+org.testng.invocationcount.issue3785.IssueTest#aSkippedTestHasTheDateThatTheListenersGotForIt	PASS 1
+org.testng.invocationcount.issue3785.IssueTest#eachInvokedMethodHasTheDateThatTheListenersGotForItsCall	PASS 4
+org.testng.invocationcount.issue3785.IssueTest#withoutAnInvokedMethodListenerEachDateFallsWithinItsOwnCall	PASS 4
 org.testng.invocationcount.issue939.IssueTest#aFailureIsWithinTheSuccessPercentageWhileTheFailuresAreWithinIt	PASS 5
 org.testng.invocationcount.issue939.IssueTest#eachRowCountsItsOwnFailures	PASS 6
 org.testng.invocationcount.issue939.IssueTest#theInvocationsOfAThreadPoolShareTheFailuresAllowed	PASS 4
@@ -1255,6 +1258,7 @@ org.testng.timeout.issue3513.Issue3513Test#aBlockingOnTestSuccessStillAppearsInR
 org.testng.timeout.issue3513.Issue3513Test#aListenerStatusChangeKeepsTheResultOnlyInTheNewCategory	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#aMethodThatIgnoresInterruptionIsReportedWhenParallelTestsTimesOut	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#aSuiteWhoseEveryMethodTimesOutExitsAsFailed	PASS 1
+org.testng.timeout.issue3513.Issue3513Test#aTimeOutFailureHasTheDateOfTheCallThatItStandsFor	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#anInterruptibleOverrunIsCountedWhenParallelTestsTimesOut	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#concurrentInvocationsLeaveInFlightAccountingOnce	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#interceptorDroppedMethodsAreNotReportedAsTimedOut	PASS 1
@@ -1596,6 +1600,7 @@ test.expectedexceptions.ExpectedExceptionsTest#expectedExceptions	PASS 1
 test.expectedexceptions.ExpectedExceptionsTest#expectedExceptionsDeprecatedSyntax	PASS 1
 test.expectedexceptions.ExpectedExceptionsTest#expectedExceptionsMessage	PASS 1
 test.expectedexceptions.ExpectedExceptionsTest#expectedExceptionsWithProperStatusPassedToListener	PASS 1
+test.expectedexceptions.ExpectedExceptionsTest#expectedTestExceptionIsAcceptedWhenTheTestThrowsIt	PASS 1
 test.expectedexceptions.WrappedExpectedExceptionTest#testTimeout	PASS 1
 test.expectedexceptions.issue2074.IssueTest#testIfInterruptsAreCleared	PASS 1
 test.expectedexceptions.issue2235.IssueTest#testExpectedExceptions	PASS 1
@@ -1668,6 +1673,7 @@ test.guice.issue279.IssueTest#cliListenerInheritsGuiceParentModuleFromSuite	PASS
 test.guice.issue279.IssueTest#setListenerClassesDoesNotThrowWhenListenerIsGuiceAnnotated	PASS 1
 test.guice.issue279.IssueTest#setListenerClassesInjectsGuiceAnnotatedListeners	PASS 1
 test.guice.jitbinding.JitBindingTest#testConflictingJitBinding	PASS 1
+test.hook.HookableTest#aTestWithATimeOutFailsWhenTheHookableDoesNotCallIt	PASS 2
 test.hook.HookableTest#configurableFailure	PASS 1
 test.hook.HookableTest#configurableFailureWithStatusAltered	PASS 1
 test.hook.HookableTest#configurableSuccess	PASS 2
