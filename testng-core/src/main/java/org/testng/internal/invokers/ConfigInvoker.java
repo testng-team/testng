@@ -621,6 +621,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     if (tm instanceof IInvocationStatus) {
       ((IInvocationStatus) tm).setInvokedAt(invokedMethod.getDate());
     }
+    // The result keeps the date of this call. The method keeps the date of its last call only
+    // (GITHUB-3785).
+    if (testResult instanceof IInvocationStatus) {
+      ((IInvocationStatus) testResult).setInvokedAt(invokedMethod.getDate());
+    }
     if (testResult.getStatus() == ITestResult.SKIP) {
       // A listener marked the result as skipped.
       testResult.setEndMillis(System.currentTimeMillis());
