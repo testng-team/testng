@@ -10,6 +10,7 @@ import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.listeners.samples.issue1195.factory.MixedListenerFactory;
 import org.testng.listeners.samples.issue1195.inherited.InheritedFactoryChild;
+import org.testng.listeners.samples.issue1195.nested.NestedFactoryHolderSample;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlSuite;
@@ -134,6 +135,24 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);
     // The factory instance's test ran, and the test method that the run leaves out did not.
     assertThat(passedMethods(adapter)).containsExactly("produced");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void aFactoryWhoseIInstanceInfoProductDeclaresAFactoryRunsIt() {
+    XmlSuite suite = createXmlSuite("GITHUB-1195-nested-factory");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(NestedFactoryHolderSample.class)));
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // The factory returned its instance in the IInstanceInfo form, and that instance declares
+    // another factory. Discovery initializes and validates the nested factory with the instance
+    // that the wrapper holds, so the nested factory creates its product, and the test of the
+    // product runs.
+    assertThat(passedMethods(adapter)).containsExactly("made");
     assertThat(testng.getStatus()).isZero();
   }
 

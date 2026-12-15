@@ -918,6 +918,7 @@ org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatAnInheritedFactory
 org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatTheRunIncludesAreAdded	PASS 1
 org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatTheRunLeavesOutAreNotAdded	PASS 1
 org.testng.listeners.issue1195.IssueTest#listenersOfAClassThatItsFactoryKeepsInTheRunAreAdded	PASS 1
+org.testng.listeners.issue1195.IssueTest#aFactoryWhoseIInstanceInfoProductDeclaresAFactoryRunsIt	PASS 1
 org.testng.listeners.issue1777.IssueTest#testOnStartInvokedForSkippedTests	PASS 1
 org.testng.listeners.issue2220.IssueTest#ensureAnnotatedListenersAreWiredInOnlyOnce	PASS 1
 org.testng.listeners.issue2328.IssueTest#testIfTestMethodInfoPassedToConfigListeners	PASS 1
