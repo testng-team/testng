@@ -12,7 +12,6 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -208,6 +207,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       writer().print(Utils.escapeHtml(suiteResult.getSuiteName()));
       writer().println("</th></tr>");
 
+      long suiteDuration = 0;
       for (TestResult testResult : suiteResult.getTestResults()) {
         int passedTests = testResult.getPassedTestCount();
         int skippedTests = testResult.getSkippedTestCount();
@@ -244,18 +244,16 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
         totalSkippedTests += skippedTests;
         totalFailedTests += failedTests;
         totalRetriedTests += retriedTests;
-        totalDuration += duration;
+        suiteDuration += duration;
 
         testIndex++;
       }
       boolean testsInParallel = XmlSuite.ParallelMode.TESTS.equals(suiteResult.getParallelMode());
       if (testsInParallel) {
-        Optional<TestResult> maxValue =
-            suiteResult.testResults.stream().max(Comparator.comparing(TestResult::getDuration));
-        if (maxValue.isPresent()) {
-          totalDuration = Math.max(totalDuration, maxValue.get().duration);
-        }
+        suiteDuration =
+            suiteResult.testResults.stream().mapToLong(TestResult::getDuration).max().orElse(0);
       }
+      totalDuration += suiteDuration;
     }
 
     // Write the totals when there is more than one test.

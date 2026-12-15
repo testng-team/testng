@@ -446,6 +446,7 @@ subclassable
 sublist
 successPercentage
 suiteContext
+suiteDuration
 suiteGraph
 suiteName
 suiteResult
@@ -504,6 +505,7 @@ toolchain
 toolchains
 topologicalSort
 toString
+totalDuration
 totalRuns
 toWriter
 toYaml
