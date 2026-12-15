@@ -6,7 +6,6 @@ import static org.testng.internal.Utils.isStringEmpty;
 import static org.testng.internal.Utils.isStringNotEmpty;
 
 import java.io.File;
-import java.io.IOException;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -211,6 +210,7 @@ public class TestNG {
       new org.testng.internal.ExitCodeListener();
   private @Nullable ExitCode exitCode;
   private boolean runFailed;
+  private boolean childSuiteParsingFailed;
   private final Map<Class<? extends IExecutionVisualiser>, IExecutionVisualiser>
       m_executionVisualisers = new LinkedHashMap<>();
 
@@ -265,8 +265,8 @@ public class TestNG {
   /**
    * Returns the exit status of the run.
    *
-   * <p>The status is 1 when {@link #run()} threw a {@link TestNGException}, whatever else the run
-   * did.
+   * <p>The status is 1 when {@link #run()} threw a {@link TestNGException}, except when parsing a
+   * child suite of the only requested suite fails before any tests run. That case returns 8.
    *
    * <p>Otherwise, the status is 8 when the run has no test results, not even skipped ones. This
    * method checks that before the values below, so 8 hides all of them.
@@ -286,10 +286,11 @@ public class TestNG {
    *     finished and did not record a failure.
    */
   public int getStatus() {
-    if (runFailed) {
+    boolean noTestsFound = exitCodeListener.noTestsFound();
+    if (runFailed && !(childSuiteParsingFailed && noTestsFound)) {
       return ExitCode.FAILED;
     }
-    if (exitCodeListener.noTestsFound()) {
+    if (noTestsFound) {
       return ExitCode.HAS_NO_TEST;
     }
     return requireExitCode().getExitCode();
@@ -381,21 +382,43 @@ public class TestNG {
         continue;
       }
       for (String suiteFile : s.getSuiteFiles()) {
+        String fileNameToUse = s.getFileName();
+        boolean parsingChildDirectly = fileNameToUse == null || fileNameToUse.trim().isEmpty();
+        if (parsingChildDirectly) {
+          fileNameToUse = suiteFile;
+        }
+        Parser parser = new Parser(fileNameToUse);
+        parser.setPostProcessor(processor);
         try {
-          String fileNameToUse = s.getFileName();
-          if (fileNameToUse == null || fileNameToUse.trim().isEmpty()) {
-            fileNameToUse = suiteFile;
-          }
-          Collection<XmlSuite> childSuites = Parser.parse(fileNameToUse, processor);
+          Collection<XmlSuite> childSuites = parser.parse();
           for (XmlSuite cSuite : childSuites) {
             cSuite.setParentSuite(s);
             s.getChildSuites().add(cSuite);
           }
-        } catch (IOException e) {
-          e.printStackTrace(System.out);
+        } catch (Exception e) {
+          childSuiteParsingFailed =
+              isOnlyRequestedSuite(m_suites.size())
+                  && (parsingChildDirectly || parser.lastParseFailedInChildSuite());
+          throw new TestNGException("Failed to parse suite: " + fileNameToUse, e);
         }
       }
     }
+  }
+
+  /**
+   * Whether the given suites are the only suite of the run.
+   *
+   * <p>The command line classes, methods and packages add a suite after the given suites are
+   * parsed, so any of them makes a second requested suite.
+   *
+   * @param requestedSuiteCount the number of suites given as files or as {@link XmlSuite} objects.
+   * @return true when that is one suite and no command line selection adds another.
+   */
+  private boolean isOnlyRequestedSuite(int requestedSuiteCount) {
+    return requestedSuiteCount == 1
+        && m_commandLineTestClasses == null
+        && m_commandLineMethods == null
+        && m_commandLineTestPackages.isEmpty();
   }
 
   private OverrideProcessor getProcessor() {
@@ -406,15 +429,18 @@ public class TestNG {
     if (LOGGER.isDebugEnabled()) {
       LOGGER.debug("suiteXmlPath: \"" + suitePath + "\"");
     }
+    Parser parser = new Parser(suitePath);
+    parser.setPostProcessor(getProcessor());
     try {
-      return Parser.parse(suitePath, getProcessor());
-    } catch (IOException e) {
-      throw new TestNGException("Failed to parse suite: " + suitePath, e);
+      return parser.parse();
     } catch (Exception ex) {
       // The parser can wrap the real error, for example a YAML error. Find the deepest cause.
       Throwable t = ex;
       while (t.getCause() != null) {
         t = t.getCause();
+      }
+      if (isOnlyRequestedSuite(m_stringSuites.size()) && parser.lastParseFailedInChildSuite()) {
+        childSuiteParsingFailed = true;
       }
       if (t instanceof TestNGException) {
         throw (TestNGException) t;
@@ -467,6 +493,15 @@ public class TestNG {
     }
     isSuiteInitialized = true;
 
+    try {
+      initializeSuitesAndJarFileOnce();
+    } catch (RuntimeException e) {
+      isSuiteInitialized = false;
+      throw e;
+    }
+  }
+
+  private void initializeSuitesAndJarFileOnce() {
     if (!m_suites.isEmpty()) {
       parseSuiteFiles(); // parse the <suite-file> tags, if any
       return;
@@ -637,7 +672,10 @@ public class TestNG {
    *     from {@link #classesOfCommandLineTests()}.
    */
   private void excludePlacedClassesFromCommandLinePackages(Set<String> placedBeforeAlteration) {
-    if (m_commandLineTestPackages.isEmpty() || placedBeforeAlteration.isEmpty()) {
+    List<XmlSuite> commandLineSuites = m_cmdlineSuites;
+    if (commandLineSuites == null
+        || m_commandLineTestPackages.isEmpty()
+        || placedBeforeAlteration.isEmpty()) {
       return;
     }
     Set<String> placed = classesOfCommandLineTests();
@@ -645,8 +683,44 @@ public class TestNG {
     if (placed.isEmpty()) {
       return;
     }
+    Set<XmlPackage> changedPackages = Collections.newSetFromMap(new IdentityHashMap<>());
     for (XmlPackage xmlPackage : m_commandLineTestPackages) {
-      xmlPackage.getXmlClasses().removeIf(c -> placed.contains(c.getName()));
+      if (xmlPackage.getXmlClasses().removeIf(c -> placed.contains(c.getName()))) {
+        changedPackages.add(xmlPackage);
+      }
+    }
+    if (changedPackages.isEmpty()) {
+      return;
+    }
+    // A package exclusion lives in memory. Freeze the complete selection of an affected test
+    // so XML reload keeps it. Promoting one package alone would give it priority over earlier
+    // packages and lose their class settings.
+    for (XmlSuite suite : commandLineSuites) {
+      List<XmlPackage> suitePackages = suite.getPackages();
+      boolean freezeSuitePackages = suitePackages.stream().anyMatch(changedPackages::contains);
+      for (XmlTest test : suite.getTests()) {
+        if (!freezeSuitePackages
+            && test.getXmlPackages().stream().noneMatch(changedPackages::contains)) {
+          continue;
+        }
+        List<XmlPackage> packages = new ArrayList<>(suitePackages);
+        packages.addAll(test.getXmlPackages());
+        Set<String> named = new HashSet<>();
+        List<XmlClass> classes = new ArrayList<>(test.getXmlClasses());
+        classes.forEach(c -> named.add(c.getName()));
+        for (XmlPackage xmlPackage : packages) {
+          for (XmlClass xmlClass : xmlPackage.getXmlClasses()) {
+            if (named.add(xmlClass.getName())) {
+              classes.add(xmlClass);
+            }
+          }
+        }
+        test.setXmlClasses(classes);
+        test.setXmlPackages(new ArrayList<>());
+      }
+      if (freezeSuitePackages) {
+        suite.setXmlPackages(new ArrayList<>());
+      }
     }
   }
 
@@ -1207,7 +1281,7 @@ public class TestNG {
   private @Nullable Boolean m_groupByInstances;
   private boolean m_generateResultsPerSuite = false;
 
-  private IConfiguration m_configuration;
+  private Configuration m_configuration;
 
   /**
    * Sets the verbose level. It overrides the level in the suite files.
@@ -1506,7 +1580,10 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
+    boolean ownScriptSelectionSnapshot = false;
+    childSuiteParsingFailed = false;
     try {
+      ownScriptSelectionSnapshot = m_configuration.beginScriptSelection();
       initializeEverything();
       sanityCheck();
 
@@ -1546,6 +1623,10 @@ public class TestNG {
       runFailed = true;
       exitCode = ExitCode.newExitCodeRepresentingFailure();
       throw cause;
+    } finally {
+      if (ownScriptSelectionSnapshot) {
+        m_configuration.endScriptSelection();
+      }
     }
   }
 
@@ -1642,6 +1723,18 @@ public class TestNG {
    *     text, and returns an empty list.
    */
   public List<ISuite> runSuitesLocally() {
+    boolean ownSnapshot = false;
+    try {
+      ownSnapshot = m_configuration.beginScriptSelection();
+      return runSuitesLocallyWithSnapshot();
+    } finally {
+      if (ownSnapshot) {
+        m_configuration.endScriptSelection();
+      }
+    }
+  }
+
+  private List<ISuite> runSuitesLocallyWithSnapshot() {
     if (m_suites.isEmpty()) {
       error("No test suite found. Nothing to run");
       usage();
@@ -1782,6 +1875,7 @@ public class TestNG {
    * @param xmlSuite the suite.
    */
   private void createSuiteRunners(SuiteRunnerMap suiteRunnerMap /* OUT */, XmlSuite xmlSuite) {
+    TestRunner.checkScriptSelection(m_configuration, xmlSuite.getMethodSelectors());
     // A skip setting on this object overrides the setting of the suite. Note: the default value,
     // false, is not null, so it overrides the suite too.
     if (null != m_skipFailedInvocationCounts) {
@@ -2127,12 +2221,26 @@ public class TestNG {
   }
 
   /**
+   * Enables or disables script-based method selection for this TestNG instance.
+   *
+   * <p>This setting overrides the {@code testng.script.selection.enabled} system property. TestNG
+   * captures the effective setting at the start of each execution. Changes made after an execution
+   * starts take effect on the next execution.
+   *
+   * @param enabled whether script-based method selection is enabled.
+   */
+  public void setScriptSelectionEnabled(boolean enabled) {
+    m_configuration.setScriptSelectionEnabled(enabled);
+  }
+
+  /**
    * Prints a failure that {@link #run()} threw.
    *
    * <p>{@link #run()} records a {@link TestNGException} before it throws it. After that, {@link
-   * #getStatus()} returns 1, and {@link #hasFailure()} returns {@code true}. {@link #hasSkip()} and
-   * {@link #hasFailureWithinSuccessPercentage()} return {@code false}. This method does not change
-   * the status.
+   * #getStatus()} returns 8 when the only requested suite has an unreadable child suite and no
+   * tests ran, or 1 otherwise. {@link #hasFailure()} returns {@code true}, while {@link #hasSkip()}
+   * and {@link #hasFailureWithinSuccessPercentage()} return {@code false}. This method does not
+   * change the status.
    *
    * <p>This method logs the message. The logged message appears only when an SLF4J provider is on
    * the class path. It also prints to standard error. At a verbose level above 1, it prints the

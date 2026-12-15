@@ -14,6 +14,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,6 +51,16 @@ public final class Utils {
 
   private static final Map<Character, String> ESCAPES = new HashMap<>();
 
+  /** The packages whose frames a short stack trace leaves out. */
+  private static final String[] EXCLUDED_FRAME_PACKAGES = {
+    "org.testng.",
+    "java.lang.reflect.",
+    "jdk.internal.reflect.",
+    "sun.reflect.",
+    "org.gradle.",
+    "org.apache.maven.surefire."
+  };
+
   static {
     ESCAPES.put('<', "&lt;");
     ESCAPES.put('>', "&gt;");
@@ -81,11 +94,15 @@ public final class Utils {
     }
     final File file = new File(outDir, fileName);
     try {
-      if (!file.exists()) {
-        boolean ignored = file.createNewFile();
-      }
       try (final OutputStreamWriter w =
-          new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
+          new OutputStreamWriter(
+              Files.newOutputStream(
+                  file.toPath(),
+                  StandardOpenOption.CREATE,
+                  StandardOpenOption.TRUNCATE_EXISTING,
+                  StandardOpenOption.WRITE,
+                  LinkOption.NOFOLLOW_LINKS),
+              StandardCharsets.UTF_8)) {
         if (prefix != null) {
           w.append(prefix);
         }
@@ -470,23 +487,11 @@ public final class Utils {
       }
       buf.append(line).append(LINE_SEP);
 
-      //
-      // the stack frames of the trace
-      //
-      String[] excludedStrings =
-          new String[] {"org.testng", "reflect", "org.gradle", "org.apache.maven.surefire"};
-
       int excludedCount = 0;
       while ((line = bufferedReader.readLine()) != null) {
-        boolean isExcluded = false;
-        for (String excluded : excludedStrings) {
-          if (line.contains(excluded)) {
-            isExcluded = true;
-            excludedCount++;
-            break;
-          }
-        }
-        if (!isExcluded) {
+        if (isExcludedFrame(line)) {
+          excludedCount++;
+        } else {
           buf.append(line).append(LINE_SEP);
         }
       }
@@ -498,6 +503,38 @@ public final class Utils {
     }
 
     return buf.toString();
+  }
+
+  /**
+   * Whether a line of a printed stack trace is a frame of a class in {@link
+   * #EXCLUDED_FRAME_PACKAGES}. The lines of the message, the causes and the "... n more" lines are
+   * not frames, so they are always kept.
+   */
+  private static boolean isExcludedFrame(String line) {
+    String frame = line.trim();
+    int sourceStart = frame.indexOf('(');
+    // A frame ends with its source in parentheses, as in "(Utils.java:12)" or "(Native Method)". A
+    // line of a message that starts with "at " does not.
+    if (!frame.startsWith("at ") || sourceStart == -1 || !frame.endsWith(")")) {
+      return false;
+    }
+    String qualifiedMethod = frame.substring(3, sourceStart);
+    // A frame can name a class loader and a module before the class, as in
+    // "app//org.testng.TestRunner.run" or "java.base/java.lang.reflect.Method.invoke". Only the
+    // class decides, so a module named "org.testng.bridge" does not exclude the frames of its
+    // classes. The name of a hidden class, such as a lambda, has a slash of its own:
+    // "com.acme.Foo$$Lambda/0x0000000800c03000".
+    int classStart = qualifiedMethod.lastIndexOf('/');
+    if (classStart != -1 && qualifiedMethod.startsWith("0x", classStart + 1)) {
+      classStart = qualifiedMethod.lastIndexOf('/', classStart - 1);
+    }
+    String method = qualifiedMethod.substring(classStart + 1);
+    for (String excluded : EXCLUDED_FRAME_PACKAGES) {
+      if (method.startsWith(excluded)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static String toString(Object object, Class<?> objectClass) {

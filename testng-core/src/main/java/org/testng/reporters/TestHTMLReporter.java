@@ -17,6 +17,7 @@ import org.testng.Reporter;
 import org.testng.TestRunner;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
 /** This class implements an HTML reporter for individual tests. */
@@ -38,7 +39,13 @@ public class TestHTMLReporter implements ITestListener {
   @Override
   public void onFinish(ITestContext context) {
     ITestContext testContext = Objects.requireNonNull(m_testContext, "onStart() has not run");
-    generateLog(
+    try {
+      validateDirectory(testContext.getOutputDirectory());
+    } catch (ReportPathResolver.InspectionException e) {
+      log(e.getMessage());
+      return;
+    }
+    writeReport(
         testContext,
         null /* host */,
         testContext.getOutputDirectory(),
@@ -49,12 +56,38 @@ public class TestHTMLReporter implements ITestListener {
         context.getSkippedTests().getAllResults(),
         context.getFailedButWithinSuccessPercentageTests().getAllResults());
   }
+
+  protected void validateDirectory(String outputDirectory) {
+    ReportPathResolver.validateDirectory(outputDirectory);
+  }
+
+  protected void writeReport(
+      ITestContext testContext,
+      @Nullable String host,
+      String outputDirectory,
+      Collection<ITestResult> failedConfigurations,
+      Collection<ITestResult> skippedConfigurations,
+      Collection<ITestResult> passedTests,
+      Collection<ITestResult> failedTests,
+      Collection<ITestResult> skippedTests,
+      Collection<ITestResult> failedButWithinSuccessPercentageTests) {
+    generateLog(
+        testContext,
+        host,
+        outputDirectory,
+        failedConfigurations,
+        skippedConfigurations,
+        passedTests,
+        failedTests,
+        skippedTests,
+        failedButWithinSuccessPercentageTests);
+  }
   //
   // implements ITestListener
   /////
 
   private static String getOutputFile(ITestContext context) {
-    return context.getName() + ".html";
+    return ReportPathResolver.component(context.getName()) + ".html";
   }
 
   public static void generateTable(

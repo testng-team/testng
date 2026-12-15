@@ -26,6 +26,7 @@ import org.testng.TestNG;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 import org.testng.concurrency.samples.parallelization.BaseParallelizationTest;
+import org.testng.concurrency.samples.parallelization.FirstWave;
 import org.testng.concurrency.samples.parallelization.TestClassAFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassBSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample;
 import org.testng.concurrency.samples.parallelization.TestClassCFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample;
@@ -183,6 +184,9 @@ public class ParallelByMethodsTestCase3Scenario2 extends BaseParallelizationTest
             + ", "
             + TestClassFSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class
             + ". Thread count: 4");
+
+    // The positional verifications need the first wave of each run to start together.
+    FirstWave.expectFirstWaves(suiteOne, suiteTwo);
 
     tng.run();
 
@@ -627,21 +631,30 @@ public class ParallelByMethodsTestCase3Scenario2 extends BaseParallelizationTest
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_A, SUITE_A_TEST_A),
         SUITE_A_TEST_A,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassAFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassBSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         11,
         3);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_B, SUITE_B_TEST_A),
         SUITE_B_TEST_A,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassCFiveMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         5,
         4);
 
     verifyParallelTestMethodsWithNonParallelDataProvider(
         getTestMethodLevelEventLogsForTest(SUITE_B, SUITE_B_TEST_B),
         SUITE_B_TEST_B,
-        expectedInvocationCounts,
+        expectedInvocationCountsFor(
+            expectedInvocationCounts,
+            TestClassDThreeMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassEFourMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class,
+            TestClassFSixMethodsWithDataProviderOnSomeMethodsAndNoDepsSample.class),
         13,
         4);
   }

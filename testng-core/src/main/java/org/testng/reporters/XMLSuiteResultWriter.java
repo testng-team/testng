@@ -23,8 +23,8 @@ import org.testng.internal.Utils;
 import org.testng.internal.reporters.ParameterSnapshot;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ParameterValue;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.util.Strings;
-import org.testng.util.TimeUtils;
 
 /**
  * Utility writing an ISuiteResult to an XMLStringBuffer. Depending on the settings in the <code>
@@ -57,9 +57,9 @@ public class XMLSuiteResultWriter {
       writeAllToBuffer(xmlBuffer, suiteResult);
     } else {
       String parentDir =
-          config.getOutputDirectory()
-              + File.separatorChar
-              + suiteResult.getTestContext().getSuite().getName();
+          ReportPathResolver.directory(
+                  config.getOutputDirectory(), suiteResult.getTestContext().getSuite().getName())
+              .toString();
       File file = referenceSuiteResult(xmlBuffer, parentDir, suiteResult);
       XMLStringBuffer suiteXmlBuffer = new XMLStringBuffer();
       writeAllToBuffer(suiteXmlBuffer, suiteResult);
@@ -96,7 +96,8 @@ public class XMLSuiteResultWriter {
   private File referenceSuiteResult(
       XMLStringBuffer xmlBuffer, String parentDir, ISuiteResult suiteResult) {
     Properties attrs = new Properties();
-    String suiteResultName = suiteResult.getTestContext().getName() + ".xml";
+    String suiteResultName =
+        ReportPathResolver.component(suiteResult.getTestContext().getName()) + ".xml";
     attrs.setProperty(XMLReporterConfig.ATTR_URL, suiteResultName);
     xmlBuffer.addEmptyElement(XMLReporterConfig.TAG_TEST, attrs);
     return new File(parentDir + File.separatorChar + suiteResultName);
@@ -208,11 +209,10 @@ public class XMLSuiteResultWriter {
     attributes.setProperty(XMLReporterConfig.ATTR_METHOD_SIG, removeClassName(method.toString()));
 
     String startTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
+        AbstractXmlReporter.formatTimestamp(
             testResult.getStartMillis(), config.getTimestampFormat());
     String endTime =
-        TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
-            testResult.getEndMillis(), config.getTimestampFormat());
+        AbstractXmlReporter.formatTimestamp(testResult.getEndMillis(), config.getTimestampFormat());
     attributes.setProperty(XMLReporterConfig.ATTR_STARTED_AT, startTime);
     attributes.setProperty(XMLReporterConfig.ATTR_FINISHED_AT, endTime);
     long duration = testResult.getEndMillis() - testResult.getStartMillis();

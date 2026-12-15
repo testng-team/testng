@@ -9,15 +9,20 @@ import static org.mockito.Mockito.verify;
 import static org.testng.reporters.XMLStringBuffer.EOL;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.util.Properties;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.Buffer;
 import org.testng.reporters.FileStringBuffer;
 import org.testng.reporters.IBuffer;
 import org.testng.reporters.XMLStringBuffer;
+import org.testng.reporters.XMLUtils;
+import org.w3c.dom.Document;
+import org.xml.sax.InputSource;
 
 public class XMLStringBufferTest {
 
@@ -257,6 +262,36 @@ public class XMLStringBufferTest {
   }
 
   @Test
+  public void addCDATAWritesTheTextBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("foo]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[foo]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATAWritesATabBeforeATrailingTerminatorOnce() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("\t]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[\t]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATASplitsTwoTerminatorsInARow() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("]]>]]>");
+
+    assertThat(result.toString()).isEqualTo("<![CDATA[]]]]><![CDATA[>]]]]><![CDATA[>]]>" + EOL);
+  }
+
+  @Test
   public void addCDATAWritesTheWordNullForANull() {
     IBuffer result = Buffer.create();
     XMLStringBuffer sb = new XMLStringBuffer(result, "");
@@ -274,6 +309,39 @@ public class XMLStringBufferTest {
     sb.addCDATA("a\u0001b\nc");
 
     assertThat(result.toString()).isEqualTo("<![CDATA[ab\nc]]>" + EOL);
+  }
+
+  @Test
+  public void addCDATAKeepsTabs() {
+    IBuffer result = Buffer.create();
+    XMLStringBuffer sb = new XMLStringBuffer(result, "");
+
+    sb.addCDATA("java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)");
+
+    assertThat(result.toString())
+        .isEqualTo(
+            "<![CDATA[java.lang.RuntimeException\n\tat test.Sample.run(Sample.java:1)]]>" + EOL);
+  }
+
+  @Test
+  public void escapeWritesTabsAndLineBreaksAsCharacterReferences() {
+    assertThat(XMLUtils.escape("a\tb\nc\rd")).isEqualTo("a&#9;b&#10;c&#13;d");
+  }
+
+  @Test
+  public void attributeValuesKeepTheirTabsAndLineBreaks() throws Exception {
+    String message = "\nExpecting actual:\n  1\r\nto be equal to:\n\t2";
+    XMLStringBuffer xsb = new XMLStringBuffer();
+    Properties attributes = new Properties();
+    attributes.setProperty("message", message);
+    xsb.addEmptyElement("failure", attributes);
+
+    Document document =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xsb.toXML())));
+
+    assertThat(document.getDocumentElement().getAttribute("message")).isEqualTo(message);
   }
 
   /** U+1F600, so a surrogate pair, which is the one thing the two paths could read differently. */

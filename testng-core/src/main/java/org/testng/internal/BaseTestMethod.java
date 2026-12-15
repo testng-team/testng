@@ -1045,6 +1045,8 @@ public abstract class BaseTestMethod
    * <p>The copies do not report the empty data provider. The thread pool reports one skipped result
    * for the method instead.
    *
+   * <p>A data provider whose indices leave out each of its rows counts as empty.
+   *
    * @return {@code true} when this copy found its data provider empty.
    */
   public boolean emptyDataProviderSeen() {
@@ -1285,6 +1287,33 @@ public abstract class BaseTestMethod
     ITestClass testClass = getTestClass();
     return XmlTestUtils.findMethodParameters(
         test, testClass == null ? null : testClass.getName(), getMethodName());
+  }
+
+  /**
+   * Finds the parameters for the class configuration methods that run around this method: those of
+   * its {@code <class>} tag, with those of the {@code <test>} and the suite. The parameters of its
+   * {@code <include>} tag belong to this method alone, so they are left out.
+   *
+   * @param test the {@code <test>} that runs this method.
+   * @return the parameters, in a new map.
+   */
+  public Map<String, String> findClassParameters(XmlTest test) {
+    XmlClass xmlClass = m_xmlClass;
+    if (xmlClass != null) {
+      return xmlClass.getAllParameters();
+    }
+    // Without the linked <class> tag, read the <class> tags that name the class, as
+    // XmlTestUtils.findMethodParameters() does.
+    Map<String, String> result = test.getAllParameters();
+    ITestClass testClass = getTestClass();
+    if (testClass != null) {
+      for (XmlClass each : test.getXmlClasses()) {
+        if (each.getName().equals(testClass.getName())) {
+          result.putAll(each.getLocalParameters());
+        }
+      }
+    }
+    return result;
   }
 
   @Override

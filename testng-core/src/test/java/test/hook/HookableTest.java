@@ -13,10 +13,13 @@ import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
 import org.testng.Reporter;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
+import org.testng.TestNotInvokedException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 import test.hook.samples.CallBackSample;
 import test.hook.samples.ConfigurableFailureSample;
@@ -218,6 +221,27 @@ public class HookableTest extends SimpleBaseTest {
       {CallBackSample.ConfigCallBackSkipTestCase.class, 0},
       {CallBackSample.TestCallBackSkipTestCase.class, 1},
     };
+  }
+
+  @Test(description = "GITHUB-3788", dataProvider = "parallelModes")
+  public void aTestWithATimeOutFailsWhenTheHookableDoesNotCallIt(XmlSuite.ParallelMode parallel) {
+    TestNG testng = create(test.hook.issue3788.TestClassSample.class);
+    testng.setParallel(parallel);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+    assertThat(listener.getPassedTests()).isEmpty();
+    assertThat(listener.getFailedTests())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactlyInAnyOrder("withTimeOut", "withoutTimeOut");
+    assertThat(listener.getFailedTests())
+        .extracting(ITestResult::getThrowable)
+        .hasOnlyElementsOfType(TestNotInvokedException.class);
+  }
+
+  @DataProvider(name = "parallelModes")
+  public Object[][] parallelModes() {
+    return new Object[][] {{XmlSuite.ParallelMode.NONE}, {XmlSuite.ParallelMode.METHODS}};
   }
 
   public static class TestResultsCollector implements IInvokedMethodListener {

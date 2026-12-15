@@ -130,6 +130,17 @@ public class RunFailureCommandLineTest {
     assertThat(output.stdout).doesNotContain("\tat org.testng");
   }
 
+  @Test(description = "GITHUB-3672")
+  public void runWithAPassedTestDoesNotFailWhenEverythingSkippedIsOn() throws IOException {
+    Output output =
+        capture(
+            "-failwheneverythingskipped",
+            "-testclass",
+            RunFailureSamples.PassedAndSkipped.class.getName());
+    assertThat(output.status).as("CLI stderr:%n%s", output.stderr).isEqualTo(2);
+    assertThat(output.stderr).doesNotContain("All tests were skipped. Nothing was run.");
+  }
+
   @DataProvider
   public Object[][] suiteVerbosity() {
     return new Object[][] {
@@ -182,6 +193,40 @@ public class RunFailureCommandLineTest {
               .isEqualTo(1);
           softly.assertThat(result.stderr).contains(malformed, "SAXParseException");
         });
+  }
+
+  @Test
+  public void cliMainReportsScriptRefusal() throws IOException, InterruptedException {
+    String valid =
+        TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
+    String scripted =
+        TestHelper.writeSuiteToTempFile(
+            TestHelper.SUITE_XML_HEADER
+                + "<suite name=\"Script\"><method-selectors><method-selector>"
+                + "<script language=\"beanshell\"><![CDATA[true]]></script>"
+                + "</method-selector></method-selectors><test name=\"Test\"><classes><class name=\""
+                + RunFailureSamples.SimpleTest.class.getName()
+                + "\"/></classes></test></suite>");
+    TestHelper.ForkResult refused = forkCli(scripted);
+    assertThat(refused.exitStatus)
+        .as("CLI output:%n%s%n%s", refused.stdout, refused.stderr)
+        .isEqualTo(1);
+    assertThat(refused.stdout + refused.stderr)
+        .contains("Script-based method selection is disabled")
+        .contains("testng.script.selection.enabled");
+    TestHelper.ForkResult success = forkCli(valid);
+    assertThat(success.exitStatus).as("CLI output:%n%s", success.stdout).isZero();
+    TestHelper.ForkResult invalid = forkCli("-not-a-valid-option");
+    assertThat(invalid.exitStatus).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
+    assertThat(invalid.stdout + invalid.stderr).contains("-not-a-valid-option");
+  }
+
+  private static TestHelper.ForkResult forkCli(String argument)
+      throws IOException, InterruptedException {
+    return TestHelper.runTestNG(
+        JCommanderCliRunner.class,
+        Collections.singletonList("-Dtestng.script.selection.enabled=false"),
+        Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", argument));
   }
 
   @Test

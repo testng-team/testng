@@ -5,7 +5,7 @@ import org.testng.annotations.Test;
 
 /**
  * The first invocation returns at once. The second ignores interruption and overruns a suite
- * time-out of a few hundred milliseconds.
+ * time-out, until the test releases it.
  */
 public class MixedInvocationSample {
 
@@ -16,6 +16,6 @@ public class MixedInvocationSample {
     if (invocations.getAndIncrement() == 0) {
       return;
     }
-    IgnoreInterruption.forMillis(2_000);
+    IgnoreInterruption.hold();
   }
 }

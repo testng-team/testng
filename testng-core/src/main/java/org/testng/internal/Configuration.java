@@ -22,6 +22,12 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
 import org.testng.internal.objects.GuiceBackedInjectorFactory;
 
+/**
+ * Holds the settings of a TestNG run, for example the listener factory and the thread pool factory.
+ *
+ * <p>{@link org.testng.TestNG} keeps one configuration, and the suite runners and test runners read
+ * it.
+ */
 public class Configuration implements IConfiguration {
 
   private IAnnotationFinder m_annotationFinder;
@@ -43,6 +49,8 @@ public class Configuration implements IConfiguration {
 
   private @Nullable ListenerComparator listenerComparator;
   private boolean overrideIncludedMethods = false;
+  private @Nullable Boolean scriptSelectionEnabled;
+  private @Nullable Boolean executionScriptSelectionEnabled;
 
   private boolean includeAllDataDrivenTestsWhenSkipping;
 
@@ -54,10 +62,19 @@ public class Configuration implements IConfiguration {
 
   private EmptyDataProviderBehavior emptyDataProviderBehavior = EmptyDataProviderBehavior.SKIP;
 
+  /**
+   * Creates a configuration that reads annotations with a {@link JDK15AnnotationFinder} and the
+   * default annotation transformer.
+   */
   public Configuration() {
     this(new JDK15AnnotationFinder(new DefaultAnnotationTransformer()));
   }
 
+  /**
+   * Creates a configuration that reads annotations with {@code finder}.
+   *
+   * @param finder the finder that reads the annotations.
+   */
   public Configuration(IAnnotationFinder finder) {
     m_annotationFinder = finder;
   }
@@ -180,6 +197,36 @@ public class Configuration implements IConfiguration {
   @Override
   public void setOverrideIncludedMethods(boolean overrideIncludedMethods) {
     this.overrideIncludedMethods = overrideIncludedMethods;
+  }
+
+  @Override
+  public boolean isScriptSelectionEnabled() {
+    if (executionScriptSelectionEnabled != null) {
+      return executionScriptSelectionEnabled;
+    }
+    return scriptSelectionEnabled != null
+        ? scriptSelectionEnabled
+        : IConfiguration.super.isScriptSelectionEnabled();
+  }
+
+  public boolean beginScriptSelection() {
+    if (executionScriptSelectionEnabled != null) {
+      return false;
+    }
+    executionScriptSelectionEnabled =
+        scriptSelectionEnabled != null
+            ? scriptSelectionEnabled
+            : RuntimeBehavior.isScriptSelectionEnabled();
+    return true;
+  }
+
+  public void endScriptSelection() {
+    executionScriptSelectionEnabled = null;
+  }
+
+  @Override
+  public void setScriptSelectionEnabled(boolean enabled) {
+    scriptSelectionEnabled = enabled;
   }
 
   @Override

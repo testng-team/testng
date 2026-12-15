@@ -48,6 +48,7 @@ import org.testng.internal.ParameterResolverHolder;
 import org.testng.internal.ResultMap;
 import org.testng.internal.RunInfo;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.ScriptSelectorFactory;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestMethodComparator;
 import org.testng.internal.TestMethodContainer;
@@ -59,6 +60,7 @@ import org.testng.internal.XmlMethodSelector;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.invokers.AbstractParallelWorker;
 import org.testng.internal.invokers.ConfigMethodArguments;
+import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.internal.invokers.IInvoker;
 import org.testng.internal.invokers.Invoker;
 import org.testng.internal.objects.IObjectDispenser;
@@ -562,10 +564,14 @@ public class TestRunner
   }
 
   private void initRunInfo(final XmlTest xmlTest) {
+    checkScriptSelection(m_configuration, xmlTest.getSuite().getMethodSelectors());
+    checkScriptSelection(m_configuration, xmlTest.getMethodSelectors());
+
     // Groups
     m_xmlMethodSelector.setIncludedGroups(createGroups(m_xmlTest.getIncludedGroups()));
     m_xmlMethodSelector.setExcludedGroups(createGroups(m_xmlTest.getExcludedGroups()));
-    m_xmlMethodSelector.setScript(m_xmlTest.getScript());
+    m_xmlMethodSelector.setScript(
+        m_xmlTest.getScript(), m_configuration.isScriptSelectionEnabled());
 
     // Whether the group rules also apply to a method that an <include> names
     m_xmlMethodSelector.setOverrideIncludedMethods(m_configuration.getOverrideIncludedMethods());
@@ -591,6 +597,14 @@ public class TestRunner
           m_runInfo.addMethodSelector(s, selector.getPriority());
         }
       }
+    }
+  }
+
+  static void checkScriptSelection(
+      IConfiguration configuration, List<org.testng.xml.XmlMethodSelector> selectors) {
+    if (!configuration.isScriptSelectionEnabled()
+        && selectors.stream().anyMatch(selector -> selector.getScript() != null)) {
+      ScriptSelectorFactory.checkEnabled(false);
     }
   }
 
@@ -1591,8 +1605,13 @@ public class TestRunner
   /** Creates a time-out failure for {@code method}. The caller adds it to {@code m_failedTests}. */
   private ITestResult createTimeoutFailure(ITestNGMethod method, long timeOut) {
     ThreadTimeoutException exception = new ThreadTimeoutException(method, timeOut);
-    ITestResult result = TestResult.newTestResultWithCauseAs(method, this, exception);
+    TestResult result = TestResult.newTestResultWithCauseAs(method, this, exception);
     result.setStatus(ITestResult.FAILURE);
+    // The failure stands for a call of the method, so it keeps the date of the last call of the
+    // method. ISuite.getAllInvokedMethods gave it that date before GITHUB-3785.
+    if (method instanceof IInvocationStatus) {
+      result.setInvokedAt(((IInvocationStatus) method).getInvocationTime());
+    }
     return result;
   }
 

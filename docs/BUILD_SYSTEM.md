@@ -441,12 +441,10 @@ warnings of different modules apart.
 
 `:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
-every class of both jars, internal and non-exported packages included. The new side also compares
-the `org.testng:testng-asserts` jar the build resolves: the assertion classes (`org.testng.Assert`,
-`AssertJUnit`, `FileAssert`, `org.testng.asserts`, `org.testng.internal.junit`) moved there in
-#3287, and the published pom depends on it at compile scope, so consumers still get them. A break
-in a future testng-asserts release therefore fails this check, but the check cannot see that
-testng-asserts exports no OSGi package (#3643). Each side carries its own
+every class of both jars, internal and non-exported packages included. The assertion classes
+(`org.testng.Assert`, `AssertJUnit`, `FileAssert`, `org.testng.asserts`, `org.testng.internal.junit`)
+are maintained in `org.testng:testng-asserts` since #3287 and shaded into the merged jar (#3771), so
+a break in a future testng-asserts release fails this check. Each side carries its own
 dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it
@@ -463,7 +461,7 @@ it on its own and uploads the reports as the `japicmp-report` artifact.
 PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
 its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
 that class. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
-accepted when `CHANGES.txt` records it under *Possible backward incompatible changes*.
+accepted when `CHANGELOG.md` records it under *Possible backward incompatible changes*.
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
 `testng.api-compatibility.gradle.kts` next to it.

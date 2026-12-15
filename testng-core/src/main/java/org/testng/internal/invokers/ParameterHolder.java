@@ -5,39 +5,51 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IDataProviderMethod;
 import org.testng.internal.collections.CloseableIterator;
 
-/**
- * A simple holder for parameters that contains the parameters and where these came from (data
- * provider or testng.xml)
- */
+/** Holds the parameter values of a test method, and their {@link ParameterOrigin}. */
 public class ParameterHolder implements AutoCloseable {
-  /** Origin of the parameters. */
+  /** Where the parameter values come from. */
   public enum ParameterOrigin {
-    ORIGIN_DATA_PROVIDER, // A data provider
-    ORIGIN_XML, // TestNG XML suite
-    NATIVE // Native injection is involved.
+    /** A data provider. */
+    ORIGIN_DATA_PROVIDER,
+    /**
+     * No data provider, and testng.xml has {@code <parameter>} tags in the scope of the method. The
+     * method does not need to use them.
+     */
+    ORIGIN_XML,
+    /**
+     * No data provider, and testng.xml has no {@code <parameter>} tags in the scope of the method.
+     * The method can still get native values, such as an {@code ITestContext}, and
+     * {@code @Optional} values.
+     */
+    NATIVE
   }
 
   final @Nullable IDataProviderMethod dataProviderHolder;
 
   /**
-   * Null rows are skipped positions; see {@link org.testng.internal.FilteredParameters}. A row's
-   * <em>elements</em> are still typed non-null even though a data provider routinely supplies null
-   * ones -- that second untruth is now checkable rather than invisible, and is knowingly left for
-   * the change that gives a row its own type.
+   * The rows of parameter values. A {@code null} row is a skipped position. See {@link
+   * org.testng.internal.FilteredParameters}. The type of the values in a row does not allow {@code
+   * null}, but a data provider can give {@code null} values. The type does not show this.
    */
   public final Iterator<Object @Nullable []> parameters;
 
   final ParameterOrigin origin;
 
   /**
-   * The (optional) closeable data provider source that {@link #parameters} was derived from. It is
-   * kept separately from {@link #parameters} - which may have been wrapped by {@code
-   * FilteredParameters} and by user supplied {@code IDataProviderInterceptor}s - so that the
-   * original resource is released regardless of how the exposed iterator was wrapped or how much of
-   * it was consumed.
+   * The source of {@link #parameters} that can be closed, or {@code null}. TestNG keeps it apart
+   * from {@link #parameters}, because {@code FilteredParameters} and {@code
+   * IDataProviderInterceptor}s can wrap {@link #parameters}. So TestNG closes the source however
+   * the rows were wrapped, and however many rows were read.
    */
   private final @Nullable CloseableIterator<Object @Nullable []> closeableSource;
 
+  /**
+   * Creates a holder with no source to close.
+   *
+   * @param parameters the rows of parameter values.
+   * @param origin where the values come from.
+   * @param dph the data provider, or {@code null}.
+   */
   public ParameterHolder(
       Iterator<Object @Nullable []> parameters,
       ParameterOrigin origin,
@@ -45,6 +57,14 @@ public class ParameterHolder implements AutoCloseable {
     this(parameters, origin, dph, null);
   }
 
+  /**
+   * Creates a holder.
+   *
+   * @param parameters the rows of parameter values.
+   * @param origin where the values come from.
+   * @param dph the data provider, or {@code null}.
+   * @param closeableSource the source of the rows to close, or {@code null}.
+   */
   public ParameterHolder(
       Iterator<Object @Nullable []> parameters,
       ParameterOrigin origin,
@@ -58,8 +78,12 @@ public class ParameterHolder implements AutoCloseable {
   }
 
   /**
-   * Releases the resource backing a lazily-loaded data provider (for example a {@code Stream}), if
-   * any. Safe to call more than once and a no-op when there is nothing to release. Never throws.
+   * Closes the source of a data provider that loads its rows as they are read, such as a {@code
+   * Stream}. It does nothing when there is no source. Otherwise it calls {@code close()} on the
+   * source. TestNG builds the source as a {@link
+   * org.testng.internal.collections.ResourceAwareIterator}. That iterator does nothing at a second
+   * call. It only logs a warning for a failure, except a {@code VirtualMachineError} or a {@code
+   * ThreadDeath}, which goes to the caller.
    */
   @Override
   public void close() {

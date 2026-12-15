@@ -2,6 +2,7 @@ package org.testng.internal;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
@@ -9,143 +10,79 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 import org.testng.internal.collections.Pair;
 
+/**
+ * Makes the configuration methods of a class hierarchy run in the order of the hierarchy.
+ *
+ * <p>A before method of a base class runs before a before method of a subclass. An after method of
+ * a subclass runs before an after method of a base class.
+ */
 public class MethodInheritance {
 
   /**
-   * A Custom comparator that helps in {@link ITestNGMethod} ordering keeping in mind the class
-   * hierarchy. Here's how the comparator works: <br>
-   * Lets say we have two method objects o1 and o2. <br>
-   * o1 is associated with MyClass and o2 is associated with AnotherClass.
+   * Returns the length of the longest chain of supertypes above {@code type}. A superclass and an
+   * interface both count as supertypes.
    *
-   * <ul>
-   *   <li>-1 is returned if MyClass is the parent of AnotherClass
-   *   <li>1 is returned if AnotherClass is the parent of MyClass
-   *   <li>0 is returned otherwise if MyClass and AnotherClass are the same i.e., both methods
-   *       belong to the same class.
-   * </ul>
-   *
-   * Working of isAssignableFrom <br>
-   * Lets say we have : <br>
-   *
-   * <ol>
-   *   <li>interface Oven
-   *   <li>Microwave implements Oven
-   * </ol>
-   *
-   * <ol>
-   *   <li>microwave instanceof Oven : <b>returns true</b>
-   *   <li>Oven.class.isAssignableFrom(microwave.getClass()) : <b>returns true</b>
-   * </ol>
+   * <p>{@code depths} keeps the depth of each type that this method has measured. Without it, a
+   * type that several chains share is measured once for each chain, and the number of chains can
+   * grow exponentially with the number of interfaces.
    */
-  private static final Comparator<ITestNGMethod> COMPARATOR =
-      (o1, o2) -> {
-        int result = -2;
-        Class<?> thisClass = o1.getRealClass();
-        Class<?> otherClass = o2.getRealClass();
-        if (thisClass.isAssignableFrom(otherClass)) {
-          result = -1;
-        } else if (otherClass.isAssignableFrom(thisClass)) {
-          result = 1;
-        } else if (o1.equals(o2)) {
-          result = 0;
-        }
-        return result;
-      };
-
-  /** Look in map for a class that is a superclass of methodClass */
-  private static @Nullable List<ITestNGMethod> findMethodListSuperClass(
-      Map<Class<?>, List<ITestNGMethod>> map, Class<? extends ITestNGMethod> methodClass) {
-    return map.entrySet().stream()
-        .parallel()
-        .filter(each -> each.getKey().isAssignableFrom(methodClass))
-        .map(Entry::getValue)
-        .findFirst()
-        .orElse(null);
-  }
-
-  /** Look in map for a class that is a subclass of methodClass */
-  private static @Nullable Class<?> findSubClass(
-      Map<Class<?>, List<ITestNGMethod>> map, Class<? extends ITestNGMethod> methodClass) {
-    return map.keySet().stream()
-        .parallel()
-        .filter(methodClass::isAssignableFrom)
-        .findFirst()
-        .orElse(null);
+  private static int depth(Class<?> type, Map<Class<?>, Integer> depths) {
+    Integer known = depths.get(type);
+    if (known != null) {
+      return known;
+    }
+    int depth = 0;
+    Class<?> superclass = type.getSuperclass();
+    if (superclass != null) {
+      depth = depth(superclass, depths) + 1;
+    }
+    for (Class<?> each : type.getInterfaces()) {
+      depth = Math.max(depth, depth(each, depths) + 1);
+    }
+    depths.put(type, depth);
+    return depth;
   }
 
   /**
-   * Fix the methodsDependedUpon to make sure that @Configuration methods respect inheritance
-   * (before methods are invoked in the order Base first and after methods are invoked in the order
-   * Child first)
+   * Adds dependencies between the configuration methods, so that they follow the class hierarchy.
    *
-   * @param methods the list of methods
-   * @param before true if we are handling a before method (meaning, the methods need to be sorted
-   *     base class first and subclass last). false otherwise (subclass methods first, base classes
-   *     last).
+   * <p>It adds a dependency only when the two methods have no dependency between them yet, direct
+   * or not. So the new dependencies do not close a cycle.
+   *
+   * @param methods the configuration methods of one kind.
+   * @param before {@code true} for before methods, which run from the base class to the subclass.
+   *     {@code false} for after methods, which run from the subclass to the base class.
    */
   public static void fixMethodInheritance(ITestNGMethod[] methods, boolean before) {
-    // Map of classes -> List of methods that belong to this class or same hierarchy
-    Map<Class<?>, List<ITestNGMethod>> map = new HashMap<>();
+    // After this sort, of two methods whose classes are a supertype and a subtype, the one that
+    // must run first comes first. Methods of unrelated classes get no dependency between them.
+    // Grouping the methods by class hierarchy first would miss a pair when a class joins two
+    // hierarchies, such as a class that extends one class and implements an interface
+    // (GITHUB-3693).
+    List<ITestNGMethod> sorted = new ArrayList<>(Arrays.asList(methods));
+    sortMethodsByInheritance(sorted, before);
 
-    //
-    // Put the list of methods in their hierarchy buckets
-    //
-    for (ITestNGMethod method : methods) {
-      Class<? extends ITestNGMethod> methodClass = method.getRealClass();
-      List<ITestNGMethod> l = findMethodListSuperClass(map, methodClass);
-      if (null != l) {
-        l.add(method);
-      } else {
-        Class<?> subClass = findSubClass(map, methodClass);
-        List<ITestNGMethod> subClassMethods = subClass == null ? null : map.get(subClass);
-        if (null != subClassMethods) {
-          l = subClassMethods;
-          l.add(method);
-          map.remove(subClass);
-          map.put(methodClass, l);
-        } else {
-          l = new ArrayList<>();
-          l.add(method);
-          map.put(methodClass, l);
+    // First collect the new dependencies. Then add them one at a time, and check each one for a
+    // cycle against the dependencies added before it.
+    List<Pair<ITestNGMethod, ITestNGMethod>> candidates = new ArrayList<>();
+    for (int i = 0; i < sorted.size() - 1; i++) {
+      ITestNGMethod m1 = sorted.get(i);
+      for (int j = i + 1; j < sorted.size(); j++) {
+        ITestNGMethod m2 = sorted.get(j);
+        boolean supertypeAndSubtype =
+            before ? hasUpstreamHierarchy(m1, m2) : hasUpstreamHierarchy(m2, m1);
+        // Only an existing dependency, from dependsOnMethods or dependsOnGroups, stops this one.
+        // The groups of a method do not stop it.
+        if (supertypeAndSubtype && !dependencyExists(m1, m2, methods)) {
+          candidates.add(Pair.of(m2, m1));
         }
       }
     }
-
-    // Collect candidate inheritance edges from a snapshot of the explicit graph, then apply
-    // them sequentially with cycle detection. Hierarchy buckets used to be processed with
-    // parallelStream while canReach read edges another bucket was mutating, so two independent
-    // hierarchies could each see a safe edge and together form a cycle.
-    List<Pair<ITestNGMethod, ITestNGMethod>> candidates = new ArrayList<>();
-    map.values().stream()
-        .filter(l -> l.size() > 1)
-        .forEach(
-            l -> {
-              sortMethodsByInheritance(l, before);
-              for (int i = 0; i < l.size() - 1; i++) {
-                ITestNGMethod m1 = l.get(i);
-                for (int j = i + 1; j < l.size(); j++) {
-                  ITestNGMethod m2 = l.get(j);
-                  boolean notEffectivelyEqual = !equalsEffectiveClass(m1, m2);
-                  boolean upstreamHierarchy = hasUpstreamHierarchy(m1, m2);
-                  boolean shouldConsider =
-                      before ? notEffectivelyEqual && upstreamHierarchy : notEffectivelyEqual;
-                  // The explicit dependency graph decides whether a soft inheritance edge is
-                  // safe. Local groups / dependsOnGroups presence used to drop a valid
-                  // constraint when the child only had an unrelated groups= value.
-                  if (shouldConsider && !dependencyExists(m1, m2, methods)) {
-                    candidates.add(Pair.of(m2, m1));
-                  }
-                }
-              }
-            });
 
     candidates.sort(
         Comparator.comparing(
@@ -155,11 +92,29 @@ public class MethodInheritance {
     for (Pair<ITestNGMethod, ITestNGMethod> edge : candidates) {
       ITestNGMethod m2 = edge.first();
       ITestNGMethod m1 = edge.second();
-      if (!dependencyExists(m1, m2, methods)) {
+      String name = MethodHelper.calculateMethodCanonicalName(m1);
+      if (!dependencyExists(m1, m2, methods) && !aMethodNamedReaches(name, m2, methods)) {
         Utils.log("MethodInheritance", 4, m2 + " DEPENDS ON " + m1);
-        m2.addMethodDependedUpon(MethodHelper.calculateMethodCanonicalName(m1));
+        m2.addMethodDependedUpon(name);
       }
     }
+  }
+
+  /**
+   * Whether a method named {@code name} already depends on {@code target}. A dependency names a
+   * method without its parameter types, so a dependency on {@code name} is a dependency on each of
+   * its overloads. When one of them depends on {@code target}, an inheritance dependency of {@code
+   * target} on {@code name} closes a cycle, so it is left out and the explicit dependency is kept.
+   */
+  private static boolean aMethodNamedReaches(
+      String name, ITestNGMethod target, ITestNGMethod[] methods) {
+    for (ITestNGMethod each : methods) {
+      if (name.equals(MethodHelper.calculateMethodCanonicalName(each))
+          && canReach(each, target, methods)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean hasUpstreamHierarchy(ITestNGMethod m1, ITestNGMethod m2) {
@@ -177,9 +132,9 @@ public class MethodInheritance {
   }
 
   /**
-   * True when {@code target} is already a (possibly transitive) hard predecessor of {@code from}
-   * through {@code dependsOnMethods} / {@code dependsOnGroups}. A direct-only check would miss a
-   * mixed chain and let an inheritance edge close a cycle (GITHUB-2432).
+   * Tells if {@code target} is a predecessor of {@code from}, direct or not, through {@code
+   * dependsOnMethods} or {@code dependsOnGroups}. A check of the direct predecessors only would
+   * miss a chain that mixes the two. A new dependency could then close a cycle (GITHUB-2432).
    */
   private static boolean canReach(
       ITestNGMethod from, ITestNGMethod target, ITestNGMethod[] methods) {
@@ -208,8 +163,8 @@ public class MethodInheritance {
       try {
         Collections.addAll(dependencies, MethodHelper.findDependedUponMethods(method, methods));
       } catch (TestNGException ignored) {
-        // Missing dependsOnMethods is reported by MethodHelper.sortMethods. Cycle detection
-        // must not replace that error by throwing from the inheritance walk.
+        // MethodHelper.sortMethods reports a dependsOnMethods value that names no method. Do not
+        // throw a different error here.
       }
     }
     for (String group : method.getGroupsDependedUpon()) {
@@ -219,25 +174,21 @@ public class MethodInheritance {
     return dependencies;
   }
 
-  private static boolean equalsEffectiveClass(ITestNGMethod m1, ITestNGMethod m2) {
-    try {
-      Class<?> c1 = m1.getRealClass();
-      Class<?> c2 = m2.getRealClass();
-      return Objects.equals(c1, c2);
-    } catch (Exception ex) {
-      return false;
-    }
-  }
-
   /**
-   * Given a list of methods belonging to the same class hierarchy, orders them from the base class
-   * to the child (if true) or from child to base class (if false)
+   * Sorts the methods by the depth of their class in the type hierarchy. With {@code
+   * baseClassToChild}, the methods of a base class come before the methods of its subclasses.
+   * Without it, the methods of the subclasses come first.
    */
   private static void sortMethodsByInheritance(
       List<ITestNGMethod> methods, boolean baseClassToChild) {
-    methods.sort(COMPARATOR);
-    if (!baseClassToChild) {
-      Collections.reverse(methods);
-    }
+    // Orders the methods by the depth of their class in the type hierarchy. A supertype has a
+    // smaller depth than each of its subtypes. Methods of the same class compare as equal, and so
+    // do methods of unrelated classes at the same depth, such as two subclasses of one class. So
+    // this comparator follows the rules of Comparator, and the sort keeps the order of these
+    // methods in both directions.
+    Map<Class<?>, Integer> depths = new HashMap<>();
+    Comparator<ITestNGMethod> byDepth =
+        Comparator.comparingInt(method -> depth(method.getRealClass(), depths));
+    methods.sort(baseClassToChild ? byDepth : byDepth.reversed());
   }
 }

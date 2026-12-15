@@ -7,7 +7,7 @@ plugins {
 dependencies {
     constraints {
         api(projects.testngApi)
-        api("org.testng:testng-asserts:1.0.0")
+        api("org.testng:testng-asserts:1.0.1")
         api(projects.testngCollections)
         api(projects.testngCoreApi)
         api(projects.testngCore)

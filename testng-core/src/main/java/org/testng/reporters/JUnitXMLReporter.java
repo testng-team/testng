@@ -18,8 +18,8 @@ import org.testng.ITestResult;
 import org.testng.internal.AutoCloseableLock;
 import org.testng.internal.IResultListener2;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
-import org.testng.util.TimeUtils;
 
 /**
  * A JUnit XML report generator (replacing the original JUnitXMLReporter that was based on XML
@@ -139,6 +139,7 @@ public class JUnitXMLReporter implements IResultListener2 {
 
     document.pop();
     try {
+      ReportPathResolver.validateDirectory(context.getOutputDirectory());
       Utils.writeUtf8File(
           context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
     } catch (RuntimeException | Error reportFailed) {
@@ -154,7 +155,7 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   static String formattedTime() {
-    return TimeUtils.formatTimeInLocalOrSpecifiedTimeZone(
+    return AbstractXmlReporter.formatTimestamp(
         System.currentTimeMillis(), XMLReporterConfig.FMT_DEFAULT);
   }
 
@@ -302,6 +303,6 @@ public class JUnitXMLReporter implements IResultListener2 {
     }
 
     m_fileNameMap.put(keyToSearch, fileName);
-    return fileName;
+    return ReportPathResolver.component(fileName);
   }
 }

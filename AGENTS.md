@@ -6,12 +6,20 @@ read those for the build model, the Java versions and the release process rather
 
 Where this file contradicts the build, the build wins: fix the file.
 
+**Acceptance policy.** Before you change code, read the
+[pull request acceptance criteria](.github/CONTRIBUTING.md#pull-request-acceptance-criteria). A
+coding agent applies them and reports the evidence that they ask for. A review agent verifies the
+same criteria before it approves, and follows the review discipline rules there. This file adds
+only the repository details that the policy links to.
+
 ## Verification
 
 **`./gradlew build -x test` does not compile test sources.** It is a smoke check, never the gate.
-Checks that only fail once tests are compiled, or after a `clean`, slip straight through it — Error
-Prone rules that fire on test fixtures, formatter tasks that were up to date, dependency upgrades
-that break test code but not main.
+`check` also leaves out the tasks that need the tests: `verifyTestExecution`, the memory suite and
+the tests of build-logic (see `buildlogic.testTaskExcluded`). Checks that only fail once tests are
+compiled, or after a `clean`, slip straight through it — Error Prone rules that fire on test
+fixtures, formatter tasks that were up to date, dependency upgrades that break test code but not
+main.
 
 The gate is `./gradlew build`, the same task CI runs. Let Gradle decide how much of it to re-run:
 a change that reaches nothing finishes in seconds, so there is no need to judge by hand what a diff
@@ -25,12 +33,17 @@ both:
 
 ```bash
 LOG="/tmp/testng-$(git branch --show-current | tr / -)-gate.log"   # parallel workspaces share /tmp
-rm -rf */build/test-results/test          # forces the task out of date, so the tests really run
-./gradlew --console=plain build > "$LOG" 2>&1; echo "EXIT=$?" >> "$LOG"
+rm -rf */build/test-results/{test,memoryTest}   # forces both test tasks out of date
+./gradlew --console=plain --no-build-cache build > "$LOG" 2>&1; echo "EXIT=$?" >> "$LOG"
 grep -qE '^BUILD SUCCESSFUL' "$LOG" && grep -q '^EXIT=0' "$LOG" \
   || { echo 'GATE INCONCLUSIVE'; grep -A10 'What went wrong' "$LOG"; exit 1; }
-grep -ho 'failures="[0-9]*"\|errors="[0-9]*"' */build/test-results/test/TEST-*.xml | sort | uniq -c
+grep -ho 'failures="[0-9]*"\|errors="[0-9]*"' \
+  */build/test-results/{test,memoryTest}/TEST-*.xml | sort | uniq -c
 ```
+
+`--no-build-cache` matters where a build cache is on, in `~/.gradle/gradle.properties` or on CI: a
+test task restored `FROM-CACHE` writes result files without running a test. The braces need bash,
+not `sh`.
 
 Redirect rather than pipe: a pipeline reports grep's status unless `pipefail` is set, and the log
 you need for the failure is gone either way. `EXIT=` goes in the log for the same reason — whatever
@@ -73,10 +86,21 @@ Two things make a `--tests` set narrower or wider than it looks:
   inside its own test runs as a test in its own right — and a sample that fails on purpose then
   reads as a failure of yours. Measured: exact filter one result file, wildcard two.
 
-**A new `testng-core` test class does not run until it is listed in
-`testng-core/src/test/resources/testng.xml`.** The task is suite-driven, not classpath-scanned, so
-an unregistered class is skipped by `build` without a word — the file can be committed and never
-execute — and `--tests` rejects it with `No tests found for given includes`, which reads like a
+**A new `testng-core` test class does not run until a suite file lists it.** Two suites exist, and
+a class belongs in exactly one:
+
+|              | Ordinary tests              | Tests that fork a child JVM       |
+|--------------|-----------------------------|-----------------------------------|
+| Suite        | `testng.xml`                | `testng-memory.xml`               |
+| Gradle task  | `:testng-core:test`         | `:testng-core:memoryTest`         |
+| Result files | `build/test-results/test/`  | `build/test-results/memoryTest/`  |
+
+Both suites live in `testng-core/src/test/resources/`. `memoryTest` runs one fork at a time, because
+`test` hands its suite to every fork and a forking class would start a child per fork. The rest of
+this section uses `testng.xml`; read `memoryTest` and its directory for a forking test.
+
+Each task is suite-driven, not classpath-scanned, so an unregistered class is skipped by `build`
+without a word — the file can be committed and never execute — and `--tests` rejects it with `No tests found for given includes`, which reads like a
 typo in the filter. Register it in the same edit that creates it, next to its neighbours:
 `org.testng.xml.*` goes in `<test name="XML">`, `test.xml.*` in `<test name="Regression2">`. Then
 confirm it ran, rather than trusting the exit code:
@@ -248,15 +272,23 @@ From a fork, pull requests are cross-fork:
 gh pr create --repo testng-team/testng --base master --head <fork-owner>:<branch>
 ```
 
-Conventional Commits. Record user-visible changes in `CHANGES.txt`, newest first, under the current
-version heading.
+Conventional Commits. Record user-visible changes in `CHANGELOG.md`, newest first, under
+`## [Unreleased]`, in the `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`
+or `### Security` subsection the change belongs to. The file follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-A change under `org.testng.internal` earns two `CHANGES.txt` entries: the `Changed:` line in prose,
-and a bullet under `Possible backward incompatible changes:` naming what stops compiling and what to
-use instead. The package is OSGi exported yet excluded from javadoc, which reads as a contradiction
-and invites deprecated bridges; the project does the opposite, breaking them and recording it, each
-entry naming the export and doing it anyway. Grep `CHANGES.txt` for `internal` before arguing
-about compatibility — the precedents are the argument.
+Put your entry under a subsection that is already there whenever you can. `.gitattributes` merges
+the changelog with the `union` strategy, which takes both sides of a concurrent edit rather than
+raising a conflict: two pull requests that each open the same missing subsection land two copies of
+that heading, silently. `scripts/changelog-convert.py --verify` catches that one after the fact, and
+the `scripts` workflow runs it on every change to the file.
+
+A change under `org.testng.internal` earns two `CHANGELOG.md` entries: the `### Changed` line in
+prose, and a bullet under `#### Possible backward incompatible changes` naming what stops compiling
+and what to use instead. The package is OSGi exported yet excluded from javadoc, which reads as a
+contradiction and invites deprecated bridges; the project does the opposite, breaking them and
+recording it, each entry naming the export and doing it anyway. Grep `CHANGELOG.md` for `internal`
+before arguing about compatibility — the precedents are the argument.
 
 Split a pull request that mixes a large mechanical sweep with changes that need judgement. The two
 halves have different review costs: a tool's output — an OpenRewrite run, a formatter pass, a
@@ -313,7 +345,7 @@ edits that follow it, so a reviewer can tell which hunks a human actually judged
 - Running a documented command proves it executes, not that it does what the text claims. If the
   text promises an effect — filtering, failing, producing a value — measure that effect.
 - Report what you actually observed. If a run was flaky, say so and show both runs.
-- **What the characterization made fail is the minimum the fix has to cover.** A `CHANGES.txt`
+- **What the characterization made fail is the minimum the fix has to cover.** A `CHANGELOG.md`
   entry that has to disclaim part of it — "not covered until X migrates" — is the tell that the fix
   sits too high. Count the failing sites, then enumerate the callers of the shared primitive one
   level down. On GITHUB-2830 that primitive was `Utils.toString`, located by its already-failsafe

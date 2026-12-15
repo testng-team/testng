@@ -1,6 +1,5 @@
 package org.testng.reporters;
 
-import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetAddress;
@@ -14,6 +13,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -29,9 +29,17 @@ import org.testng.collections.ListMultiMap;
 import org.testng.collections.Maps;
 import org.testng.collections.SetMultiMap;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 public class JUnitReportReporter implements IReporter {
+
+  // The priority comes first, as in the fix for GITHUB-1262. Results with the same priority follow
+  // their start time, the order testng-results.xml uses. The results come from hash sets, so
+  // without the start time their order was random (GITHUB-421).
+  private static final Comparator<ITestResult> REPORT_ORDER =
+      Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
+          .thenComparingLong(ITestResult::getStartMillis);
 
   @Override
   public void generateReport(
@@ -166,14 +174,15 @@ public class JUnitReportReporter implements IReporter {
 
       xsb.pop(XMLConstants.TESTSUITE);
 
-      String outputDirectory = defaultOutputDirectory + File.separator + "junitreports";
+      String outputDirectory =
+          ReportPathResolver.directory(defaultOutputDirectory, "junitreports").toString();
       Utils.writeUtf8File(outputDirectory, getFileName(cls), xsb.toXML());
     }
   }
 
   private static Collection<ITestResult> sort(Set<ITestResult> results) {
     List<ITestResult> sortedResults = new ArrayList<>(results);
-    sortedResults.sort(Comparator.comparingInt(o -> o.getMethod().getPriority()));
+    sortedResults.sort(REPORT_ORDER);
     return Collections.unmodifiableList(sortedResults);
   }
 
@@ -280,9 +289,8 @@ public class JUnitReportReporter implements IReporter {
   }
 
   private String formatTime(float time) {
-    DecimalFormatSymbols symbols = new DecimalFormatSymbols();
-    // JUnitReports wants points here, regardless of the locale
-    symbols.setDecimalSeparator('.');
+    // JUnitReports wants ASCII digits and a point here, regardless of the locale
+    DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.ROOT);
     DecimalFormat format = new DecimalFormat("#.###", symbols);
     format.setMinimumFractionDigits(3);
     return format.format(time / 1000.0f);

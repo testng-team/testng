@@ -121,6 +121,8 @@
       <class name="org.testng.concurrency.SharedThreadPoolTest"/>
       <class name="org.testng.concurrency.issue2361.IssueTest"/>
       <class name="org.testng.concurrency.issue3577.IssueTest"/>
+      <class name="org.testng.concurrency.issue3675.IssueTest"/>
+      <class name="org.testng.concurrency.issue3723.IssueTest"/>
       <class name="org.testng.concurrency.SequentialTest" />
       <class name="org.testng.concurrency.SingleThreadForParallelMethodsTest"/>
       <class name="org.testng.concurrency.ThreadCountSuiteTest"/>
@@ -134,6 +136,7 @@
       <class name="org.testng.concurrency.ParallelSuiteTest"/>
       <class name="test.simple.IncludedExcludedTest" />
       <class name="test.reports.ReportTest" />
+      <class name="test.reports.ReportPathSecurityTest" />
       <class name="test.reports.XmlReporterTest"/>
       <class name="test.reports.XmlReporterParametersTest"/>
       <class name="test.reports.JqReportParametersTest"/>
@@ -172,6 +175,7 @@
       <class name="org.testng.reporters.VerboseReporterTest"/>
       <class name="test.reports.UniqueReporterInjectionTest"/>
       <class name="test.junitreports.JUnitReportsTest"/>
+      <class name="org.testng.reporters.JUnitReportFailureMessageTest"/>
       <class name="test.abstractmethods.AbstractTest" />
       <class name="test.override.OverrideTest" />
       <class name="org.testng.priority.PriorityTest" />
@@ -208,6 +212,7 @@
       <class name="org.testng.listeners.issue107.Issue107Test"/>
       <class name="org.testng.configuration.test111.Test1" />
       <class name="org.testng.preserveorder.TestNG173Test" />
+      <class name="org.testng.preserveorder.issue3676.IssueTest"/>
       <class name="org.testng.listeners.ordering.ListenerInvocationDefaultBehaviorTest"/>
       <class name="org.testng.listeners.ordering.ListenerInvocationListenerInvocationDisabledBehaviorTest"/>
       <class name="org.testng.listeners.github551.Test551"/>
@@ -251,6 +256,8 @@
       <class name="org.testng.methodselection.MethodSelectionTest"/>
       <class name="test.beforegroups.BeforeGroupsTest"/>
       <class name="org.testng.invocationcount.issue1719.IssueTest"/>
+      <class name="org.testng.invocationcount.issue939.IssueTest"/>
+      <class name="org.testng.invocationcount.issue3785.IssueTest"/>
       <class name="org.testng.internal.listeners.parameterindex.ParameterIndexListenerTest"/>
     </classes>
   </test>
@@ -286,6 +293,7 @@
       <class name="org.testng.listeners.github1465.IssueTest"/>
       <class name="org.testng.listeners.github2385.IssueTest"/>
       <class name="org.testng.listeners.github2522.IssueTest"/>
+      <class name="org.testng.listeners.issue2721.IssueTest"/>
       <class name="org.testng.listeners.issue3563.AddListenerObjectTest"/>
     </classes>
   </test>
@@ -349,6 +357,7 @@
       <class name="org.testng.dependent.MissingGroupTest" />
       <class name="org.testng.dependent.MissingMethodTest" />
       <class name="org.testng.dependent.DependsOnMethodsWithSharedNamesTest" />
+      <class name="org.testng.dependent.DependsOnMethodsPatternTest" />
       <class name="org.testng.dependent.GitHub261Test" />
       <class name="org.testng.dependent.OrderMethodTest" />
       <class name="org.testng.dependent.DependentTest" />
@@ -374,6 +383,7 @@
       <class name="org.testng.dependent.issue2840.IssueTest"/>
       <class name="org.testng.dependent.issue3626.IssueTest"/>
       <class name="org.testng.dependent.issue3564.IssueTest"/>
+      <class name="org.testng.dependent.issue3679.IssueTest"/>
     </classes>
   </test>
 
@@ -387,6 +397,8 @@
       <class name="org.testng.inheritance.github980.Github980Test"/>
       <class name="org.testng.inheritance.github949.Github949Test"/>
       <class name="org.testng.inheritance.issue2489.IssueTest"/>
+      <class name="org.testng.inheritance.issue3674.IssueTest"/>
+      <class name="org.testng.inheritance.issue3693.IssueTest"/>
     </classes>
   </test>
 
@@ -518,6 +530,7 @@
       <class name="org.testng.invocationcount.CancelledInvocationReportingTest" />
       <class name="org.testng.invocationcount.FailedInvocationCountTest" />
       <class name="org.testng.invocationcount.FirstAndLastTimeTest" />
+      <class name="org.testng.invocationcount.TimedInvocationCountTest" />
     </classes>
   </test>
 
@@ -642,6 +655,7 @@
       <class name="org.testng.internal.RunInfoTest" />
       <class name="test.methodselectors.ScriptTest" />
       <class name="test.methodselectors.ScriptNegativeTest" />
+      <class name="test.methodselectors.ScriptSelectionTest" />
       <class name="test.methodselectors.MethodSelectorInSuiteTest" />
     </classes>
   </test>
@@ -830,6 +844,7 @@
       <class name="org.testng.reporters.FileStringBufferTest" />
       <class name="org.testng.reporters.JUnitXMLReporterTest" />
       <class name="org.testng.reporters.JUnitReportTimestampTest" />
+      <class name="org.testng.reporters.JUnitReportTimeTest" />
       <class name="org.testng.internal.reporters.ParameterValueTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotsTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotLifecycleTest" />
@@ -971,6 +986,7 @@
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase7Scenario1"/>
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase7Scenario2"/>
       <class name="org.testng.concurrency.parallelization.ParallelByMethodsTestCase8Scenario1"/>
+      <class name="org.testng.concurrency.parallelization.FirstWaveTest"/>
     </classes>
   </test>
 
