@@ -325,13 +325,13 @@ public class FileStringBufferTest {
     // Appending happens deep inside building a document -- for the JUnit report, inside a listener
     // TestNG calls bare -- so raising there ends the run at whatever tag happened to overflow.
     // The buffer records the fault and refuses to hand anything over instead.
-    FileStringBuffer buffer = spilledOnceWithATailHeldBack();
-    File temporary = temporaryFileOf(buffer);
+    BlockedSpill blocked = spilledOnceWithATailHeldBack();
+    FileStringBuffer buffer = blocked.buffer;
     try {
       buffer.append("CCCCCC");
       buffer.append("DDDDDD");
     } finally {
-      assertThat(temporary.setWritable(true)).isTrue();
+      blocked.unblock();
     }
 
     assertThat(buffer.getInMemorySize()).isEqualTo(-1);
@@ -354,10 +354,10 @@ public class FileStringBufferTest {
     // read went on regardless, returning the file without the builder's tail. Only the second read
     // complained, by which time the report was written. Two buffers because the first read of
     // either records the fault, and the second reader would then be raising for the recorded one.
-    FileStringBuffer forToString = spilledOnceWithATailHeldBack();
-    File first = temporaryFileOf(forToString);
-    FileStringBuffer forToWriter = spilledOnceWithATailHeldBack();
-    File second = temporaryFileOf(forToWriter);
+    BlockedSpill first = spilledOnceWithATailHeldBack();
+    FileStringBuffer forToString = first.buffer;
+    BlockedSpill second = spilledOnceWithATailHeldBack();
+    FileStringBuffer forToWriter = second.buffer;
     try {
       // The two-argument form: a description attached after assertThatThrownBy is lost when the
       // call does not throw, which is the one moment these are written for.
@@ -372,22 +372,44 @@ public class FileStringBufferTest {
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("could not be written out");
     } finally {
-      assertThat(first.setWritable(true)).isTrue();
-      assertThat(second.setWritable(true)).isTrue();
+      first.unblock();
+      second.unblock();
     }
   }
 
   /**
-   * Spilled exactly once, with the next append still in the builder and the spill file made
-   * read-only -- so the very first fault is the one the reader's own flush runs into. The caller
-   * makes the file writable again.
+   * Spilled exactly once, with the next append still in the builder. Every later spill fails, so
+   * the reader's own flush runs into the very first fault. The caller unblocks the spill file
+   * again.
    */
-  private static FileStringBuffer spilledOnceWithATailHeldBack() throws Exception {
+  private static BlockedSpill spilledOnceWithATailHeldBack() throws Exception {
     FileStringBuffer buffer = new FileStringBuffer(4);
     buffer.append("AAAAAA");
     buffer.append("BBBBBB");
-    assertThat(temporaryFileOf(buffer).setReadOnly()).isTrue();
-    return buffer;
+    return new BlockedSpill(buffer);
+  }
+
+  /**
+   * A buffer whose spills fail until {@link #unblock()} runs. A read-only spill file does not do
+   * this, because root can still write to it (GITHUB-3778). So the buffer spills to a path whose
+   * directory does not exist.
+   */
+  private static final class BlockedSpill {
+    final FileStringBuffer buffer;
+    final File spillFile;
+
+    BlockedSpill(FileStringBuffer buffer) throws Exception {
+      this.buffer = buffer;
+      this.spillFile = temporaryFileOf(buffer);
+      File missingDirectory = new File(spillFile.getPath() + ".missing");
+      assertThat(missingDirectory).doesNotExist();
+      setTemporaryFile(buffer, new File(missingDirectory, spillFile.getName()));
+    }
+
+    /** Points the buffer at its spill file again, so a write would succeed if it were attempted. */
+    void unblock() throws Exception {
+      setTemporaryFile(buffer, spillFile);
+    }
   }
 
   @Test(description = "A string large enough to go to the file directly stops at a recorded fault")
@@ -396,16 +418,17 @@ public class FileStringBufferTest {
     // have left part of the builder on disk. The direct-to-file branch of append went on writing,
     // so anything of that size kept reaching the disk after the fault -- and the two branches
     // disagreed about whether that was safe.
-    FileStringBuffer buffer = spilledOnceWithATailHeldBack();
-    File temporary = temporaryFileOf(buffer);
+    BlockedSpill blocked = spilledOnceWithATailHeldBack();
+    FileStringBuffer buffer = blocked.buffer;
+    File temporary = blocked.spillFile;
     long spilled = temporary.length();
     try {
       buffer.append("CCCCCC");
     } finally {
-      assertThat(temporary.setWritable(true)).isTrue();
+      blocked.unblock();
     }
 
-    // Writable again, so the write below would succeed if it were attempted.
+    // Unblocked again, so the write below would succeed if it were attempted.
     buffer.append(TEN.repeat(DIRECT_TO_FILE / TEN.length()));
 
     assertThat(temporary.length())
@@ -417,14 +440,14 @@ public class FileStringBufferTest {
   public void appendingAfterAFailedSpillIsSilent() throws Exception {
     // The half of the contract the report depends on: every push and pop after the fault has to
     // return normally, or the listener building the document dies on one of them.
-    FileStringBuffer buffer = spilledOnceWithATailHeldBack();
-    File temporary = temporaryFileOf(buffer);
+    BlockedSpill blocked = spilledOnceWithATailHeldBack();
+    FileStringBuffer buffer = blocked.buffer;
     try {
       for (int i = 0; i < 50; i++) {
         buffer.append("CCCCCC");
       }
     } finally {
-      assertThat(temporary.setWritable(true)).isTrue();
+      blocked.unblock();
     }
   }
 
@@ -443,9 +466,18 @@ public class FileStringBufferTest {
 
   /** The spill file, which no accessor exposes. */
   private static File temporaryFileOf(FileStringBuffer buffer) throws Exception {
+    return (File)
+        Objects.requireNonNull(spillFileField().get(buffer), "the buffer has not spilled");
+  }
+
+  private static void setTemporaryFile(FileStringBuffer buffer, File file) throws Exception {
+    spillFileField().set(buffer, file);
+  }
+
+  private static Field spillFileField() throws Exception {
     Field field = FileStringBuffer.class.getDeclaredField("m_file");
     field.setAccessible(true);
-    return (File) Objects.requireNonNull(field.get(buffer), "the buffer has not spilled");
+    return field;
   }
 
   @Test(description = "The failure names what failed, on a buffer that has no temporary file")
