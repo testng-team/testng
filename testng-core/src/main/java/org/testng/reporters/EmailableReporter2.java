@@ -6,6 +6,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.NumberFormat;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -250,8 +252,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       }
       boolean testsInParallel = XmlSuite.ParallelMode.TESTS.equals(suiteResult.getParallelMode());
       if (testsInParallel) {
-        suiteDuration =
-            suiteResult.testResults.stream().mapToLong(TestResult::getDuration).max().orElse(0);
+        suiteDuration = suiteResult.getElapsedDuration();
       }
       totalDuration += suiteDuration;
     }
@@ -837,6 +838,25 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     public ParallelMode getParallelMode() {
       return mode;
     }
+
+    /** @return The time from the earliest test start to the latest test end, or 0 when empty */
+    public long getElapsedDuration() {
+      if (testResults.isEmpty()) {
+        return 0;
+      }
+      Instant earliestStart = testResults.get(0).getStartInstant();
+      Instant latestEnd = testResults.get(0).getEndInstant();
+      for (int i = 1; i < testResults.size(); i++) {
+        TestResult testResult = testResults.get(i);
+        if (testResult.getStartInstant().isBefore(earliestStart)) {
+          earliestStart = testResult.getStartInstant();
+        }
+        if (testResult.getEndInstant().isAfter(latestEnd)) {
+          latestEnd = testResult.getEndInstant();
+        }
+      }
+      return Duration.between(earliestStart, latestEnd).toMillis();
+    }
   }
 
   /**
@@ -861,6 +881,8 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     private final int skippedTestCount;
     private final int passedTestCount;
     private final long duration;
+    private final Instant startInstant;
+    private final Instant endInstant;
     private final String includedGroups;
     private final String excludedGroups;
 
@@ -894,7 +916,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       skippedTestCount = skippedTests.size();
       passedTestCount = passedTests.size();
 
-      duration = Utils.durationOf(context);
+      startInstant = context.getStartInstant();
+      endInstant = Utils.requireEndInstantOf(context);
+      duration = Duration.between(startInstant, endInstant).toMillis();
 
       includedGroups = formatGroups(context.getIncludedGroups());
       excludedGroups = formatGroups(context.getExcludedGroups());
@@ -1080,6 +1104,14 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
      */
     public long getDuration() {
       return duration;
+    }
+
+    public Instant getStartInstant() {
+      return startInstant;
+    }
+
+    public Instant getEndInstant() {
+      return endInstant;
     }
 
     /**
