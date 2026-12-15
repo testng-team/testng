@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -1363,27 +1364,75 @@ public class TestRunner
   }
 
   /**
-   * Adds a time-out failure for each test invocation that has no result yet, and freezes the
-   * results.
+   * Gives a result to each test invocation that has no result yet, because the suite time-out ran
+   * out. Then freezes the results.
    *
    * <p>{@link SuiteRunner} calls this method when the time-out of the suite stops a {@code <test>}.
-   * After this call, the runner ignores new results, for example from a worker that the time-out
+   * An invocation that was running gets a failure with a {@link ThreadTimeoutException}. An
+   * invocation that did not start gets a skip, with a {@link ThreadTimeoutException} as the cause.
+   *
+   * <p>After this call, the runner ignores new results, for example from a worker that the time-out
    * cancelled. A result whose listeners still run goes into the map of its status now, so that the
    * reports can see it.
    *
    * @param timeOut the time-out of the suite, in milliseconds.
-   * @return the time-out failures that this method added.
+   * @return the results that this method added. The caller runs the test listeners for them.
    */
-  List<ITestResult> addTimeoutFailuresForUnfinishedInvocations(long timeOut) {
+  List<ITestResult> addTimeoutResultsForUnfinishedInvocations(long timeOut) {
+    return finalizeUnfinishedInvocations(
+        (method, running) ->
+            running
+                ? newUnfinishedResult(
+                    method, ITestResult.FAILURE, new ThreadTimeoutException(method, timeOut))
+                : newUnfinishedResult(
+                    method,
+                    ITestResult.SKIP,
+                    new ThreadTimeoutException(
+                        "Method "
+                            + method.getQualifiedName()
+                            + "() did not start before the time-out "
+                            + timeOut
+                            + " of the suite ran out")));
+  }
+
+  /**
+   * Gives a skip to each test invocation that has no result yet, because the {@code <test>} could
+   * not finish. Then freezes the results.
+   *
+   * <p>{@link SuiteRunner} calls this method when the worker of the {@code <test>} ended on an
+   * exception, or when someone interrupted the wait for the worker. No time-out ran out, so no
+   * result gets a {@link ThreadTimeoutException}.
+   *
+   * @param cause the exception that stopped the {@code <test>}. Each skip keeps it as its cause.
+   * @return the results that this method added. The caller runs the test listeners for them.
+   */
+  List<ITestResult> addSkipsForUnfinishedInvocations(Throwable cause) {
+    return finalizeUnfinishedInvocations(
+        (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
+  }
+
+  /**
+   * Gives a result to each test invocation that has no result yet, then freezes the results. A
+   * second call finds the results frozen, and adds nothing.
+   *
+   * @param factory creates the result of one invocation. Its second argument tells if the
+   *     invocation was running.
+   */
+  private List<ITestResult> finalizeUnfinishedInvocations(
+      BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
     synchronized (resultLock) {
+      if (resultsFrozen) {
+        return created;
+      }
       ITestNGMethod[] methods = methodsEligibleForTimeoutReporting();
       for (ITestNGMethod method : methods) {
         int missing = unfinishedInvocationCount(method);
+        int running = Math.min(missing, runningInvocationCount(method));
         for (int i = 0; i < missing; i++) {
-          ITestResult failure = createTimeoutFailure(method, timeOut);
-          m_failedTests.addResult(failure);
-          created.add(failure);
+          ITestResult result = factory.apply(method, i < running);
+          placeClassifiedResult(result);
+          created.add(result);
         }
       }
       if (m_endInstant == null) {
@@ -1397,7 +1446,8 @@ public class TestRunner
 
   /**
    * Tells if the results are frozen. The runner ignores new results after {@link
-   * #addTimeoutFailuresForUnfinishedInvocations} freezes them.
+   * #addTimeoutResultsForUnfinishedInvocations} or {@link #addSkipsForUnfinishedInvocations}
+   * freezes them.
    *
    * @return {@code true} when the results are frozen.
    */
@@ -1407,8 +1457,8 @@ public class TestRunner
 
   /**
    * Records that a test invocation has started and has no result yet. {@link
-   * #addTimeoutFailuresForUnfinishedInvocations} reads this count. After the results freeze, this
-   * method does nothing.
+   * #addTimeoutResultsForUnfinishedInvocations} reads this count to tell a running invocation from
+   * one that did not start. After the results freeze, this method does nothing.
    *
    * @param method the test method of the invocation.
    */
@@ -1597,17 +1647,23 @@ public class TestRunner
       missing = 1;
     }
     missing = Math.max(0, missing);
-    Integer inFlight = inFlightInvocations.get(method);
-    int running = inFlight == null ? 0 : inFlight;
-    return Math.max(missing, running);
+    return Math.max(missing, runningInvocationCount(method));
   }
 
-  /** Creates a time-out failure for {@code method}. The caller adds it to {@code m_failedTests}. */
-  private ITestResult createTimeoutFailure(ITestNGMethod method, long timeOut) {
-    ThreadTimeoutException exception = new ThreadTimeoutException(method, timeOut);
-    TestResult result = TestResult.newTestResultWithCauseAs(method, this, exception);
-    result.setStatus(ITestResult.FAILURE);
-    // The failure stands for a call of the method, so it keeps the date of the last call of the
+  /** Returns the number of invocations of {@code method} that started and have no result yet. */
+  private int runningInvocationCount(ITestNGMethod method) {
+    Integer inFlight = inFlightInvocations.get(method);
+    return inFlight == null ? 0 : inFlight;
+  }
+
+  /**
+   * Creates the result of an invocation of {@code method} that has no result of its own. The caller
+   * puts it into the map of its status.
+   */
+  private ITestResult newUnfinishedResult(ITestNGMethod method, int status, Throwable cause) {
+    TestResult result = TestResult.newTestResultWithCauseAs(method, this, cause);
+    result.setStatus(status);
+    // The result stands for a call of the method, so it keeps the date of the last call of the
     // method. ISuite.getAllInvokedMethods gave it that date before GITHUB-3785.
     if (method instanceof IInvocationStatus) {
       result.setInvokedAt(((IInvocationStatus) method).getInvocationTime());

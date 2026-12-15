@@ -59,6 +59,14 @@ public class ExitCodeListener implements ITestListener, IReporter, IExecutionLis
     return !hasTests;
   }
 
+  /**
+   * Records that a {@code <test>} stopped before its end, for example because a listener threw in
+   * {@code onStart}. The run then fails, even when no test method failed.
+   */
+  public void recordAbnormalStop() {
+    status.recordFailure();
+  }
+
   @Override
   public void generateReport(
       List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {

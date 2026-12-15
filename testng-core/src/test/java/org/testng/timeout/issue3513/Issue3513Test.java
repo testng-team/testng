@@ -290,13 +290,15 @@ public class Issue3513Test extends SimpleBaseTest {
       testng.run();
 
       assertThat(tla.getPassedTests()).isEmpty();
-      assertThat(tla.getFailedTests())
+      // No method started, so none failed: each one is skipped, and the time-out is the cause.
+      assertThat(tla.getFailedTests()).isEmpty();
+      assertThat(tla.getSkippedTests())
           .extracting(ITestResult::getName)
           .containsExactlyInAnyOrder("mixedInvocations", "mixedInvocations", "fast");
-      assertThat(tla.getFailedTests())
+      assertThat(tla.getSkippedTests())
           .extracting(ITestResult::getThrowable)
           .allMatch(ThreadTimeoutException.class::isInstance);
-      assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+      assertThat(ExitCode.hasFailure(testng.getStatus())).isTrue();
     } finally {
       blocking.release.countDown();
     }
@@ -332,6 +334,8 @@ public class Issue3513Test extends SimpleBaseTest {
       assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
           .isTrue();
       assertThat(gate.stubborn.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+      // The method itself never started: its listener held it in onTestStart.
+      assertThat(gate.stubborn.getStatus()).isEqualTo(ITestResult.SKIP);
     } finally {
       blocking.release.countDown();
       runner.join(10_000);
@@ -724,12 +728,25 @@ public class Issue3513Test extends SimpleBaseTest {
     }
   }
 
+  /**
+   * Opens when {@code stubborn} gets the result of the time-out: a failure when the method ran, a
+   * skip when it did not start.
+   */
   private static final class TimeoutFailureGate implements ITestListener {
     private final CountDownLatch stubbornFailed = new CountDownLatch(1);
     private volatile ITestResult stubborn;
 
     @Override
     public void onTestFailure(ITestResult result) {
+      record(result);
+    }
+
+    @Override
+    public void onTestSkipped(ITestResult result) {
+      record(result);
+    }
+
+    private void record(ITestResult result) {
       if (!"stubborn".equals(result.getName())) {
         return;
       }
