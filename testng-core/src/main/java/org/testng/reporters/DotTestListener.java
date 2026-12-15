@@ -3,6 +3,11 @@ package org.testng.reporters;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 
+/**
+ * Prints one character for each test result: {@code .} for a pass, {@code F} for a failure, and
+ * {@code S} for a skip. It prints nothing for a failure within the success percentage. It starts a
+ * new line after the first character, and then after each 40 characters.
+ */
 public class DotTestListener implements ITestListener {
   private int m_count = 0;
 

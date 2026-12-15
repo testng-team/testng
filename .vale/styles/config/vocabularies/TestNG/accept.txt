@@ -312,6 +312,7 @@ m_verbose
 maintainer
 matchers?
 maxDepth
+maxEnd
 maxTime
 memoize
 memoized
@@ -329,6 +330,7 @@ methodParams
 methodResults
 methodSelectors
 millis
+minStart
 modCount
 moduleFactory
 msg
@@ -400,6 +402,7 @@ recurse
 reimplement
 removeAll
 removeNode
+reporterMessages
 reportResults
 rescans
 resolveEntity
@@ -409,6 +412,7 @@ retryAnalyzer
 returnCode
 returnType
 rewraps
+rootBuffer
 rootCause
 rootClass
 rootNode

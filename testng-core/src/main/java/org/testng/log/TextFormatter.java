@@ -4,8 +4,8 @@ import java.util.logging.LogRecord;
 import java.util.logging.SimpleFormatter;
 
 /**
- * This class implements a simple TextFormatter because the brainded default formatter of
- * java.util.logging outputs everything on two lines and it's ugly as butt.
+ * A {@code java.util.logging} formatter that writes only the message of a record, and then a line
+ * break. The default formatter of {@code java.util.logging} writes each record on two lines.
  *
  * @author Cedric Beust, May 2, 2004
  */

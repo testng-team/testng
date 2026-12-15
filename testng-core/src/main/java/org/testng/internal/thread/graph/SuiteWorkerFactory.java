@@ -9,7 +9,7 @@ import org.testng.thread.IThreadWorkerFactory;
 import org.testng.thread.IWorker;
 
 /**
- * An {@code IThreadWorkerFactory} for {@code SuiteRunner}s
+ * Creates a {@link SuiteRunnerWorker} for each suite.
  *
  * @author nullin
  */
@@ -18,6 +18,13 @@ public class SuiteWorkerFactory implements IThreadWorkerFactory<ISuite> {
   private String m_defaultSuiteName;
   private SuiteRunnerMap m_suiteRunnerMap;
 
+  /**
+   * Creates the factory.
+   *
+   * @param suiteRunnerMap the map that holds the runner of each suite.
+   * @param verbose the verbose level that the workers use.
+   * @param defaultSuiteName the default name of a suite.
+   */
   public SuiteWorkerFactory(
       SuiteRunnerMap suiteRunnerMap, Integer verbose, String defaultSuiteName) {
     m_suiteRunnerMap = suiteRunnerMap;
@@ -26,10 +33,10 @@ public class SuiteWorkerFactory implements IThreadWorkerFactory<ISuite> {
   }
 
   /**
-   * For each suite, creates a {@code SuiteRunnerWorker}
+   * Creates a {@link SuiteRunnerWorker} for each suite.
    *
-   * @param suites set of suite runners
-   * @return list of suite runner workers
+   * @param suites the suites.
+   * @return the workers, in the order of the suites.
    */
   @Override
   public List<IWorker<ISuite>> createWorkers(List<ISuite> suites) {
