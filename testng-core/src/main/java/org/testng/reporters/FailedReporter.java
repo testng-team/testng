@@ -254,6 +254,13 @@ public class FailedReporter implements IReporter {
     // and the dependency has to hold: otherwise the method runs, in any order, when they fail.
     xmlTest.setXmlDependencyGroups(new HashMap<>(srcXmlTest.getXmlDependencyGroups()));
     xmlTest.setParallel(srcXmlTest.getParallel());
+    // Without these, the <test> falls back to the settings of the suite, so the failed methods
+    // would
+    // run again with another thread count, order, verbosity or instance grouping.
+    xmlTest.setThreadCount(srcXmlTest.getThreadCount());
+    xmlTest.setPreserveOrder(srcXmlTest.getPreserveOrder());
+    xmlTest.setVerbose(srcXmlTest.getVerbose());
+    xmlTest.setGroupByInstances(srcXmlTest.getGroupByInstances());
     // The time-out of a <test> applies to each of its methods. Without it, a method that failed
     // because it timed out would pass when testng-failed.xml runs it again. The copy of the suite
     // already holds the time-out of the suite.
