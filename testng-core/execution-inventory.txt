@@ -386,6 +386,7 @@ org.testng.dependent.DependencyFixTest#dependentOnNonExistingMethod	PASS 1
 org.testng.dependent.DependentAlwaysRunTest#verifyDependsOnGroups1AlwaysRun	PASS 1
 org.testng.dependent.DependentAlwaysRunTest#verifyDependsOnGroups2AlwaysRun	PASS 1
 org.testng.dependent.DependentAlwaysRunTest#verifyDependsOnMethodsAlwaysRun	PASS 1
+org.testng.dependent.DependentTest#dependentIsSkippedWhenOneDataProviderRowOfItsDependencyIsSkipped	PASS 3
 org.testng.dependent.DependentTest#dependentMethods	PASS 1
 org.testng.dependent.DependentTest#dependentMethodsWithCycle	PASS 1
 org.testng.dependent.DependentTest#dependentMethodsWithNonExistentMethod	PASS 1
@@ -1003,6 +1004,7 @@ org.testng.parameters.ParameterOverrideTest#testOverrideParameter	PASS 3
 org.testng.parameters.ParameterSample#testNonExistentParameter	PASS 1
 org.testng.parameters.ParameterSample#testSingleString	PASS 1
 org.testng.parameters.ParameterTest#beforeMethodWithParameters	PASS 1
+org.testng.parameters.ParameterTest#constructorThatCannotTakeTheParameterValueFailsTheRun	PASS 1
 org.testng.parameters.ParameterTest#ensureParametersSpecifiedInsideSuiteFilesTagAreIgnored	PASS 1
 org.testng.parameters.ParameterTest#enumParameters	PASS 1
 org.testng.parameters.ParameterTest#invalidEnumParameters	PASS 1
