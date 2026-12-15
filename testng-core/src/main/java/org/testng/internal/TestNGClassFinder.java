@@ -203,7 +203,10 @@ public class TestNGClassFinder extends BaseClassFinder {
             m_testContext,
             objectFactory,
             holder,
-            configuration);
+            configuration,
+            // The class under scan owns the factory: an inherited factory runs for this class,
+            // which keeps its own annotations, such as its listeners.
+            ic.getRealClass());
     ClassInfoMap moreClasses = new ClassInfoMap();
 
     if (excludeFactory(fm, m_testContext)) {
@@ -228,7 +231,7 @@ public class TestNGClassFinder extends BaseClassFinder {
         Object objToInspect = o.getInstance();
         if (objToInspect instanceof IInstanceInfo) {
           IInstanceInfo<?> ii = (IInstanceInfo<?>) objToInspect;
-          addInstance(ii);
+          addInstance(o, ii);
           oneMoreClass = ii.getInstanceClass();
         } else {
           addInstance(new IObject.IdentifiableObject(o));
@@ -373,9 +376,18 @@ public class TestNGClassFinder extends BaseClassFinder {
   }
 
   // IInstanceInfo<T> should be replaced by IInstanceInfo<?> but eclipse complains against it.
-  // See: https://github.com/cbeust/testng/issues/1070
-  private <T> void addInstance(IInstanceInfo<T> ii) {
-    addInstance(ii.getInstanceClass(), new IObject.IdentifiableObject(ii.getInstance()));
+  // See: https://github.com/cbeust/testng/issues/1070. The instance goes to the class that the
+  // IInstanceInfo names, and the wrapper keeps the factory data of the result slot: the reads
+  // that decide the run then see the same @Factory data that a direct return form keeps, so the
+  // class that owns the factory stays eligible for its listeners as well.
+  private void addInstance(IParameterInfo o, IInstanceInfo<?> ii) {
+    FactoryInstance factoryInstance = (FactoryInstance) o.getFactoryInstance();
+    // An eager result carries its factory data. A wrapper without it keeps the bare instance.
+    IObject.IdentifiableObject wrapped =
+        factoryInstance != null
+            ? new IObject.IdentifiableObject(new ParameterInfo(ii.getInstance(), factoryInstance))
+            : new IObject.IdentifiableObject(ii.getInstance());
+    addInstance(ii.getInstanceClass(), wrapped);
   }
 
   private void addInstance(IObject.IdentifiableObject o) {

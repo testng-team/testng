@@ -9,6 +9,8 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.listeners.samples.issue1195.factory.MixedListenerFactory;
+import org.testng.listeners.samples.issue1195.inherited.InheritedFactoryChild;
+import org.testng.xml.XmlClass;
 import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -26,6 +28,9 @@ public class IssueTest extends SimpleBaseTest {
 
   private static final String FACTORY_SCANNED_PACKAGE =
       "org.testng.listeners.samples.issue1195.factory";
+
+  private static final String INSTANCE_INFO_SCANNED_PACKAGE =
+      "org.testng.listeners.samples.issue1195.instanceinfo";
 
   @Test(description = "GITHUB-1195")
   public void listenersOfAClassThatTheRunLeavesOutAreNotAdded() {
@@ -63,6 +68,7 @@ public class IssueTest extends SimpleBaseTest {
   @Test(description = "GITHUB-1195")
   public void listenersOfAClassThatItsFactoryKeepsInTheRunAreAdded() {
     CountingInterceptor.reset();
+    MixedListenerFactory.reset();
     XmlSuite suite = createXmlSuite("GITHUB-1195-factory");
     XmlTest test = createXmlTest(suite, "Factory");
     test.setXmlPackages(Collections.singletonList(new XmlPackage(FACTORY_SCANNED_PACKAGE)));
@@ -75,6 +81,54 @@ public class IssueTest extends SimpleBaseTest {
     // The factory of the class produced the instances whose test ran, so the class is part of
     // the run: its listener stays in the run, and the listener factory that its annotation
     // declares stays the factory of the run, creating both listeners of it.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isEqualTo(1);
+    assertThat(CountingInterceptor.invocations(MixedListenerFactory.class)).isEqualTo(1);
+    assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);
+    // The factory instance's test ran, and the test method that the run leaves out did not.
+    assertThat(passedMethods(adapter)).containsExactly("produced");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void listenersOfAClassThatAnIInstanceInfoFactoryKeepsInTheRunAreAdded() {
+    CountingInterceptor.reset();
+    MixedListenerFactory.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-instance-info");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlPackages(Collections.singletonList(new XmlPackage(INSTANCE_INFO_SCANNED_PACKAGE)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // The factory of the class produced the instances whose test ran through the IInstanceInfo
+    // return form, so the class is part of the run: its listener stays in the run, and the
+    // listener factory that its annotation declares stays the factory of the run.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isEqualTo(1);
+    assertThat(CountingInterceptor.invocations(MixedListenerFactory.class)).isEqualTo(1);
+    assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);
+    // The factory instance's test ran, and the test method that the run leaves out did not.
+    assertThat(passedMethods(adapter)).containsExactly("produced");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void listenersOfAClassThatAnInheritedFactoryKeepsInTheRunAreAdded() {
+    CountingInterceptor.reset();
+    MixedListenerFactory.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-inherited-factory");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(InheritedFactoryChild.class)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // The factory that the class inherits produced the instances whose test ran, so the class
+    // that owns the factory is part of the run: its listener stays in the run, and the listener
+    // factory that its annotation declares stays the factory of the run.
     assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isEqualTo(1);
     assertThat(CountingInterceptor.invocations(MixedListenerFactory.class)).isEqualTo(1);
     assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);

@@ -38,6 +38,7 @@ import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.DefaultListenerFactory;
 import org.testng.internal.DynamicGraphHelper;
 import org.testng.internal.ExitCodeListener;
+import org.testng.internal.FactoryDescriptor;
 import org.testng.internal.GroupsHelper;
 import org.testng.internal.IConfigEavesdropper;
 import org.testng.internal.IConfiguration;
@@ -592,7 +593,8 @@ public class TestRunner
    * whose {@code @Factory} produced a method of the run.
    *
    * @return the real class of each test method of the run, and the class that declares the factory
-   *     of each method that a factory produced. A method without a test class adds no class.
+   *     of each method that a factory produced, with the class that owns that factory. A method
+   *     without a test class adds no class.
    */
   private Set<Class<?>> classesOfTheRun() {
     Set<Class<?>> classes = new HashSet<>();
@@ -603,12 +605,19 @@ public class TestRunner
       }
       // A factory that produced a method of the run keeps its own class in the run: the class
       // created the instances that run, so it is not left out, although the run can have left
-      // the other test methods of that class out.
+      // the other test methods of that class out. An inherited factory declares on its
+      // superclass, but the subclass that inherits it owns the factory that ran, and carries the
+      // listeners that say it is part of the run, so both classes stay in the run.
       method
           .getFactoryInstance()
           .map(IFactoryInstance::getFactory)
-          .map(IFactory::getDeclaringClass)
-          .ifPresent(classes::add);
+          .ifPresent(
+              factory -> {
+                classes.add(factory.getDeclaringClass());
+                if (factory instanceof FactoryDescriptor) {
+                  classes.add(((FactoryDescriptor) factory).getOwnerClass());
+                }
+              });
     }
     return classes;
   }

@@ -41,6 +41,9 @@ public class FactoryMethod extends BaseTestMethod {
   private final ITestContext m_testContext;
   private @Nullable String m_factoryCreationFailedMessage = null;
   private final DataProviderHolder holder;
+  // The class under scan that the factory runs for: a factory declared on a superclass runs for
+  // the subclass that inherits it.
+  private final Class<?> ownerClass;
   private final boolean m_lazy;
 
   /**
@@ -90,9 +93,11 @@ public class FactoryMethod extends BaseTestMethod {
       ITestContext testContext,
       ITestObjectFactory objectFactory,
       DataProviderHolder holder,
-      IConfiguration configuration) {
+      IConfiguration configuration,
+      Class<?> ownerClass) {
     super(objectFactory, com.getName(), com, annotationFinder, identifiable);
     this.holder = holder;
+    this.ownerClass = ownerClass;
     Object instance = IObject.IdentifiableObject.unwrap(identifiable);
     init(instance, annotationFinder, com);
     Utils.checkInstanceOrStatic(instance, com.getMethod());
@@ -233,7 +238,7 @@ public class FactoryMethod extends BaseTestMethod {
           Objects.requireNonNull(factoryAnnotation, "no @Factory annotation on a factory method")
               .getIndices();
       int position = 0;
-      IFactory factory = new FactoryDescriptor(getConstructorOrMethod(), m_lazy);
+      IFactory factory = new FactoryDescriptor(getConstructorOrMethod(), m_lazy, ownerClass);
       for (Object @Nullable [] parameters :
           CollectionUtils.asIterable(parameterHolder.parameters)) {
         if (parameters == null) {
