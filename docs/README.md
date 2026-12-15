@@ -127,7 +127,7 @@ TestNG's build uses **three different Java versions**:
 1. **Gradle Runtime**: Java 25 (required by Gradle 9 and the nmcp plugin)
 2. **Build Toolchain**: Java 25 (for compilation)
 3. **Target Bytecode**: Java 11 (for compatibility)
-4. **Test Runtime**: Configurable (11, 17, 21, 25, 26, 27, plus 28 EA)
+4. **Test Runtime**: Configurable (11, 17, 21, 25, 26, 27, plus 28 and 29 EA)
 
 **Result:** TestNG artifacts work on Java 11+, but you need Java 25 to build.
 

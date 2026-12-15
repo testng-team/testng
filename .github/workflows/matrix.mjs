@@ -29,7 +29,7 @@ const ltsJava = ['11', '17', '21', '25'];
 // GA feature releases that are not LTS
 const nonLtsJava = ['26', '27'];
 // Early-access JDKs (not yet released). Verify they are downloadable before adding.
-const eaJava = ['28'];
+const eaJava = ['28', '29'];
 matrix.addAxis({
   name: 'java_version',
   // Strings allow versions like 18-ea

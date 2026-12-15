@@ -6,7 +6,7 @@ This is a quick reference guide for understanding how TestNG uses different Java
 
 - **You need Java 25 installed** to run any Gradle command
 - **TestNG artifacts target Java 11** (they work on Java 11+)
-- **Tests can run on Java 11, 17, 21, 25, 26, or 27** (plus early-access 28) to verify compatibility
+- **Tests can run on Java 11, 17, 21, 25, 26, or 27** (plus early-access 28 and 29) to verify compatibility
 
 ## The Three Java Versions
 
@@ -139,7 +139,7 @@ export JAVA_HOME=/path/to/java-25
 
 ### Scenario 3: CI Testing Multiple Java Versions
 
-**GitHub Actions installs:** Java 25 (for Gradle) + one test version (11, 17, 21, 25, 26, or 27; early-access 28 comes from jdk.java.net)
+**GitHub Actions installs:** Java 25 (for Gradle) + one test version (11, 17, 21, 25, 26, or 27; early-access 28 and 29 come from jdk.java.net)
 
 **For a Java 11 test job, the workflow runs:** `./gradlew build -PjdkBuildVersion=25 -PjdkTestVersion=11`
 
@@ -150,7 +150,7 @@ export JAVA_HOME=/path/to/java-25
 - ✅ Bytecode targets Java 11
 - ✅ Tests run with Java 11 (via toolchain)
 
-**The CI runs separate jobs for each test version:** Java 11, 17, 21, 25, 26, 27, plus early-access 28
+**The CI runs separate jobs for each test version:** Java 11, 17, 21, 25, 26, 27, plus early-access 28 and 29
 
 ## FAQ
 
