@@ -93,7 +93,7 @@ public abstract class AbstractXmlReporter
    * XMLReporterConfig#FF_LEVEL_SUITE} and {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, it
    * writes a {@code <suite>} element with the URL of a file of its own into {@code rootBuffer}.
    * Then it writes the suite to that file, in the directory of the suite. At any other level, it
-   * throws an {@link AssertionError}.
+   * throws an {@link AssertionError} (GITHUB-3829).
    *
    * @param rootBuffer the buffer of the main report.
    * @param suite the suite to write.
@@ -277,8 +277,8 @@ public abstract class AbstractXmlReporter
 
   /**
    * Counts the passed, failed and skipped test results of a suite. It does not count the results
-   * that failed within the success percentage. A skipped result that TestNG retried counts as
-   * retried, not as skipped. An ignored test is an excluded method that is a test.
+   * that failed within the success percentage (GITHUB-3830). A skipped result that TestNG retried
+   * counts as retried, not as skipped. An ignored test is an excluded method that is a test.
    *
    * @param s the suite.
    * @return the counts.

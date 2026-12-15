@@ -31,7 +31,7 @@ import org.testng.log4testng.Logger;
  * listeners on and the default test runner factory, TestNG adds a new instance of this listener to
  * each {@code <test>}. An instance that more than one {@code <test>} shares, for example through
  * {@code TestNG.addListener}, can put the results of a test that runs in parallel into the report
- * of another test.
+ * of another test (GITHUB-3827).
  *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
