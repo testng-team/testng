@@ -379,13 +379,16 @@ public class TestNGClassFinder extends BaseClassFinder {
   // See: https://github.com/cbeust/testng/issues/1070. The instance goes to the class that the
   // IInstanceInfo names, and the wrapper keeps the factory data of the result slot: the reads
   // that decide the run then see the same @Factory data that a direct return form keeps, so the
-  // class that owns the factory stays eligible for its listeners as well.
+  // class that owns the factory stays eligible for its listeners as well. The wrapper knows that
+  // it carries an IInstanceInfo result, so the factory of the instance that it holds reads the
+  // instance, and not the wrapper.
   private void addInstance(IParameterInfo o, IInstanceInfo<?> ii) {
     FactoryInstance factoryInstance = (FactoryInstance) o.getFactoryInstance();
     // An eager result carries its factory data. A wrapper without it keeps the bare instance.
     IObject.IdentifiableObject wrapped =
         factoryInstance != null
-            ? new IObject.IdentifiableObject(new ParameterInfo(ii.getInstance(), factoryInstance))
+            ? new IObject.IdentifiableObject(
+                new InstanceInfoParameterInfo(ii.getInstance(), factoryInstance))
             : new IObject.IdentifiableObject(ii.getInstance());
     addInstance(ii.getInstanceClass(), wrapped);
   }

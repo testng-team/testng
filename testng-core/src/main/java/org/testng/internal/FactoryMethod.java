@@ -99,18 +99,27 @@ public class FactoryMethod extends BaseTestMethod {
     this.holder = holder;
     this.ownerClass = ownerClass;
     Object instance = IObject.IdentifiableObject.unwrap(identifiable);
+    if (instance instanceof InstanceInfoParameterInfo) {
+      // The IInstanceInfo return form of a factory hands its instance over inside a wrapper that
+      // carries the factory data of the result slot. This factory runs on the instance that the
+      // wrapper holds, and the declaring class check answers for it as well, while the method
+      // keeps the wrapper, so the reads that decide the run keep the factory data of the slot. A
+      // nested factory of the instance would otherwise be read for the wrapper itself, and
+      // discovery would stop with a mismatch between two names of the same class. A wrapper that
+      // a direct factory result carries keeps the declaring class check it has always answered
+      // for, which is the answer that GITHUB-553 records.
+      instance = ((InstanceInfoParameterInfo) instance).getInstance();
+    }
     init(instance, annotationFinder, com);
     Utils.checkInstanceOrStatic(instance, com.getMethod());
     Utils.checkReturnType(com.getMethod(), Object[].class, IInstanceInfo[].class);
     Class<?> declaringClass = com.getDeclaringClass();
     if (instance != null && !declaringClass.isAssignableFrom(instance.getClass())) {
-      Object embedded = IParameterInfo.embeddedInstance(instance);
-      Class<?> cls = (embedded != null ? embedded : instance).getClass();
       String msg =
           "Found a default constructor and also a Factory method when working with "
               + declaringClass.getName()
               + ". Root cause: Mismatch between instance/method classes:["
-              + cls.getName()
+              + instance.getClass().getName()
               + "] ["
               + declaringClass.getName()
               + "]";
