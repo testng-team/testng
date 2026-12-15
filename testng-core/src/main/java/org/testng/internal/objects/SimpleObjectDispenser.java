@@ -240,7 +240,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
                   + result
                   + "\naccepts "
                   + parameterTypes.length
-                  + " parameters but the @Test annotation declares "
+                  + " parameters but the @Parameters annotation declares "
                   + parameters.length);
         }
         return result;
