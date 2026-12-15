@@ -17,6 +17,7 @@ import org.testng.Reporter;
 import org.testng.TestRunner;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.Utils;
+import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
@@ -34,6 +35,10 @@ public class TestHTMLReporter implements ITestListener {
   @Override
   public void onStart(ITestContext context) {
     m_testContext = context;
+    // This page is written when the context finishes and lists what each invocation ran with, so
+    // it reads the snapshots taken as the invocations started. It lists no passed configuration,
+    // so it can ask the way TextReporter does. See ParameterSnapshots#requestCapture.
+    ParameterSnapshots.requestCaptureFor(context.getSuite());
   }
 
   @Override
@@ -151,28 +156,11 @@ public class TestHTMLReporter implements ITestListener {
         pw.append("<br>").append("Test method: ").append(method.getDescription());
       }
 
-      Object[] parameters = tr.getParameters();
-      if (parameters != null && parameters.length > 0) {
-        pw.append("<br>Parameters: ");
-        for (int j = 0; j < parameters.length; j++) {
-          if (j > 0) {
-            pw.append(", ");
-          }
-          if (parameters[j] == null) {
-            pw.append("null");
-          } else {
-            String parameterToString;
-            try {
-              parameterToString = parameters[j].toString();
-            } catch (RuntimeException | Error e) {
-              log(e.toString());
-              // failover in case parameter toString() cannot be evaluated
-              parameterToString =
-                  parameters[j].getClass().getName() + "@" + System.identityHashCode(parameters[j]);
-            }
-            pw.append(parameterToString);
-          }
-        }
+      // The values the invocation ran with, as they were when it started -- not the objects as
+      // the test left them, which is what reading them back off the result here answered.
+      List<String> parameters = ParameterSnapshots.reportedPlainValuesOf(tr);
+      if (!parameters.isEmpty()) {
+        pw.append("<br>Parameters: ").append(String.join(", ", parameters));
       }
 
       //
