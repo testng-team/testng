@@ -10,13 +10,14 @@ import org.testng.internal.Utils;
  *
  * <ul>
  *   <li>{@code TextReporter} and {@code VerboseReporter} describe the value to a person who reads a
- *       console. They put a {@code String} in quotes. So {@code "42"} does not look like a number,
- *       and an empty string is still visible.
+ *       console. They put a value in quotes when it is not {@code null} and its declared type is
+ *       {@code String}. So {@code "42"} does not look like a number, and an empty string is still
+ *       visible.
  *   <li>The XML report writes the value for a program to read. It writes the value itself. For a
  *       {@code null} value, it writes {@code is-null="true"} on the element, not the word.
- *   <li>{@code EmailableReporter2} and the {@code jq} reports write the plain text, with no quotes.
- *       They write the word {@code null} for a {@code null} value, because they have no attribute
- *       to state it with.
+ *   <li>{@code EmailableReporter2}, {@code TestHTMLReporter} and the {@code jq} reports write the
+ *       plain text, with no quotes. They write the word {@code null} for a {@code null} value,
+ *       because they have no attribute to state it with.
  * </ul>
  *
  * <p>All three forms start from one text. That is why TestNG captures the value here, and not in
@@ -29,7 +30,7 @@ import org.testng.internal.Utils;
  *
  * <p>This class does not guard the {@code toString()} method of the value. {@link
  * Utils#toString(Object)} guards it, for each caller. So when {@code toString()} throws an
- * exception, the value arrives here already described as {@link Object#toString()} describes it.
+ * exception, the value arrives here already described by its class name and identity hash code.
  * This covers the capture when the invocation starts. It also covers a report that writes the
  * values itself, later. Both give the same text. A {@code toString()} that returns {@code null} is
  * a different case, and nothing guards it. See {@link #plain()}.
@@ -106,7 +107,8 @@ public final class ParameterValue {
   /**
    * Returns the plain text of the value, before a report adds its own form. This is what {@link
    * Utils#toString(Object)} returns for the value. For a {@code null} value, it is the word {@code
-   * null}. {@code EmailableReporter2} and the {@code jq} reports start from this form.
+   * null}. {@code EmailableReporter2}, {@code TestHTMLReporter} and the {@code jq} reports start
+   * from this form.
    *
    * <p>{@link ParameterSnapshot#plainValues()} decides what a report writes when this method
    * returns {@code null}. Use that method, unless you need the {@code null} itself.

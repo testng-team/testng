@@ -17,8 +17,9 @@ import org.testng.ITestResult;
  * reporting needs the store. The store covers the invocations of all the {@code <test>} tags of the
  * suite, and the listeners of their runners. It also covers the {@link org.testng.IReporter}
  * reporters, which run only after each context ends. So the end of an {@link ITestContext} drops
- * nothing. {@link #detachFrom} releases the store after the whole run reports. Two runs cannot
- * share a store, because a suite belongs to the {@code TestNG} instance that built it.
+ * nothing. {@code TestNG.run()} calls {@link #detachFrom} to release the store after the whole run
+ * reports. Two runs cannot share a store, because a suite belongs to the {@code TestNG} instance
+ * that built it.
  *
  * <p>The store writes nothing to {@link ITestResult}. A result with no snapshot is not an error. A
  * reporter then falls back to {@link ITestResult#getParameters()}.
@@ -96,10 +97,10 @@ public final class ParameterSnapshots {
    * passed.
    *
    * <p>This does not mean that the reporter reads only during the invocations. {@code TextReporter}
-   * reads at {@code onFinish}, after each configuration method of its context has passed. The
-   * callers of this method are safe for a narrower reason. Neither of them lists {@link
-   * org.testng.ITestContext#getPassedConfigurations()}, and {@code discard} gets only those
-   * results. A reporter that starts to list them must call {@link
+   * reads at {@code onFinish}, after the configuration methods of its context have run, except the
+   * {@code @AfterSuite} methods. The callers of this method are safe for a narrower reason. None of
+   * them lists {@link org.testng.ITestContext#getPassedConfigurations()}, and {@code discard} gets
+   * only those results. A reporter that starts to list them must call {@link
    * #requestCaptureHeldUntilReporting()} instead, whenever it reads.
    */
   public void requestCapture() {
@@ -113,10 +114,10 @@ public final class ParameterSnapshots {
    *
    * <p>This uses a second flag, and not one value with an order, on purpose. Each flag is only ever
    * set to {@code true}, and neither one clears the other. So a run with both kinds of reader gets
-   * the same result, whichever asks first. The default run with {@code -verbose} above 4 is such a
-   * run. One field that holds the highest request needs a read and then a write. {@code <suite
-   * parallel="tests">} makes these calls from two runners at the same time, so those two steps
-   * could mix.
+   * the same result, whichever asks first. A default run is such a run. {@code TestHTMLReporter}
+   * asks for live snapshots, and {@code XMLReporter} asks for held ones. One field that holds the
+   * highest request needs a read and then a write. {@code <suite parallel="tests">} makes these
+   * calls from two runners at the same time, so those two steps could mix.
    */
   public void requestCaptureHeldUntilReporting() {
     captureRequested = true;
@@ -161,12 +162,12 @@ public final class ParameterSnapshots {
    * Call it at a point in the lifecycle that the invocation has not passed yet. It does nothing
    * when nobody asked for the snapshots.
    *
-   * <p>A second call for the same result does nothing. So two internal paths that announce the same
-   * invocation cannot capture it twice. The check does not use {@code computeIfAbsent}, on purpose.
-   * Taking the snapshot calls the {@code toString()} method of each value. {@link
-   * ConcurrentHashMap} requires the mapping function to be short and to change nothing else. TestNG
-   * captures a result on the thread of its own invocation. So two threads never capture the same
-   * result at the same time.
+   * <p>A call for a result that the store already has does nothing. So two internal paths that
+   * announce the same invocation cannot capture it twice. The check does not use {@code
+   * computeIfAbsent}, on purpose. Taking the snapshot calls the {@code toString()} method of each
+   * value. {@link ConcurrentHashMap} requires the mapping function to be short and to change
+   * nothing else. TestNG captures a result on the thread of its own invocation. So two threads
+   * never capture the same result at the same time.
    *
    * @param result the result that an invocation starts with.
    */
@@ -263,8 +264,8 @@ public final class ParameterSnapshots {
 
   /**
    * Returns the values of a result as plain text, for the reports that need only the text. {@code
-   * EmailableReporter2} and the {@code jq} reports use it. They have no attribute to state a {@code
-   * null} value, and they do not use the console form.
+   * EmailableReporter2}, {@code TestHTMLReporter} and the {@code jq} reports use it. They have no
+   * attribute to state a {@code null} value, and they do not use the console form.
    *
    * <p>Here, no snapshot and no values give the same answer. These cases have nothing to describe:
    * a result with no values, an invocation of a method with no parameters, and an invocation that

@@ -23,8 +23,15 @@ import org.testng.log4testng.Logger;
 
 /**
  * A listener that writes a JUnit XML report for each {@code <test>}, when the test finishes. It
- * writes the report to the output directory of the test. {@code generateFileName} decides the file
+ * writes the report to the directory that {@link ITestContext#getOutputDirectory()} returns. By
+ * default, that is the output directory of the suite. {@code generateFileName} decides the file
  * name.
+ *
+ * <p>The report holds the results that this listener stored since its last report. With the default
+ * listeners on and the default test runner factory, TestNG adds a new instance of this listener to
+ * each {@code <test>}. An instance that more than one {@code <test>} shares, for example through
+ * {@code TestNG.addListener}, can put the results of a test that runs in parallel into the report
+ * of another test.
  *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
@@ -78,7 +85,7 @@ public class JUnitXMLReporter implements IResultListener2 {
   @Override
   public void onStart(ITestContext context) {}
 
-  /** Writes the report of the test, and then clears the stored results for the next test. */
+  /** Writes the report of the test from the stored results, and then clears them. */
   @Override
   public void onFinish(ITestContext context) {
     generateReport(context);
@@ -290,10 +297,11 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   /**
-   * Returns the file name of the report of a test, without the extension. The first time for a
-   * suite name and a test name, it is the test name. After that, a number follows the test name. So
-   * a second report for the same test does not replace the first one. A new instance of this
-   * listener starts the names again, so its reports replace those of an earlier run.
+   * Returns the file name of the report of a test, without the extension. The key is the suite name
+   * joined to the test name. The first time for a key, the file name is the test name. After that,
+   * a number from {@code m_fileNameIncrementer} follows the test name. So a second report for the
+   * same test does not replace the first one. A new instance of this listener starts the names
+   * again, so its reports replace those of an earlier run.
    *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.

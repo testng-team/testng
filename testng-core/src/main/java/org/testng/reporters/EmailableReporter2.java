@@ -278,10 +278,10 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   }
 
   /**
-   * Writes a table that lists each scenario. A scenario is one test result. Each row links to the
-   * details of its scenario. For each test, the table lists the failed configuration methods, the
-   * failed tests, the skipped configuration methods, the skipped tests, the retried tests and the
-   * passed tests, in that order.
+   * Writes a table that lists each scenario. A scenario is one test result. Each scenario row links
+   * to the details of its scenario. For each test, the table lists the failed configuration
+   * methods, the failed tests, the skipped configuration methods, the skipped tests, the retried
+   * tests and the passed tests, in that order.
    */
   protected void writeScenarioSummary() {
     PrintWriter writer = writer();

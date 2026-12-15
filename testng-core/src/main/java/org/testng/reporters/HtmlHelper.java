@@ -40,10 +40,11 @@ public class HtmlHelper {
 
   /**
    * Copies {@code testng.css} from the class path to the output directory, when the output
-   * directory does not have that file. It does not write {@code my-testng.css}.
+   * directory does not have that file. When {@code testng.css} is not on the class path, it logs an
+   * error and copies nothing. It does not write {@code my-testng.css}.
    *
    * @param outputDirectory the output directory.
-   * @throws IOException when TestNG cannot read or write the file.
+   * @throws IOException when an error occurs while TestNG reads or writes the file.
    */
   public static void generateStylesheet(String outputDirectory) throws IOException {
     File stylesheetFile = new File(outputDirectory, CSS_FILE_NAME);

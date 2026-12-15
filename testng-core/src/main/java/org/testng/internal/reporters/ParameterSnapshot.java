@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  * already took. For example, a data provider can give the same changeable row to each invocation,
  * or a test can change a value that it gets. This class keeps the text and not a copy of the
  * object, so it needs nothing from the type of the value. {@code LegacyParameterSnapshotter} keeps
- * a copy, so it needs the type to implement {@link Cloneable}.
+ * a copy only of a value whose class implements {@link Cloneable} and declares {@code clone()}
+ * itself.
  *
  * <p>The built-in reports do not all write a value in the same way. So this class holds a {@link
  * ParameterValue} for each value, not a string. The console form and the XML form both come from
@@ -55,8 +56,8 @@ public final class ParameterSnapshot {
       return null;
     }
     if (parameters.length != parameterTypes.length) {
-      // The data provider gave the wrong number of values, so some values have no type to write
-      // them with. The snapshot keeps both counts, and a reporter reports the difference instead.
+      // The data provider gave the wrong number of values, so the values and the types do not pair
+      // up. The snapshot keeps both counts, and a reporter reports the difference instead.
       return new ParameterSnapshot(
           parameters.length, parameterTypes.length, Collections.emptyList());
     }
@@ -116,7 +117,7 @@ public final class ParameterSnapshot {
 
   /**
    * Returns the plain text of the values, in the order of the parameters. {@code
-   * EmailableReporter2} and the {@code jq} reports start from this text.
+   * EmailableReporter2}, {@code TestHTMLReporter} and the {@code jq} reports start from this text.
    *
    * <p>{@link ParameterValue#plain()} returns {@code null} for an object whose {@code toString()}
    * returned {@code null}. {@link org.testng.internal.Utils#toString(Object)} does the same, and a

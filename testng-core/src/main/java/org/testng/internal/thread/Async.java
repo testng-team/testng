@@ -19,7 +19,7 @@ public final class Async {
    * @param worker the worker of one data provider row.
    * @param service the executor service that runs the worker.
    * @return a future that completes with the results of the worker, or with the exception that it
-   *     throws.
+   *     throws, when the executor runs the task.
    */
   public static CompletableFuture<List<ITestResult>> run(
       TestMethodWithDataProviderMethodWorker worker, ExecutorService service) {

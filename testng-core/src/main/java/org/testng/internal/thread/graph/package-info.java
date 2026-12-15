@@ -1,4 +1,7 @@
-/** Runs the nodes of a dynamic graph on an executor, when their dependencies have finished. */
+/**
+ * Runs the free nodes of a dynamic graph on an executor. {@code DynamicGraph.getFreeNodes()}
+ * decides which nodes are free.
+ */
 @NullMarked
 package org.testng.internal.thread.graph;
 

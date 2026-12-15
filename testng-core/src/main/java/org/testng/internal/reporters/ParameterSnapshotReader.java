@@ -27,14 +27,14 @@ import org.testng.ISuite;
  * XMLSuiteResultWriter}, and the {@code Model} class and the panels of {@code jq}, need care. They
  * read the snapshots, but they are not reporters.
  *
- * <p>A reporter that the scan does not see falls back to {@link
- * org.testng.ITestResult#getParameters()}, and nothing reports that. It also loses data. The
- * request tells the store to keep the snapshots that the live reporters are done with. Without the
- * request, the store can drop the snapshot of each configuration method that passed. It does so
- * when a live reporter asked for the snapshots with {@link ParameterSnapshots#requestCapture()}. A
- * reporter that reads at the end needs exactly those. {@code XMLReporter} and {@code Main} both
- * need them. A default run registers both, so only a test that runs one of them alone shows whether
- * that one asks.
+ * <p>A reporter that the scan does not see gets a stored snapshot only when some reporter asked for
+ * one. Otherwise it falls back to {@link org.testng.ITestResult#getParameters()}, and nothing
+ * reports that. It also loses data. The request tells the store to keep the snapshots that the live
+ * reporters are done with. Without the request, the store can drop the snapshot of each
+ * configuration method that passed. It does so when a live reporter asked for the snapshots with
+ * {@link ParameterSnapshots#requestCapture()}. A reporter that reads at the end needs exactly
+ * those. {@code XMLReporter} and {@code Main} both need them. A default run registers both, so only
+ * a test that runs one of them alone shows whether that one asks.
  *
  * <p>This interface is internal, and it has no methods to implement. A class that implements it
  * says something about the reporting of TestNG itself. It is not a place for other code to plug in.

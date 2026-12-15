@@ -270,9 +270,10 @@ public class JUnitReportReporter implements IReporter {
   }
 
   /**
-   * Returns the time of the configuration methods that ran for the instance of a test. It counts
-   * each configuration method once. Then it removes the counted results from the list, so that the
-   * next test of the instance does not count them again.
+   * Returns the time of the configuration methods in the list for the instance of a test. The lists
+   * hold only the before and after method configuration methods that passed. It counts each
+   * configuration method once. Then it removes the counted results from the list, so that the next
+   * test of the instance does not count them again.
    *
    * <p>So the time can come from a run of a configuration method other than the one just before the
    * test. The runs of one configuration method usually take about the same time, so this does not
