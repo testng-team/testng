@@ -38,6 +38,8 @@ import org.testng.dependent.samples.issue2658.PassingClassSample;
 import org.testng.dependent.samples.issue3222.AbstractParentTest;
 import org.testng.dependent.samples.issue3222.InheritedNestedSample;
 import org.testng.dependent.samples.issue3222.SiblingNestedSample;
+import org.testng.dependent.samples.issue3805.RetryWhoseRowsFailSample;
+import org.testng.dependent.samples.issue3805.SkippedRowSample;
 import org.testng.dependent.samples.issue550.ConfigDependencySample;
 import org.testng.dependent.samples.issue550.ConfigDependencyWithMismatchedLevelSample;
 import org.testng.dependent.samples.issue550.ConfigDependsOnTestAndConfigMethodSample;
@@ -372,6 +374,26 @@ public class DependentTest extends SimpleBaseTest {
     assertThat(listener.getFailedMethodNames()).containsExactly("test");
     assertThat(listener.getSucceedMethodNames()).containsExactly("test", "passingMethod");
     assertThat(listener.getSkippedMethodNames()).containsExactly("failingMethod");
+  }
+
+  @DataProvider
+  public static Object[][] dependenciesWithARowSkippedForGood() {
+    return new Object[][] {
+      {SkippedRowSample.class, "upstream(1)"},
+      {RetryWhoseRowsFailSample.FailsInHasNext.class, "upstream(2)"},
+      {RetryWhoseRowsFailSample.FailsInNext.class, "upstream(2)"}
+    };
+  }
+
+  @Test(description = "GITHUB-3805", dataProvider = "dependenciesWithARowSkippedForGood")
+  public void dependentIsSkippedWhenOneDataProviderRowOfItsDependencyIsSkipped(
+      Class<?> sample, String passedRow) {
+    TestNG testng = create(sample);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    testng.addListener(listener);
+    testng.run();
+    assertThat(listener.getSucceedMethodNames()).containsOnly(passedRow);
+    assertThat(listener.getSkippedMethodNames()).contains("dependent", "groupDependent");
   }
 
   @Test(description = "GITHUB-893", dataProvider = "getTestData")
