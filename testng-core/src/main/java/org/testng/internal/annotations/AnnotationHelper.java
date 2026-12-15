@@ -421,7 +421,8 @@ public class AnnotationHelper {
                     // The template carries the class that runs the method, so it reads the
                     // annotation for the same class the bound copy reads later: the transformer
                     // answers once per running class, not once per declaring level.
-                    new TestNGMethod(objectFactory, m, annotationFinder, xmlTest, rootClass));
+                    TestNGMethod.forRunningClass(
+                        objectFactory, m, annotationFinder, xmlTest, rootClass));
           }
         } // for
         // Then search the superclass.

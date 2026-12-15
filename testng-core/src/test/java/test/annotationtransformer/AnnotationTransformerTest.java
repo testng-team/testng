@@ -19,6 +19,7 @@ import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 import org.testng.xml.internal.Parser;
+import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.TestHelper;
 import test.annotationtransformer.issue1790.TestClassSample1;
@@ -29,6 +30,9 @@ import test.annotationtransformer.issue2312.SampleTestClass;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer.NonGroupClass3;
 import test.annotationtransformer.issue2536.listeners.ExternalGroupManager;
+import test.annotationtransformer.issue2868.ConfigChildSample;
+import test.annotationtransformer.issue2868.ConfigParentSample;
+import test.annotationtransformer.issue2868.FirstCallbackDisablingTransformer;
 
 public class AnnotationTransformerTest extends SimpleBaseTest {
 
@@ -322,5 +326,22 @@ public class AnnotationTransformerTest extends SimpleBaseTest {
             new XmlPackage("test.annotationtransformer.issue2536.data.nested"))
       }
     };
+  }
+
+  @Test(description = "GITHUB-2868")
+  public void an_inherited_configuration_method_answers_once_and_keeps_its_first_answer()
+      throws Exception {
+    TestNG tng = create(ConfigChildSample.class);
+    FirstCallbackDisablingTransformer transformer = new FirstCallbackDisablingTransformer();
+    tng.addListener(transformer);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.run();
+
+    // The class scan and the configuration read share one transformed entry, so the inherited
+    // @BeforeMethod is transformed exactly once and the answer that disabled it decides the run.
+    assertThat(transformer.getMethodCalls())
+        .containsExactly(ConfigParentSample.class.getMethod("setup"));
+    assertThat(listener.getInvokedMethodNames()).containsExactly("aTest");
   }
 }
