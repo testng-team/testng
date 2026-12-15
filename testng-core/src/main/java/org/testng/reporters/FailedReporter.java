@@ -38,19 +38,31 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 /**
- * This reporter is responsible for creating testng-failed.xml
+ * Writes {@code testng-failed.xml} for each suite that has failed or skipped tests to run again.
+ * The file is a suite that runs those tests again, with the methods that they need. TestNG writes
+ * the file to the output directory of the suite, and to the output directory of the run. In the
+ * output directory of the run, each such suite writes the same file, so the file of the last one
+ * stays.
  *
  * @author <a href="mailto:cedric@beust.com">Cedric Beust</a>
  * @author <a href='mailto:the_mindstorm[at]evolva[dot]ro'>Alexandru Popescu</a>
  */
 public class FailedReporter implements IReporter {
+  /** The name of the file that this reporter writes. */
   public static final String TESTNG_FAILED_XML = "testng-failed.xml";
 
   private @Nullable XmlSuite m_xmlSuite;
   private final Map<String, Map<Object, MethodInvocationKey>> keyCache = new ConcurrentHashMap<>();
 
+  /** Creates the reporter. */
   public FailedReporter() {}
 
+  /**
+   * Creates the reporter. The reporter does not use the suite: {@link #generateFailureSuite}
+   * replaces it with the copy that it makes.
+   *
+   * @param xmlSuite the suite.
+   */
   @SuppressWarnings("unused")
   public FailedReporter(XmlSuite xmlSuite) {
     m_xmlSuite = xmlSuite;
@@ -64,6 +76,15 @@ public class FailedReporter implements IReporter {
     }
   }
 
+  /**
+   * Writes {@code testng-failed.xml} for one suite. The file holds a copy of the suite, with a
+   * {@code <test>} for each test that has failed or skipped test methods to run again. When there
+   * is no such test, it writes nothing.
+   *
+   * @param xmlSuite the XML of the suite.
+   * @param suite the suite.
+   * @param outputDir the output directory of the run.
+   */
   protected void generateFailureSuite(XmlSuite xmlSuite, ISuite suite, String outputDir) {
     XmlSuite failedSuite = xmlSuite.shallowCopy();
     failedSuite.setName("Failed suite [" + xmlSuite.getName() + "]");
@@ -123,23 +144,22 @@ public class FailedReporter implements IReporter {
     XmlTest xmlTest = context.getCurrentXmlTest();
     Set<ITestResult> failedTests = context.getFailedTests().getAllResults();
     Set<ITestResult> skippedTests = context.getSkippedTests().getAllResults();
-    // Note:  we can have skipped tests and no failed tests
-    // if a method depends on nonexistent groups
+    // A test can have skipped tests and no failed tests. For example, a method can depend on a
+    // group that does not exist.
     if (skippedTests.isEmpty() && failedTests.isEmpty()) {
       return false;
     }
     Set<ITestNGMethod> methodsToReRun = new HashSet<>();
     Set<ITestResult> passedTests = context.getPassedTests().getAllResults();
 
-    // Get the transitive closure of all the failed methods and the methods
-    // they depend on
+    // Collect the failed and skipped test methods, and the test methods that they depend on.
     Set<ITestResult> allTests = new HashSet<>();
     allTests.addAll(failedTests);
     allTests.addAll(skippedTests);
     ITestNGMethod[] allTestMethods = context.getAllTestMethods();
     for (ITestResult failedTest : allTests) {
       ITestNGMethod current = failedTest.getMethod();
-      if (!current.isTest()) { // Don't count configuration methods
+      if (!current.isTest()) { // Skip configuration methods.
         continue;
       }
       boolean repetitiveTest = current.getInvocationCount() > 0;
@@ -158,19 +178,14 @@ public class FailedReporter implements IReporter {
       }
     }
 
-    //
-    // Now we have all the right methods.  Go through the list of
-    // all the methods that were run and only pick those that are
-    // in the methodToReRun map.  Since the methods are already
-    // sorted, we don't need to sort them again.
-    //
+    // Go through all the test methods of the test, and keep the ones in methodsToReRun. The
+    // methods are already sorted, so there is no need to sort them again.
     List<ITestNGMethod> result = new ArrayList<>();
     Set<ITestNGMethod> relevantConfigs = new HashSet<>();
     for (ITestNGMethod m : allTestMethods) {
       if (RuntimeBehavior.isMemoryFriendlyMode()) {
-        // We are doing this because the `m` would not be of type
-        // LiteWeightTestNGMethod and hence the hashCode() and equals()
-        // computation would be different.
+        // Wrap m, because it is not a LiteWeightTestNGMethod. Without this, its hashCode() and
+        // equals() give different results.
         m = new LiteWeightTestNGMethod(m);
       }
       if (methodsToReRun.contains(m)) {
@@ -241,7 +256,7 @@ public class FailedReporter implements IReporter {
         .forEach(relevantConfigs::add);
   }
 
-  /** Generate testng-failed.xml */
+  /** Adds a test to the failed suite, with the given methods and some settings of the old test. */
   private void createXmlTest(
       ITestContext context, List<ITestNGMethod> methods, XmlTest srcXmlTest) {
     XmlTest xmlTest =
@@ -250,12 +265,13 @@ public class FailedReporter implements IReporter {
     xmlTest.setScript(srcXmlTest.getScript());
     xmlTest.setIncludedGroups(srcXmlTest.getIncludedGroups());
     xmlTest.setExcludedGroups(srcXmlTest.getExcludedGroups());
-    // The methods a failed method depends on through a <dependencies> group are run again with it,
-    // and the dependency has to hold: otherwise the method runs, in any order, when they fail.
+    // The failed suite also runs the methods that a failed method depends on through a
+    // <dependencies> group. Copy the dependencies so that they still apply. Otherwise the method
+    // runs in any order, also when those methods fail.
     xmlTest.setXmlDependencyGroups(new HashMap<>(srcXmlTest.getXmlDependencyGroups()));
     xmlTest.setParallel(srcXmlTest.getParallel());
     // The time-out of a <test> applies to each of its methods. Without it, a method that failed
-    // because it timed out would pass when testng-failed.xml runs it again. The copy of the suite
+    // because of its time-out can pass when testng-failed.xml runs it again. The copy of the suite
     // already holds the time-out of the suite.
     String timeOut = srcXmlTest.getTimeOut();
     if (timeOut != null && !timeOut.equals(srcXmlTest.getSuite().getTimeOut())) {
@@ -267,10 +283,11 @@ public class FailedReporter implements IReporter {
   }
 
   /**
-   * @param methods The methods we want to represent
-   * @param srcXmlTest The {@link XmlTest} object that represents the source.
-   * @return A list of XmlClass objects (each representing a <class> tag) based on the parameter
-   *     methods
+   * Groups the methods by class, and makes an {@link XmlClass} for each class.
+   *
+   * @param methods the methods to include.
+   * @param srcXmlTest the old test.
+   * @return an {@link XmlClass}, which is a {@code <class>} tag, for each class of the methods.
    */
   private List<XmlClass> createXmlClasses(List<ITestNGMethod> methods, XmlTest srcXmlTest) {
     List<XmlClass> result = new ArrayList<>();
@@ -283,7 +300,7 @@ public class FailedReporter implements IReporter {
       methodList.add(m);
     }
 
-    // Store parameters per XmlClass
+    // Keep the parameters of each class of the old test.
 
     Map<String, Map<String, String>> classParameters = new HashMap<>();
     for (XmlClass c : srcXmlTest.getClasses()) {
@@ -295,7 +312,7 @@ public class FailedReporter implements IReporter {
       Class<?> clazz = entry.getKey();
       Set<ITestNGMethod> methodList = entry.getValue();
       // @author Borojevic
-      // Need to check all the methods, not just @Test ones.
+      // Check all the methods, not only the @Test methods.
       XmlClass xmlClass = new XmlClass(clazz.getName(), index++, false /* don't load classes */);
 
       Map<ConstructorOrMethod, List<ITestNGMethod>> group =
@@ -338,11 +355,12 @@ public class FailedReporter implements IReporter {
   }
 
   /**
-   * Get local parameters of one include method from origin test xml.
+   * Returns the local parameters of the {@code <include>} tag of a method in the old test.
    *
-   * @param srcXmlTest The {@link XmlTest} object that represents the source.
-   * @param method the method we want to find its parameters
-   * @return local parameters belong to one test method.
+   * @param srcXmlTest the old test.
+   * @param method the method.
+   * @return the parameters, or an empty map when the old test has no {@code <include>} tag for the
+   *     method.
    */
   private static Map<String, String> findMethodLocalParameters(
       XmlTest srcXmlTest, ITestNGMethod method) {
@@ -362,9 +380,9 @@ public class FailedReporter implements IReporter {
   }
 
   /**
-   * Unions one list-valued axis of an &lt;include&gt; across the group that shares a method name,
-   * so the retained tag carries every failure of that method. Re-adding the retained tag's own
-   * values is a no-op: both setters add into a set.
+   * Joins the values of one list of the {@code <include>} tags of one method. The tag that stays
+   * then holds each failure of the method. The tag that stays also gets its own values again. This
+   * has no effect, because both setters add the values to a set.
    */
   private static void mergeAxis(
       List<XmlInclude> group,
@@ -383,8 +401,8 @@ public class FailedReporter implements IReporter {
               XmlInclude methodName =
                   new XmlInclude(
                       m.getMethodName(), m.getFailedInvocationNumbers(), i.getAndIncrement());
-              // All the instances of one factory powered class collapse into a single <class> tag,
-              // so without this the regenerated suite could not say which of them failed.
+              // All the instances of a class from one factory go into one <class> tag. Without
+              // this, the new suite cannot tell which instance failed.
               m.getFactoryInstance()
                   .ifPresent(
                       it ->

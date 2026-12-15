@@ -14,7 +14,13 @@ import org.testng.internal.Utils;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
-/** The main entry for the XML generation operation */
+/**
+ * Writes an XML report for each suite. It writes the report to a directory for the suite, in the
+ * output directory. {@link ReportPathResolver#directory} decides the name of that directory. Its
+ * {@code <reporter-output>} element holds the {@link org.testng.Reporter} output of the passed and
+ * failed tests and configuration methods of the suite, and of the tests that failed within the
+ * success percentage.
+ */
 public class PerSuiteXMLReporter extends AbstractXmlReporter {
 
   @Override

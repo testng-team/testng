@@ -22,8 +22,9 @@ import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
 /**
- * A JUnit XML report generator (replacing the original JUnitXMLReporter that was based on XML
- * APIs).
+ * A listener that writes a JUnit XML report for each {@code <test>}, when the test finishes. It
+ * writes the report to the output directory of the test. {@code generateFileName} decides the file
+ * name.
  *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
@@ -49,7 +50,7 @@ public class JUnitXMLReporter implements IResultListener2 {
   private final Map<String, String> m_fileNameMap = new HashMap<>();
   private int m_fileNameIncrementer = 0;
 
-  /** Invoked each time a test succeeds. */
+  /** Stores the result. */
   @Override
   public void onTestSuccess(ITestResult tr) {
     m_allTests.add(tr);
@@ -60,24 +61,24 @@ public class JUnitXMLReporter implements IResultListener2 {
     m_allTests.add(tr);
   }
 
-  /** Invoked each time a test fails. */
+  /** Stores the result, and counts it as a failure. */
   @Override
   public void onTestFailure(ITestResult tr) {
     m_allTests.add(tr);
     m_numFailed++;
   }
 
-  /** Invoked each time a test is skipped. */
+  /** Stores the result. */
   @Override
   public void onTestSkipped(ITestResult tr) {
     m_allTests.add(tr);
   }
 
-  /** Invoked after the test class is instantiated and before any configuration method is called. */
+  /** Does nothing. */
   @Override
   public void onStart(ITestContext context) {}
 
-  /** Invoked after all the tests have run and all their Configuration methods have been called. */
+  /** Writes the report of the test, and then clears the stored results for the next test. */
   @Override
   public void onFinish(ITestContext context) {
     generateReport(context);
@@ -101,9 +102,11 @@ public class JUnitXMLReporter implements IResultListener2 {
   public void onConfigurationSuccess(ITestResult itr) {}
 
   /**
-   * generate the XML report given what we know from all the test results
+   * Writes the report of a test from the stored results. The report lists the failed and skipped
+   * configuration methods, then the tests, and then the excluded methods as ignored. When TestNG
+   * cannot write the file, this method does not throw an exception.
    *
-   * @param context The test context
+   * @param context the context of the test.
    */
   protected void generateReport(ITestContext context) {
 
@@ -143,13 +146,13 @@ public class JUnitXMLReporter implements IResultListener2 {
       Utils.writeUtf8File(
           context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
     } catch (RuntimeException | Error reportFailed) {
-      // This class is a listener, not an IReporter: TestRunner calls onFinish with nothing around
-      // it, where TestNG wraps every IReporter in its own try/catch. So anything raised here ends
-      // the whole run, and no other report is written either. A listener handles its own faults;
-      // this one loses its file and says so.
+      // This class is a listener, not an IReporter. TestNG catches the exceptions of each
+      // IReporter, but TestRunner does not catch an exception from onFinish. So an exception here
+      // ends the whole run, and TestNG writes no other report. So this listener catches its own
+      // exceptions. It loses its file and logs the error.
       //
-      // Error as well, since toXML() holds the whole report in memory twice over and an
-      // OutOfMemoryError is not a RuntimeException.
+      // Catch Error too. toXML() holds the whole report in memory twice, and an OutOfMemoryError
+      // is not a RuntimeException.
       LOG.error("JUnit XML report for " + context.getName() + " failed", reportFailed);
     }
   }
@@ -233,13 +236,13 @@ public class JUnitXMLReporter implements IResultListener2 {
       attrs.setProperty(XMLConstants.ATTR_TYPE, t.getClass().getName());
       String message = t.getMessage();
       if ((message != null) && !message.isEmpty()) {
-        attrs.setProperty(XMLConstants.ATTR_MESSAGE, encodeAttr(message)); // ENCODE
+        attrs.setProperty(XMLConstants.ATTR_MESSAGE, encodeAttr(message)); // Escape it.
       }
       doc.push(XMLConstants.FAILURE, attrs);
       doc.addCDATA(Utils.shortStackTrace(t, false));
       doc.pop();
     } else {
-      doc.addEmptyElement(XMLConstants.FAILURE); // THIS IS AN ERROR
+      doc.addEmptyElement(XMLConstants.FAILURE); // A failure with no exception.
     }
   }
 
@@ -266,7 +269,7 @@ public class JUnitXMLReporter implements IResultListener2 {
     while (idx != -1) {
       result.append(str, start, idx);
       if (JUnitXMLReporter.ENTITY.matcher(str.substring(idx)).matches()) {
-        // do nothing it is an entity;
+        // It is an entity. Keep the ampersand.
         result.append("&");
       } else {
         result.append("&amp;");
@@ -279,7 +282,7 @@ public class JUnitXMLReporter implements IResultListener2 {
     return result.toString();
   }
 
-  /** Reset all member variables for next test. */
+  /** Clears the stored results and the failure count for the next test. */
   private void resetAll() {
     m_allTests = new ConcurrentLinkedDeque<>();
     m_configIssues = new ConcurrentLinkedDeque<>();
@@ -287,11 +290,13 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   /**
-   * This method guarantees unique file names for reports.<br>
-   * Also, this will guarantee that the old reports are overwritten when tests are run again.
+   * Returns the file name of the report of a test, without the extension. The first time for a
+   * suite name and a test name, it is the test name. After that, a number follows the test name. So
+   * a second report for the same test does not replace the first one. A new instance of this
+   * listener starts the names again, so its reports replace those of an earlier run.
    *
-   * @param context test context
-   * @return unique name for the file associated with this test context.
+   * @param context the context of the test.
+   * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
   private @Nullable String generateFileName(ITestContext context) {
     String fileName;
