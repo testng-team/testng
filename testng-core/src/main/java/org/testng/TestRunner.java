@@ -1376,7 +1376,8 @@ public class TestRunner
    * reports can see it.
    *
    * @param timeOut the time-out of the suite, in milliseconds.
-   * @return the results that this method added. The caller runs the test listeners for them.
+   * @return the results that this method added. The caller runs the test listeners for them, then
+   *     calls {@link #classifyAdmittedResult} for each.
    */
   List<ITestResult> addTimeoutResultsForUnfinishedInvocations(long timeOut) {
     return finalizeUnfinishedInvocations(
@@ -1404,7 +1405,8 @@ public class TestRunner
    * result gets a {@link ThreadTimeoutException}.
    *
    * @param cause the exception that stopped the {@code <test>}. Each skip keeps it as its cause.
-   * @return the results that this method added. The caller runs the test listeners for them.
+   * @return the results that this method added. The caller runs the test listeners for them, then
+   *     calls {@link #classifyAdmittedResult} for each.
    */
   List<ITestResult> addSkipsForUnfinishedInvocations(Throwable cause) {
     return finalizeUnfinishedInvocations(
@@ -1432,6 +1434,8 @@ public class TestRunner
         for (int i = 0; i < missing; i++) {
           ITestResult result = factory.apply(method, i < running);
           placeClassifiedResult(result);
+          // Admitted, so that classifyAdmittedResult can move it after its listeners ran.
+          admittedResults.add(result);
           created.add(result);
         }
       }
@@ -1559,7 +1563,7 @@ public class TestRunner
    * Puts an admitted result into the map of its status, after the listeners ran. This works after a
    * freeze too, because the result was admitted before it.
    */
-  private void classifyAdmittedResult(ITestResult tr) {
+  void classifyAdmittedResult(ITestResult tr) {
     synchronized (resultLock) {
       if (!admittedResults.remove(tr)) {
         return;

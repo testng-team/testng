@@ -115,7 +115,8 @@ public class ThreadUtil {
     // A cancelled FutureTask does not tell if it started. Each task sets its flag when it starts.
     List<AtomicBoolean> started = new ArrayList<>(tasks.size());
     List<Future<?>> futures = new ArrayList<>(tasks.size());
-    ExecutionOutcome.Wait wait = ExecutionOutcome.Wait.COMPLETED;
+    // Stays null until the wait ends. A submission that fails then cancels the accepted tasks too.
+    ExecutionOutcome.Wait wait = null;
     InterruptedException interruption = null;
     try {
       for (final Runnable task : tasks) {

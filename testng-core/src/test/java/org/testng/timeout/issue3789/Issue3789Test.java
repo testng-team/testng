@@ -1,10 +1,15 @@
 package org.testng.timeout.issue3789;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.testng.ISuite;
@@ -17,8 +22,10 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.Test;
+import org.testng.internal.Configuration;
 import org.testng.internal.ExitCode;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.internal.thread.ThreadUtil;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.timeout.samples.issue3789.ThrowingOnStartListener;
 import org.testng.timeout.samples.issue3789.TwoMethodsSample;
@@ -112,7 +119,9 @@ public class Issue3789Test extends SimpleBaseTest {
 
     // The held method ends now. Its late result must not change what the run reported.
     HeldSample.release.countDown();
-    assertThat(HeldSample.returned.await(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(HeldSample.awaitWorkerEnd(10_000))
+        .as("TestNG ended its work for the held method")
+        .isTrue();
     assertThat(tla.getSkippedTests()).extracting(ITestResult::getName).containsExactly("held");
     assertThat(tla.getPassedTests()).extracting(ITestResult::getName).doesNotContain("held");
   }
@@ -144,7 +153,78 @@ public class Issue3789Test extends SimpleBaseTest {
     return all;
   }
 
-  private Run runGoodAndBad(String timeOut) {
+  @Test(description = "GITHUB-3789")
+  public void aListenerThatChangesTheStatusOfASkipMovesTheResult() {
+    Run run = runGoodAndBad(/* timeOut */ null, new FailingTheSkipsListener());
+
+    ITestContext bad = run.suite.getResults().get(ThrowingOnStartListener.BAD).getTestContext();
+    assertThat(bad.getSkippedTests().getAllResults()).isEmpty();
+    assertThat(bad.getFailedTests().getAllResults())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("one", "two");
+  }
+
+  @Test(description = "GITHUB-3789")
+  public void aListenerThatThrowsOnASkipDoesNotStopTheOtherResults() {
+    ThrowingOnSkipListener throwing = new ThrowingOnSkipListener();
+
+    assertThatThrownBy(() -> runGoodAndBad(/* timeOut */ null, throwing))
+        .satisfies(
+            e -> {
+              assertThat(throwing.thrown).hasSize(2);
+              assertThat(e).isSameAs(throwing.thrown.get(0));
+              assertThat(e.getSuppressed()).containsExactly(throwing.thrown.get(1));
+            });
+
+    assertThat(throwing.skipped).containsExactlyInAnyOrder("one", "two");
+    assertThat(throwing.suite.getResults()).containsKey(ThrowingOnStartListener.BAD);
+    assertThat(
+            throwing
+                .suite
+                .getResults()
+                .get(ThrowingOnStartListener.BAD)
+                .getTestContext()
+                .getSkippedTests()
+                .getAllResults())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("one", "two");
+  }
+
+  @Test(description = "GITHUB-3789")
+  public void aSubmissionThatFailsCancelsTheTasksAlreadyAccepted() throws Exception {
+    Configuration configuration = new Configuration();
+    // One thread and no queue: the second submission is rejected while the first task runs.
+    configuration.setExecutorServiceFactory(
+        (core, max, keepAlive, unit, queue, threadFactory) ->
+            new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new SynchronousQueue<>()));
+    CountDownLatch firstInterrupted = new CountDownLatch(1);
+    CountDownLatch never = new CountDownLatch(1);
+    Runnable first =
+        () -> {
+          try {
+            never.await(10, TimeUnit.SECONDS);
+          } catch (InterruptedException e) {
+            firstInterrupted.countDown();
+          }
+        };
+    Runnable second =
+        () -> {
+          // Submitted after the first task holds the only thread.
+        };
+    List<Runnable> tasks = List.of(first, second);
+
+    assertThatThrownBy(
+            () ->
+                ThreadUtil.executeAndWaitForOutcome(
+                    configuration, "issue3789-rejected", tasks, 1, /* timeout */ 0))
+        .isInstanceOf(RejectedExecutionException.class);
+    assertThat(firstInterrupted.await(5, TimeUnit.SECONDS))
+        .as("the accepted task is cancelled")
+        .isTrue();
+    never.countDown();
+  }
+
+  private Run runGoodAndBad(String timeOut, ITestNGListener... extraListeners) {
     XmlSuite suite = createXmlSuite("issue3789");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
     suite.setThreadCount(2);
@@ -161,6 +241,9 @@ public class Issue3789Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) tla);
     testng.addListener((ITestNGListener) listener);
     testng.addListener((ITestNGListener) holder);
+    for (ITestNGListener extra : extraListeners) {
+      testng.addListener(extra);
+    }
     testng.run();
     return new Run(testng, tla, listener, holder.suite);
   }
@@ -186,6 +269,30 @@ public class Issue3789Test extends SimpleBaseTest {
     @Override
     public void onFinish(ISuite suite) {
       this.suite = suite;
+    }
+  }
+
+  /** Changes each skip to a failure, as a listener may do. */
+  private static final class FailingTheSkipsListener implements ITestListener {
+    @Override
+    public void onTestSkipped(ITestResult result) {
+      result.setStatus(ITestResult.FAILURE);
+    }
+  }
+
+  /** Throws a new exception on each skip, and records the name of each skipped method. */
+  private static final class ThrowingOnSkipListener implements ITestListener {
+    private final List<RuntimeException> thrown = new CopyOnWriteArrayList<>();
+    private final List<String> skipped = new CopyOnWriteArrayList<>();
+    private volatile ISuite suite;
+
+    @Override
+    public void onTestSkipped(ITestResult result) {
+      suite = result.getTestContext().getSuite();
+      skipped.add(result.getName());
+      RuntimeException failure = new IllegalStateException("onTestSkipped fails");
+      thrown.add(failure);
+      throw failure;
     }
   }
 }

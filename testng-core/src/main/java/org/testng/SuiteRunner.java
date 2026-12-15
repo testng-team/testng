@@ -552,9 +552,31 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     ExecutionOutcome outcome =
         ThreadUtil.executeAndWaitForOutcome(
             configuration, "tests", tasks, xmlSuite.getThreadCount(), timeOut);
+    // A listener that throws does not stop the other <test> tags from getting their results.
+    RuntimeException listenerFailure = null;
     for (int i = 0; i < testRunners.size(); i++) {
-      recordUnfinishedParallelTest(testRunners.get(i), outcome, outcome.getTask(i), timeOut);
+      try {
+        recordUnfinishedParallelTest(testRunners.get(i), outcome, outcome.getTask(i), timeOut);
+      } catch (RuntimeException e) {
+        listenerFailure = addFailure(listenerFailure, e);
+      }
     }
+    if (listenerFailure != null) {
+      throw listenerFailure;
+    }
+  }
+
+  // A listener can throw the same exception object twice, and a Throwable cannot suppress itself.
+  @SuppressWarnings("ReferenceEquality")
+  private static RuntimeException addFailure(
+      @Nullable RuntimeException first, RuntimeException next) {
+    if (first == null) {
+      return next;
+    }
+    if (first != next) {
+      first.addSuppressed(next);
+    }
+    return first;
   }
 
   /**
@@ -573,6 +595,9 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * <p>Then this method stores the {@code <test>}, so that the reports and the exit code see it.
    * The results of the {@code <test>} freeze, so a worker that ends late cannot add a second
    * result. Its code can still run: a method that ignores interruption keeps its thread.
+   *
+   * <p>Last, the test listeners get each new result. A listener that throws does not stop the other
+   * results. This method throws the first exception of a listener after all the results.
    */
   private void recordUnfinishedParallelTest(
       TestRunner tr, ExecutionOutcome outcome, ExecutionOutcome.Task task, long timeOut) {
@@ -600,17 +625,27 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     if ((failed || !created.isEmpty()) && exitCodeListener instanceof ExitCodeListener) {
       ((ExitCodeListener) exitCodeListener).recordAbnormalStop();
     }
-    List<ITestListener> listeners =
-        ListenerOrderDeterminer.reversedOrder(
-            tr.getTestListeners(), configuration.getListenerComparator());
-    for (ITestResult result : created) {
-      TestListenerHelper.runTestListeners(result, listeners);
-      TestListenerHelper.runTestListeners(
-          result, Collections.singletonList(tr.getExitCodeListener()));
-    }
     ISuiteResult sr = new SuiteResult(xmlSuite, tr);
     try (AutoCloseableLock ignore = suiteResultsLock.lock()) {
       suiteResults.putIfAbsent(tr.getName(), sr);
+    }
+    List<ITestListener> listeners =
+        ListenerOrderDeterminer.reversedOrder(
+            tr.getTestListeners(), configuration.getListenerComparator());
+    RuntimeException listenerFailure = null;
+    for (ITestResult result : created) {
+      try {
+        TestListenerHelper.runTestListeners(result, listeners);
+      } catch (RuntimeException e) {
+        listenerFailure = addFailure(listenerFailure, e);
+      }
+      TestListenerHelper.runTestListeners(
+          result, Collections.singletonList(tr.getExitCodeListener()));
+      // A listener can change the status. The result then moves to the map of its new status.
+      tr.classifyAdmittedResult(result);
+    }
+    if (listenerFailure != null) {
+      throw listenerFailure;
     }
   }
 

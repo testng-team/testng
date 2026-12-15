@@ -334,9 +334,7 @@ public class Issue3513Test extends SimpleBaseTest {
       assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
           .isTrue();
       assertThat(gate.stubborn.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
-      // The time-out interrupts the listener that holds onTestStart. The method then starts or
-      // not, depending on who takes the result lock first: a skip and a failure are both correct.
-      assertThat(gate.stubborn.getStatus()).isIn(ITestResult.SKIP, ITestResult.FAILURE);
+      assertThat(gate.stubborn.getStatus()).isEqualTo(ITestResult.SKIP);
     } finally {
       blocking.release.countDown();
       runner.join(10_000);
@@ -721,10 +719,14 @@ public class Issue3513Test extends SimpleBaseTest {
         return;
       }
       entered.countDown();
-      try {
-        release.await(10, TimeUnit.SECONDS);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
+      // Ignore the interruption from the time-out: the method must not start before the freeze.
+      long end = System.currentTimeMillis() + 10_000;
+      while (release.getCount() > 0 && System.currentTimeMillis() < end) {
+        try {
+          release.await(50, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+          // Keep onTestStart parked across suite cancellation.
+        }
       }
     }
   }
