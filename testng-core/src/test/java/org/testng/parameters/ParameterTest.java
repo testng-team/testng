@@ -1,6 +1,7 @@
 package org.testng.parameters;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +19,7 @@ import org.testng.parameters.samples.BeforeWithParameterSample;
 import org.testng.parameters.samples.EnumParameterSample;
 import org.testng.parameters.samples.Issue1061Sample;
 import org.testng.parameters.samples.Issue1554TestClassSample;
+import org.testng.parameters.samples.Issue3807Sample;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 import test.InvokedMethodNameListener;
@@ -154,5 +156,22 @@ public class ParameterTest extends SimpleBaseTest {
         });
     testng.run();
     actualParameters.values().forEach(each -> assertThat(each).isEmpty());
+  }
+
+  @Test(description = "GITHUB-3807")
+  public void constructorThatCannotTakeTheParameterValueFailsTheRun() {
+    XmlSuite suite = createXmlSuite("suite");
+    XmlTest test = createXmlTest(suite, "test", Issue3807Sample.class);
+    test.addParameter("p", "null");
+    TestNG tng = create(suite);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    tng.addListener(listener);
+
+    assertThatThrownBy(tng::run)
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(
+            "An error occurred while instantiating class " + Issue3807Sample.class.getName())
+        .hasCauseInstanceOf(IllegalArgumentException.class);
+    assertThat(listener.getPassedTests()).isEmpty();
   }
 }

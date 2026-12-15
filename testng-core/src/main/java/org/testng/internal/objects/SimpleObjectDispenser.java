@@ -66,11 +66,11 @@ class SimpleObjectDispenser implements IObjectDispenser {
   }
 
   /*
-   * Creates an instance of the given class. It returns null when
-   * instantiateUsingParameterizedConstructor throws an IllegalArgumentException, for example for a
-   * @Factory constructor. With an object factory that lets the exception through, a value that the
-   * constructor cannot take gives null too (GITHUB-3807). On the other paths, when there is no
-   * instance and create is true, it throws a TestNGException.
+   * Creates an instance of the given class. It returns null for a @Factory constructor, because the
+   * factory creates the instances. An exception from a @Parameters constructor, such as an
+   * IllegalArgumentException for a value that the constructor cannot take, becomes a
+   * TestNGException (GITHUB-3807). On the other paths, when there is no instance and create is
+   * true, it throws a TestNGException.
    */
   static <T> @Nullable T createInstance(
       Class<T> declaringClass,
@@ -86,12 +86,12 @@ class SimpleObjectDispenser implements IObjectDispenser {
       Constructor<T> constructor = findAnnotatedConstructor(finder, declaringClass);
       if (null != constructor) {
         // A constructor with @Parameters or @Factory.
-        try {
-          result =
-              instantiateUsingParameterizedConstructor(finder, constructor, xmlTest, objectFactory);
-        } catch (IllegalArgumentException e) {
+        if (finder.findAnnotation(constructor, IFactoryAnnotation.class) != null) {
+          // The @Factory constructor creates the instances, not this method.
           return null;
         }
+        result =
+            instantiateUsingParameterizedConstructor(finder, constructor, xmlTest, objectFactory);
       } else {
         // No such constructor. Use the constructor with no parameters, or the one that takes a
         // String. For an inner class, the first one takes the enclosing instance.
@@ -136,17 +136,11 @@ class SimpleObjectDispenser implements IObjectDispenser {
       Constructor<T> constructor,
       XmlTest xmlTest,
       ITestObjectFactory objectFactory) {
-    IFactoryAnnotation factoryAnnotation =
-        finder.findAnnotation(constructor, IFactoryAnnotation.class);
-    if (factoryAnnotation != null) {
-      throw new IllegalArgumentException("No factory annotation found.");
-    }
-
     IParametersAnnotation parametersAnnotation =
         finder.findAnnotation(constructor, IParametersAnnotation.class);
     if (parametersAnnotation == null) {
       // A safety check. findAnnotatedConstructor returns only a constructor with @Parameters or
-      // @Factory, and a @Factory constructor throws above.
+      // @Factory, and createInstance does not call this method for a @Factory constructor.
       return null;
     }
     String[] parameterNames = parametersAnnotation.getValue();
