@@ -55,12 +55,11 @@ public class ParameterSnapshotWiringTest extends SimpleBaseTest {
     // XMLReporter declares the reading on AbstractXmlReporter, and a default run registers it, so
     // the question the wiring asks before any suite starts is answered yes.
     assertThat(run.snapshottedInvocations).isEqualTo(run.invocations);
-    // Two: the one capture the whole run shares, and TestHTMLReporter, which is the last built-in
-    // report Phase 7 has not reached and still renders the value for itself. The three that read
-    // the store -- XMLReporter, jq's Main and EmailableReporter2 -- add nothing between them,
-    // which is what makes this a number rather than "positive". Migrating TestHTMLReporter takes
-    // it to one, and this is what will say so.
-    assertThat(run.renderings).isEqualTo(2);
+    // One: the capture the whole run shares. Every built-in report of a default run reads the
+    // store -- XMLReporter, jq's Main, EmailableReporter2 and TestHTMLReporter -- and none of
+    // them renders the value for itself, which is what makes this a number rather than
+    // "positive".
+    assertThat(run.renderings).isEqualTo(1);
   }
 
   @Test(

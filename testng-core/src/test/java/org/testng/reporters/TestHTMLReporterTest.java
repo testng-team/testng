@@ -24,6 +24,7 @@ public class TestHTMLReporterTest {
     ITestNGMethod testNGMethod = mock(ITestNGMethod.class);
     when(testNGMethod.getMethodName()).thenReturn("testMethod");
     when(testNGMethod.getTestClass()).thenReturn(testClass);
+    when(testNGMethod.getParameterTypes()).thenReturn(new Class<?>[] {Object.class});
 
     TestResult testResult = TestResult.newTestResultFor(testNGMethod);
 
