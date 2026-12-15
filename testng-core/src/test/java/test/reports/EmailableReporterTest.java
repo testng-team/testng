@@ -157,8 +157,8 @@ public class EmailableReporterTest extends SimpleBaseTest {
           "<tr><th>Total</th>.*<th class=\"num\">([^<]*)</th><th colspan=\"2\"></th></tr>");
 
   @Test
-  public void emailableReportTotalDurationForParallelTestsIsLongestTest() throws IOException {
-    File output = createDirInTempDir("emailable-parallel-duration");
+  public void emailableReportTotalDurationForParallelTestsIsElapsedInterval() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-interval");
     EmailableReporter2 reporter = new EmailableReporter2();
     reporter.generateReport(
         Collections.emptyList(),
@@ -166,15 +166,33 @@ public class EmailableReporterTest extends SimpleBaseTest {
             suiteWithTests(
                 "parallel",
                 ParallelMode.TESTS,
-                contextWithDuration("first", 1_000),
-                contextWithDuration("second", 3_000))),
+                context("first", 0, 1_000),
+                context("second", 500, 3_000))),
         output.getAbsolutePath());
 
     assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(3_000));
   }
 
   @Test
-  public void emailableReportTotalDurationAddsSequentialSuiteToParallelLongest()
+  public void emailableReportTotalDurationCoversSeveralParallelWaves() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-waves");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests(
+                "parallel",
+                ParallelMode.TESTS,
+                context("first", 0, 3_000),
+                context("second", 0, 3_000),
+                context("third", 3_000, 6_000))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(6_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationAddsSequentialSuiteToParallelElapsed()
       throws IOException {
     File output = createDirInTempDir("emailable-mixed-duration");
     EmailableReporter2 reporter = new EmailableReporter2();
@@ -184,12 +202,30 @@ public class EmailableReporterTest extends SimpleBaseTest {
             suiteWithTests(
                 "parallel",
                 ParallelMode.TESTS,
-                contextWithDuration("first", 1_000),
-                contextWithDuration("second", 3_000)),
-            suiteWithTests("sequential", ParallelMode.NONE, contextWithDuration("third", 2_000))),
+                context("first", 0, 1_000),
+                context("second", 500, 3_000)),
+            suiteWithTests("sequential", ParallelMode.NONE, context("third", 10_000, 12_000))),
         output.getAbsolutePath());
 
     assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(5_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationIgnoresEmptyParallelSuite() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-empty");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests("empty", ParallelMode.TESTS),
+            suiteWithTests(
+                "sequential",
+                ParallelMode.NONE,
+                context("first", 0, 1_000),
+                context("second", 2_000, 3_500))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(2_500));
   }
 
   private static String totalTime(EmailableReporter2 reporter, File output) throws IOException {
@@ -203,13 +239,13 @@ public class EmailableReporterTest extends SimpleBaseTest {
     return NumberFormat.getNumberInstance().format(duration);
   }
 
-  private static ITestContext contextWithDuration(String name, long durationMillis) {
+  private static ITestContext context(String name, long startMillis, long endMillis) {
     ITestContext context = mock(ITestContext.class);
     IResultMap emptyResults = mock(IResultMap.class);
     when(emptyResults.getAllResults()).thenReturn(Collections.emptySet());
     when(context.getName()).thenReturn(name);
-    when(context.getStartInstant()).thenReturn(Instant.EPOCH);
-    when(context.getEndInstant()).thenReturn(Instant.EPOCH.plusMillis(durationMillis));
+    when(context.getStartInstant()).thenReturn(Instant.EPOCH.plusMillis(startMillis));
+    when(context.getEndInstant()).thenReturn(Instant.EPOCH.plusMillis(endMillis));
     when(context.getPassedTests()).thenReturn(emptyResults);
     when(context.getFailedTests()).thenReturn(emptyResults);
     when(context.getSkippedTests()).thenReturn(emptyResults);
