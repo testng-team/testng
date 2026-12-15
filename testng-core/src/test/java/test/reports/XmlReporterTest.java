@@ -27,6 +27,7 @@ import test.SimpleBaseTest;
 import test.reports.issue2171.TestClassExample;
 import test.reports.issue2886.HydeTestSample;
 import test.reports.issue2886.JekyllTestSample;
+import test.reports.issue3830.HalfPassSample;
 import test.simple.SimpleSample;
 
 public class XmlReporterTest extends SimpleBaseTest {
@@ -124,6 +125,26 @@ public class XmlReporterTest extends SimpleBaseTest {
     assertThat(total).isEqualTo(3);
     assertThat(passed).isEqualTo(2);
     assertThat(failed).isZero();
+  }
+
+  @Test(description = "GITHUB-3830")
+  public void ensureResultsThatFailWithinSuccessPercentageAreCounted() throws Exception {
+    File file = runTest(HalfPassSample.class);
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    DocumentBuilder builder = factory.newDocumentBuilder();
+    Document doc = builder.parse(file);
+    XPath xPath = XPathFactory.newInstance().newXPath();
+    Node node = (Node) xPath.compile("/testng-results").evaluate(doc, XPathConstants.NODE);
+    int total = Integer.parseInt(node.getAttributes().getNamedItem("total").getNodeValue());
+    int passed = Integer.parseInt(node.getAttributes().getNamedItem("passed").getNodeValue());
+    int failed = Integer.parseInt(node.getAttributes().getNamedItem("failed").getNodeValue());
+    int listed =
+        ((Number) xPath.compile("count(//test-method)").evaluate(doc, XPathConstants.NUMBER))
+            .intValue();
+    assertThat(listed).isEqualTo(2);
+    assertThat(total).isEqualTo(2);
+    assertThat(passed).isEqualTo(1);
+    assertThat(failed).isEqualTo(1);
   }
 
   private static File runTest(Class<?> clazz) {
