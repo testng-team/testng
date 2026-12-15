@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.reporters.TestHTMLReporter;
+import org.testng.reporters.snapshot.HtmlParameterSample;
 import org.testng.reporters.snapshot.NonCloneableParameterSample;
 import org.testng.reporters.snapshot.ParameterShapesSample;
 import org.testng.reporters.snapshot.RenderingCountSample;
@@ -55,6 +56,16 @@ public class TestHTMLReporterParametersTest extends SimpleBaseTest {
   public void valuesKeepTheirHtmlRepresentationAndOrder() throws IOException {
     assertThat(parametersOf(runUnderTestHTMLReporter(ParameterShapesSample.class)))
         .containsExactly("text, , 42, null, [1, 2], [a, b], shape");
+  }
+
+  @Test(description = "Parameter text is escaped, not written as active markup")
+  public void parameterTextIsEscaped() throws IOException {
+    String page = runUnderTestHTMLReporter(HtmlParameterSample.class);
+
+    assertThat(page).contains("&lt;b&gt;bold&lt;/b&gt;");
+    assertThat(page).contains("&lt;i&gt;italic&lt;/i&gt;");
+    assertThat(page).doesNotContain("<b>bold</b>");
+    assertThat(page).doesNotContain("<i>italic</i>");
   }
 
   @Test(description = "The page renders a parameter once, from the one snapshot")

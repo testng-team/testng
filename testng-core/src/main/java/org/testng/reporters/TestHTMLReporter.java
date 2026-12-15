@@ -160,7 +160,7 @@ public class TestHTMLReporter implements ITestListener {
       // the test left them, which is what reading them back off the result here answered.
       List<String> parameters = ParameterSnapshots.reportedPlainValuesOf(tr);
       if (!parameters.isEmpty()) {
-        pw.append("<br>Parameters: ").append(String.join(", ", parameters));
+        pw.append("<br>Parameters: ").append(Utils.escapeHtml(String.join(", ", parameters)));
       }
 
       //
