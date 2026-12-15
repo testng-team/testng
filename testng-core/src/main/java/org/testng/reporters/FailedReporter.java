@@ -42,7 +42,7 @@ import org.testng.xml.XmlTest;
  * The file is a suite that runs those tests again, with the methods that they need. TestNG writes
  * the file to the output directory of the suite, and to the output directory of the run. In the
  * output directory of the run, each such suite writes the same file, so the file of the last one
- * stays.
+ * stays (GITHUB-3825).
  *
  * @author <a href="mailto:cedric@beust.com">Cedric Beust</a>
  * @author <a href='mailto:the_mindstorm[at]evolva[dot]ro'>Alexandru Popescu</a>
@@ -256,7 +256,10 @@ public class FailedReporter implements IReporter {
         .forEach(relevantConfigs::add);
   }
 
-  /** Adds a test to the failed suite, with the given methods and some settings of the old test. */
+  /**
+   * Adds a test to the failed suite, with the given methods and some settings of the old test
+   * (GITHUB-3826).
+   */
   private void createXmlTest(
       ITestContext context, List<ITestNGMethod> methods, XmlTest srcXmlTest) {
     XmlTest xmlTest =

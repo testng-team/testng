@@ -34,13 +34,14 @@ import org.testng.xml.XmlSuite;
 
 /**
  * Writes a JUnit XML report for each test class that has a passed, failed or skipped test, or a
- * failed configuration method. It writes the reports to the {@code junitreports} directory of the
- * output directory. The file name is {@code TEST-}, then the class name, then {@code .xml}. The
- * report of a class holds those results from all the suites of the run.
+ * failed configuration method. It leaves out the results that failed within the success percentage
+ * (GITHUB-3824). It writes the reports to the {@code junitreports} directory of the output
+ * directory. The file name is {@code TEST-}, then the class name, then {@code .xml}. The report of
+ * a class holds those results from all the suites of the run.
  *
  * <p>A failed configuration method shows as a test case. A disabled method that the suite excludes
- * shows as a skipped test case, when its class has a report. The time of a test can include the
- * time of the before and after method configuration methods of its instance. See {@code
+ * shows as a skipped test case, when its class has a report (GITHUB-3824). The time of a test can
+ * include the time of the before and after method configuration methods of its instance. See {@code
  * getNextConfiguration}.
  */
 public class JUnitReportReporter implements IReporter {
