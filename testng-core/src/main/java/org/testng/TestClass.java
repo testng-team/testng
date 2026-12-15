@@ -330,8 +330,14 @@ class TestClass extends NoOpTestClass implements ITestClass, ITestClassConfigInf
           log(4, "Adding method " + tm + " on TestClass " + realClass);
           int occurrence = 0;
           for (Pair<@Nullable XmlClass, @Nullable XmlInclude> tags : occurrences) {
+            // The scan built the template for this class, so the copy reads the @Test for this
+            // class as well. A lazy @Factory has not created its instances yet, and the copy has
+            // no other way to learn the class: without the handover, the copy of an inherited
+            // method would read the annotation for the declaring class, and the transformer would
+            // answer a second time for a class that runs nothing.
             TestNGMethod created =
-                new TestNGMethod(objectFactory, m.requireMethod(), annotationFinder, xmlTest, o);
+                new TestNGMethod(
+                    objectFactory, m.requireMethod(), annotationFinder, xmlTest, o, realClass);
             created.setXmlOccurrence(tags.first(), tags.second(), occurrence++);
             vResult.add(created);
           }

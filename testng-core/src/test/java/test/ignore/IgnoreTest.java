@@ -29,6 +29,8 @@ import test.ignore.issue2613.SampleTestClassWithEnabledDisabledIgnoredTestMethod
 import test.ignore.issue2613.SampleTestClassWithEnabledIgnoredTestMethods;
 import test.ignore.issue2868.IgnoredSiblingOneSample;
 import test.ignore.issue2868.IgnoredSiblingTwoSample;
+import test.ignore.issue2868.InvocationDoublingTransformer;
+import test.ignore.issue2868.LazyChildSample;
 import test.ignore.issue2868.RunnerSiblingOneSample;
 import test.ignore.issue2868.RunnerSiblingTwoSample;
 import test.ignore.issue2868.SharedParentSample;
@@ -149,6 +151,22 @@ public class IgnoreTest extends SimpleBaseTest {
     assertThat(listener.getTestInstances())
         .extracting(Object::getClass)
         .containsExactly(RunnerSiblingOneSample.class);
+  }
+
+  @Test(description = "GITHUB-2868")
+  public void binding_a_lazy_inherited_method_keeps_the_running_class() {
+    InvocationDoublingTransformer transformer = new InvocationDoublingTransformer();
+    TestNG tng = create(LazyChildSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.addListener(transformer);
+    tng.run();
+
+    // The scan reads the inherited method for the class that the lazy factory creates, and the
+    // binding reads it again while no instance exists yet. Both reads answer for the child, so the
+    // transformer answers once and the doubled count reaches the run.
+    assertThat(transformer.getOccurringClasses()).containsExactly(LazyChildSample.class);
+    assertThat(listener.getSucceedMethodNames()).containsExactly("inherited", "inherited");
   }
 
   /** Applies {@code @Ignore} like the default transformer and records what it was handed. */
