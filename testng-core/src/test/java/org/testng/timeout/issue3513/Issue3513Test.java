@@ -334,8 +334,9 @@ public class Issue3513Test extends SimpleBaseTest {
       assertThat(gate.stubbornFailed.await(SUITE_TIME_OUT_MILLIS + 2_000, TimeUnit.MILLISECONDS))
           .isTrue();
       assertThat(gate.stubborn.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
-      // The method itself never started: its listener held it in onTestStart.
-      assertThat(gate.stubborn.getStatus()).isEqualTo(ITestResult.SKIP);
+      // The time-out interrupts the listener that holds onTestStart. The method then starts or
+      // not, depending on who takes the result lock first: a skip and a failure are both correct.
+      assertThat(gate.stubborn.getStatus()).isIn(ITestResult.SKIP, ITestResult.FAILURE);
     } finally {
       blocking.release.countDown();
       runner.join(10_000);
