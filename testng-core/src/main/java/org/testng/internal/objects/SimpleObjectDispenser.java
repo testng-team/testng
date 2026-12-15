@@ -11,6 +11,7 @@ import org.testng.TestNGException;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParametersAnnotation;
 import org.testng.internal.IObject;
+import org.testng.internal.IParameterInfo;
 import org.testng.internal.Parameters;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.objects.pojo.BasicAttributes;
@@ -209,7 +210,10 @@ class SimpleObjectDispenser implements IObjectDispenser {
       return Objects.requireNonNull(
           factory.newInstance(ec.getConstructor(ec)), "the object factory produced an instance");
     }
-    return enclosingInstances[0].getInstance();
+    // A @Factory instance is wrapped in an IParameterInfo
+    return Objects.requireNonNull(
+        IParameterInfo.embeddedInstance(enclosingInstances[0].getInstance()),
+        "the enclosing instance");
   }
 
   /**
