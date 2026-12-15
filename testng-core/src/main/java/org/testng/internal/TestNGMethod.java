@@ -43,7 +43,7 @@ public class TestNGMethod extends BaseTestMethod {
 
   /** {@inheritDoc} */
   @Override
-  protected Class<?> runningClass() {
+  public Class<?> runningClass() {
     if (isInstanceInstantiated()) {
       Object object = getInstance();
       if (object != null) {
@@ -76,17 +76,44 @@ public class TestNGMethod extends BaseTestMethod {
       IAnnotationFinder finder,
       XmlTest xmlTest,
       IObject.@Nullable IdentifiableObject instance) {
-    this(objectFactory, method, finder, instance);
+    this(objectFactory, method, finder, xmlTest, instance, null);
+  }
+
+  /**
+   * Creates the test method and reads its settings the way {@link #TestNGMethod(ITestObjectFactory,
+   * Method, IAnnotationFinder, XmlTest, IObject.IdentifiableObject)} does, and reads the
+   * {@code @Test} for {@code runningClass} while the method has no instance yet.
+   *
+   * <p>Method discovery creates the template with the class that runs the method, and binding hands
+   * that class over to the copy it makes of the template. So the template and the copy share the
+   * annotation instance, and the annotation transformers answer once per class that runs the
+   * method. Without the handover, the copy of an inherited method that a lazy {@code @Factory} has
+   * not created an instance of would read the annotation for the declaring class, and the
+   * transformers would answer a second time for a class that runs nothing.
+   *
+   * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
+   * @param method the test method.
+   * @param finder finds the {@code @Test} annotation.
+   * @param xmlTest the {@code <test>} that runs the method.
+   * @param instance the instance that runs the method, or {@code null} when there is none yet.
+   * @param runningClass the class that will run the method, or {@code null} to read the annotation
+   *     for the class of {@code instance} when it exists, and for the declaring class otherwise.
+   */
+  public TestNGMethod(
+      ITestObjectFactory objectFactory,
+      Method method,
+      IAnnotationFinder finder,
+      XmlTest xmlTest,
+      IObject.@Nullable IdentifiableObject instance,
+      @Nullable Class<?> runningClass) {
+    super(objectFactory, method.getName(), new ConstructorOrMethod(method), finder, instance);
+    m_runningClass = runningClass;
     init(xmlTest);
   }
 
   /**
    * Creates the test method the way {@link #TestNGMethod(ITestObjectFactory, Method,
-   * IAnnotationFinder, XmlTest, IObject.IdentifiableObject)} does, and reads the {@code @Test} for
-   * {@code runningClass} while the method has no instance yet. Method discovery creates the
-   * template with the class that runs the method, so the template shares the annotation instance
-   * with the copy that binding reads later, and the annotation transformers answer once per class
-   * that runs the method.
+   * IAnnotationFinder, XmlTest, IObject.IdentifiableObject, Class)} does with no instance.
    *
    * <p>This is a factory rather than a constructor so that a call such as {@code new
    * TestNGMethod(factory, method, finder, xmlTest, null)} keeps matching only the constructor that
@@ -106,12 +133,7 @@ public class TestNGMethod extends BaseTestMethod {
       IAnnotationFinder finder,
       XmlTest xmlTest,
       @Nullable Class<?> runningClass) {
-    TestNGMethod result =
-        new TestNGMethod(
-            objectFactory, method, finder, (IObject.@Nullable IdentifiableObject) null);
-    result.m_runningClass = runningClass;
-    result.init(xmlTest);
-    return result;
+    return new TestNGMethod(objectFactory, method, finder, xmlTest, null, runningClass);
   }
 
   /**

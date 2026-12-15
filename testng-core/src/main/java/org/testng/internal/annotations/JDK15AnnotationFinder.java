@@ -165,10 +165,12 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
     }
     Method m = tm.getConstructorOrMethod().requireMethod();
     Class<?> testClass = m.getDeclaringClass();
-    if (tm instanceof BaseTestMethod && !((BaseTestMethod) tm).isInstanceInstantiated()) {
-      // Lazy @Factory instance not created yet: a constructor factory produces exactly its
-      // declaring/real class, so use that instead of instantiating the instance to read its class.
-      testClass = tm.getRealClass();
+    if (tm instanceof BaseTestMethod) {
+      // The class that runs the method: the instance's class when TestNG holds an instantiated
+      // one. While no instance exists yet, a method that discovery built or that binding made
+      // knows the class that will run it, so a lazy @Factory product answers for the class that
+      // creates it, not for the class that declares an inherited method.
+      testClass = ((BaseTestMethod) tm).runningClass();
     } else if (tm.getInstance() != null) {
       testClass = tm.getInstance().getClass();
     }

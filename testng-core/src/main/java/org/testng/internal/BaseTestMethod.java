@@ -698,10 +698,16 @@ public abstract class BaseTestMethod
     initRestOfGroupDependencies(annotationClass);
   }
 
-  // The class that runs this method: the instance's class when TestNG holds an instance, the
-  // declaring class otherwise. A method that discovery built before any instance exists hands
-  // its class over instead.
-  protected Class<?> runningClass() {
+  /**
+   * Returns the class that runs this method: the class of the instance when TestNG holds an
+   * instantiated one, and the declaring class otherwise. A method that discovery built or that
+   * binding made while no instance exists hands the class that will run it over instead, so the
+   * reads of the method answer for the class that runs it.
+   *
+   * <p>The reads of the {@code @Test} and of the groups share the class, and the class-aware
+   * annotation lookup of a method uses it as well: every read answers for the entry of one class.
+   */
+  public Class<?> runningClass() {
     Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
     if (isInstanceInstantiated()) {
       Object object = getInstance();
