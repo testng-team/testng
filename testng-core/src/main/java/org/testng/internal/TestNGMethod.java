@@ -88,6 +88,11 @@ public class TestNGMethod extends BaseTestMethod {
    * with the copy that binding reads later, and the annotation transformers answer once per class
    * that runs the method.
    *
+   * <p>This is a factory rather than a constructor so that a call such as {@code new
+   * TestNGMethod(factory, method, finder, xmlTest, null)} keeps matching only the constructor that
+   * takes the instance: two five-argument constructors whose fifth parameters are unrelated would
+   * make that null-literal call ambiguous.
+   *
    * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
    * @param method the test method.
    * @param finder finds the {@code @Test} annotation.
@@ -95,15 +100,18 @@ public class TestNGMethod extends BaseTestMethod {
    * @param runningClass the class that will run the method, or {@code null} to read the annotation
    *     for the declaring class.
    */
-  public TestNGMethod(
+  public static TestNGMethod forRunningClass(
       ITestObjectFactory objectFactory,
       Method method,
       IAnnotationFinder finder,
       XmlTest xmlTest,
       @Nullable Class<?> runningClass) {
-    this(objectFactory, method, finder, (IObject.@Nullable IdentifiableObject) null);
-    m_runningClass = runningClass;
-    init(xmlTest);
+    TestNGMethod result =
+        new TestNGMethod(
+            objectFactory, method, finder, (IObject.@Nullable IdentifiableObject) null);
+    result.m_runningClass = runningClass;
+    result.init(xmlTest);
+    return result;
   }
 
   /**
