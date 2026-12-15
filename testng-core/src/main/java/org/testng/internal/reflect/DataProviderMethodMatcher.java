@@ -6,13 +6,22 @@ import static org.testng.internal.reflect.InjectableParameter.Assistant.NONE;
 import java.lang.reflect.Parameter;
 import org.jspecify.annotations.Nullable;
 
-/** Checks the conformance as per data-provide specifications. */
+/**
+ * Checks whether a data provider row fits a test method. It tries {@link DirectMethodMatcher}
+ * first, then {@link ArrayEndingMethodMatcher}. When neither fits, {@link
+ * #getConformingArguments()} throws a {@link MethodMatcherException}.
+ */
 public class DataProviderMethodMatcher extends AbstractMethodMatcher {
 
   private final DirectMethodMatcher directMethodMatcher;
   private final ArrayEndingMethodMatcher arrayEndingMethodMatcher;
   private @Nullable MethodMatcher matchingMatcher = null;
 
+  /**
+   * Creates a matcher for the method and the row in the context.
+   *
+   * @param context the method, the row, and the other values that the matcher checks.
+   */
   public DataProviderMethodMatcher(final MethodMatcherContext context) {
     super(context);
     this.directMethodMatcher = new DirectMethodMatcher(context);
@@ -57,18 +66,19 @@ public class DataProviderMethodMatcher extends AbstractMethodMatcher {
               + "inherited from class level annotation).\nData provider mismatch",
           context.getMethod());
     }
-    // A parameter a resolver owns is no more the provider's to supply than a native injection
-    // is; leave it out or the arity named here is wrong for exactly the methods that use one.
+    // The data provider gives no value for a parameter that a resolver owns, as for an injected
+    // one. Leave those parameters out of the count, or the count is wrong for those methods.
     final ResolvedParameters resolved = context.getResolvedParameters();
     final Parameter[] fromProvider =
         ReflectionRecipes.filter(methodParameters, ALL_INJECTS, resolved);
     final int expected = fromProvider.length;
-    // The other count a provider may legitimately supply: DirectMethodMatcher also tries with the
-    // native injections left in (the NONE pass). Without a resolver that is every parameter.
+    // A data provider can also give a value for each injectable parameter, because
+    // DirectMethodMatcher also tries with them kept in. Without a resolver, that is all parameters.
+    // ReflectionRecipes.inject decides what happens to those values. See GITHUB-2189.
     final int expectedWithNatives =
         ReflectionRecipes.filter(methodParameters, NONE, resolved).length;
-    // A tail only when the array is the last parameter the caller supplies as declared -- the
-    // same rule ArrayEndingMethodMatcher applies -- not merely last once the owned ones are out.
+    // The array takes the trailing values only when it is the last parameter that the caller
+    // gives, in the declared order. ArrayEndingMethodMatcher uses the same rule.
     final Parameter[] declaredFromCaller = ReflectionRecipes.filter(methodParameters, ALL_INJECTS);
     final boolean arrayEnding =
         expected > 0
