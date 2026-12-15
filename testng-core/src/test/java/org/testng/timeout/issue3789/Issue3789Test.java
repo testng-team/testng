@@ -192,15 +192,33 @@ public class Issue3789Test extends SimpleBaseTest {
 
   @Test(description = "GITHUB-3789")
   public void aSubmissionThatFailsCancelsTheTasksAlreadyAccepted() throws Exception {
-    Configuration configuration = new Configuration();
-    // One thread and no queue: the second submission is rejected while the first task runs.
-    configuration.setExecutorServiceFactory(
-        (core, max, keepAlive, unit, queue, threadFactory) ->
-            new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new SynchronousQueue<>()));
+    CountDownLatch firstStarted = new CountDownLatch(1);
     CountDownLatch firstInterrupted = new CountDownLatch(1);
     CountDownLatch never = new CountDownLatch(1);
+    Configuration configuration = new Configuration();
+    // One thread and no queue: the second submission is rejected while the first task runs. The
+    // executor waits until the first task runs, so that the cancellation has to interrupt it.
+    configuration.setExecutorServiceFactory(
+        (core, max, keepAlive, unit, queue, threadFactory) ->
+            new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new SynchronousQueue<>()) {
+              private int submitted;
+
+              @Override
+              public void execute(Runnable command) {
+                if (submitted++ > 0) {
+                  try {
+                    assertThat(firstStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                  }
+                }
+                super.execute(command);
+              }
+            });
     Runnable first =
         () -> {
+          firstStarted.countDown();
           try {
             never.await(10, TimeUnit.SECONDS);
           } catch (InterruptedException e) {
