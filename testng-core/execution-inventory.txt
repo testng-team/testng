@@ -550,6 +550,7 @@ org.testng.factory.issue326.IssueTest#testToCheckParallelExecutionOfInstancesWit
 org.testng.factory.issue3576.IssueTest#pooledInvocationsKeepTheirFactoryParameters	PASS 2
 org.testng.factory.issue3650.IssueTest#eachEqualInstanceRunsItsOwnClassConfiguration	PASS 8
 org.testng.factory.issue3650.IssueTest#eachEqualInstanceRunsItsOwnClassConfigurationWhileTheOthersDo	PASS 4
+org.testng.factory.issue3808.IssueTest#innerClassOfAFactoryClassRuns	PASS 2
 org.testng.factory.issue553.IssueTest#testMethod	PASS 1
 org.testng.factory.lazy.LazyFactoryConfigMethodTest#beforeSuiteOnLazyFactory	PASS 1
 org.testng.factory.lazy.LazyFactoryConfigMethodTest#beforeTestOnLazyFactory	PASS 1
@@ -1015,6 +1016,7 @@ org.testng.parameters.issue2238.IssueTest#ensureParametersCanBeOverriddenAtClass
 org.testng.parameters.issue2238.IssueTest#ensureParametersCanBeOverriddenAtMethodLevel	PASS 1
 org.testng.parameters.issue2238.IssueTest#ensureParametersCanBeOverriddenAtSuiteLevel	PASS 1
 org.testng.parameters.issue2238.IssueTest#ensureParametersCanBeOverriddenAtTestLevel	PASS 1
+org.testng.parameters.issue3806.IssueTest#countMismatchErrorNamesTheParametersAnnotation	PASS 1
 org.testng.parameters.resolver.MockitoParameterResolverTest#mocksAreResolvedPerInvocation	PASS 1
 org.testng.parameters.resolver.ParameterResolverTest#arrayBeforeAResolvedParameterIsNotVarargs	PASS 1
 org.testng.parameters.resolver.ParameterResolverTest#competingResolversAreNamedInAStableOrder	PASS 1
@@ -1708,6 +1710,11 @@ test.ignore.IgnoreTest#ignore_test_should_not_run_test	PASS 1
 test.ignore.IgnoreTest#test_ignore_happens_for_class_level_methods	PASS 1
 test.ignore.IgnoreTest#test_ignored_test_methods_are_retrieved_in_mixed_test_class	PASS 2
 test.ignore.IgnoreTest#test_parent_class_tests_ignored_when_ignored_at_child	PASS 1
+test.ignore.issue3726.IssueTest#packageIgnoreIsReadInTheLoaderOfTheTestClass	PASS 1
+test.ignore.issue3726.IssueTest#packageIgnoreReachesSubpackageWhenAMiddlePackageHoldsNoClass	PASS 1
+test.ignore.issue3726.IssueTest#packageIgnoreReachesSubpackageWhenTheIgnoredPackageHoldsNoClass	PASS 1
+test.ignore.issue3726.IssueTest#parentPackageIgnoreIsReadInTheLoaderOfTheTestClass	PASS 1
+test.ignore.issue3726.IssueTest#subpackageTreeWithoutAnyIgnoreStillRuns	PASS 1
 test.inject.ConfigurationResultCarriesItsMethodTest#theCarrierNamesTheMethodItReports	PASS 1
 test.inject.Github1298Test#testPlugin	PASS 1
 test.inject.Github1649Test#testHappyFlowForNativeInjectionOnTestMethods	PASS 1
@@ -1888,6 +1895,10 @@ test.reports.ReportTest#verifyIndex	PASS 1
 test.reports.ReportTest$DpArrays#testMethod	PASS 2
 test.reports.ReportTest$NullParameter#testMethod	PASS 1
 test.reports.ReporterLogTest#shouldLogFromListener	PASS 3
+test.reports.TestHTMLReporterParametersTest#mutableNonCloneableParameterKeepsItsInvocationTimeValue	PASS 1
+test.reports.TestHTMLReporterParametersTest#parameterTextIsEscaped	PASS 1
+test.reports.TestHTMLReporterParametersTest#thePageRendersTheParameterOnce	PASS 1
+test.reports.TestHTMLReporterParametersTest#valuesKeepTheirHtmlRepresentationAndOrder	PASS 1
 test.reports.UniqueReporterInjectionTest#testPruningOfDuplicateReporter	PASS 1
 test.reports.XmlReporterParametersTest#aParameterValueIsTheCdataContentRatherThanThePrettyPrintWhitespaceAroundIt	PASS 1
 test.reports.XmlReporterParametersTest#aPassingConfigurationIsRenderedOnce	PASS 1
