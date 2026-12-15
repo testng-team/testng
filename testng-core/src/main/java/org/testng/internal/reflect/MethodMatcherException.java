@@ -9,32 +9,55 @@ import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 
 /**
- * Thrown from MethodMatcher.
+ * Thrown when the arguments do not fit the parameters of a method. A {@link MethodMatcher} throws
+ * it, and so does {@link ReflectionRecipes} when it finds arguments left over in strict mode.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
 public class MethodMatcherException extends TestNGException {
 
+  /**
+   * Creates the exception with a message that names the method, its parameters and the arguments.
+   *
+   * @param message the start of the message.
+   * @param method the method.
+   * @param args the arguments.
+   */
   public MethodMatcherException(final String message, final Method method, final Object[] args) {
     this(generateMessage(message, method, args));
   }
 
+  /**
+   * Creates the exception with a message.
+   *
+   * @param message the message.
+   */
   public MethodMatcherException(@Nullable String message) {
     super(message);
   }
 
+  /**
+   * Creates the exception with a message and a cause.
+   *
+   * @param message the message.
+   * @param cause the cause.
+   */
   public MethodMatcherException(String message, Throwable cause) {
     super(message, cause);
   }
 
+  /**
+   * Creates the exception with a cause.
+   *
+   * @param cause the cause.
+   */
   public MethodMatcherException(Throwable cause) {
     super(cause);
   }
 
   static String generateMessage(
       final String message, final Constructor constructor, final Object[] args) {
-    // Both parameter accessors answer an empty array for a null input, so only the name is
-    // nullable.
+    // Both parameter getters return an empty array for null. So only the name can be null.
     return generateMessage(
         message,
         constructor != null ? constructor.getName() : null,
@@ -43,6 +66,14 @@ public class MethodMatcherException extends TestNGException {
         args);
   }
 
+  /**
+   * Builds a message that names the method, its parameters and the arguments.
+   *
+   * @param message the start of the message.
+   * @param method the method, or {@code null}.
+   * @param args the arguments.
+   * @return the message.
+   */
   public static String generateMessage(
       final String message, final @Nullable Method method, final Object[] args) {
     return generateMessage(

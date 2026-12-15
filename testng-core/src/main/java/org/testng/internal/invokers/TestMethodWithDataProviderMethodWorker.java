@@ -14,19 +14,30 @@ import org.testng.TestNGException;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.xml.XmlSuite;
 
+/**
+ * Runs one row of a parallel data provider. {@link MethodRunner#runInParallel} creates one worker
+ * for each row that is not null, and runs the workers on a thread pool. A worker calls the test
+ * method with its row, retries the call when the retry analyzer asks for it, and then cancels the
+ * invocations that remain when {@link ITestInvoker#cancelRemainingInvocations} asks for it. When
+ * the row does not fit the method, the worker only reports a failure for the row. Workers compare
+ * by the priority of the test method.
+ */
 public class TestMethodWithDataProviderMethodWorker
     implements Callable<List<ITestResult>>, Comparable<TestMethodWithDataProviderMethodWorker> {
 
   private final ITestNGMethod m_testMethod;
 
   /**
-   * Built on the worker's own thread, in {@link #call()}, not on the thread that schedules the
-   * rows: a resolver may bind what it creates to the thread it runs on, and the invocation must be
-   * the one that gets it.
+   * Gives the parameter values of the row. The worker calls it in {@link #call()}, on its own
+   * thread, and not on the thread that creates the workers. A resolver can tie what it creates to
+   * the thread that it runs on. So it must run on the thread that calls the test method.
    */
   private final Supplier<Object[]> m_parameterValues;
 
-  /** The row as the provider gave it, for the failure that names it when it does not fit. */
+  /**
+   * The row as the data provider gave it. The worker puts it in the failure when the row does not
+   * fit the method.
+   */
   private final Object[] m_row;
 
   private final Object m_instance;
@@ -45,11 +56,31 @@ public class TestMethodWithDataProviderMethodWorker
   private int m_failureCount;
 
   /**
-   * The failures of each row of the method. Every pass of the method and every worker of a pass
-   * count in it, as the sequential rows do.
+   * The failure count of each row of the method. All the workers of the method share it, in each
+   * invocation of the method, as the rows in sequence do.
    */
   private final Map<Object, AtomicInteger> m_failuresOfEachRow;
 
+  /**
+   * Creates a worker for one row.
+   *
+   * @param testInvoker runs the test method.
+   * @param testMethod the test method.
+   * @param parameterIndex the index of the row in the data provider.
+   * @param row the row as the data provider gave it.
+   * @param parameterValues gives the parameter values of the row, on the thread of the worker.
+   * @param instance the instance to call the test method on.
+   * @param parameters the testng.xml parameters.
+   * @param testClass the test class.
+   * @param beforeMethods the before-method configuration methods.
+   * @param afterMethods the after-method configuration methods.
+   * @param groupMethods the before-groups and after-groups configuration methods.
+   * @param testContext the context of the {@code <test>}.
+   * @param skipFailedInvocationCounts the skipFailedInvocationCounts setting.
+   * @param invocationCount the invocations of the method that remain. The workers share it.
+   * @param failureCount the failure count of the method when the worker is created.
+   * @param failuresOfEachRow the failure count of each row. The workers share it.
+   */
   public TestMethodWithDataProviderMethodWorker(
       ITestInvoker testInvoker,
       ITestNGMethod testMethod,
@@ -93,9 +124,9 @@ public class TestMethodWithDataProviderMethodWorker
     try {
       parameterValues = m_parameterValues.get();
     } catch (TestNGException rowDoesNotFit) {
-      // Thrown here, on the worker, it would come back through join() wrapped in a
-      // CompletionException. Reported here instead, it is this row's own failure, and the
-      // rows on the other workers still run.
+      // If the worker threw it, the join in MethodRunner would throw it in place of the results of
+      // the other rows. So the worker reports it as the failure of this row. The results of the
+      // other rows still count.
       m_testResults.add(m_testInvoker.failRowThatDoesNotFit(m_testMethod, m_row, rowDoesNotFit));
       return m_testResults;
     }
@@ -151,10 +182,8 @@ public class TestMethodWithDataProviderMethodWorker
         }
       }
 
-      //
-      // If we have a failure, skip all the
-      // other invocationCounts
-      //
+      // After a failure, cancel the invocations of invocationCount that remain, when the method
+      // or the <test> asks for it.
       m_testResults.addAll(
           m_testInvoker.cancelRemainingInvocations(
               m_testMethod,

@@ -19,16 +19,13 @@ import org.testng.TestNGException;
 import org.testng.internal.Utils;
 
 /**
- * The parameters of one test method that an {@link IParameterResolver} owns, and nothing else: they
- * are the second reason -- beside {@link InjectableParameter}, TestNG's own closed set -- for a
- * parameter not to consume a data provider value.
+ * The parameters of one test method that an {@link IParameterResolver} owns. Such a parameter takes
+ * no value from the data provider. An {@link InjectableParameter} takes none either.
  *
- * <p>Ownership is decided once for every matcher that builds one invocation, so a resolver is asked
- * {@link IParameterResolver#supportsParameter} the same number of times whichever matcher ends up
- * conforming. It is decided again wherever the arguments are built again: a method with no data
- * provider has its shape checked once before the row exists and matched once after, so its
- * resolvers are asked twice per invocation. That is why the contract asks for a stable answer.
- * {@link #resolve} runs the owning resolver once per parameter per invocation.
+ * <p>In one call of {@code Parameters.injectParameters}, all the matchers share one instance. So
+ * the number of {@link IParameterResolver#supportsParameter} calls does not depend on which matcher
+ * fits. TestNG can build an instance more than once for one invocation, so the contract of {@code
+ * supportsParameter} asks for the same answer each time.
  */
 public final class ResolvedParameters {
 
@@ -43,21 +40,31 @@ public final class ResolvedParameters {
     this.placeholders = placeholders;
   }
 
-  /** No parameter is externally resolved, which is every run that registers no resolver. */
+  /**
+   * Returns the instance in which no resolver owns a parameter.
+   *
+   * @return the instance.
+   */
   public static ResolvedParameters none() {
     return NONE;
   }
 
   /**
-   * Asks each resolver which parameters it owns.
+   * Asks each enabled resolver which parameters it owns.
    *
-   * <p>A parameter TestNG injects natively is never offered, so a resolver cannot displace one:
-   * that is the first {@code Method} parameter and every {@code ITestContext}, {@code ITestResult}
-   * and {@code XmlTest} one. A second {@code Method}, or a parameter carrying {@link
-   * org.testng.annotations.NoInjection}, is not natively injected and is therefore offered.
+   * <p>This method does not offer the parameters that {@link ReflectionRecipes#filter(Parameter[],
+   * java.util.Set)} leaves out with all the injectables. It does not offer an {@code Object[]}
+   * parameter either. So a resolver can take a {@code Method} parameter that TestNG does not fill
+   * in, or a parameter with {@link org.testng.annotations.NoInjection} that is not an {@code
+   * Object[]}.
    *
+   * @param parameters the parameters of the method.
+   * @param method the test method.
+   * @param context the context of the {@code <test>}.
+   * @param resolvers the resolvers to ask.
+   * @return the parameters that the resolvers own.
    * @throws TestNGException if more than one resolver claims the same parameter, or if a resolver
-   *     throws while deciding.
+   *     throws while it decides.
    */
   public static ResolvedParameters of(
       Parameter[] parameters,
@@ -68,9 +75,18 @@ public final class ResolvedParameters {
   }
 
   /**
-   * The same ownership, answering {@code null} for every owned parameter without running any
-   * resolver. For an invocation that is only reported -- skipped before it could run -- so that the
-   * arguments have the method's shape while nothing is created that nothing will consume.
+   * Asks the resolvers which parameters they own, as {@link #of} does. So it calls {@link
+   * IParameterResolver#supportsParameter}. But it never calls {@link
+   * IParameterResolver#resolveParameter}. {@link #resolve} returns {@code null} for each owned
+   * parameter instead. TestNG uses it for an invocation that it reports but does not run.
+   *
+   * @param parameters the parameters of the method.
+   * @param method the test method.
+   * @param context the context of the {@code <test>}.
+   * @param resolvers the resolvers to ask.
+   * @return the parameters that the resolvers own.
+   * @throws TestNGException if more than one resolver claims the same parameter, or if a resolver
+   *     throws while it decides.
    */
   public static ResolvedParameters placeholders(
       Parameter[] parameters,
@@ -89,19 +105,17 @@ public final class ResolvedParameters {
     if (parameters.length == 0 || resolvers.isEmpty()) {
       return NONE;
     }
-    // What native injection leaves over is what a resolver may claim -- decided by the same filter
-    // the matching runs, so the first-Method-only rule and @NoInjection are honored exactly as
-    // they
-    // are there, rather than restated here.
+    // A resolver can claim only what native injection leaves. The filter of the matchers decides
+    // it, so the rules for the first Method parameter and for @NoInjection are the same here.
     Set<Parameter> offered =
         new HashSet<>(
             Arrays.asList(
                 ReflectionRecipes.filter(parameters, InjectableParameter.Assistant.ALL_INJECTS)));
-    // Object[] is not an InjectableParameter, but Parameters fills every Object[] slot of a method
-    // itself (see Parameters.INJECTED_TYPES), so it is TestNG's as much as an ITestContext is.
+    // Object[] is not an InjectableParameter. But Parameters.INJECTED_TYPES lists it as a type that
+    // TestNG fills in, so a resolver cannot claim it.
     offered.removeIf(parameter -> Object[].class.equals(parameter.getType()));
-    // Both collections stay null until something is actually claimed, which is the common case even
-    // once a resolver is registered: most parameters still come from the data provider.
+    // owners stays null until a resolver claims a parameter. competing stays null until a second
+    // resolver claims the same parameter.
     Map<Parameter, Ownership> owners = null;
     for (int index = 0; index < parameters.length; index++) {
       Parameter parameter = parameters[index];
@@ -133,7 +147,8 @@ public final class ResolvedParameters {
                 + " of "
                 + method.getQualifiedName()
                 + ": "
-                // Sorted, so the message reads the same whatever order the holder hands them in.
+                // Sort the names, so that the message does not depend on the order of the
+                // resolvers.
                 + competing.stream()
                     .map(resolver -> resolver.getClass().getName())
                     .sorted()
@@ -169,19 +184,33 @@ public final class ResolvedParameters {
     }
   }
 
+  /**
+   * Tells whether no resolver owns a parameter.
+   *
+   * @return {@code true} when no resolver owns a parameter.
+   */
   public boolean isEmpty() {
     return owners.isEmpty();
   }
 
-  /** Whether a resolver supplies this parameter, rather than the data provider. */
+  /**
+   * Tells whether a resolver owns the parameter.
+   *
+   * @param parameter the parameter.
+   * @return {@code true} when a resolver owns it.
+   */
   public boolean owns(Parameter parameter) {
     return owners.containsKey(parameter);
   }
 
   /**
-   * Runs the owning resolver and checks what it answered against the parameter type.
+   * Runs the resolver that owns the parameter, and checks the value against the parameter type. An
+   * instance from {@link #placeholders} returns {@code null}, and runs no resolver.
    *
-   * @throws TestNGException if the resolver throws, or answers a value the parameter cannot take.
+   * @param parameter the parameter.
+   * @return the value.
+   * @throws TestNGException if no resolver owns the parameter, if the resolver throws, or if it
+   *     returns a value that the parameter cannot take.
    */
   public @Nullable Object resolve(Parameter parameter) {
     Ownership ownership = owners.get(parameter);
@@ -219,10 +248,9 @@ public final class ResolvedParameters {
   }
 
   /**
-   * Naming the value that was refused means running {@code toString()} on what the resolver
-   * answered, from inside a path that is already reporting a failure. {@link Utils#toString} is the
-   * failsafe rendering TestNG added for GITHUB-2830, and it also spells arrays out rather than as
-   * an identity hash.
+   * Describes the value that the resolver returned. It uses {@link Utils#toString}, which does not
+   * fail when {@code toString()} throws, and which writes out the elements of an array. See
+   * GITHUB-2830.
    */
   private static String describeValue(@Nullable Object value) {
     if (value == null) {
@@ -231,12 +259,15 @@ public final class ResolvedParameters {
     return value.getClass().getName() + " (" + Utils.toString(value) + ")";
   }
 
-  /** Index and type: the name is {@code argN} unless the user compiled with {@code -parameters}. */
+  /**
+   * Describes a parameter by its index and type. Its name is {@code argN} unless the class was
+   * compiled with {@code -parameters}, so the name is not used.
+   */
   private static String describe(Parameter parameter, int index) {
     return "parameter " + index + " [" + parameter.getType().getName() + "]";
   }
 
-  /** Who supplies one parameter, and everything answering that needs. */
+  /** The resolver that owns one parameter, and the values that it needs to resolve it. */
   private static final class Ownership {
     private final IParameterResolver resolver;
     private final int index;

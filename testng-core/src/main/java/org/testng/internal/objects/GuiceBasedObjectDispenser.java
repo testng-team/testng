@@ -12,7 +12,14 @@ import org.testng.internal.invokers.objects.GuiceContext;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
 
-/** A Guice backed Object dispenser that is aware of Dependency Injection */
+/**
+ * The first dispenser of the chain. It creates the object with Guice when the test class has
+ * {@code @Guice}, directly or through a superclass. Without a test class, it checks the class to
+ * create. It passes any other request to the next dispenser.
+ *
+ * <p>All instances share one lock. A request with basic attributes holds it, also while the next
+ * dispenser creates the object. So only one thread at a time creates an object this way.
+ */
 class GuiceBasedObjectDispenser implements IObjectDispenser {
 
   private IObjectDispenser dispenser;
@@ -30,7 +37,7 @@ class GuiceBasedObjectDispenser implements IObjectDispenser {
   @Override
   public @Nullable Object dispense(CreationAttributes attributes) {
     if (attributes.getBasicAttributes() == null) {
-      // We don't have the ability to process object creation with elaborate attributes
+      // Without basic attributes, there is no class to check for @Guice.
       return this.dispenser.dispense(attributes);
     }
     try {
@@ -45,18 +52,18 @@ class GuiceBasedObjectDispenser implements IObjectDispenser {
     BasicAttributes sa = attributes.getBasicAttributes();
     Class<?> rawClass = sa.getRawClass();
     IClass testClass = sa.getTestClass();
-    // BasicAttributes lets both halves be null, but no construction site leaves both out:
-    // ClassImpl is the only one that omits the raw class, and it supplies itself as the IClass.
+    // BasicAttributes allows two null classes, but no caller gives two. ClassImpl is the only
+    // caller with no raw class, and it gives itself as the test class.
     Class<?> cls = testClass == null ? Objects.requireNonNull(rawClass) : testClass.getRealClass();
     if (cannotDispense(cls)) {
       return this.dispenser.dispense(attributes);
     }
     ITestContext ctx = attributes.getContext();
     Injector injector;
-    // TODO: remove unused entries from helpers
+    // TODO: remove the entries that the helpers no longer use.
     if (ctx == null) {
-      // No test context means a suite context instead. Nothing enforces that, and one caller
-      // reaches here with neither -- see #3377.
+      // Without a test context, the attributes must have a suite context. The types do not force
+      // this. See GITHUB-3377.
       GuiceContext suite = Objects.requireNonNull(attributes.getSuiteContext());
       injector = new GuiceHelper(suite).getInjector(cls, suite.getInjectorFactory());
     } else {
@@ -73,7 +80,7 @@ class GuiceBasedObjectDispenser implements IObjectDispenser {
     if (rawClass != null) {
       return injector.getInstance(rawClass);
     }
-    // Without a raw class, cls already resolved to the test class above.
+    // Without a raw class, cls is the test class.
     return injector.getInstance(cls);
   }
 

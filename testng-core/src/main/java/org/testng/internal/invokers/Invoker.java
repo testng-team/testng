@@ -18,21 +18,39 @@ import org.testng.internal.ParameterResolverHolder;
 import org.testng.internal.Utils;
 
 /**
- * This class is responsible for invoking methods: - test methods - configuration methods - possibly
- * in a separate thread and then for notifying the result listeners.
+ * The {@link IInvoker} of a {@code <test>}. It makes one {@link ConfigInvoker} and one {@link
+ * TestInvoker}, and gives the configuration invoker to the test invoker.
  */
 public class Invoker implements IInvoker {
 
-  /** Predicate to filter methods */
+  /** Keeps a method that can run from the class. See {@link ITestNGMethod#canRunFromClass}. */
   static final BiPredicate<ITestNGMethod, IClass> CAN_RUN_FROM_CLASS =
       ITestNGMethod::canRunFromClass;
-  /** Predicate to filter methods */
+  /**
+   * Keeps a method whose test class has the name of the class. When the class is {@code null}, it
+   * keeps each method.
+   */
   static final BiPredicate<ITestNGMethod, IClass> SAME_CLASS =
       (m, c) -> c == null || Utils.requireTestClassOf(m).getName().equals(c.getName());
 
   private final TestInvoker m_testInvoker;
   private final ConfigInvoker m_configInvoker;
 
+  /**
+   * Creates the invokers of a {@code <test>}.
+   *
+   * @param configuration the configuration of the TestNG run.
+   * @param testContext the {@code <test>}.
+   * @param notifier the object that keeps the results of the {@code <test>}.
+   * @param state the state of the suite, which records a failed suite method.
+   * @param skipFailedInvocationCounts whether a failure cancels the invocations still to run.
+   * @param invokedMethodListeners the invoked-method listeners.
+   * @param classListeners the class listeners.
+   * @param holder the data provider listeners and interceptors.
+   * @param parameterResolverHolder the parameter resolvers.
+   * @param internalConfigurationListener the configuration listener of TestNG itself.
+   * @param suiteRunner the suite runner.
+   */
   public Invoker(
       IConfiguration configuration,
       ITestContext testContext,

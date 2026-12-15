@@ -14,6 +14,6 @@ public class AfterMethodBlockedSample {
 
   @AfterMethod
   public void linger() {
-    IgnoreInterruption.forMillis(2_000);
+    IgnoreInterruption.hold();
   }
 }

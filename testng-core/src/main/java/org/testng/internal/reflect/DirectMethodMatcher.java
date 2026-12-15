@@ -9,12 +9,19 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Checks for method argument match with or without filtering injectables.
+ * Matches when the arguments fit the parameters one to one. It first leaves out all the parameters
+ * that TestNG can inject. When that does not match, it keeps them. In both passes, it leaves out
+ * the parameters that a resolver owns.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
 public class DirectMethodMatcher extends AbstractNodeMethodMatcher {
 
+  /**
+   * Creates a matcher for the method and the arguments in the context.
+   *
+   * @param context the method, the arguments, and the other values that the matcher checks.
+   */
   public DirectMethodMatcher(final MethodMatcherContext context) {
     super(context);
   }

@@ -77,6 +77,11 @@ import org.testng.internal.thread.ThreadUtil;
 import org.testng.thread.IWorker;
 import org.testng.xml.XmlSuite;
 
+/**
+ * The default {@link ITestInvoker}. It checks the dependencies of a test method, gets its
+ * parameters, runs each invocation with the configuration methods around it, retries failures, and
+ * reports the results.
+ */
 class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   private final ConfigInvoker invoker;
@@ -86,12 +91,32 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   private final boolean m_skipFailedInvocationCounts;
 
   /**
-   * The failures shared by the invocations of a method with a threadPoolSize, by the clone each
-   * invocation runs as. The clones of a method are equal to one another, hence the identity.
+   * The failures that the invocations of a method with a threadPoolSize share. The key is the clone
+   * that each invocation runs as. The clones of a method are equal to one another, so the map
+   * compares them by identity.
    */
   private final Map<ITestNGMethod, PooledFailures> m_pooledFailures =
       Collections.synchronizedMap(new IdentityHashMap<>());
 
+  /**
+   * Creates the test invoker of a {@code <test>}.
+   *
+   * @param m_notifier the object that records the results of the {@code <test>}.
+   * @param m_testContext the context of the {@code <test>}.
+   * @param m_suiteState the record of whether a {@code @BeforeSuite} or {@code @AfterSuite} method
+   *     failed or was skipped.
+   * @param m_configuration the configuration of the run.
+   * @param m_invokedMethodListeners the {@link IInvokedMethodListener} listeners to run around each
+   *     invocation.
+   * @param holder the data provider listeners and interceptors.
+   * @param parameterResolverHolder the parameter resolvers.
+   * @param m_classListeners the class listeners, for the workers of a method with a threadPoolSize.
+   * @param m_skipFailedInvocationCounts the skipFailedInvocationCounts setting. {@link
+   *     ITestInvoker#cancelRemainingInvocations} reads it.
+   * @param invoker runs the configuration methods.
+   * @param suiteRunner the suite runner. It gets a call before and after each invocation that runs
+   *     the listeners.
+   */
   public TestInvoker(
       ITestResultNotifier m_notifier,
       ITestContext m_testContext,
@@ -129,7 +154,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       ConfigurationGroupMethods groupMethods,
       @Nullable Object instance,
       ITestContext context) {
-    // Potential bug here if the test method was declared on a parent class
+    // This can be a fault when a parent class declares the test method.
     if (testMethod.getTestClass() == null) {
       throw new IllegalArgumentException(
           "COULDN'T FIND TESTCLASS FOR " + testMethod.getRealClass());
@@ -137,20 +162,17 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     if (!MethodHelper.isEnabled(
         testMethod.getConstructorOrMethod().requireMethod(), annotationFinder())) {
-      // return if the method is not enabled. No need to do any more calculations
+      // A method that is not enabled does not run.
       return Collections.emptyList();
     }
 
     Map<String, String> parameters = testMethod.findMethodParameters(context.getCurrentXmlTest());
-    // By the time this testMethod to be invoked,
-    // all dependencies should be already run or we need to skip this method,
-    // so invocation count should not affect dependencies check
+    // The dependencies have run by now, or TestNG skips the method. So the invocation count does
+    // not affect this check.
     String okToProceed = checkDependencies(testMethod);
 
     if (okToProceed != null) {
-      //
-      // Not okToProceed. Test is being skipped
-      //
+      // The dependencies do not let the method run, so TestNG skips it.
       List<ITestResult> results = new ArrayList<>();
       Consumer<ITestResult> resultProcessor =
           result -> {
@@ -174,11 +196,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 testMethod, new HashMap<>(), new HashMap<>(), context, instance);
         if (bag.parameterHolder != null) {
           ParameterHolder parameterHolder = bag.parameterHolder;
-          // Read once: the accessor sorts the resolvers, and every row would otherwise re-sort
-          // them.
+          // Read once. The getter sorts the resolvers, and each row would sort them again.
           Collection<IParameterResolver> resolvers = getParameterResolvers();
           try {
-            // The loop runs inside the try, so the holder is released when the iterator throws.
+            // The loop is in the try, so the holder is closed when the iterator throws.
             boolean reportedRow = false;
             for (Object @Nullable [] next :
                 CollectionUtils.asIterable(parameterHolder.parameters)) {
@@ -186,9 +207,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 // The indices leave out this row.
                 continue;
               }
-              // Reported, never invoked: the owned positions are shaped, not resolved. A
-              // resolver that opens something would otherwise open one per row that nothing
-              // closes, and one that throws would take the whole report down.
+              // The row is reported, not run. So TestNG asks the resolvers which parameters they
+              // own, but does not resolve those parameters. Otherwise a resolver that opens
+              // something would open one for each row, and nothing would close them.
               Object[] parameterValues =
                   Parameters.parametersForReporting(next, testMethod, context, resolvers);
               ITestResult result =
@@ -201,8 +222,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               results.add(result);
               reportedRow = true;
             }
-            // No row to report: the data provider returned none, or the indices leave out each
-            // row that it returned. Both get the one skipped result of an empty data provider.
+            // No row to report. The data provider returned none, or the indices leave out each
+            // row. Both get the one skipped result of an empty data provider.
             if (!reportedRow
                 && m_configuration.getEmptyDataProviderBehavior()
                     == EmptyDataProviderBehavior.SKIP) {
@@ -241,13 +262,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       return Collections.unmodifiableList(results);
     }
 
-    // For invocationCount > 1 and threadPoolSize > 1 run this method in its own pool thread.
+    // With invocationCount > 1 and threadPoolSize > 1, run the invocations on a thread pool.
     if (testMethod.getInvocationCount() > 1 && testMethod.getThreadPoolSize() > 1) {
       return invokePooledTestMethods(testMethod, parameters, groupMethods, context);
     }
 
     long timeOutInvocationCount = testMethod.getInvocationTimeOut();
-    // FIXME: Is this correct?
+    // FIXME: check that this condition is correct.
     boolean onlyOne = testMethod.getThreadPoolSize() > 1 || timeOutInvocationCount > 0;
 
     ITestClass testClass = testMethod.getTestClass();
@@ -278,7 +299,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     List<ITestResult> results = agent.getResult();
     if (results.isEmpty()
         && TestNgMethodUtils.sawEmptyDataProvider(testMethod)
-        // A pooled invocation reports through invokePooledTestMethods, once for the whole pool.
+        // For a pooled invocation, invokePooledTestMethods reports this once, for the pool.
         && !TestNgMethodUtils.isPooledInvocationClone(testMethod)
         && m_configuration.getEmptyDataProviderBehavior() == EmptyDataProviderBehavior.SKIP) {
       return Collections.singletonList(
@@ -288,25 +309,19 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * invokeTestMethods() eventually converge here to invoke a single @Test method.
+   * Runs one invocation of a test method.
    *
-   * <p>This method is responsible for actually invoking the method. It decides if the invocation
-   * must be done:
+   * <p>It calls the method through an {@code IHookable} when there is one, and directly, by
+   * reflection, when there is not. When the method has a time-out, it makes that call through
+   * {@code MethodInvocationHelper.invokeWithTimeout}. In dry-run mode, it does not call the method.
    *
-   * <ul>
-   *   <li>through an <code>IHookable</code>
-   *   <li>directly (through reflection)
-   *   <li>in a separate thread (in case it needs to timeout)
-   * </ul>
-   *
-   * <p>This method is also responsible for
-   * invoking @BeforeGroup, @BeforeMethod, @AfterMethod, @AfterGroup if it is the case for the
-   * passed in @Test method.
+   * <p>It also runs the before-groups, before-method, after-method and after-groups methods of the
+   * invocation, when they apply.
    */
   @Override
   public ITestResult invokeTestMethod(
       TestMethodArguments arguments, XmlSuite suite, FailureContext failureContext) {
-    // Mark this method with the current thread id
+    // Record the current thread on the method.
     arguments.getTestMethod().setId(ThreadUtil.currentThreadInfo());
 
     return invokeMethod(arguments, suite, failureContext);
@@ -320,8 +335,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       ITestContext testContext) {
     FailureContext failure = new FailureContext();
     failure.count.set(failureCount);
-    // Read once: the accessor sorts the resolvers, and every attempt would otherwise re-sort them.
+    // Read once. The getter sorts the resolvers, and each attempt would sort them again.
     Collection<IParameterResolver> resolvers = getParameterResolvers();
+    // The result of a retry that did not call the method, because TestNG could not build its row
+    // again.
+    @Nullable ITestResult uninvoked = null;
     do {
       failure.instances = new ArrayList<>();
       boolean cacheData =
@@ -329,12 +347,12 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               .map(IDataProviderMethod::cacheDataForTestRetries)
               .orElse(true);
       Object[] parameterValues = arguments.getParameterValues();
-      // Whether this attempt's arguments already went through the matcher -- and so through the
-      // resolvers -- on the way here. Every other route reuses a built array, and has to resolve
-      // the owned positions again: a retry is an invocation of its own.
+      // True when the arguments of this attempt already went through the matcher, and so through
+      // the resolvers. Each other path uses an array that exists, and must resolve the parameters
+      // that a resolver owns again. A retry is an invocation of its own.
       boolean rebuilt = false;
-      // Set when this attempt already has its result -- a row that could not be rebuilt -- and
-      // there is nothing left to invoke.
+      // True when this attempt already has its result, because TestNG could not build the row
+      // again. Then there is nothing to call.
       boolean reported = false;
       if (!cacheData) {
         Map<String, String> allParameters = new HashMap<>();
@@ -347,46 +365,69 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 resolvers,
                 verbose);
 
+        // Ask the data provider again, but do not change how the method checks for rows that are
+        // left. That check must read the rows that the runner iterates, not the rows of this call.
+        // The workers of parallel rows share the check.
         ParameterBag bag =
-            handler.createParameters(
+            handler.createParametersForRetry(
                 arguments.getTestMethod(), arguments.getParameters(), allParameters, testContext);
         if (bag.hasErrors()) {
-          // The row could not be rebuilt -- a provider that answers only once, say. That is the
-          // outcome of this retry, and it is reported the way the first attempt would have been.
-          // Leaving the loop with nothing recorded turned a failed method into a skipped one.
+          // TestNG could not build the row again, for example when the data provider answers only
+          // once. That is the result of this retry. TestNG reports it as it would report the
+          // first attempt. If the loop ended with no result, a failed method would show as
+          // skipped.
           ITestResult tr = classifyParameterFailure(bag);
           reportUninvoked(arguments.getTestMethod(), tr);
           result.add(tr);
           reported = true;
+          uninvoked = tr;
         }
         if (!reported && bag.parameterHolder != null) {
           try {
             Iterator<Object @Nullable []> it = bag.parameterHolder.parameters;
             int targetIndex = arguments.getParametersIndex();
-            for (int i = 0; it.hasNext(); i++) {
-              Object @Nullable [] current = it.next();
+            for (int i = 0; ; i++) {
+              Object @Nullable [] current;
+              try {
+                if (!it.hasNext()) {
+                  break;
+                }
+                current = it.next();
+              } catch (Throwable providerFailed) {
+                // The data provider fails while TestNG reads its rows again. That failure is the
+                // result of this retry. The same is true when it fails before it returns its rows.
+                ITestResult tr =
+                    classifyParameterFailure(
+                        handler.failedParameters(
+                            arguments.getTestMethod(), testContext, providerFailed));
+                reportUninvoked(arguments.getTestMethod(), tr);
+                result.add(tr);
+                reported = true;
+                uninvoked = tr;
+                break;
+              }
               if (i == targetIndex) {
-                // An interceptor that drops or reorders rows can move the target onto an
-                // excluded position; fall back to the values the retry came in with rather
-                // than fail it.
+                // An interceptor that drops or reorders rows can put an excluded row at the
+                // target index. Then use the values that the retry came with, and do not fail it.
                 if (current != null) {
-                  // A row straight from the data provider accounts only for the parameters the
-                  // provider supplies. It has to go back through the matcher, or everything
-                  // TestNG supplies itself -- a native injection, a resolved parameter -- is
-                  // dropped and the retry invokes the method with the wrong arity.
+                  // A row from the data provider has only the parameters that the provider gives.
+                  // It must go through the matcher again. Otherwise the values that TestNG adds
+                  // itself, such as a native injection or a resolved parameter, are lost. Then
+                  // the retry calls the method with the wrong number of arguments.
                   try {
                     parameterValues =
                         Parameters.injectParameters(
                             current, arguments.getTestMethod(), testContext, resolvers);
                   } catch (TestNGException rowDoesNotFit) {
-                    // The re-read row no longer fits the method. That fails this retry, carrying
-                    // the row it was given, and leaves the other rows to run.
+                    // The row that TestNG read again does not fit the method. This fails the
+                    // retry, and the result holds the row. The other rows still run.
                     ITestResult tr =
                         resultForRowThatDoesNotFit(
                             arguments.getTestMethod(), current, rowDoesNotFit);
                     reportUninvoked(arguments.getTestMethod(), tr);
                     result.add(tr);
                     reported = true;
+                    uninvoked = tr;
                   }
                   rebuilt = true;
                 }
@@ -402,19 +443,21 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         break;
       }
       if (!rebuilt && parameterValues != null) {
-        // The row is reused, the resolution is not. Only the positions a resolver owns change.
+        // Use the row again, but resolve it again. Only the parameters that a resolver owns
+        // change.
         try {
           parameterValues =
               Parameters.resolveAgain(
                   parameterValues, arguments.getTestMethod(), testContext, resolvers);
         } catch (TestNGException resolverFailed) {
-          // A resolver that breaks on the retry fails this retry, carrying the arguments the
-          // attempt came in with, and leaves the other rows to run.
+          // A resolver that throws on the retry fails this retry, and the result holds the
+          // arguments of the attempt. The other rows still run.
           ITestResult tr =
               resultForRowThatDoesNotFit(
                   arguments.getTestMethod(), parameterValues, resolverFailed);
           reportUninvoked(arguments.getTestMethod(), tr);
           result.add(tr);
+          uninvoked = tr;
           break;
         }
       }
@@ -425,20 +468,40 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               .withParameters(arguments.getParameters())
               .build();
 
-      // What the attempt being retried recorded -- its own teardown failure, typically -- does
-      // not hold this attempt back. A failure recorded from here on does, and the mark is taken
-      // per attempt so that a failure during one retry holds back the next one.
+      // A failure that the earlier attempt recorded, such as a failure of its teardown, does not
+      // skip this attempt. A failure recorded from now on does. TestNG takes the mark for each
+      // attempt, so a failure during one retry skips the next one.
       failure.ignoredFailureMark = invoker.currentFailureMark();
       result.add(invokeMethod(tma, testContext.getSuite().getXmlSuite(), failure));
     } while (!failure.instances.isEmpty());
-    // The caller keeps this context for the invocations that follow, and those are not retries.
+    if (uninvoked != null
+        && !arguments.getTestMethod().hasMoreInvocation()
+        // The pool runs the lastTimeOnly after-method methods once, after all its invocations.
+        && !TestNgMethodUtils.isPooledInvocationClone(arguments.getTestMethod())) {
+      // The attempt before this retry did not run the lastTimeOnly after-method methods. It left
+      // them for the retry, and the retry did not call the method. Without this code, those
+      // methods would not run at all.
+      ITestNGMethod[] lastTimeOnly =
+          TestNgMethodUtils.filterLastTimeOnlyTeardownMethods(
+              arguments.getTestMethod(), arguments.getAfterMethods());
+      if (lastTimeOnly.length > 0) {
+        runConfigMethods(
+            arguments,
+            testContext.getSuite().getXmlSuite(),
+            uninvoked,
+            lastTimeOnly,
+            failure.ignoredFailureMark,
+            arguments.getTestMethod().getCurrentInvocationCount());
+      }
+    }
+    // The caller keeps this context for the invocations that follow. Those are not retries.
     failure.ignoredFailureMark = IConfigInvoker.NO_IGNORED_FAILURES;
     return failure;
   }
 
   /**
-   * A result for a retry whose re-read row no longer fits the method: a failure carrying the row it
-   * was given, so the failure is attributed to that row and the rows after it still run.
+   * Creates a failed result for a row that does not fit the method. The result holds the row, so
+   * the failure belongs to that row.
    */
   private ITestResult resultForRowThatDoesNotFit(
       ITestNGMethod testMethod, Object[] row, TestNGException cause) {
@@ -449,9 +512,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Gives the error result a parameter bag carries its status. A data provider failure is a skip
-   * unless the configuration, or the provider, asks for it to fail the test; a TestNG diagnostic is
-   * always a failure.
+   * Sets the status of the error result of a parameter bag. A {@link SkipException} gives a skip. A
+   * {@link TestNGException} gives a failure. Any other exception gives a skip, unless the
+   * configuration or the data provider asks to fail the test.
    */
   private ITestResult classifyParameterFailure(ParameterBag bag) {
     ITestResult tr = Objects.requireNonNull(bag.errorResult, "a bag with errors carries them");
@@ -473,7 +536,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return tr;
   }
 
-  /** Reports a result standing for an invocation that did not run, by the status it was given. */
+  /**
+   * Reports a result for an invocation that did not run. A failed result goes to the failed tests,
+   * and any other result to the skipped tests. Then the test listeners get it.
+   */
   private void reportUninvoked(ITestNGMethod testMethod, ITestResult tr) {
     if (tr.getStatus() == ITestResult.FAILURE) {
       m_notifier.addFailedTest(testMethod, tr);
@@ -485,9 +551,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   @Override
   public void runTestResultListener(ITestResult tr) {
-    // For onTestStart method, still run as insert order
-    // but regarding
-    // onTestSkipped/onTestFailedButWithinSuccessPercentage/onTestFailedWithTimeout/onTestFailure/onTestSuccess, it should be reverse order.
+    // onTestStart calls the listeners in their order. The calls for a finished test, such as
+    // onTestSuccess, onTestFailure and onTestSkipped, use the reverse order.
     boolean isFinished = tr.getStatus() != ITestResult.STARTED;
     List<ITestListener> listeners =
         isFinished
@@ -528,19 +593,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Checks to see of the test method has certain dependencies that prevents TestNG from executing
-   * it
+   * Checks whether the dependencies of a test method let it run.
    *
-   * @param testMethod test method being checked for
-   * @return error message or null if dependencies have been run successfully
+   * @param testMethod the test method.
+   * @return the reason not to run the method, or {@code null} when it can run.
    */
   private @Nullable String checkDependencies(ITestNGMethod testMethod) {
-    // If this method is marked alwaysRun, no need to check for its dependencies
+    // A method with alwaysRun runs, whatever its dependencies did.
     if (testMethod.isAlwaysRun()) {
       return null;
     }
 
-    // Any missing group?
+    // Check for a group that does not exist.
     if (testMethod.getMissingGroup() != null && !testMethod.ignoreMissingDependencies()) {
       return "Method "
           + testMethod
@@ -549,17 +613,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           + "\"";
     }
 
-    // If this method depends on groups, collect all the methods that
-    // belong to these groups and make sure they have been run successfully
+    // When the method depends on groups, check that the methods of each group passed.
     String[] groups = testMethod.getGroupsDependedUpon();
     ITestNGMethod[] allTestMethods = m_testContext.getAllTestMethods();
     if (null != groups && groups.length > 0) {
-      // Get all the methods that belong to the group depended upon
+      // Find the methods of each group.
       for (String element : groups) {
         ITestNGMethod[] methods =
             MethodGroupsHelper.findMethodsThatBelongToGroup(testMethod, allTestMethods, element);
         if (methods.length == 0 && !testMethod.ignoreMissingDependencies()) {
-          // Group is missing
+          // The group has no method.
           return "Method " + testMethod + " depends on nonexistent group \"" + element + "\"";
         }
         if (failuresPresentInUpstreamDependency(testMethod, methods)) {
@@ -570,10 +633,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               + "\"";
         }
       }
-    } // depends on groups
+    } // End of the group dependencies.
 
-    // If this method depends on other methods, make sure all these other
-    // methods have been run successfully
+    // When the method depends on other methods, check that they passed.
     if (TestNgMethodUtils.cannotRunMethodIndependently(testMethod)) {
       ITestNGMethod[] methods = MethodHelper.findDependedUponMethods(testMethod, allTestMethods);
 
@@ -592,9 +654,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Builds a label identifying the instance a method is bound to, without forcing a lazy
-   * {@code @Factory} instance to be created. For already-instantiated (eager) instances this keeps
-   * the previous {@code instance.toString()} behavior.
+   * Returns a label for the instance of a method. It does not create a lazy {@code @Factory}
+   * instance. For an instance that exists, the label is {@code String.valueOf} of the instance.
    */
   private static String lazySafeInstanceLabel(ITestNGMethod method) {
     if (method instanceof BaseTestMethod && !((BaseTestMethod) method).isInstanceInstantiated()) {
@@ -604,8 +665,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * To reduce thread contention and also to correctly handle thread-confinement this method invokes
-   * the @BeforeGroups and @AfterGroups corresponding to the current @Test method.
+   * Runs the workers of a method with a threadPoolSize on a thread pool, and collects their
+   * results. It runs the before-groups methods before the pool, and the after-groups methods when
+   * the wait for the pool ends, on the current thread. This cuts thread contention, and keeps the
+   * group methods on one thread. The wait also ends when the time-out of the pool runs out, and an
+   * invocation can still run then (GITHUB-3809).
    */
   private List<ITestResult> runWorkers(
       ITestNGMethod testMethod,
@@ -613,11 +677,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       int threadPoolSize,
       ConfigurationGroupMethods groupMethods,
       Map<String, String> parameters) {
-    // Invoke @BeforeGroups on the original method (reduce thread contention,
-    // and also solve thread confinement)
+    // Run the before-groups methods for the original method, on this thread.
     ITestClass testClass = testMethod.getTestClass();
-    // Only instantiate the instances when there are actually @BeforeGroups/@AfterGroups methods to
-    // run; otherwise a lazy @Factory instance would be created here even though nothing needs it.
+    // Pass the instances to the group methods only when there are before-groups or after-groups
+    // methods. So this code does not create a lazy @Factory instance that nothing needs.
     boolean hasGroupConfigs =
         !groupMethods.getBeforeGroupsMethods().isEmpty()
             || !groupMethods.getAfterGroupsMethods().isEmpty();
@@ -640,9 +703,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     ThreadUtil.execute(m_configuration, "methods", workers, threadPoolSize, maxTimeOut);
 
-    //
-    // Collect all the TestResults
-    //
+    // Collect the results.
     List<ITestResult> result =
         workers
             .parallelStream()
@@ -668,7 +729,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   private boolean failuresPresentInUpstreamDependency(
       ITestNGMethod testMethod, ITestNGMethod[] methods) {
-    // Make sure the method has been run successfully
+    // Check that each upstream method passed.
     for (ITestNGMethod method : methods) {
       boolean onAnotherInstance = isOnlyOnAnotherInstance(testMethod, method, methods);
       Set<ITestResult> passedTests = m_notifier.getPassedTests(method);
@@ -680,13 +741,15 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           onAnotherInstance ? failedTests : keepSameInstances(testMethod, failedTests);
       Set<ITestResult> skippedResults =
           onAnotherInstance ? skippedAttempts : keepSameInstances(testMethod, skippedAttempts);
-      // A retried attempt is recorded as skipped, so a passed result next to a skipped one can be a
-      // retry that recovered. A failure is never a retried attempt: with data-provider rows, a row
-      // that failed for good must not hide behind a row that passed and a retried attempt.
+      // TestNG records a retried attempt as skipped. So a passed result together with a skipped
+      // one can be a retry that passed. A skipped data provider row next to a passed row also
+      // counts as a retry (GITHUB-3805). A failure is never a retried attempt. With data provider
+      // rows, a row that failed must not hide behind a row that passed and a retried attempt.
       boolean wasMethodRetried = !results.isEmpty() && !skippedAttempts.isEmpty();
 
       if (!failedResults.isEmpty() || (!wasMethodRetried && !skippedResults.isEmpty())) {
-        // If failed results were returned on the same instance, then these tests didn't pass
+        // A failed result means that the method did not pass. A skipped result does too, unless
+        // wasMethodRetried takes it for a retry.
         return true;
       }
 
@@ -700,17 +763,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * GITHUB-2840. A {@code dependsOnMethods} name can only be found on another instance when the
-   * instance of the test method has no copy of that method, for example when it names a method of
-   * another class. The results of such a method count whatever instance they come from. When the
-   * instance has a copy of the method, that copy is the dependency, and the copies on other
-   * instances are left out, as before. The method is compared, not its name: a test method can
-   * depend on a method of another class and on one of its own class that has the same name.
+   * Tells whether an upstream method is a {@code dependsOnMethods} dependency that only another
+   * instance has. That is so when the instance of the test method has no copy of the method, for
+   * example when the dependency is a method of another class. Then the results of the method count,
+   * whatever instance they come from. When the instance has a copy of the method, that copy is the
+   * dependency, and TestNG leaves out the copies on other instances. TestNG compares the method,
+   * not its name. A test method can depend on a method of another class and on a method of its own
+   * class with the same name. See GITHUB-2840.
    *
-   * @return true when the upstream method is a method dependency of the test method that its own
-   *     instance cannot satisfy.
+   * @return {@code true} when no copy of the upstream method is bound to the instance of the test
+   *     method. It is {@code false} when the test method depends on groups or has no instance.
    */
-  // Identity on purpose, for the reason given on keepSameInstances.
+  // This compares by identity on purpose. See keepSameInstances.
   @SuppressWarnings("ReferenceEquality")
   private static boolean isOnlyOnAnotherInstance(
       ITestNGMethod testMethod, ITestNGMethod upstream, ITestNGMethod[] methods) {
@@ -727,9 +791,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * @return true when the method is bound to the given instance. A lazy {@code @Factory} instance
-   *     that has not been created yet cannot be that instance, and asking for it would create it
-   *     before its tests are due to run.
+   * @return {@code true} when the method is bound to the instance. A lazy {@code @Factory} instance
+   *     that does not exist yet cannot be that instance. A call to get it would create it before
+   *     its tests run.
    */
   @SuppressWarnings("ReferenceEquality")
   private static boolean isBoundTo(ITestNGMethod method, Object instance) {
@@ -739,11 +803,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return method.getInstance() == instance;
   }
 
-  /** @return the test results that apply to one of the instances of the testMethod. */
-  // Identity on purpose: the instances compared are the test class objects a @Factory produced, and
-  // TestNG does not own their equals. Two instances a user declared equal are still two instances
-  // to the scheduler, and folding them together here would attribute one instance's results to
-  // another.
+  /**
+   * @return the results on the instance of the method. When the method depends on groups, it also
+   *     keeps the results of other classes.
+   */
+  // This compares by identity on purpose. The instances are the test objects that a @Factory
+  // created, and TestNG does not control their equals. Two instances that the user made equal are
+  // still two instances to TestNG. With equals, the results of one would count for the other.
   @SuppressWarnings("ReferenceEquality")
   private Set<ITestResult> keepSameInstances(ITestNGMethod method, Set<ITestResult> results) {
     Class<?> methodRealClass = Utils.requireTestClassOf(method).getRealClass();
@@ -755,12 +821,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               Object instance =
                   resultInstance != null ? resultInstance : r.getMethod().getInstance();
               if (method.getGroupsDependedUpon().length == 0) {
-                // Consider equality of objects alone if we are NOT dealing with group dependency.
+                // With no group dependency, only the instance counts.
                 return instance == method.getInstance();
               }
-              // Keep this instance if
-              // 1) It's on a different class or
-              // 2) It's on the same class and on the same instance
+              // Keep the result when it is on another class, or on the same instance.
               boolean unEqualTestClasses = !r.getTestClass().getRealClass().equals(methodRealClass);
               boolean sameInstance = instance == method.getInstance();
               return sameInstance || unEqualTestClasses;
@@ -768,30 +832,30 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         .collect(Collectors.toSet());
   }
 
-  /** Invokes a method that has a specified threadPoolSize. */
+  /**
+   * Runs a method that has a threadPoolSize above 1 and an invocationCount above 1. Each invocation
+   * runs as a clone of the method, on a thread pool.
+   */
   private List<ITestResult> invokePooledTestMethods(
       ITestNGMethod testMethod,
       Map<String, String> parameters,
       ConfigurationGroupMethods groupMethods,
       ITestContext testContext) {
-    //
-    // Create the workers
-    //
+    // Create the workers.
     List<IWorker<ITestNGMethod>> workers = new ArrayList<>();
 
     List<ITestNGMethod> clones = new ArrayList<>();
 
-    // Create one worker per invocationCount
+    // Create one worker for each invocation.
     for (int i = 0; i < testMethod.getInvocationCount(); i++) {
-      // we use clones for reporting purposes
+      // Each invocation runs as a clone of the method, for the report.
       ITestNGMethod clonedMethod = testMethod.clone();
       clones.add(clonedMethod);
       clonedMethod.setInvocationCount(1);
       clonedMethod.setThreadPoolSize(1);
-      // The invocations run in parallel, so the firstTimeOnly @BeforeMethod and
-      // lastTimeOnly @AfterMethod cannot be run inside an invocation (none of them is
-      // guaranteed to be the "first"/"last"). They are run once around the pool below,
-      // hence the clones must not run them.
+      // The invocations run in parallel, so no invocation is sure to be the first or the last.
+      // So the firstTimeOnly and lastTimeOnly methods cannot run in an invocation. They run once,
+      // before and after the pool, and the clones must not run them.
       if (clonedMethod instanceof BaseTestMethod) {
         ((BaseTestMethod) clonedMethod).setSkipFirstAndLastTimeOnlyConfigs(true);
       }
@@ -801,10 +865,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           new SingleTestMethodWorker(this, invoker, mi, parameters, testContext, m_classListeners));
     }
 
-    // Run the firstTimeOnly @BeforeMethod once, before the pool starts, so it acts as a
-    // barrier for every parallel invocation (GITHUB-426).
+    // Run the firstTimeOnly before-method methods once, before the pool starts. So no invocation
+    // starts before they finish. See GITHUB-426.
     invokeTimeOnlyConfigurations(testMethod, parameters, true);
-    // The invocations share the failures that the successPercentage allows the method.
+    // The invocations share one failure count, which TestNG checks against the successPercentage.
     PooledFailures failures = new PooledFailures(testMethod);
     clones.forEach(clone -> m_pooledFailures.put(clone, failures));
     List<ITestResult> results;
@@ -813,14 +877,14 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           runWorkers(testMethod, workers, testMethod.getThreadPoolSize(), groupMethods, parameters);
     } finally {
       clones.forEach(m_pooledFailures::remove);
-      // Run the lastTimeOnly @AfterMethod once, after every invocation has completed.
+      // Run the lastTimeOnly after-method methods once, when the wait for the pool ends.
       invokeTimeOnlyConfigurations(testMethod, parameters, false);
     }
     if (results.isEmpty()
         && clones.stream().anyMatch(TestNgMethodUtils::sawEmptyDataProvider)
         && m_configuration.getEmptyDataProviderBehavior() == EmptyDataProviderBehavior.SKIP) {
-      // Every invocation found the data provider empty, so the method has nothing to show for
-      // itself. Report that once. An invocation that did get rows keeps its own results.
+      // No invocation has a result, and an invocation found the data provider empty. So report
+      // the empty data provider once, for the method.
       return Collections.singletonList(
           reportEmptyDataProvider(testMethod, testContext, System.currentTimeMillis()));
     }
@@ -828,21 +892,22 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Runs the firstTimeOnly @BeforeMethod (when {@code before} is {@code true}) or the
-   * lastTimeOnly @AfterMethod (when {@code before} is {@code false}) exactly once for a parallel
-   * {@code invocationCount}. Running them outside the thread pool turns them into a barrier, which
-   * the per-invocation filtering inside the pool cannot provide.
+   * Runs the firstTimeOnly before-method methods when {@code before} is {@code true}, or the
+   * lastTimeOnly after-method methods when it is {@code false}. It runs them once for a parallel
+   * {@code invocationCount}, outside the thread pool. The filter in each invocation cannot do that.
+   * When the time-out of the pool runs out, an invocation can still run at the same time as them
+   * (GITHUB-3809).
    */
   private void invokeTimeOnlyConfigurations(
       ITestNGMethod testMethod, Map<String, String> parameters, boolean before) {
     ITestClass testClass = Utils.requireTestClassOf(testMethod);
     XmlSuite suite = m_testContext.getSuite().getXmlSuite();
-    // The pool belongs to one test method, already bound to one instance. Walking every factory
-    // instance would fire the other instances' first/last configurations as a side effect. A
-    // wrapper around a non-BaseTestMethod has no index id, so compare the embedded instance
-    // instead.
-    // Skip on the index id before embedding: a lazy factory instance must not be built just to
-    // discover it belongs to another pool.
+    // The pool belongs to one test method, on one instance. A loop over each factory instance
+    // would also run the firstTimeOnly and lastTimeOnly methods of the other instances. A wrapper
+    // around a method that is not a BaseTestMethod has no index id. So compare the embedded
+    // instance in its place.
+    // Check the index id before reading the embedded instance. TestNG must not create a lazy
+    // factory instance only to find that it belongs to another pool.
     UUID wanted = TestNgMethodUtils.configInstanceId(testMethod);
     Object owner = wanted == null ? embeddedInstance(testMethod.getInstance()) : null;
     for (IObject.IdentifiableObject identifiable : IObject.objects(testClass, true)) {
@@ -850,8 +915,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       if (wanted != null && !wanted.equals(instanceId)) {
         continue;
       }
-      // Config methods expose the embedded instance. The object list can still hold the
-      // IParameterInfo a @Factory returned, and isSameInstance compares with equals.
+      // The configuration methods use the embedded instance. The object list can still hold the
+      // IParameterInfo that a @Factory returned, and isSameInstance compares with equals.
       Object instance = IParameterInfo.embeddedInstance(identifiable.getInstance());
       if (wanted == null && !sameEmbeddedInstance(owner, instance)) {
         continue;
@@ -883,9 +948,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Answers whether {@code candidate} is the embedded instance the pooled method belongs to. Used
-   * only when the method has no index id. A null candidate is kept, which is what method
-   * configuration filtering does.
+   * Tells whether {@code candidate} is the embedded instance of the pooled method. TestNG uses it
+   * only when the method has no index id. It keeps a {@code null} candidate, as the filter of
+   * before-method and after-method methods does.
    */
   private static boolean sameEmbeddedInstance(@Nullable Object owner, @Nullable Object candidate) {
     if (candidate == null) {
@@ -902,8 +967,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Records and publishes the single skipped result that stands for a test method whose data
-   * provider produced no row.
+   * Records the one skipped result of a test method whose data provider gave no row. Then the test
+   * listeners get it.
    */
   private ITestResult reportEmptyDataProvider(
       ITestNGMethod testMethod, ITestContext context, long start) {
@@ -934,7 +999,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   private void collectResults(ITestNGMethod testMethod, ITestResult result) {
     if (m_testContext instanceof TestRunner) {
-      // Admission already left in-flight. Record leftovers that listeners did not classify.
+      // The listener call already removed the invocation from the running count. Put the result
+      // in the map of its status, when it is not in one yet.
       ((TestRunner) m_testContext).classifyIfNeeded(result);
       return;
     }
@@ -942,7 +1008,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     if (resultsFrozen()) {
       return;
     }
-    // Collect the results
+    // Put the result in the map of its status.
     int status = result.getStatus();
     if (ITestResult.SUCCESS == status) {
       m_notifier.addPassedTest(testMethod, result);
@@ -967,8 +1033,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   private static void setTestStatus(ITestResult result, int status) {
-    // set the test to success as long as the testResult hasn't been changed by the user via
-    // Reporter.getCurrentTestResult
+    // Set the status only while it is STARTED. Code can change the status through
+    // Reporter.getCurrentTestResult(), and that status stays.
     if (result.getStatus() == ITestResult.STARTED) {
       result.setStatus(status);
     }
@@ -1009,7 +1075,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * Counts a failure of {@code testMethod} and classifies it against the successPercentage. A
+   * Counts a failure of {@code testMethod} and checks it against the successPercentage. A
    * data-driven method counts the failures of each row, by its index in the data provider. An
    * invocation of a method with a threadPoolSize counts with the other invocations of the method,
    * against its invocationCount.
@@ -1036,9 +1102,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   /**
-   * The row of a result of a data-driven method: its index in the data provider. Two rows can print
-   * alike, so their parameters as text would merge them. A result without an index falls back to
-   * that text.
+   * Returns the key of the row of a result: its index in the data provider. Two rows can have the
+   * same text, so a key from the text would count them as one row. A result with no index uses the
+   * text of its parameters.
    */
   private static Object rowOf(ITestResult testResult) {
     int index = testResult.getParameterIndex();
@@ -1048,7 +1114,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   /** The failures of the invocations of a method with a threadPoolSize. */
   private static final class PooledFailures {
 
-    /** The invocationCount of the method. Each invocation runs as a clone with 1. */
+    /** The invocationCount of the method. Each invocation runs as a clone whose count is 1. */
     final int invocationCount;
 
     final AtomicInteger count = new AtomicInteger();
@@ -1072,16 +1138,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         && retryAnalyzer.retry(testResult);
   }
 
-  // pass both paramValues and paramIndex to be thread safe in case parallel=true + dataprovider.
+  // The arguments hold the parameter values and the row index. So the parallel rows of a data
+  // provider do not share them.
   private ITestResult invokeMethod(
       TestMethodArguments arguments, XmlSuite suite, FailureContext failureContext) {
-    // Every route in here rebuilds the arguments with the values for this one invocation; the
-    // template object the invocation loop starts from never reaches this method.
+    // Each caller builds the arguments with the values of this invocation. The template that the
+    // invocation loop starts from does not reach this method.
     Object[] parameterValues = Objects.requireNonNull(arguments.getParameterValues());
-    // Captured once. A sibling can increment the shared counter before this invocation looks its
-    // own configuration failure up. Teardown runs after this invocation increments the counter, so
-    // it uses the next value: a setup failure is recorded against this one and skips the test, not
-    // @AfterMethod.
+    // Read the count once. Another invocation can increase the shared counter before this one
+    // looks up its own configuration failure. The teardown runs after this invocation increases
+    // the counter, so it uses the next value. So a setup failure recorded for this count skips the
+    // test, but not the after-method methods. With the default configfailurepolicy, TestNG records
+    // the failure for the class instead, and that record skips the after-method methods too.
     int invocationCount = arguments.getTestMethod().getCurrentInvocationCount();
     int teardownCount = invocationCount + 1;
     TestResult testResult =
@@ -1127,34 +1195,32 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           registerSkippedTestResult(
               arguments.getTestMethod(), System.currentTimeMillis(), exception, testResult);
       m_notifier.addSkippedTest(arguments.getTestMethod(), result);
-      arguments.getTestMethod().incrementCurrentInvocationCount();
+      // A skip ends this call, as a result does. With an invocationTimeOut, no invocation of this
+      // call is left to run.
+      countInvocations(arguments.getTestMethod());
       invokedMethod = new InvokedMethod(startTime, result);
       invokeListenersForSkippedTestResult(result, invokedMethod);
       runAfterConfigurations(
-          arguments, suite, result, failureContext.ignoredFailureMark, teardownCount);
+          arguments, suite, result, failureContext.ignoredFailureMark, teardownCount, false);
       runAfterGroupsConfigurations(arguments);
 
       return result;
     }
 
-    //
-    // Create the ExtraOutput for this method
-    //
+    // Run the test method.
     boolean skippedForDryRun = false;
     try {
       testResult =
           TestResult.newTestResultFrom(testResult, m_testContext, System.currentTimeMillis());
-      // Recreate the invoked method object again, because we now have a new test result object
+      // Create the invoked method again, because the test result is new.
       invokedMethod = new InvokedMethod(invokedMethod.getDate(), testResult);
 
       testResult.setStatus(ITestResult.STARTED);
 
       Reporter.setCurrentTestResult(testResult);
 
-      // Fix from ansgarkonermann
-      // invokedMethod is used in the finally, which can be invoked if
-      // any of the test listeners throws an exception, therefore,
-      // invokedMethod must have a value before we get here
+      // Fix from ansgarkonermann. The finally block uses invokedMethod, and it runs when a test
+      // listener throws. So invokedMethod must have a value before this point.
       if (!m_suiteState.isFailed()) {
         runTestResultListener(testResult);
       }
@@ -1168,6 +1234,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       if (arguments.getTestMethod() instanceof IInvocationStatus) {
         ((IInvocationStatus) arguments.getTestMethod()).setInvokedAt(invokedMethod.getDate());
       }
+      // The result keeps the date of this call. The method keeps the date of its last call only
+      // (GITHUB-3785).
+      testResult.setInvokedAt(invokedMethod.getDate());
 
       Method thisMethod = arguments.getTestMethod().getConstructorOrMethod().requireMethod();
 
@@ -1177,7 +1246,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         return testResult;
       }
 
-      // If this method is a IHookable, invoke its run() method
+      // When the test class is an IHookable, call the method through its run() method. Otherwise
+      // use the IHookable of the configuration, when there is one.
       IHookable hookableInstance =
           IHookable.class.isAssignableFrom(arguments.getTestMethod().getRealClass())
               ? (IHookable) arguments.getInstance()
@@ -1195,14 +1265,14 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                   thisMethod,
                   testResult);
         } else {
-          // Not a IHookable, invoke directly
+          // No IHookable. Call the method directly.
           MethodInvocationHelper.invokeMethod(thisMethod, arguments.getInstance(), parameterValues);
         }
         if (!willfullyIgnored) {
           setTestStatus(testResult, ITestResult.SUCCESS);
         }
       } else {
-        // Method with a timeout
+        // The method has a time-out.
         willfullyIgnored =
             !MethodInvocationHelper.invokeWithTimeout(
                 m_configuration,
@@ -1225,8 +1295,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     } catch (InvocationTargetException ite) {
       testResult.setThrowable(ite.getCause());
       setTestStatus(testResult, ITestResult.FAILURE);
-    } catch (ThreadExecutionException tee) { // wrapper for TestNGRuntimeException
-      // The wrapper is only ever constructed around a cause that is already known to be present.
+    } catch (ThreadExecutionException tee) { // It can wrap a TestNGRuntimeException.
+      // TestNG creates this exception only with a cause.
       Throwable cause = Objects.requireNonNull(tee.getCause());
       if (TestNGRuntimeException.class.equals(cause.getClass())) {
         testResult.setThrowable(cause.getCause());
@@ -1234,7 +1304,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         testResult.setThrowable(cause);
       }
       setTestStatus(testResult, ITestResult.FAILURE);
-    } catch (Throwable thr) { // covers the non-wrapper exceptions
+    } catch (Throwable thr) { // Any other exception.
       testResult.setThrowable(thr);
       int status = ITestResult.FAILURE;
       if (thr instanceof SkipException) {
@@ -1242,7 +1312,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       }
       setTestStatus(testResult, status);
     } finally {
-      // Set end time ASAP
+      // Set the end time first.
       testResult.setEndMillis(System.currentTimeMillis());
       cleanInterruptStatus();
       ExpectedExceptionsHolder expectedExceptionClasses =
@@ -1257,8 +1327,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               expectedExceptionClasses,
               failureContext,
               skippedForDryRun);
-      // After considering exceptions, the test status may have gotten updated.
-      // So lets update our test status with the latest status obtained from StatusHolder
+      // considerExceptions can change the status. So set the status from the holder.
       testResult.setStatus(holder.status);
       runInvokedMethodListeners(AFTER_INVOCATION, invokedMethod, testResult);
       updateStatusHolderAccordingToTestResult(testResult, holder);
@@ -1267,41 +1336,58 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       handleInvocationResult(
           arguments.getTestMethod(), testResult, failureContext, holder, willRetryMethod);
 
-      // If this method has a data provider and just failed, memorize the number
-      // at which it failed.
-      // Note: we're not exactly testing that this method has a data provider, just
-      // that it has parameters, so might have to revisit this if bugs get reported
-      // for the case where this method has parameters that don't come from a data
-      // provider.
-      // An invocation number identifies a row of THIS method's parameters, nothing else. The
-      // instance a @Factory produced is a separate axis, recorded by FailedReporter as the
-      // factory-instances attribute; writing it here used to overwrite the row index and make the
-      // regenerated suite re-run the wrong ones.
+      // When the result has a throwable, the method has parameters, and no retry follows, record
+      // the index of the row. The check is for parameters, not for a data provider.
+      // An invocation number names a row of the parameters of this method, and nothing else. The
+      // instance that a @Factory created is a separate value. FailedReporter records it as the
+      // factory-instances attribute. If TestNG wrote the instance here, it would overwrite the
+      // row index, and testng-failed.xml would run the wrong rows.
       if (testResult.getThrowable() != null && parameterValues.length > 0 && !willRetryMethod) {
         arguments.getTestMethod().addFailedInvocationNumber(arguments.getParametersIndex());
       }
 
-      //
-      // Increment the invocation count for this method
-      //
-      arguments.getTestMethod().incrementCurrentInvocationCount();
+      // Count the invocations that this call stands for.
+      countInvocations(arguments.getTestMethod());
 
       runTestResultListener(testResult);
 
       collectResults(arguments.getTestMethod(), testResult);
 
       runAfterConfigurations(
-          arguments, suite, testResult, failureContext.ignoredFailureMark, teardownCount);
+          arguments,
+          suite,
+          testResult,
+          failureContext.ignoredFailureMark,
+          teardownCount,
+          willRetryMethod);
       if (!willRetryMethod) {
         runAfterGroupsConfigurations(arguments);
       }
 
-      // Reset the test result last. If we do this too early, Reporter.log()
-      // invocations from listeners will be discarded
+      // Clear the current test result last. If TestNG cleared it earlier, it would drop the
+      // Reporter.log() calls of the listeners.
       Reporter.setCurrentTestResult(null);
     }
 
     return testResult;
+  }
+
+  /**
+   * Counts the invocations that one call of a test method stands for. Without an {@code
+   * invocationTimeOut}, one call is one invocation. With an {@code invocationTimeOut}, one call
+   * runs all the {@code invocationCount} invocations. So the call counts as all of them, even when
+   * a setup failure, a failure or the time-out stops it early. Then the {@code lastTimeOnly}
+   * configuration methods run after the call, unless TestNG retries it.
+   *
+   * <p>The count is the number of invocations whose result TestNG has. It is not the number of
+   * invocations that have ended. After the time-out, an invocation that ignores the interrupt can
+   * still run. TestNG does not wait for it.
+   */
+  private static void countInvocations(ITestNGMethod method) {
+    int invocations = method.getInvocationTimeOut() > 0 ? method.getInvocationCount() : 1;
+    for (int i = 0; i < invocations; i++) {
+      method.incrementCurrentInvocationCount();
+    }
   }
 
   private static void cleanInterruptStatus() {
@@ -1310,15 +1396,23 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     }
   }
 
+  /**
+   * Runs the after-method methods of one invocation.
+   *
+   * @param retrying whether TestNG retries the invocation. Then the {@code lastTimeOnly}
+   *     configuration methods wait for the retry. The retry can need what they release. They would
+   *     also run once more after the retry.
+   */
   private void runAfterConfigurations(
       TestMethodArguments arguments,
       XmlSuite suite,
       ITestResult testResult,
       long ignoredFailureMark,
-      int invocationCount) {
+      int invocationCount,
+      boolean retrying) {
     ITestNGMethod[] teardownConfigMethods =
         TestNgMethodUtils.filterTeardownConfigurationMethods(
-            arguments.getTestMethod(), arguments.getAfterMethods());
+            arguments.getTestMethod(), arguments.getAfterMethods(), retrying);
     runConfigMethods(
         arguments, suite, testResult, teardownConfigMethods, ignoredFailureMark, invocationCount);
   }
@@ -1385,16 +1479,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     if (source != null) {
       TestResult.copyAttributes(source, result);
     }
-    // Everything the result is reported with is on it before anyone is told it started.
+    // Set each value of the result before the listeners learn that it started.
     result.setParameters(parameterValues);
     result.setStatus(ITestResult.STARTED);
     try {
       runTestResultListener(result);
     } catch (SkipException skippedByListener) {
-      // The invocation does not run anyway. A listener may skip a test from onTestStart, and here
-      // that leaves the test skipped, for the reason it already has. Let out of this method, the
-      // exception made the caller report a failure, drop the rows still to come, or stop the run
-      // (GITHUB-2721).
+      // The invocation does not run in any case. A listener can skip a test from onTestStart. Here
+      // the test stays skipped, for the reason it already has. If the exception left this method,
+      // the caller could report a failure, drop the rows that follow, or stop the run. See
+      // GITHUB-2721.
     }
     result.setStatus(TestResult.SKIP);
     Reporter.setCurrentTestResult(result);
@@ -1428,7 +1522,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     Throwable ite = testResult.getThrowable();
     if (status == ITestResult.FAILURE && ite != null) {
 
-      //  Invocation caused an exception, see if the method was annotated with @ExpectedException
+      // The call threw. Check whether the method expects that exception.
       if (exceptionsHolder != null) {
         if (exceptionsHolder.isExpectedException(ite)) {
           testResult.setStatus(ITestResult.SUCCESS);
@@ -1519,9 +1613,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       try {
         if (parameterHolder.origin == ParameterHolder.ParameterOrigin.ORIGIN_DATA_PROVIDER
             && !allParameterValues.hasNext()) {
-          // Only record it. This invocation produced nothing, but a later one may still get rows,
-          // and the skipped result stands for the method rather than for one invocation - so the
-          // caller reports it, once, and only if the method produced no result at all.
+          // Only record it. This invocation has no row, but a later one can still get rows. The
+          // skipped result is for the method, not for one invocation. So the caller reports it
+          // once, and only when the method has no result.
           TestNgMethodUtils.markEmptyDataProviderSeen(arguments.getTestMethod());
           if (m_configuration.getEmptyDataProviderBehavior() == EmptyDataProviderBehavior.SKIP) {
             return invocationCount.get();
@@ -1554,9 +1648,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         }
         if (parameterHolder.origin == ParameterHolder.ParameterOrigin.ORIGIN_DATA_PROVIDER
             && !allParameterValues.keptARow()) {
-          // No row reached the runner: the indices leave out each row that the data provider
-          // returned, or it returned none. For this method, both are a data provider with no row,
-          // so the caller reports the method as it reports an empty data provider.
+          // No row reached the runner. The indices leave out each row of the data provider, or it
+          // returned none. For this method, both are a data provider with no row. So the caller
+          // reports the method as it reports an empty data provider.
           TestNgMethodUtils.markEmptyDataProviderSeen(arguments.getTestMethod());
         }
       } catch (Throwable cause) {
@@ -1567,15 +1661,14 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
             .ifPresent(it -> TestResult.copyAttributes(it, r));
         r.setStatus(TestResult.FAILURE);
         result.add(r);
-        // Record the failure before notifying listeners: we get here because something threw, and
-        // if that something was a listener it is about to throw again, which would skip the
-        // registration and drop the failure from the exit status. See GITHUB-3238.
+        // Record the failure before the listeners run. TestNG is here because something threw.
+        // When a listener threw, it can throw again. Then TestNG would not record the failure, and
+        // the exit status would miss it. See GITHUB-3238.
         m_notifier.addFailedTest(arguments.getTestMethod(), r);
         runTestResultListener(r);
       } finally {
-        // The runners above consume the iterator synchronously (runInParallel blocks until every
-        // invocation has completed), so by this point the data provider has been fully drained or
-        // abandoned and it is safe to release any resource backing it.
+        // MethodRunner reads the rows on this thread, and runInParallel waits for each invocation
+        // to finish. So no code reads the data provider any more, and it is safe to close it.
         parameterHolder.close();
       }
       return invocationCount.get();

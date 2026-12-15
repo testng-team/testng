@@ -4,19 +4,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.testng.IReporter;
 import org.testng.ISuite;
 import org.testng.ITestResult;
 import org.testng.TestNG;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.configuration.samples.BeforeClassParallelSupport;
 import org.testng.configuration.samples.ConfigurationDisabledSampleTest;
 import org.testng.configuration.samples.ConfigurationOrder;
 import org.testng.configuration.samples.issue1035.MyFactory;
 import org.testng.configuration.samples.issue3000.TestClassSample;
+import org.testng.configuration.samples.issue3736.ClassParameterSample;
+import org.testng.configuration.samples.issue3736.IncludeParameterSample;
+import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlSuite.ParallelMode;
+import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
 
 public class BeforeClassTest extends SimpleBaseTest {
@@ -98,5 +104,56 @@ public class BeforeClassTest extends SimpleBaseTest {
           .as("@BeforeClass order when TestNG finds the methods as %s", startingOrder)
           .containsExactly("setupDependency", "__setupAdditionalDependency_", "beforeClass");
     }
+  }
+
+  @Test(description = "GITHUB-3736", dataProvider = "groupByInstances")
+  public void classConfigurationMethodsGetTheParametersOfTheirClassTag(boolean groupByInstances) {
+    ClassParameterSample.VALUES.clear();
+    XmlSuite suite = createXmlSuite("suite");
+    suite.setParallel(ParallelMode.INSTANCES);
+    suite.setGroupByInstances(groupByInstances);
+    XmlTest test = createXmlTest(suite, "test");
+    createXmlClass(test, ClassParameterSample.class, Map.of("p", "from-class"));
+
+    TestNG testng = create(suite);
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(ClassParameterSample.VALUES)
+        .containsExactly("beforeClass from-class", "test from-class", "afterClass from-class");
+  }
+
+  @Test(description = "GITHUB-3736", dataProvider = "groupByInstances")
+  public void classConfigurationMethodsDoNotGetTheParametersOfAnInclude(boolean groupByInstances) {
+    IncludeParameterSample.VALUES.clear();
+    XmlSuite suite = createXmlSuite("suite", Map.of("p", "from-suite"));
+    suite.setParallel(ParallelMode.INSTANCES);
+    suite.setGroupByInstances(groupByInstances);
+    XmlTest test = createXmlTest(suite, "test", Map.of("p", "from-test"));
+    XmlClass xmlClass =
+        createXmlClass(test, IncludeParameterSample.class, Map.of("p", "from-class"));
+    createXmlInclude(xmlClass, "a", Map.of("p", "from-a"));
+    createXmlInclude(xmlClass, "b", Map.of("p", "from-b"));
+
+    TestNG testng = create(suite);
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(IncludeParameterSample.VALUES).hasSize(8);
+    for (String instance : List.of("one", "two")) {
+      List<String> values =
+          IncludeParameterSample.VALUES.stream()
+              .filter(value -> value.startsWith(instance + " "))
+              .collect(Collectors.toList());
+      assertThat(values).first().isEqualTo(instance + " beforeClass from-class");
+      assertThat(values).last().isEqualTo(instance + " afterClass from-class");
+      assertThat(values.subList(1, values.size() - 1))
+          .containsExactlyInAnyOrder(instance + " a from-a", instance + " b from-b");
+    }
+  }
+
+  @DataProvider
+  public static Object[][] groupByInstances() {
+    return new Object[][] {{true}, {false}};
   }
 }

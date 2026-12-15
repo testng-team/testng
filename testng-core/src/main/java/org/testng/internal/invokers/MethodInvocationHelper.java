@@ -47,36 +47,64 @@ import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlSuite;
 
-/** Collections of helper methods to help deal with invocation of TestNG methods */
+/**
+ * Calls test methods, configuration methods and data providers by reflection, with or without a
+ * time-out.
+ */
 public class MethodInvocationHelper {
 
   /**
-   * How long, in milliseconds, we are willing to wait for the worker thread to even <em>start</em>
-   * executing a timed-out method before declaring an infrastructure failure. This is intentionally
-   * generous: thread-pool start-up and OS scheduling normally take well under a millisecond, so
-   * this grace period is only ever consumed under pathological load or thread-pool starvation. It
-   * is deliberately not counted against the user's time-out budget.
+   * The shortest time, in milliseconds, that TestNG waits for a worker thread to start a method
+   * that has a time-out. When it runs out, TestNG reports that the thread did not start, not that
+   * the method was slow. This time does not count against the time-out of the method. The real
+   * limit is the larger of this value and the time-out.
    */
   private static final long TIMEOUT_STARTUP_GRACE_MILLIS = 10_000;
 
   /**
-   * Polling interval, in milliseconds, used while waiting for the worker thread to start. Short
-   * enough to react promptly once the method begins, so a method that hangs immediately still times
-   * out close to its configured time-out rather than after the whole start-up grace period.
+   * How often, in milliseconds, TestNG checks whether the worker thread started the method. The
+   * clock of the time-out starts when the method starts, whatever this step is. A short step lets
+   * TestNG see the start soon. So TestNG reports a method that hangs at once close to its time-out.
+   * TestNG does not make sure that the method stops.
    */
   private static final long TIMEOUT_STARTUP_POLL_MILLIS = 10;
 
+  /**
+   * Calls a method by reflection, and turns a checked exception into an unchecked one.
+   *
+   * @param thisMethod the method.
+   * @param instance the instance, or {@code null} for a static method.
+   * @param parameters the arguments.
+   * @return what the method returns.
+   * @throws RuntimeException that wraps the cause of the {@link InvocationTargetException} or
+   *     {@link IllegalAccessException}.
+   */
   protected static Object invokeMethodNoCheckedException(
       Method thisMethod, @Nullable Object instance, List<Object> parameters) {
     try {
       return invokeMethod(thisMethod, instance, parameters);
     } catch (InvocationTargetException | IllegalAccessException e) {
-      // Don't throw TestNGException here or this test won't be reported as a
-      // skip or failure
+      // Do not throw a TestNGException here. Then the test would not be reported as a skip or a
+      // failure.
       throw new RuntimeException(e.getCause());
     }
   }
 
+  /**
+   * Calls a configuration method, with its time-out when it has one.
+   *
+   * @param tm the method.
+   * @param method the method to call.
+   * @param targetInstance the instance.
+   * @param params the arguments.
+   * @param testResult the result of the call. A failure with a time-out sets the status {@code
+   *     FAILURE} on it.
+   * @param config the configuration of the TestNG run.
+   * @throws Throwable the failure of the method. With no time-out, it is the {@link
+   *     InvocationTargetException} of reflection. With a time-out, it is the cause of the exception
+   *     on the result, or that exception when it has no cause. A {@link ThreadExecutionException}
+   *     from a new thread also goes to the caller.
+   */
   protected static void invokeMethodConsideringTimeout(
       ITestNGMethod tm,
       ConstructorOrMethod method,
@@ -90,8 +118,8 @@ public class MethodInvocationHelper {
     } else {
       MethodInvocationHelper.invokeWithTimeout(config, tm, targetInstance, params, testResult);
       if (!testResult.isSuccess()) {
-        // A time out happened
-        // invokeWithTimeout only leaves the result unsuccessful by recording what went wrong.
+        // The method failed or timed out. Each result that invokeWithTimeout leaves unsuccessful
+        // has a throwable.
         Throwable ex =
             Objects.requireNonNull(
                 testResult.getThrowable(), "a failed invocation records what it failed with");
@@ -103,31 +131,57 @@ public class MethodInvocationHelper {
     }
   }
 
+  /**
+   * Calls a method by reflection. See {@link #invokeMethod(Method, Object, Object[])}.
+   *
+   * @param thisMethod the method.
+   * @param instance the instance, or {@code null} for a static method.
+   * @param parameters the arguments.
+   * @return what the method returns.
+   * @throws InvocationTargetException when the method throws.
+   * @throws IllegalAccessException when the method cannot be called.
+   */
   protected static Object invokeMethod(
       Method thisMethod, @Nullable Object instance, List<Object> parameters)
       throws InvocationTargetException, IllegalAccessException {
     return invokeMethod(thisMethod, instance, parameters.toArray(new Object[0]));
   }
 
+  /**
+   * Calls a method by reflection. It makes a method that is not public accessible.
+   *
+   * <p>The class of the instance can be neither the class of the method nor a subclass of it. For
+   * example, an {@code IObjectFactory} can load it with another class loader. Then this method
+   * calls a method with the same name and parameter types on the class of the instance or on one of
+   * its superclasses. A static method runs as it is.
+   *
+   * @param thisMethod the method.
+   * @param instance the instance, or {@code null} for a static method.
+   * @param parameters the arguments.
+   * @return what the method returns.
+   * @throws InvocationTargetException when the method throws.
+   * @throws IllegalAccessException when the method cannot be called.
+   * @throws RuntimeException when the class of the instance has no matching method.
+   * @throws TestNGException when the method cannot be made accessible.
+   */
   protected static Object invokeMethod(
       Method thisMethod, @Nullable Object instance, Object[] parameters)
       throws InvocationTargetException, IllegalAccessException {
     Utils.checkInstanceOrStatic(instance, thisMethod);
 
-    // TESTNG-326, allow IObjectFactory to load from non-standard classloader
-    // If the instance has a different classloader, its class won't match the
-    // method's class
+    // TESTNG-326. An IObjectFactory can load the class of the instance with another class loader.
+    // Then the class of the instance does not match the class of the method.
     if (instance != null && !thisMethod.getDeclaringClass().isAssignableFrom(instance.getClass())) {
-      // for some reason, we can't call this method on this class
-      // is it static?
+      // The method cannot run on this instance as it is.
       boolean isStatic = Modifier.isStatic(thisMethod.getModifiers());
       if (!isStatic) {
-        // not static, so grab a method with the same name and signature in this case
+        // Find a method with the same name and parameter types on the class of the instance.
         Class<?> clazz = instance.getClass();
         try {
           thisMethod = clazz.getMethod(thisMethod.getName(), thisMethod.getParameterTypes());
         } catch (Exception e) {
-          // ignore, the method may be private
+          // The method can be private. Look for it in the declared methods of the class and of
+          // its superclasses.
           boolean found = false;
           for (; clazz != null; clazz = clazz.getSuperclass()) {
             try {
@@ -139,7 +193,7 @@ public class MethodInvocationHelper {
             }
           }
           if (!found) {
-            // should we assert here? Or just allow it to fail on invocation?
+            // No matching method.
             if (thisMethod.getDeclaringClass().equals(instance.getClass())) {
               throw new RuntimeException(
                   "Can't invoke method " + thisMethod + ", probably due to classloader mismatch");
@@ -170,6 +224,23 @@ public class MethodInvocationHelper {
     return thisMethod.isAccessible();
   }
 
+  /**
+   * Calls a data provider, and returns its rows. A data provider parameter can be of these types:
+   * the {@link Method}, {@link Constructor}, {@link ConstructorOrMethod} or {@link ITestNGMethod}
+   * of the test method, the {@link ITestContext}, or the {@link Class} that declares the test
+   * method. A parameter with {@code @TestInstance} gets {@code fedInstance}.
+   *
+   * @param instance the instance of the data provider, or {@code null} when it is static.
+   * @param dataProvider the data provider method.
+   * @param method the test method.
+   * @param testContext the test context.
+   * @param fedInstance the value for a parameter with {@code @TestInstance}, or {@code null}.
+   * @param annotationFinder the finder that reads {@code @TestInstance}.
+   * @return an iterator of rows. Closing it closes a {@code Stream} that the data provider returns.
+   * @throws TestNGException when the data provider returns {@code null}, returns a type that TestNG
+   *     does not support, or has a parameter of another type.
+   * @throws RuntimeException that wraps the exception of the data provider.
+   */
   @SuppressWarnings("unchecked")
   public static CloseableIterator<Object @Nullable []> invokeDataProvider(
       @Nullable Object instance,
@@ -184,7 +255,7 @@ public class MethodInvocationHelper {
     if (result == null) {
       throw new TestNGException("Data Provider " + dataProvider + " returned a null value");
     }
-    // If it returns an Object[][] or Object[], convert it to an Iterator<Object[]>
+    // Turn an Object[][] or an Object[] into an iterator of rows.
     if (result instanceof Object[][]) {
       return new ResourceAwareIterator<>(new ArrayIterator((Object[][]) result), null);
     } else if (result instanceof Object[]) {
@@ -193,9 +264,9 @@ public class MethodInvocationHelper {
       return ResourceAwareIterator.forDataProvider(
           (Iterator<Object>) result, dataProvider.getGenericReturnType(), null);
     } else if (result instanceof Stream) {
-      // A Stream is AutoCloseable and must be released once the rows have been consumed, so keep a
-      // handle on it and hand it to the iterator as the resource to close. Iteration stays lazy: we
-      // drive the Stream through its own iterator() rather than collecting it eagerly.
+      // A Stream must be closed after its rows are read. So pass it to the iterator as the
+      // resource to close. The rows come from the iterator of the Stream, one at a time, and not
+      // from a list of all of them.
       Stream<Object> stream = (Stream<Object>) result;
       return ResourceAwareIterator.forDataProvider(
           stream.iterator(), dataProvider.getGenericReturnType(), stream);
@@ -215,9 +286,7 @@ public class MethodInvocationHelper {
       ITestContext testContext,
       @Nullable Object fedInstance,
       IAnnotationFinder annotationFinder) {
-    // Go through all the parameters declared on this Data Provider and
-    // make sure we have at most one Method and one ITestContext.
-    // Anything else is an error
+    // Fill each parameter of the data provider. A parameter that TestNG cannot fill is an error.
     List<Object> parameters = new ArrayList<>();
     Collection<Pair<Integer, Class<?>>> unresolved = new ArrayList<>();
     ConstructorOrMethod com = method.getConstructorOrMethod();
@@ -256,6 +325,20 @@ public class MethodInvocationHelper {
     return parameters;
   }
 
+  /**
+   * Runs a test method through an {@link IHookable}. The hookable decides whether to call the
+   * method.
+   *
+   * @param testInstance the test instance.
+   * @param parameters the arguments.
+   * @param hookable the hookable.
+   * @param thisMethod the test method.
+   * @param testResult the result that the hookable gets.
+   * @return whether the hookable called the method.
+   * @throws Throwable the exception of the last call of the method, as reflection throws it,
+   *     usually an {@link InvocationTargetException}. An exception from the hookable itself also
+   *     goes to the caller.
+   */
   protected static boolean invokeHookable(
       final Object testInstance,
       final Object[] parameters,
@@ -277,7 +360,7 @@ public class MethodInvocationHelper {
               tr.setThrowable(null);
             } catch (Throwable t) {
               error.set(t);
-              tr.setThrowable(t); // make Throwable available to IHookable
+              tr.setThrowable(t); // The IHookable can read the throwable.
             }
           }
 
@@ -295,8 +378,16 @@ public class MethodInvocationHelper {
   }
 
   /**
-   * Invokes a method on a separate thread in order to allow us to timeout the invocation. It uses
-   * as implementation an <code>Executor</code> and a <code>CountDownLatch</code>.
+   * Runs a method with its time-out, with no {@link IHookable}. See {@link
+   * #invokeWithTimeout(IConfiguration, ITestNGMethod, Object, Object[], ITestResult, IHookable)}.
+   *
+   * @param config the configuration of the TestNG run.
+   * @param tm the method.
+   * @param instance the instance.
+   * @param parameterValues the arguments.
+   * @param testResult the result of the call.
+   * @throws InterruptedException when the wait is interrupted.
+   * @throws ThreadExecutionException when the method throws on a new thread.
    */
   protected static void invokeWithTimeout(
       IConfiguration config,
@@ -308,6 +399,29 @@ public class MethodInvocationHelper {
     invokeWithTimeout(config, tm, instance, parameterValues, testResult, null);
   }
 
+  /**
+   * Runs a method with its time-out. When the current thread is a TestNG thread, and the parallel
+   * mode of the {@code <test>} is not {@code tests}, the method runs on the current thread while
+   * another thread watches the time. Otherwise the method runs on a new thread, and the current
+   * thread waits.
+   *
+   * @param config the configuration of the TestNG run.
+   * @param tm the method.
+   * @param instance the instance.
+   * @param parameterValues the arguments.
+   * @param testResult the result of the call. On the current thread, it gets the status, and the
+   *     exception of a failure or a time-out. On a new thread, it gets a status for a pass and for
+   *     a time-out, and the exception of a time-out. When an {@link IHookable} does not call the
+   *     method and the call ends in time, the status does not change.
+   * @param hookable the {@link IHookable} that runs the method, or {@code null}.
+   * @return {@code false} when the call throws on the current thread, when it times out on a new
+   *     thread, or when an {@link IHookable} does not call the method in one invocation of the
+   *     call. Otherwise {@code true}. It does not tell a pass from a time-out. On the current
+   *     thread, a method that returns after its time-out gives {@code true}. The status and the
+   *     throwable of the result tell which.
+   * @throws InterruptedException when the wait is interrupted.
+   * @throws ThreadExecutionException when the method throws on a new thread.
+   */
   protected static boolean invokeWithTimeout(
       IConfiguration config,
       ITestNGMethod tm,
@@ -319,8 +433,8 @@ public class MethodInvocationHelper {
     if (ThreadUtil.isTestNGThread()
         && Utils.requireTestContextOf(testResult).getCurrentXmlTest().getParallel()
             != XmlSuite.ParallelMode.TESTS) {
-      // We are already running in our own executor, don't create another one (or we will
-      // lose the time out of the enclosing executor).
+      // The current thread already comes from a TestNG executor. Do not make another one, or the
+      // time-out of that executor is lost.
       return invokeWithTimeoutWithNoExecutor(tm, instance, parameterValues, testResult, hookable);
     } else {
       return invokeWithTimeoutWithNewExecutor(
@@ -362,6 +476,7 @@ public class MethodInvocationHelper {
                 }
                 if (!finished.get()) {
                   interruptByMonitor.set(true);
+                  imr.stop();
                   currentThread.interrupt();
                 }
               });
@@ -369,7 +484,11 @@ public class MethodInvocationHelper {
       wasInvoked = imr.run();
       notTimedout = System.currentTimeMillis() <= startTime + realTimeOut;
       if (notTimedout) {
-        testResult.setStatus(ITestResult.SUCCESS);
+        // A hookable that did not call the method leaves the status alone, so that the caller
+        // fails the test with a TestNotInvokedException (GITHUB-3788).
+        if (wasInvoked) {
+          testResult.setStatus(ITestResult.SUCCESS);
+        }
       } else {
         failureMarker.accept(new ThreadTimeoutException(tm, realTimeOut));
       }
@@ -411,19 +530,13 @@ public class MethodInvocationHelper {
     exec.shutdown();
     long realTimeOut = MethodHelper.calculateTimeOut(tm);
 
-    // The time-out must measure the method's own execution time, not the wall-clock time since we
-    // started waiting: thread-pool start-up and OS scheduling can otherwise consume the whole
-    // budget
-    // under load and produce spurious time-outs. We therefore start the clock from the moment the
-    // worker thread actually begins running the method, while still bounding how long we wait for
-    // it
-    // to start so a thread that can never be scheduled cannot hang us forever.
+    // Measure the time-out from the moment the worker thread starts to run the method, not from
+    // the start of the wait. On a busy machine, the start of the thread pool and the scheduling of
+    // the thread can use up the whole time-out. The wait for the start still has a limit, so that
+    // TestNG does not wait forever for a thread that never starts.
     //
-    // The start-up grace scales with the execution time-out (rather than being a flat cap) so that
-    // we never wait less for the worker to start than the old implementation would have waited in
-    // total: a caller who tolerates a long execution time-out implicitly tolerates at least that
-    // long for the method to get going. In practice scheduling takes well under a millisecond, so
-    // this bound is only ever reached under pathological thread-pool starvation.
+    // The limit for the start is the larger of the time-out and TIMEOUT_STARTUP_GRACE_MILLIS. So a
+    // method with a long time-out also gets at least that long to start.
     long startupGraceMillis = Math.max(realTimeOut, TIMEOUT_STARTUP_GRACE_MILLIS);
     long startupDeadline = System.currentTimeMillis() + startupGraceMillis;
     boolean finished = false;
@@ -431,15 +544,15 @@ public class MethodInvocationHelper {
       long executionStartMillis = imr.getExecutionStartMillis();
       long waitMillis;
       if (executionStartMillis < 0) {
-        // The worker thread has not started executing the method yet. Poll in short intervals so we
-        // react promptly once it does, but give up if it never starts within the start-up grace.
+        // The method has not started. Wait in short steps, so that TestNG sees the start soon.
+        // Stop when the limit for the start runs out.
         long remainingStartup = startupDeadline - System.currentTimeMillis();
         if (remainingStartup <= 0) {
           break;
         }
         waitMillis = Math.min(remainingStartup, TIMEOUT_STARTUP_POLL_MILLIS);
       } else {
-        // The method is running: it has until its execution start plus the configured time-out.
+        // The method runs. It has until its start time plus the time-out.
         waitMillis = executionStartMillis + realTimeOut - System.currentTimeMillis();
         if (waitMillis <= 0) {
           break;
@@ -449,9 +562,9 @@ public class MethodInvocationHelper {
     }
 
     if (!finished) {
-      // A genuinely slow method (one that started but ran too long) keeps the canonical message so
-      // existing tooling and assertions still recognise it. Only a method that never started gets
-      // the infrastructure diagnostic, since that is not the user's method being slow.
+      // A method that started and ran too long gets the usual time-out message, so that tools
+      // that read it still work. Only a method that never started gets the other message,
+      // because the method itself was not slow.
       ThreadTimeoutException exception =
           imr.getExecutionStartMillis() < 0
               ? new ThreadTimeoutException(buildNeverStartedMessage(tm, startupGraceMillis))
@@ -460,7 +573,9 @@ public class MethodInvocationHelper {
       if (realStackTrace != null) {
         exception.setStackTrace(realStackTrace);
       }
-      // shutdown after getting real stacktrace from thread
+      imr.stop();
+      // Call shutdownNow only after reading the stack trace. The default executor interrupts the
+      // thread. The method can ignore the interrupt and keep running.
       exec.shutdownNow();
       testResult.setThrowable(exception);
       testResult.setStatus(ITestResult.FAILURE);
@@ -473,20 +588,24 @@ public class MethodInvocationHelper {
     }
     try {
       boolean flag = future.get();
-      testResult.setStatus(ITestResult.SUCCESS); // if no exception till here then SUCCESS.
+      if (flag) {
+        // No exception, so the method passed. A hookable that did not call the method leaves the
+        // status alone, so that the caller fails the test with a TestNotInvokedException
+        // (GITHUB-3788).
+        testResult.setStatus(ITestResult.SUCCESS);
+      }
       return flag;
     } catch (ExecutionException e) {
-      // FutureTask never completes exceptionally without a cause, and the only handler of this
-      // wrapper reads the cause straight back out.
+      // A FutureTask that fails always has a cause. The code that catches this wrapper reads the
+      // cause back out.
       throw new ThreadExecutionException(Objects.requireNonNull(e.getCause()));
     }
   }
 
   /**
-   * Builds the message for a {@link ThreadTimeoutException} raised because the worker thread never
-   * even started executing the method within the start-up grace period. This is an infrastructure
-   * problem (system load or thread-pool starvation), not a slow test method, so the message says so
-   * explicitly and points at actionable remedies rather than blaming the user's method.
+   * Returns the message of a {@link ThreadTimeoutException} for a worker thread that did not start
+   * the method within the limit for the start. The cause is a busy machine or a full thread pool,
+   * not a slow test method. So the message says that, and says what to change.
    */
   private static String buildNeverStartedMessage(ITestNGMethod tm, long startupGraceMillis) {
     return "Method "
@@ -520,6 +639,20 @@ public class MethodInvocationHelper {
     return stackTrace;
   }
 
+  /**
+   * Runs a configuration method through an {@link IConfigurable}. The configurable decides whether
+   * to call the method.
+   *
+   * @param instance the instance.
+   * @param parameters the arguments.
+   * @param configurableInstance the configurable.
+   * @param thisMethod the configuration method.
+   * @param testResult the result that the configurable gets.
+   * @return whether the configurable called the method.
+   * @throws Throwable the exception of the last call of the method, as reflection throws it,
+   *     usually an {@link InvocationTargetException}. An exception from the configurable itself
+   *     also goes to the caller.
+   */
   protected static boolean invokeConfigurable(
       final Object instance,
       final Object[] parameters,
@@ -541,7 +674,7 @@ public class MethodInvocationHelper {
               tr.setThrowable(null);
             } catch (Throwable t) {
               error.set(t);
-              tr.setThrowable(t); // make Throwable available to IConfigurable
+              tr.setThrowable(t); // The IConfigurable can read the throwable.
             }
           }
 

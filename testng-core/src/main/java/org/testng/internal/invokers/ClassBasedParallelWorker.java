@@ -133,6 +133,6 @@ class ClassBasedParallelWorker extends AbstractParallelWorker {
     ITestNGMethod method = im.getMethod();
     XmlTest xmlTest =
         Objects.requireNonNull(method.getXmlTest(), "a scheduled method belongs to a <test>");
-    return method.findMethodParameters(xmlTest);
+    return TestNgMethodUtils.findClassParameters(method, xmlTest);
   }
 }

@@ -2,14 +2,22 @@ package org.testng.internal.objects;
 
 import org.testng.ITestObjectFactory;
 
-/** Supports Object instantiation taking into account Dependency Injection. */
+/**
+ * Builds the {@link IObjectDispenser} that TestNG uses to create objects, with Guice when needed.
+ */
 public final class Dispenser {
 
   private Dispenser() {
-    // Defeat instantiation
+    // Do not create instances of this class.
   }
 
-  /** @return - An {@link IObjectDispenser} that backed by the chain of responsibilities. */
+  /**
+   * Returns a new dispenser. It tries Guice first. When Guice does not apply, it uses the object
+   * factory.
+   *
+   * @param objectFactory the factory that creates the objects when Guice does not apply.
+   * @return the dispenser.
+   */
   public static IObjectDispenser newInstance(ITestObjectFactory objectFactory) {
     return new GuiceBasedObjectDispenser(new SimpleObjectDispenser(objectFactory));
   }

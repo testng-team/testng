@@ -15,9 +15,10 @@ public interface IObject {
    * Returns the instances that TestNG calls the test methods on. Without a {@code @Factory}, this
    * is usually one instance.
    *
-   * @param create {@code true} to throw a {@link org.testng.TestNGException} when TestNG finds no
-   *     constructor that it can call. With {@code false}, the result is then empty. The flag
-   *     applies only when TestNG calls the constructor itself, not for a {@code @Guice} class.
+   * @param create {@code true} to throw a {@link org.testng.TestNGException} on some of the paths
+   *     that give no instance. {@code SimpleObjectDispenser.createInstance} decides which paths.
+   *     The flag applies only when TestNG calls the constructor itself, not for a {@code @Guice}
+   *     class.
    * @param errorMsgPrefix the text that the error message gives as the root cause. It can be empty
    *     or {@code null}.
    * @return the instances.
@@ -55,9 +56,10 @@ public interface IObject {
    * Returns the test instances of {@code object}, with an empty text for the error message.
    *
    * @param object the object to read.
-   * @param create {@code true} to throw a {@link org.testng.TestNGException} when TestNG finds no
-   *     constructor that it can call. With {@code false}, the result is then empty. The flag
-   *     applies only when TestNG calls the constructor itself, not for a {@code @Guice} class.
+   * @param create {@code true} to throw a {@link org.testng.TestNGException} on some of the paths
+   *     that give no instance. {@code SimpleObjectDispenser.createInstance} decides which paths.
+   *     The flag applies only when TestNG calls the constructor itself, not for a {@code @Guice}
+   *     class.
    * @return the instances, or an empty array when {@code object} is not an {@link IObject}.
    */
   static IdentifiableObject[] objects(@Nullable Object object, boolean create) {
@@ -68,9 +70,10 @@ public interface IObject {
    * Returns the test instances of {@code object}. See {@link #getObjects(boolean, String)}.
    *
    * @param object the object to read.
-   * @param create {@code true} to throw a {@link org.testng.TestNGException} when TestNG finds no
-   *     constructor that it can call. With {@code false}, the result is then empty. The flag
-   *     applies only when TestNG calls the constructor itself, not for a {@code @Guice} class.
+   * @param create {@code true} to throw a {@link org.testng.TestNGException} on some of the paths
+   *     that give no instance. {@code SimpleObjectDispenser.createInstance} decides which paths.
+   *     The flag applies only when TestNG calls the constructor itself, not for a {@code @Guice}
+   *     class.
    * @param errorMsgPrefix the text that the error message gives as the root cause. It can be empty
    *     or {@code null}.
    * @return the instances, or an empty array when {@code object} is not an {@link IObject}.

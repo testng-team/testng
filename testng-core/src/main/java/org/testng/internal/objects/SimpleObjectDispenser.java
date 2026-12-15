@@ -11,6 +11,7 @@ import org.testng.TestNGException;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParametersAnnotation;
 import org.testng.internal.IObject;
+import org.testng.internal.IParameterInfo;
 import org.testng.internal.Parameters;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.objects.pojo.BasicAttributes;
@@ -19,7 +20,7 @@ import org.testng.internal.objects.pojo.DetailedAttributes;
 import org.testng.util.Strings;
 import org.testng.xml.XmlTest;
 
-/** A plain vanilla Object dispenser */
+/** The last dispenser of the chain. It creates objects with the object factory, without Guice. */
 class SimpleObjectDispenser implements IObjectDispenser {
 
   private final ITestObjectFactory objectFactory;
@@ -30,8 +31,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
 
   @Override
   public void setNextDispenser(IObjectDispenser dispenser) {
-    // We are not going to be doing anything with this downstream dispenser since we are
-    // last in the chain of responsibility.
+    // This dispenser is the last one of the chain, so it takes no next dispenser.
     throw new UnsupportedOperationException(
         "Cannot allow adding any further downstream object dispensers.");
   }
@@ -55,7 +55,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
     }
     if (basic.getRawClass() == null) {
       try {
-        // See GuiceBasedObjectDispenser: no construction site leaves both halves out.
+        // Each caller gives a test class or a raw class. See GuiceBasedObjectDispenser.
         return objectFactory.newInstance(
             Objects.requireNonNull(basic.getTestClass()).getRealClass());
       } catch (TestNGException e) {
@@ -65,7 +65,13 @@ class SimpleObjectDispenser implements IObjectDispenser {
     return objectFactory.newInstance(basic.getRawClass());
   }
 
-  /* Create an instance for the given class. */
+  /*
+   * Creates an instance of the given class. It returns null when
+   * instantiateUsingParameterizedConstructor throws an IllegalArgumentException, for example for a
+   * @Factory constructor. With an object factory that lets the exception through, a value that the
+   * constructor cannot take gives null too (GITHUB-3807). On the other paths, when there is no
+   * instance and create is true, it throws a TestNGException.
+   */
   static <T> @Nullable T createInstance(
       Class<T> declaringClass,
       Map<Class<?>, IClass> classes,
@@ -79,7 +85,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
     try {
       Constructor<T> constructor = findAnnotatedConstructor(finder, declaringClass);
       if (null != constructor) {
-        // Any annotated constructor?
+        // A constructor with @Parameters or @Factory.
         try {
           result =
               instantiateUsingParameterizedConstructor(finder, constructor, xmlTest, objectFactory);
@@ -87,16 +93,17 @@ class SimpleObjectDispenser implements IObjectDispenser {
           return null;
         }
       } else {
-        // No, just try to instantiate the parameterless constructor (or the one with a String)
+        // No such constructor. Use the constructor with no parameters, or the one that takes a
+        // String. For an inner class, the first one takes the enclosing instance.
         result =
             instantiateUsingDefaultConstructor(declaringClass, classes, xmlTest, objectFactory);
       }
     } catch (TestNGException ex) {
       throw ex;
     } catch (NoSuchMethodException ex) {
-      // Empty catch block
+      // A constructor was not found. The result stays null.
     } catch (Throwable cause) {
-      // Something else went wrong when running the constructor
+      // Wrap any other error.
       throw new TestNGException(
           "An error occurred while instantiating class "
               + declaringClass.getName()
@@ -138,7 +145,8 @@ class SimpleObjectDispenser implements IObjectDispenser {
     IParametersAnnotation parametersAnnotation =
         finder.findAnnotation(constructor, IParametersAnnotation.class);
     if (parametersAnnotation == null) {
-      // null if the annotation is @Factory
+      // A safety check. findAnnotatedConstructor returns only a constructor with @Parameters or
+      // @Factory, and a @Factory constructor throws above.
       return null;
     }
     String[] parameterNames = parametersAnnotation.getValue();
@@ -159,18 +167,18 @@ class SimpleObjectDispenser implements IObjectDispenser {
       XmlTest xmlTest,
       ITestObjectFactory factory)
       throws NoSuchMethodException {
-    // If this class is a (non-static) nested class, the constructor contains a hidden
-    // parameter of the type of the enclosing class
+    // The constructor of an inner class, that is a nested class that is not static, takes the
+    // enclosing instance as a hidden parameter.
     Class<?>[] parameterTypes = new Class[0];
     Object[] parameters = new Object[0];
     Class<?> ec = declaringClass.getEnclosingClass();
     boolean isStatic = 0 != (declaringClass.getModifiers() & Modifier.STATIC);
 
-    // Only add the extra parameter if the nested class is not static
+    // Add the enclosing instance only for a nested class that is not static.
     if ((null != ec) && !isStatic) {
       parameterTypes = new Class[] {ec};
       parameters = new Object[] {computeParameters(classes, ec, factory)};
-    } // isStatic
+    } // End of the inner class case.
 
     Constructor<T> ct;
     try {
@@ -187,8 +195,12 @@ class SimpleObjectDispenser implements IObjectDispenser {
   private static Object computeParameters(
       Map<Class<?>, IClass> classes, Class<?> ec, ITestObjectFactory factory)
       throws NoSuchMethodException {
-    // Create an instance of the enclosing class so we can instantiate
-    // the nested class (actually, we reuse the existing instance).
+    // Find an instance of the enclosing class. When it is not a test class, create one. When it is
+    // a test class, use the first instance that IObject.objects returns. IObject.objects can
+    // create that instance. For an instance from a @Factory, it returns an IParameterInfo in place
+    // of the instance, and this passes the IParameterInfo on (GITHUB-3808). When it returns none,
+    // look up the public constructor of the enclosing class that takes an instance of the same
+    // class. The call passes no arguments to it.
     IClass enclosingIClass = classes.get(ec);
     if (enclosingIClass == null) {
       return factory.newInstance(ec);
@@ -198,10 +210,20 @@ class SimpleObjectDispenser implements IObjectDispenser {
       return Objects.requireNonNull(
           factory.newInstance(ec.getConstructor(ec)), "the object factory produced an instance");
     }
-    return enclosingInstances[0].getInstance();
+    // A @Factory instance is wrapped in an IParameterInfo
+    return Objects.requireNonNull(
+        IParameterInfo.embeddedInstance(enclosingInstances[0].getInstance()),
+        "the enclosing instance");
   }
 
-  /** Find the best constructor given the parameters found on the annotation */
+  /**
+   * Returns the first constructor, in the order of {@code getDeclaredConstructors}, that has
+   * {@code @Parameters} or {@code @Factory}.
+   *
+   * @return the constructor, or {@code null} when no constructor has either annotation.
+   * @throws TestNGException when {@code @Parameters} names more or fewer values than the
+   *     constructor has parameters.
+   */
   private static <T> @Nullable Constructor<T> findAnnotatedConstructor(
       IAnnotationFinder finder, Class<T> declaringClass) {
     Constructor<T>[] constructors = (Constructor<T>[]) declaringClass.getDeclaredConstructors();
@@ -218,7 +240,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
                   + result
                   + "\naccepts "
                   + parameterTypes.length
-                  + " parameters but the @Test annotation declares "
+                  + " parameters but the @Parameters annotation declares "
                   + parameters.length);
         }
         return result;

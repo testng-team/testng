@@ -614,6 +614,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     List<ITestResult> created = tr.addTimeoutFailuresForUnfinishedInvocations(timeOut);
     for (ITestResult result : created) {
       TestListenerHelper.runTestListeners(result, tr.getTestListeners());
+      TestListenerHelper.runTestListeners(
+          result, Collections.singletonList(tr.getExitCodeListener()));
     }
   }
 
@@ -966,6 +968,11 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     if (method.getTestMethod() instanceof IInvocationStatus) {
       ((IInvocationStatus) method.getTestMethod()).setInvokedAt(method.getDate());
     }
+    // The result keeps the date of this call. The method keeps the date of its last call only
+    // (GITHUB-3785).
+    if (method.getTestResult() instanceof IInvocationStatus) {
+      ((IInvocationStatus) method.getTestResult()).setInvokedAt(method.getDate());
+    }
   }
 
   //
@@ -990,8 +997,20 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
             })
         .filter(tr -> tr.getMethod() instanceof IInvocationStatus)
         .filter(tr -> ((IInvocationStatus) tr.getMethod()).getInvocationTime() > 0)
-        .map(tr -> new InvokedMethod(((IInvocationStatus) tr.getMethod()).getInvocationTime(), tr))
+        .map(tr -> new InvokedMethod(invocationTimeOf(tr), tr))
         .collect(Collectors.toList());
+  }
+
+  /**
+   * Returns the date of the call that a result reports on. That is the date that the invoked-method
+   * listeners got for the call. A result with no date of its own gets its start time. An example is
+   * a test that TestNG skipped when no invoked-method listener was registered. The date of the
+   * method is not used, because it is the date of the last call of the method (GITHUB-3785).
+   */
+  private static long invocationTimeOf(ITestResult result) {
+    long date =
+        result instanceof IInvocationStatus ? ((IInvocationStatus) result).getInvocationTime() : 0;
+    return date > 0 ? date : result.getStartMillis();
   }
 
   @Override

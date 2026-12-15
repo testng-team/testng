@@ -3,10 +3,8 @@ package org.testng.internal.objects;
 import org.testng.ITestObjectFactory;
 
 /**
- * Intended to be the default way of instantiating objects within TestNG. Intentionally does not
- * provide any specific implementation because the interface already defines the default behavior.
- * This class still exists to ensure that we dont use an anonymous object instantiation so that its
- * easy to find out what type of object factory is being injected into our object dispensing
- * mechanisms.
+ * The {@link ITestObjectFactory} that the {@code TestNG} class starts with. It adds nothing,
+ * because the interface already has the default behavior. It is a named class and not an anonymous
+ * one, so that the type of the factory is easy to find.
  */
 public class DefaultTestObjectFactory implements ITestObjectFactory {}

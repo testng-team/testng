@@ -74,9 +74,9 @@ class GuiceHelper {
 
     List<Module> classLevelModules = getModules(guice, parentInjector, cls);
 
-    // Get an injector with the class's modules + any defined parent module installed
-    // Reuse the previous injector, if any, but don't create a child injector as JIT bindings can
-    // conflict
+    // Reuse the injector that this helper built for the same list of modules. Build a new one
+    // only when there is none. Do not build it as a child of an earlier injector of this map,
+    // because just-in-time bindings can conflict.
     Injector injector = getInjector(classLevelModules);
     if (injector == null) {
       injector = createInjector(parentInjector, injectorFactory, classLevelModules);
@@ -86,7 +86,8 @@ class GuiceHelper {
   }
 
   private Injector getParentInjector(IInjectorFactory factory) {
-    // Reuse the previous parent injector, if any
+    // Reuse the parent injector of the suite, when there is one. Without a test context, there is
+    // no suite, so this builds a new one on each call.
     Injector injector = null;
     ISuite suite = null;
     if (context != null) {
@@ -180,8 +181,8 @@ class GuiceHelper {
     moduleInstances.forEach(this::addGuiceModule);
     Module[] modules = moduleInstances.toArray(new Module[0]);
 
-    // No parent module in this suite means no tree of injectors, so that individual test modules
-    // can redefine bindings between each other.
+    // When the suite has no parent module, the injector gets no parent. Then the modules of
+    // different test classes can bind the same type in different ways.
     Injector effectiveParent = getParentModuleClass() == null ? null : parent;
     return injectorFactory.getInjector(effectiveParent, stage, modules);
   }
