@@ -4,35 +4,41 @@ import org.jspecify.annotations.Nullable;
 import org.testng.internal.Utils;
 
 /**
- * One value an invocation ran with, captured while it was starting, in the shapes TestNG's built-in
- * reports write it in.
+ * One value that an invocation ran with, in each form that the built-in reports of TestNG write.
  *
- * <p>They are not the same string, and never have been. {@code TextReporter} and {@code
- * VerboseReporter} describe a value to a human reading a console: a {@code String} is quoted, so
- * that {@code "42"} is not read as a number and an empty one is visible at all. The XML report
- * serializes it for a machine, so it writes the value itself and says {@code is-null="true"} on the
- * element rather than writing the word. The HTML reports write the plain rendering, undecorated,
- * and spell an absent value {@code null} because they have no attribute to say it with.
+ * <p>The forms are different strings:
  *
- * <p>What all three start from is the same single rendering, which is the point of capturing here
- * rather than in each reporter: {@link Utils#toString(Object)} calls the user's {@code toString()}
- * once, and the other forms are derived from its result rather than from the object. However many
- * built-in reports a run has enabled, a parameter is rendered once per invocation.
+ * <ul>
+ *   <li>{@code TextReporter} and {@code VerboseReporter} describe the value to a person who reads a
+ *       console. They put a {@code String} in quotes. So {@code "42"} does not look like a number,
+ *       and an empty string is still visible.
+ *   <li>The XML report writes the value for a program to read. It writes the value itself. For a
+ *       {@code null} value, it writes {@code is-null="true"} on the element, not the word.
+ *   <li>{@code EmailableReporter2} and the {@code jq} reports write the plain text, with no quotes.
+ *       They write the word {@code null} for a {@code null} value, because they have no attribute
+ *       to state it with.
+ * </ul>
  *
- * <p>{@code ParameterValueTest} pins the console form against {@link Utils#toString(Object, Class)}
- * and the plain form against {@link Utils#toString(Object)}, which is what every reporter called
- * before there was anywhere to keep a rendering.
+ * <p>All three forms start from one text. That is why TestNG captures the value here, and not in
+ * each reporter. {@link Utils#toString(Object)} calls the {@code toString()} method of the value
+ * once. The other forms come from that text, not from the object. So with a stored snapshot, {@code
+ * toString()} runs once for each invocation, however many reports read the snapshot.
  *
- * <p>Nothing here guards the user's {@code toString()}: {@link Utils#toString(Object)} does, for
- * every caller rather than for this one, so a value that cannot render itself arrives here already
- * described by its identity. Both the moment this class renders at -- as the invocation starts --
- * and the moment a report falls back to rendering the values itself are covered by that, and both
- * answer the same string. A {@code toString()} that answers {@code null} rather than throwing is
- * not that case and is not guarded there; see {@link #plain()}.
+ * <p>{@code ParameterValueTest} checks that the console form matches {@link Utils#toString(Object,
+ * Class)}, and that the plain form matches {@link Utils#toString(Object)}.
+ *
+ * <p>This class does not guard the {@code toString()} method of the value. {@link
+ * Utils#toString(Object)} guards it, for each caller. So when {@code toString()} throws an
+ * exception, the value arrives here already described as {@link Object#toString()} describes it.
+ * This covers the capture when the invocation starts. It also covers a report that writes the
+ * values itself, later. Both give the same text. A {@code toString()} that returns {@code null} is
+ * a different case, and nothing guards it. See {@link #plain()}.
  */
 public final class ParameterValue {
 
-  /** The one an invocation was given nothing for, which carries no state of its own. */
+  /**
+   * The value for a parameter that got {@code null}. It has no state, so all such values share it.
+   */
   private static final ParameterValue ABSENT = new ParameterValue(true, null, "null");
 
   private final boolean isNull;
@@ -46,59 +52,68 @@ public final class ParameterValue {
   }
 
   /**
-   * @param parameter - One of the values an invocation ran with.
-   * @param parameterType - The type the method declares for it, which decides whether the console
-   *     form quotes it.
-   * @return - Every rendering of that value.
+   * Captures one value that an invocation ran with.
+   *
+   * @param parameter one of the values that the invocation ran with.
+   * @param parameterType the type that the method declares for the value. When it is {@code String}
+   *     and the value is not {@code null}, the console form puts the value in quotes.
+   * @return each form of the value.
    */
   public static ParameterValue of(@Nullable Object parameter, Class<?> parameterType) {
     if (parameter == null) {
       return ABSENT;
     }
     @Nullable String value = Utils.toString(parameter);
-    // Utils renders the object and then decorates the rendering. Handing it the rendering back
-    // rather than the object runs the second half only: a String renders as itself, so the user's
-    // toString() is not called again. An object with no rendering at all reads to Utils as an empty
-    // one, and passing "" is what keeps that.
+    // Utils turns the object into text, and then adds the console form, such as the quotes. Here
+    // it gets the text back, not the object. So only the second step runs. A String is its own
+    // text, so the toString() method of the value does not run again. When toString() returned
+    // null, Utils treats the text as empty. Passing "" keeps that result.
     return new ParameterValue(
         false, value, Utils.toString(value == null ? "" : value, parameterType));
   }
 
   /**
-   * Whether the invocation was given no value here, which the XML report states as an attribute.
+   * Returns whether the invocation got {@code null} for this parameter. The XML report states this
+   * with an attribute.
+   *
+   * @return {@code true} when the value is {@code null}.
    */
   public boolean isNull() {
     return isNull;
   }
 
   /**
-   * The value as the XML report writes it, with no console decoration: a {@code String} unquoted,
-   * an array by its contents. Meaningless when {@link #isNull()}, and itself {@code null} for the
-   * one value that has no rendering -- an object whose {@code toString()} answered {@code null},
-   * which the XML report has always written as the word.
+   * Returns the value as the XML report writes it, without the console form. A {@code String} has
+   * no quotes, and an array shows its contents.
+   *
+   * @return the text of the value. Do not use it when {@link #isNull()} is {@code true}. It is
+   *     {@code null} for an object whose {@code toString()} returned {@code null}. The XML report
+   *     writes the word {@code null} for that value.
    */
   public @Nullable String value() {
     return value;
   }
 
-  /** The value as {@code TextReporter} and {@code VerboseReporter} print it. */
+  /**
+   * Returns the value as {@code TextReporter} and {@code VerboseReporter} print it.
+   *
+   * @return the console form of the value.
+   */
   public String rendered() {
     return rendered;
   }
 
   /**
-   * The single rendering itself, before either report decorates it: exactly what {@link
-   * Utils#toString(Object)} answers for the value, including the word {@code null} for one the
-   * invocation was given nothing for.
+   * Returns the plain text of the value, before a report adds its own form. This is what {@link
+   * Utils#toString(Object)} returns for the value. For a {@code null} value, it is the word {@code
+   * null}. {@code EmailableReporter2} and the {@code jq} reports start from this form.
    *
-   * <p>This is the form every reporter called {@code Utils} for before there was anywhere to keep a
-   * rendering, and it is what the built-in HTML reports write.
+   * <p>{@link ParameterSnapshot#plainValues()} decides what a report writes when this method
+   * returns {@code null}. Use that method, unless you need the {@code null} itself.
    *
-   * <p>Itself {@code null} for the one value that has no rendering -- an object whose {@code
-   * toString()} answered {@code null} -- which is the same hole {@link Utils#toString(Object)} has,
-   * and is what pinning the two together preserves. What a report writes for such a value is
-   * decided once, in {@link ParameterSnapshot#plainValues()}; read that rather than this unless the
-   * hole is what you are after.
+   * @return the plain text. It is {@code null} for an object whose {@code toString()} returned
+   *     {@code null}. {@link Utils#toString(Object)} does the same, and a test checks that the two
+   *     agree.
    */
   public @Nullable String plain() {
     return isNull ? "null" : value;

@@ -7,23 +7,25 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a reporter needs to remember about the values an invocation ran with: their rendered form,
- * captured while the invocation was starting.
+ * The values that one invocation ran with, as text, for the reporters. {@link
+ * ParameterSnapshotRecorder} takes this text when the invocation starts. When there is no stored
+ * snapshot, {@link ParameterSnapshots#reportedParametersOf} makes one when a report reads it.
  *
- * <p>This is reporting state, not the arguments TestNG invoked the method with. It holds no
- * reference to the invocation objects, so nothing that happens afterwards -- a data provider
- * handing the same mutable row to every invocation, a test mutating what it was given -- can change
- * what a reporter later prints. Keeping the rendering rather than a copy of the object is
- * deliberate: it asks nothing of the user's type, where the historical {@code
- * LegacyParameterSnapshotter} needs it to honour {@link Cloneable}.
+ * <p>This is report data. It is not the arguments that TestNG passed to the method, and it holds no
+ * reference to them. So a later change to those objects does not change a snapshot that TestNG
+ * already took. For example, a data provider can give the same changeable row to each invocation,
+ * or a test can change a value that it gets. This class keeps the text and not a copy of the
+ * object, so it needs nothing from the type of the value. {@code LegacyParameterSnapshotter} keeps
+ * a copy, so it needs the type to implement {@link Cloneable}.
  *
- * <p>Built-in reports do not all write a value the same way, so what is held is a {@link
- * ParameterValue} rather than a string: one capture, from which the console and the XML forms are
- * each derived. The user's {@code toString()} still runs once per invocation, not once per report.
+ * <p>The built-in reports do not all write a value in the same way. So this class holds a {@link
+ * ParameterValue} for each value, not a string. The console form and the XML form both come from
+ * that one capture. So for the reports that read the stored snapshot, the {@code toString()} method
+ * of a value runs once for each invocation, not once for each report.
  *
- * <p>The price is that {@link Object#toString()} runs as the invocation starts rather than when the
- * report is written. See {@link org.testng.internal.Utils#toString(Object)} for what happens when
- * it throws.
+ * <p>The cost is that, for a stored snapshot, {@link Object#toString()} runs when the invocation
+ * starts, not when TestNG writes the report. {@link org.testng.internal.Utils#toString(Object)}
+ * says what happens when it throws an exception.
  */
 public final class ParameterSnapshot {
 
@@ -38,9 +40,14 @@ public final class ParameterSnapshot {
   }
 
   /**
-   * @param parameters - The values an invocation ran with.
-   * @param parameterTypes - The types the method declares, which decide how a value is rendered.
-   * @return - The rendering of those values, or {@code null} when there is nothing to report.
+   * Returns the text of the values that an invocation ran with.
+   *
+   * @param parameters the values that the invocation ran with.
+   * @param parameterTypes the types that the method declares. A type decides how TestNG writes the
+   *     value.
+   * @return the text of the values. Returns {@code null} when there are no values, or when either
+   *     array is {@code null}. When the two arrays differ in length, the snapshot holds only the
+   *     two counts. See {@link #hasCountMismatch()}.
    */
   public static @Nullable ParameterSnapshot of(
       Object @Nullable [] parameters, Class<?> @Nullable [] parameterTypes) {
@@ -48,8 +55,8 @@ public final class ParameterSnapshot {
       return null;
     }
     if (parameters.length != parameterTypes.length) {
-      // A data provider supplied the wrong number of values: there is no type to render each value
-      // against. A reporter has both counts and reports the mismatch instead.
+      // The data provider gave the wrong number of values, so some values have no type to write
+      // them with. The snapshot keeps both counts, and a reporter reports the difference instead.
       return new ParameterSnapshot(
           parameters.length, parameterTypes.length, Collections.emptyList());
     }
@@ -62,44 +69,62 @@ public final class ParameterSnapshot {
   }
 
   /**
-   * Whether the invocation received a different number of values than the method declares, which a
-   * reporter reports instead of the values -- there are none to report.
+   * Returns whether the invocation got a different number of values than the method declares. Then
+   * the snapshot holds no values, and a reporter reports the difference instead.
+   *
+   * @return {@code true} when the two counts differ.
    */
   public boolean hasCountMismatch() {
     return suppliedCount != expectedCount;
   }
 
+  /**
+   * Returns the number of values that the invocation got.
+   *
+   * @return the number of values.
+   */
   public int suppliedCount() {
     return suppliedCount;
   }
 
+  /**
+   * Returns the number of parameters that the method declares.
+   *
+   * @return the number of parameters.
+   */
   public int expectedCount() {
     return expectedCount;
   }
 
-  /** The values in invocation order. Empty when {@link #hasCountMismatch()}. */
+  /**
+   * Returns the values, in the order of the parameters.
+   *
+   * @return the values. The list is empty when {@link #hasCountMismatch()} is {@code true}.
+   */
   public List<ParameterValue> values() {
     return values;
   }
 
   /**
-   * The values as a console reporter prints them, in invocation order. Empty when {@link
-   * #hasCountMismatch()}.
+   * Returns the values as a console reporter prints them, in the order of the parameters.
+   *
+   * @return the values. The list is empty when {@link #hasCountMismatch()} is {@code true}.
    */
   public List<String> renderedValues() {
     return values.stream().map(ParameterValue::rendered).collect(Collectors.toList());
   }
 
   /**
-   * The values as the built-in HTML reports write them, in invocation order. Empty when {@link
-   * #hasCountMismatch()}.
+   * Returns the plain text of the values, in the order of the parameters. {@code
+   * EmailableReporter2} and the {@code jq} reports start from this text.
    *
-   * <p>{@link ParameterValue#plain()} keeps the one hole {@link
-   * org.testng.internal.Utils#toString(Object)} has -- an object whose {@code toString()} answered
-   * {@code null} -- so that the two can be pinned against each other. Answering what a report
-   * writes for such a value is this projection's job, and it is the word, which is what every
-   * built-in report has always shown for it. Deciding it here is what keeps the reports from each
-   * deciding it again.
+   * <p>{@link ParameterValue#plain()} returns {@code null} for an object whose {@code toString()}
+   * returned {@code null}. {@link org.testng.internal.Utils#toString(Object)} does the same, and a
+   * test checks that the two agree. This method decides what a report writes for such a value. It
+   * writes the word {@code null}. This method decides it once, so those reports do not each decide
+   * it again.
+   *
+   * @return the values. The list is empty when {@link #hasCountMismatch()} is {@code true}.
    */
   public List<String> plainValues() {
     return values.stream().map(value -> String.valueOf(value.plain())).collect(Collectors.toList());

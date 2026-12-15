@@ -5,52 +5,56 @@ import org.testng.IReporter;
 import org.testng.ISuite;
 
 /**
- * A built-in reporter that reads the reporting snapshots and has no invocation lifecycle to ask
- * from, so the run asks on its behalf.
+ * Marks a built-in reporter that reads the parameter snapshots but does not listen to the test
+ * lifecycle. Such a reporter cannot ask for the snapshots itself, so the run asks for it.
  *
- * <p>Which of the two routes a reporter takes follows from where it is registered, not from what it
- * reads:
+ * <p>How a reporter asks depends on how TestNG calls it, not on what it reads:
  *
  * <ul>
- *   <li>registered as an {@link IReporter} on the {@code TestNG} instance -- through {@code
- *       addReporter} or {@code addListener}, which is how every built-in report of {@code
- *       initializeDefaultListeners} arrives -- then it is only ever called once every suite has
- *       finished, and it says so here;
- *   <li>registered on a {@code TestRunner}, as {@code TextReporter} and {@code TestHTMLReporter}
- *       are, then it is told when a context starts and asks for itself with {@link
- *       ParameterSnapshots#requestCaptureFor}. Only it can: whether {@code TextReporter} reads
- *       anything depends on how verbose it was built to be.
+ *   <li>An {@link IReporter} that is registered on the {@code TestNG} instance runs only after all
+ *       the suites end. It asks by implementing this interface. {@code addReporter} and {@code
+ *       addListener} register a reporter in this way. {@code initializeDefaultListeners} registers
+ *       most built-in reports in this way.
+ *   <li>A reporter that listens to the test lifecycle, such as {@code TextReporter} or {@code
+ *       VerboseReporter}, learns when a context starts. It asks for itself there, with {@link
+ *       ParameterSnapshots#requestCaptureFor}. Only the reporter can decide this. For example,
+ *       {@code TextReporter} reads the snapshots only when its verbose level is high enough.
  * </ul>
  *
- * <p>Extending {@link IReporter} is what keeps that a rule rather than a convention: the scan below
- * only ever sees the run's reporters, so a class that is not one -- {@code XMLSuiteResultWriter},
- * {@code jq}'s {@code Model} and its panels are the ones to watch, since they hold the reads but
- * are not reporters -- could otherwise wear this and be quietly passed over, leaving its report to
- * fall back to {@link org.testng.ITestResult#getParameters()} with nothing to say it had. A read
- * that arrives this late is worse off than the fallback suggests: the request below is also what
- * tells the store to hold what the live reporters are finished with, so a reporter missing from
- * this scan reads a store that dropped exactly the results it came for -- every configuration
- * method that passed. {@code XMLReporter} and {@code Main} both need that, and a default run
- * registers both, so testing either one alone is what tells them apart.
+ * <p>This interface extends {@link IReporter}, so each class that implements it is a reporter. That
+ * matters because {@link #requestCaptureIfAnyReads} looks only at the reporters of the run. If a
+ * class that is not a reporter could implement this interface, the scan would not see it. {@code
+ * XMLSuiteResultWriter}, and the {@code Model} class and the panels of {@code jq}, need care. They
+ * read the snapshots, but they are not reporters.
  *
- * <p>Internal, and otherwise empty: implementing it is a statement about TestNG's own reporting,
- * not an extension point. A third party reporter that wants the snapshots implements {@link
- * org.testng.ITestListener} and asks, exactly as {@code TextReporter} does.
+ * <p>A reporter that the scan does not see falls back to {@link
+ * org.testng.ITestResult#getParameters()}, and nothing reports that. It also loses data. The
+ * request tells the store to keep the snapshots that the live reporters are done with. Without the
+ * request, the store can drop the snapshot of each configuration method that passed. It does so
+ * when a live reporter asked for the snapshots with {@link ParameterSnapshots#requestCapture()}. A
+ * reporter that reads at the end needs exactly those. {@code XMLReporter} and {@code Main} both
+ * need them. A default run registers both, so only a test that runs one of them alone shows whether
+ * that one asks.
+ *
+ * <p>This interface is internal, and it has no methods to implement. A class that implements it
+ * says something about the reporting of TestNG itself. It is not a place for other code to plug in.
+ * A reporter from another project that wants the snapshots implements {@link
+ * org.testng.ITestListener} and asks, as {@code TextReporter} does.
  */
 public interface ParameterSnapshotReader extends IReporter {
 
   /**
-   * Takes the run's snapshots if any of its reporters reads them.
+   * Asks each suite to take the snapshots and keep them for reporting, when one of the reporters
+   * implements this interface.
    *
-   * <p>Call it from the one point where every reporter of the run is known and none of its suites
-   * has started. Asking there rather than per invocation is what keeps the guarantee worth having:
-   * the request precedes the first invocation of the whole run, so a store cannot end up holding
-   * some of a suite's invocations and re-reading the rest. It also keeps the cost where it belongs
-   * -- a run whose reporters read no snapshot renders nothing, and rendering calls the user's
-   * {@code toString()} once per invocation.
+   * <p>Call it once, where TestNG knows each reporter of the run and no suite has started. Then the
+   * request comes before the first invocation of the run. So a store never holds the snapshots of
+   * only some of the invocations of a suite. A request for each invocation could not promise that.
+   * This also keeps the cost low. A run whose reporters read no snapshot takes no snapshot. Taking
+   * a snapshot calls the {@code toString()} method of each value once for each invocation.
    *
-   * @param reporters - The reporters the run will report through.
-   * @param suites - The suites about to run, none of which has started.
+   * @param reporters the reporters of the run.
+   * @param suites the suites that are about to run. None of them has started.
    */
   static void requestCaptureIfAnyReads(
       Collection<? extends IReporter> reporters, Collection<ISuite> suites) {

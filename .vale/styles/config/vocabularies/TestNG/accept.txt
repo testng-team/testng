@@ -290,6 +290,7 @@ listenerMethod
 loadability
 loadClasses
 localName
+logicalName
 lookups
 lowlink
 m_before
@@ -482,6 +483,7 @@ thisMethod
 threadCount
 threadFactory
 threadId
+threadNumber
 threadpool
 throwable
 throwables
