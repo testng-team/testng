@@ -124,12 +124,24 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 10
-      - name: Set up Java ${{ matrix.java_version }}, oracle
-        if: ${{ matrix.oracle_java_website != '' }}
-        uses: oracle-actions/setup-java@fff43251af9936a0e6a4d5d0946e14f1680e9b6b # v1.5.0
+      # Early-access JDKs are the Oracle OpenJDK builds from jdk.java.net. setup-java verifies
+      # their checksum and fails rather than fall back to another build. GA Oracle rows need no
+      # step of their own: the next one installs Oracle JDK with distribution 'oracle'.
+      - name: Set up Java ${{ matrix.ea_java_version }} (test), oracle-openjdk
+        id: ea_java
+        if: ${{ matrix.ea_java_version != '' }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          website: ${{ matrix.oracle_java_website }}
-          release: ${{ matrix.java_version }}
+          java-version: ${{ matrix.ea_java_version }}
+          distribution: oracle-openjdk
+      - name: Show the early-access test JDK
+        if: ${{ matrix.ea_java_version != '' }}
+        shell: bash
+        env:
+          EA_JAVA_HOME: ${{ steps.ea_java.outputs.path }}
+        run: |
+          "$EA_JAVA_HOME/bin/java" -XshowSettings:properties -version 2>&1 \
+            | grep -E '^ *(java\.(vendor|version|runtime\.version)|os\.arch) ='
       - name: Set up Java ${{ matrix.non_ea_java_version }} (test) and 25 (Gradle + build), ${{ matrix.java_distribution }}
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

@@ -126,9 +126,9 @@ include.forEach(v => {
   jvmArgs.push(`-Duser.language=${v.locale.language}`);
   v.java_vendor = v.java_distribution.vendor;
   v.java_distribution = v.java_distribution.value;
-  if (v.java_distribution === 'oracle') {
-    v.oracle_java_website = eaJava.includes(v.java_version) ? 'jdk.java.net' : 'oracle.com';
-  }
+  // An EA row installs its test JDK from Oracle OpenJDK (jdk.java.net) with the "<feature>-ea"
+  // syntax of setup-java. Gradle still selects it as vendor "oracle": its java.vendor is Oracle.
+  v.ea_java_version = eaJava.includes(v.java_version) ? `${v.java_version}-ea` : '';
   v.non_ea_java_version = eaJava.includes(v.java_version) ? '' : v.java_version;
   if (v.java_distribution !== 'semeru' && random() > 0.5) {
     // The following options randomize instruction selection in JIT compiler
