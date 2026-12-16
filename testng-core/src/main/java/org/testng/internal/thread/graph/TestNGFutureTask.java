@@ -10,7 +10,7 @@ import org.testng.thread.IWorker;
 /**
  * Runs a worker, and then passes the worker and an exception, if any, to a callback. The exception
  * is the one that {@link FutureTask#get()} throws, which wraps what the worker threw. When the task
- * is cancelled, it does not call the callback.
+ * is cancelled, it does not call the callback (GITHUB-3842).
  *
  * <p>The task is also a worker. It passes {@code getTasks}, {@code getTimeOut}, {@code getPriority}
  * and {@code compareTo} on to the worker that it runs.
@@ -49,7 +49,7 @@ public class TestNGFutureTask<T> extends FutureTask<IWorker<T>> implements IWork
       // the callback when the task ends, with or without an exception. Otherwise the orchestrator
       // never learns which graph nodes finished. See GITHUB-3238. A cancelled task is different.
       // Then get() throws CancellationException, which this method does not catch. So the
-      // callback does not run.
+      // callback does not run (GITHUB-3842).
       super.get();
     } catch (InterruptedException | ExecutionException e) {
       throwable = e;

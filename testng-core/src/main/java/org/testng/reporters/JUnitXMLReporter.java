@@ -302,9 +302,9 @@ public class JUnitXMLReporter implements IResultListener2 {
    * the same key. The first time for a key, the file name is the test name. After that, a number
    * from {@code m_fileNameIncrementer} follows the test name.
    *
-   * <p>The names are not always unique. When two reports get the same name, the later report
-   * replaces the earlier one. For example, the second report of a test named {@code T} can get the
-   * name {@code T0}, which is also the name of the report of a test named {@code T0}. A new
+   * <p>The names are not always unique (GITHUB-3841). When two reports get the same name, the later
+   * report replaces the earlier one. For example, the second report of a test named {@code T} can
+   * get the name {@code T0}, which is also the name of the report of a test named {@code T0}. A new
    * instance of this listener starts the names again, so its reports can replace those of an
    * earlier run.
    *
