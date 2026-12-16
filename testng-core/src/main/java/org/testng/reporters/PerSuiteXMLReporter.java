@@ -30,7 +30,7 @@ public class PerSuiteXMLReporter extends AbstractXmlReporter {
       Properties p = writeSummaryCount(count);
       rootBuffer.push(XMLReporterConfig.TAG_TESTNG_RESULTS, p);
       writeReporterOutput(rootBuffer, getOutput(s));
-      writeSuite(rootBuffer, s);
+      writeSuite(rootBuffer, s, /* perSuite= */ true);
       rootBuffer.pop();
       String dir =
           ReportPathResolver.directory(getConfig().getOutputDirectory(), s.getName()).toString();
