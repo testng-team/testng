@@ -13,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IDynamicGraph;
 import org.testng.internal.AutoCloseableLock;
 import org.testng.internal.RuntimeBehavior;
-import org.testng.log4testng.Logger;
 import org.testng.thread.IThreadWorkerFactory;
 import org.testng.thread.IWorker;
 
@@ -42,6 +41,7 @@ public class GraphOrchestrator<T> {
   private final boolean shutdownExecutorOnFinish;
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
+  private boolean graphCompleted;
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -116,12 +116,12 @@ public class GraphOrchestrator<T> {
   }
 
   /**
-   * Returns the exceptions that ended a worker, in the order in which the orchestrator got them.
-   * {@link TestNGFutureTask} gives each one as the exception that wraps what the worker threw. The
-   * orchestrator sets the status of the nodes of such a worker as for any other worker. Without
-   * that, the graph never finishes and the run hangs. See GITHUB-3238. So when the graph finishes,
-   * only this list shows that a worker failed. The caller can report the exceptions from it. See
-   * GITHUB-3243.
+   * Returns the exceptions that ended a worker or rejected its submission, in the order in which
+   * the orchestrator got them. {@link TestNGFutureTask} gives each one as the exception that wraps
+   * what the worker threw. The orchestrator sets the status of the nodes of such a worker as for
+   * any other worker. Without that, the graph never finishes and the run hangs. See GITHUB-3238. So
+   * when the graph finishes, only this list shows that a worker failed. The caller can report the
+   * exceptions from it. See GITHUB-3243.
    *
    * @return a copy of the list that does not change. It is empty when no worker failed.
    */
@@ -132,19 +132,34 @@ public class GraphOrchestrator<T> {
   }
 
   private void runNodes(List<T> freeNodes) {
-    List<IWorker<T>> workers = factory.createWorkers(freeNodes);
-    mapNodeToWorker(workers, freeNodes);
+    List<T> nodes = freeNodes;
+    while (!nodes.isEmpty()) {
+      List<IWorker<T>> workers = factory.createWorkers(nodes);
+      mapNodeToWorker(workers, nodes);
 
-    for (IWorker<T> worker : workers) {
-      mapNodeToParent(freeNodes);
-      setStatus(worker, IDynamicGraph.Status.RUNNING);
-      try {
-        TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
-        service.execute(task);
-      } catch (Exception ex) {
-        Logger.getLogger(GraphOrchestrator.class).error(ex.getMessage(), ex);
+      boolean rejected = false;
+      for (IWorker<T> worker : workers) {
+        mapNodeToParent(nodes);
+        setStatus(worker, IDynamicGraph.Status.RUNNING);
+        try {
+          TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
+          service.execute(task);
+        } catch (RuntimeException ex) {
+          failures.add(ex);
+          setStatus(worker, IDynamicGraph.Status.FINISHED);
+          rejected = true;
+        }
       }
+      if (!rejected) {
+        break;
+      }
+      nodes = graph.getFreeNodes();
+      if (comparator != null) {
+        nodes.sort(comparator);
+      }
+      handleThreadAffinity(nodes);
     }
+    finishIfComplete();
   }
 
   private void mapNodeToParent(List<T> freeNodes) {
@@ -165,19 +180,25 @@ public class GraphOrchestrator<T> {
       // Do this in each case, on purpose. Set the status of the nodes of a worker that threw too.
       // Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
       setStatus(r, computeStatus(r));
-      if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
-        if (shutdownExecutorOnFinish) {
-          service.shutdown();
-        }
-        completed.countDown();
-      } else {
-        List<T> freeNodes = graph.getFreeNodes();
-        if (comparator != null) {
-          freeNodes.sort(comparator);
-        }
-        handleThreadAffinity(freeNodes);
-        runNodes(freeNodes);
+      List<T> freeNodes = graph.getFreeNodes();
+      if (comparator != null) {
+        freeNodes.sort(comparator);
       }
+      handleThreadAffinity(freeNodes);
+      runNodes(freeNodes);
+    }
+  }
+
+  private void finishIfComplete() {
+    if (graphCompleted || graph.getNodeCount() == 0) {
+      return;
+    }
+    if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
+      graphCompleted = true;
+      if (shutdownExecutorOnFinish) {
+        service.shutdown();
+      }
+      completed.countDown();
     }
   }
 

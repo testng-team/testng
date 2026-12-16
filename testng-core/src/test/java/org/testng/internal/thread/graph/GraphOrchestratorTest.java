@@ -3,10 +3,13 @@ package org.testng.internal.thread.graph;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.IDynamicGraph;
 import org.testng.annotations.Test;
 import org.testng.internal.DynamicGraph;
@@ -68,6 +71,78 @@ public class GraphOrchestratorTest {
 
     assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
     assertThat(orchestrator.getFailures()).isEmpty();
+  }
+
+  @Test
+  public void aRejectedWorkerFinishesItsNodesAndCompletesTheGraph() throws InterruptedException {
+    RejectingExecutorService service = new RejectingExecutorService();
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("b");
+    graph.addEdge(0, "b", "a");
+
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service, freeNodes -> List.of(new SampleWorker(freeNodes, () -> {})), graph, null);
+    orchestrator.run();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS))
+        .withFailMessage("a rejected worker must not stop the graph from finishing")
+        .isTrue();
+    assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED))
+        .withFailMessage("the nodes of a rejected worker must be marked finished")
+        .isEqualTo(2);
+    assertThat(orchestrator.getFailures())
+        .hasSize(2)
+        .allSatisfy(failure -> assertThat(failure).isInstanceOf(RejectedExecutionException.class));
+    assertThat(service.executions()).isEqualTo(2);
+    assertThat(service.shutdowns()).isEqualTo(1);
+  }
+
+  private static class RejectingExecutorService extends AbstractExecutorService {
+
+    private final AtomicInteger executions = new AtomicInteger();
+    private final AtomicInteger shutdowns = new AtomicInteger();
+
+    int executions() {
+      return executions.get();
+    }
+
+    int shutdowns() {
+      return shutdowns.get();
+    }
+
+    @Override
+    public void execute(Runnable command) {
+      executions.incrementAndGet();
+      throw new RejectedExecutionException("rejected on purpose");
+    }
+
+    @Override
+    public void shutdown() {
+      shutdowns.incrementAndGet();
+    }
+
+    @Override
+    public List<Runnable> shutdownNow() {
+      shutdown();
+      return List.of();
+    }
+
+    @Override
+    public boolean isShutdown() {
+      return shutdowns.get() > 0;
+    }
+
+    @Override
+    public boolean isTerminated() {
+      return isShutdown();
+    }
+
+    @Override
+    public boolean awaitTermination(long timeout, TimeUnit unit) {
+      return isTerminated();
+    }
   }
 
   private static class SampleWorker implements IWorker<String> {
