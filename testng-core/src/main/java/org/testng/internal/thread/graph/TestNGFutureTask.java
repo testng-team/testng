@@ -1,6 +1,7 @@
 package org.testng.internal.thread.graph;
 
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.function.BiConsumer;
@@ -29,9 +30,11 @@ public class TestNGFutureTask<T> extends FutureTask<IWorker<T>> implements IWork
     try {
       // get() is called only to detect exceptional completion; the result is always the worker
       // itself (see super(worker, worker) above). The worker must reach the callback either way,
-      // or the orchestrator never learns which graph nodes finished. See GITHUB-3238.
+      // or the orchestrator never learns which graph nodes finished. See GITHUB-3238. A cancelled
+      // task makes get() throw CancellationException; it must reach the callback the same way,
+      // or cancel() throws and the graph never finishes. See GITHUB-3842.
       super.get();
-    } catch (InterruptedException | ExecutionException e) {
+    } catch (CancellationException | InterruptedException | ExecutionException e) {
       throwable = e;
     }
     callback.accept(worker, throwable);
