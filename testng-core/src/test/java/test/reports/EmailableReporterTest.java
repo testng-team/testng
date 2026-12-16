@@ -1,18 +1,34 @@
 package test.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.testng.IReporter;
+import org.testng.IResultMap;
+import org.testng.ISuite;
+import org.testng.ISuiteResult;
+import org.testng.ITestContext;
 import org.testng.ITestNGListener;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.EmailableReporter2;
+import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlSuite.ParallelMode;
 import test.SimpleBaseTest;
 import test.name.BlankNameSample;
 import test.name.ITestSample;
@@ -134,6 +150,127 @@ public class EmailableReporterTest extends SimpleBaseTest {
         .contains("BlankNameSample#test")
         .doesNotContain("BlankNameSample#test ()")
         .doesNotContain(">()</a>");
+  }
+
+  private static final Pattern TOTAL_TIME =
+      Pattern.compile(
+          "<tr><th>Total</th>.*<th class=\"num\">([^<]*)</th><th colspan=\"2\"></th></tr>");
+
+  @Test
+  public void emailableReportTotalDurationForParallelTestsIsElapsedInterval() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-interval");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests(
+                "parallel",
+                ParallelMode.TESTS,
+                context("first", 0, 1_000),
+                context("second", 500, 3_000))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(3_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationCoversSeveralParallelWaves() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-waves");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests(
+                "parallel",
+                ParallelMode.TESTS,
+                context("first", 0, 3_000),
+                context("second", 0, 3_000),
+                context("third", 3_000, 6_000))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(6_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationAddsSequentialSuiteToParallelElapsed()
+      throws IOException {
+    File output = createDirInTempDir("emailable-mixed-duration");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests(
+                "parallel",
+                ParallelMode.TESTS,
+                context("first", 0, 1_000),
+                context("second", 500, 3_000)),
+            suiteWithTests("sequential", ParallelMode.NONE, context("third", 10_000, 12_000))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(5_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationIgnoresEmptyParallelSuite() throws IOException {
+    File output = createDirInTempDir("emailable-parallel-empty");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    reporter.generateReport(
+        Collections.emptyList(),
+        List.of(
+            suiteWithTests("empty", ParallelMode.TESTS),
+            suiteWithTests(
+                "sequential",
+                ParallelMode.NONE,
+                context("first", 0, 1_000),
+                context("second", 2_000, 3_500))),
+        output.getAbsolutePath());
+
+    assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(2_500));
+  }
+
+  private static String totalTime(EmailableReporter2 reporter, File output) throws IOException {
+    String html = Files.readString(new File(output, reporter.getFileName()).toPath());
+    Matcher matcher = TOTAL_TIME.matcher(html);
+    assertThat(matcher.find()).isTrue();
+    return matcher.group(1);
+  }
+
+  private static String formatDuration(long duration) {
+    return NumberFormat.getNumberInstance().format(duration);
+  }
+
+  private static ITestContext context(String name, long startMillis, long endMillis) {
+    ITestContext context = mock(ITestContext.class);
+    IResultMap emptyResults = mock(IResultMap.class);
+    when(emptyResults.getAllResults()).thenReturn(Collections.emptySet());
+    when(context.getName()).thenReturn(name);
+    when(context.getStartInstant()).thenReturn(Instant.EPOCH.plusMillis(startMillis));
+    when(context.getEndInstant()).thenReturn(Instant.EPOCH.plusMillis(endMillis));
+    when(context.getPassedTests()).thenReturn(emptyResults);
+    when(context.getFailedTests()).thenReturn(emptyResults);
+    when(context.getSkippedTests()).thenReturn(emptyResults);
+    when(context.getSkippedConfigurations()).thenReturn(emptyResults);
+    when(context.getFailedConfigurations()).thenReturn(emptyResults);
+    when(context.getIncludedGroups()).thenReturn(new String[0]);
+    when(context.getExcludedGroups()).thenReturn(new String[0]);
+    return context;
+  }
+
+  private static ISuite suiteWithTests(String name, ParallelMode mode, ITestContext... contexts) {
+    XmlSuite xmlSuite = new XmlSuite();
+    xmlSuite.setName(name);
+    xmlSuite.setParallel(mode);
+    ISuite suite = mock(ISuite.class);
+    when(suite.getName()).thenReturn(name);
+    when(suite.getXmlSuite()).thenReturn(xmlSuite);
+    Map<String, ISuiteResult> results = new LinkedHashMap<>();
+    for (int i = 0; i < contexts.length; i++) {
+      ISuiteResult suiteResult = mock(ISuiteResult.class);
+      when(suiteResult.getTestContext()).thenReturn(contexts[i]);
+      results.put("test" + i, suiteResult);
+    }
+    when(suite.getResults()).thenReturn(results);
+    return suite;
   }
 
   private static void runTest(Class<?>... classes) {
