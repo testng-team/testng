@@ -551,6 +551,11 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     ExecutionOutcome outcome =
         ThreadUtil.executeAndWaitForOutcome(
             configuration, "tests", tasks, xmlSuite.getThreadCount(), timeOut);
+    // After an interruption, a cancelled worker can still end normally before its state is read.
+    // The interruption fails the run whatever the states say.
+    if (outcome.getInterruption() != null && exitCodeListener instanceof ExitCodeListener) {
+      ((ExitCodeListener) exitCodeListener).recordAbnormalStop();
+    }
     // A listener that throws does not stop the other <test> tags from getting their results.
     RuntimeException listenerFailure = null;
     for (int i = 0; i < testRunners.size(); i++) {

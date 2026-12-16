@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -290,6 +293,52 @@ public class Issue3789Test extends SimpleBaseTest {
     testng.run();
 
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
+  @Test(description = "GITHUB-3789")
+  public void anInterruptAfterEveryWorkerEndedStillFailsTheRun() throws Exception {
+    XmlSuite suite = createXmlSuite("issue3789-late-interrupt");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, "first", TwoMethodsSample.class);
+    createXmlTest(suite, "second", TwoMethodsSample.class);
+    TestNG testng = create(suite);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    testng.addListener((ITestNGListener) tla);
+    // The interrupt comes when each worker has already ended normally: the race at its worst.
+    // Only the first pool, the one of the <test> tags, is interrupted.
+    AtomicBoolean interrupted = new AtomicBoolean();
+    testng.setExecutorServiceFactory(
+        (core, max, keepAlive, unit, queue, threadFactory) ->
+            new ThreadPoolExecutor(core, max, keepAlive, unit, queue, threadFactory) {
+              @Override
+              public <T> List<Future<T>> invokeAll(
+                  Collection<? extends Callable<T>> tasks, long timeout, TimeUnit timeUnit)
+                  throws InterruptedException {
+                List<Future<T>> futures = super.invokeAll(tasks, timeout, timeUnit);
+                if (interrupted.compareAndSet(false, true)) {
+                  throw new InterruptedException("interrupted after the last worker");
+                }
+                return futures;
+              }
+            });
+    AtomicBoolean interruptedAfterRun = new AtomicBoolean();
+    Thread runner =
+        new Thread(
+            () -> {
+              testng.run();
+              interruptedAfterRun.set(Thread.currentThread().isInterrupted());
+            },
+            "issue3789-late-interrupt");
+    runner.start();
+    runner.join(10_000);
+    assertThat(runner.isAlive()).isFalse();
+
+    assertThat(tla.getPassedTests()).hasSize(4);
+    assertThat(interruptedAfterRun.get()).as("the run keeps the interrupt status").isTrue();
+    assertThat(ExitCode.hasFailure(testng.getStatus()))
+        .as("an interrupted run fails, even when every worker ended normally")
+        .isTrue();
   }
 
   private Run runGoodAndBad(String timeOut, ITestNGListener... extraListeners) {

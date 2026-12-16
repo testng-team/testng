@@ -12,7 +12,6 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import org.jspecify.annotations.Nullable;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.Utils;
 import org.testng.log4testng.Logger;
@@ -90,15 +89,24 @@ public class ThreadUtil {
             return null;
           });
     }
-    return invokeAll(configuration, name, callables, threadPoolSize, timeout, new ArrayList<>())
-        == null;
+    try {
+      invokeAll(configuration, name, callables, threadPoolSize, timeout);
+      return true;
+    } catch (InterruptedException handled) {
+      Logger.getLogger(ThreadUtil.class).error(handled.getMessage(), handled);
+      Thread.currentThread().interrupt();
+      return false;
+    }
   }
 
   /**
    * Runs the tasks in parallel, as {@link #executeAndWait} does, and tells how each one ended.
    *
    * @param timeout the time to wait for the tasks, in milliseconds. 0 means no limit.
-   * @return how each task ended, and the interruption of the wait, if any.
+   * @return how each task ended, and the interruption of the wait, if any. After an interruption,
+   *     the state of each task is the one seen when this method reads it, not at the cancellation:
+   *     a cancelled task can still end normally in between. The caller must treat the interruption
+   *     itself as a failure.
    */
   public static ExecutionOutcome executeAndWaitForOutcome(
       IConfiguration configuration,
@@ -125,20 +133,23 @@ public class ThreadUtil {
             return null;
           });
     }
-    List<Future<Object>> futures = new ArrayList<>(tasks.size());
-    InterruptedException interruption =
-        invokeAll(configuration, name, callables, threadPoolSize, timeout, futures);
     List<ExecutionOutcome.Task> outcomes = new ArrayList<>(tasks.size());
-    for (int i = 0; i < tasks.size(); i++) {
-      if (interruption == null) {
-        // The futures tell what the JDK saw at the deadline. A task that ends late stays cancelled.
-        outcomes.add(outcomeOf(futures.get(i)));
-      } else {
+    try {
+      // The futures tell what the JDK saw at the deadline. A task that ends late stays cancelled.
+      for (Future<Object> future :
+          invokeAll(configuration, name, callables, threadPoolSize, timeout)) {
+        outcomes.add(outcomeOf(future));
+      }
+      return new ExecutionOutcome(outcomes, null);
+    } catch (InterruptedException interruption) {
+      Logger.getLogger(ThreadUtil.class).error(interruption.getMessage(), interruption);
+      Thread.currentThread().interrupt();
+      for (int i = 0; i < tasks.size(); i++) {
         ended.compareAndSet(i, null, CANCELLED);
         outcomes.add(ended.get(i));
       }
+      return new ExecutionOutcome(outcomes, interruption);
     }
-    return new ExecutionOutcome(outcomes, interruption);
   }
 
   private static final ExecutionOutcome.Task COMPLETED =
@@ -171,17 +182,16 @@ public class ThreadUtil {
    * Runs the callables with {@link ExecutorService#invokeAll}, which cancels the tasks that did not
    * end when the time-out runs out, when the wait is interrupted, or when a submission fails.
    *
-   * @param futures receives the futures of {@code invokeAll}, when the wait is not interrupted.
-   * @return the exception that interrupted the wait, or {@code null}. The interrupt status of the
-   *     current thread stays set.
+   * @return the futures of {@code invokeAll}, each one done.
+   * @throws InterruptedException when the wait is interrupted.
    */
-  private static @Nullable InterruptedException invokeAll(
+  private static List<Future<Object>> invokeAll(
       IConfiguration configuration,
       String name,
       List<Callable<Object>> callables,
       int threadPoolSize,
-      long timeout,
-      List<Future<Object>> futures) {
+      long timeout)
+      throws InterruptedException {
     Utils.log(
         "ThreadUtil",
         2,
@@ -204,15 +214,9 @@ public class ThreadUtil {
                 new TestNGThreadFactory(name));
     try {
       if (timeout != 0) {
-        futures.addAll(pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS));
-      } else {
-        futures.addAll(pooledExecutor.invokeAll(callables));
+        return pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS);
       }
-      return null;
-    } catch (InterruptedException handled) {
-      Logger.getLogger(ThreadUtil.class).error(handled.getMessage(), handled);
-      Thread.currentThread().interrupt();
-      return handled;
+      return pooledExecutor.invokeAll(callables);
     } finally {
       pooledExecutor.shutdown();
     }
