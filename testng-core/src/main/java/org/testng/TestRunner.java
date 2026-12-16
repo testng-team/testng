@@ -579,15 +579,21 @@ public class TestRunner
       // created the instances that run, so it is not left out, although the run can have left
       // the other test methods of that class out. An inherited factory declares on its
       // superclass, but the subclass that inherits it owns the factory that ran, and carries the
-      // listeners that say it is part of the run, so both classes stay in the run.
+      // listeners that say it is part of the run, so both classes stay in the run. The chain of
+      // the factories that produced the instances stays with them, so a class whose factory
+      // produced only the class that declares the next factory of the chain stays in the run
+      // as well: its factory produced the run that its chain reaches.
       method
           .getFactoryInstance()
           .map(IFactoryInstance::getFactory)
           .ifPresent(
               factory -> {
-                classes.add(factory.getDeclaringClass());
-                if (factory instanceof FactoryDescriptor) {
-                  classes.add(((FactoryDescriptor) factory).getOwnerClass());
+                IFactory current = factory;
+                while (current instanceof FactoryDescriptor) {
+                  FactoryDescriptor descriptor = (FactoryDescriptor) current;
+                  classes.add(descriptor.getDeclaringClass());
+                  classes.add(descriptor.getOwnerClass());
+                  current = descriptor.getParent();
                 }
               });
     }

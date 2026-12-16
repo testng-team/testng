@@ -15,6 +15,7 @@ import org.testng.DataProviderHolder;
 import org.testng.IDataProviderInterceptor;
 import org.testng.IDataProviderListener;
 import org.testng.IFactory;
+import org.testng.IFactoryInstance;
 import org.testng.IInstanceInfo;
 import org.testng.ITestContext;
 import org.testng.ITestMethodFinder;
@@ -247,7 +248,20 @@ public class FactoryMethod extends BaseTestMethod {
           Objects.requireNonNull(factoryAnnotation, "no @Factory annotation on a factory method")
               .getIndices();
       int position = 0;
-      IFactory factory = new FactoryDescriptor(getConstructorOrMethod(), m_lazy, ownerClass);
+      // The factory that produced the instance that this factory runs on hands its own
+      // descriptor over: the instances that this call creates carry the chain of their
+      // factories, so the class that owns each factory of the chain stays with the run that
+      // runs one of the instances.
+      FactoryDescriptor parent = null;
+      IParameterInfo instanceInfo = getFactoryParameterInfo();
+      if (instanceInfo != null) {
+        IFactoryInstance parentInstance = instanceInfo.getFactoryInstance();
+        if (parentInstance != null && parentInstance.getFactory() instanceof FactoryDescriptor) {
+          parent = (FactoryDescriptor) parentInstance.getFactory();
+        }
+      }
+      IFactory factory =
+          new FactoryDescriptor(getConstructorOrMethod(), m_lazy, ownerClass, parent);
       for (Object @Nullable [] parameters :
           CollectionUtils.asIterable(parameterHolder.parameters)) {
         if (parameters == null) {
