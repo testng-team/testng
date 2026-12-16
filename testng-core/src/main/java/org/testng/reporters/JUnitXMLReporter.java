@@ -298,10 +298,15 @@ public class JUnitXMLReporter implements IResultListener2 {
 
   /**
    * Returns the file name of the report of a test, without the extension. The key is the suite name
-   * joined to the test name. The first time for a key, the file name is the test name. After that,
-   * a number from {@code m_fileNameIncrementer} follows the test name. So a second report for the
-   * same test does not replace the first one. A new instance of this listener starts the names
-   * again, so its reports replace those of an earlier run.
+   * joined to the test name, with nothing between them. So two different pairs of names can give
+   * the same key. The first time for a key, the file name is the test name. After that, a number
+   * from {@code m_fileNameIncrementer} follows the test name.
+   *
+   * <p>The names are not always unique. When two reports get the same name, the later report
+   * replaces the earlier one. For example, the second report of a test named {@code T} can get the
+   * name {@code T0}, which is also the name of the report of a test named {@code T0}. A new
+   * instance of this listener starts the names again, so its reports can replace those of an
+   * earlier run.
    *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.

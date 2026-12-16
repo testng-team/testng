@@ -20,6 +20,10 @@ import org.testng.xml.XmlSuite;
  * {@code <reporter-output>} element holds the {@link org.testng.Reporter} output of the passed and
  * failed tests and configuration methods of the suite, and of the tests that failed within the
  * success percentage.
+ *
+ * <p>At a file fragmentation level of {@link XMLReporterConfig#FF_LEVEL_SUITE} or {@link
+ * XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, the report holds no test results (GITHUB-3828). See
+ * {@link AbstractXmlReporter}.
  */
 public class PerSuiteXMLReporter extends AbstractXmlReporter {
 

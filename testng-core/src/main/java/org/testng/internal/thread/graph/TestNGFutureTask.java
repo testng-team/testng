@@ -46,8 +46,10 @@ public class TestNGFutureTask<T> extends FutureTask<IWorker<T>> implements IWork
     try {
       // Call get() only to find out whether the task ended with an exception. The result is
       // always the worker itself, because of super(worker, worker) above. The worker must reach
-      // the callback in each case. Otherwise the orchestrator never learns which graph nodes
-      // finished. See GITHUB-3238.
+      // the callback when the task ends, with or without an exception. Otherwise the orchestrator
+      // never learns which graph nodes finished. See GITHUB-3238. A cancelled task is different.
+      // Then get() throws CancellationException, which this method does not catch. So the
+      // callback does not run.
       super.get();
     } catch (InterruptedException | ExecutionException e) {
       throwable = e;

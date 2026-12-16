@@ -28,7 +28,11 @@ import org.testng.util.TimeUtils;
  * The code that {@link XMLReporter} and {@link PerSuiteXMLReporter} share. {@link XMLReporter}
  * writes one report for the run, and {@link PerSuiteXMLReporter} writes one report for each suite.
  * For {@link XMLReporter}, the file fragmentation level of the configuration decides whether a
- * suite goes into the main report or into a file of its own. See {@link #writeSuite}.
+ * suite goes into the main report or into a file of its own. See {@link #writeSuite}. {@link
+ * PerSuiteXMLReporter} uses the same code, but at {@link XMLReporterConfig#FF_LEVEL_SUITE} and
+ * {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT} its main report replaces the file of the suite.
+ * So the report holds no test results, only a {@code <suite>} element that points to the report
+ * itself (GITHUB-3828).
  *
  * <p>This class implements {@link ParameterSnapshotReader}. So the run asks TestNG to store and
  * keep the parameter snapshots for both XML reporters, and for each subclass of this class. An XML

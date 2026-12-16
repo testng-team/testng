@@ -26,7 +26,9 @@ import org.testng.thread.IWorker;
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
- * service.
+ * service. TestNG itself does not pass a graph with no nodes. {@code TestRunner} starts no
+ * orchestrator for a {@code <test>} whose graph has no nodes. {@code TestNG} stops before it builds
+ * the graph of the suites when there is no suite, and that graph has a node for each suite.
  *
  * @param <T> the type of the nodes.
  */

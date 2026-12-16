@@ -275,9 +275,8 @@ public class JUnitReportReporter implements IReporter {
    * configuration method once. Then it removes the counted results from the list, so that the next
    * test of the instance does not count them again.
    *
-   * <p>So the time can come from a run of a configuration method other than the one just before the
-   * test. The runs of one configuration method usually take about the same time, so this does not
-   * matter much.
+   * <p>So the time is an approximation. It can come from a run of a configuration method other than
+   * the one just before the test.
    */
   private long getNextConfiguration(
       ListMultiMap<Object, ITestResult> configurations, ITestResult tr) {
