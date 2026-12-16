@@ -20,7 +20,6 @@ import org.testng.internal.reporters.ParameterSnapshotRecorder;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.internal.thread.ExecutionOutcome;
-import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.log4testng.Logger;
 import org.testng.reporters.JUnitXMLReporter;
@@ -558,7 +557,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
       try {
         recordUnfinishedParallelTest(testRunners.get(i), outcome, outcome.getTask(i), timeOut);
       } catch (RuntimeException e) {
-        listenerFailure = addFailure(listenerFailure, e);
+        listenerFailure = TestRunner.withSuppressed(listenerFailure, e);
       }
     }
     if (listenerFailure != null) {
@@ -566,86 +565,32 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     }
   }
 
-  // A listener can throw the same exception object twice, and a Throwable cannot suppress itself.
-  @SuppressWarnings("ReferenceEquality")
-  private static RuntimeException addFailure(
-      @Nullable RuntimeException first, RuntimeException next) {
-    if (first == null) {
-      return next;
-    }
-    if (first != next) {
-      first.addSuppressed(next);
-    }
-    return first;
-  }
-
   /**
-   * Records the result of a {@code <test>} whose worker did not end normally.
+   * Records a {@code <test>} whose worker did not end normally, and fails the run.
    *
-   * <ul>
-   *   <li>A worker that ended normally already stored its result. This method does nothing.
-   *   <li>A worker that ended on an exception, for example from a listener: each invocation with no
-   *       result gets a skip, with that exception as its cause. The run then fails.
-   *   <li>A worker that the suite time-out stopped: a running invocation gets a failure with a
-   *       {@link ThreadTimeoutException}. An invocation that did not start gets a skip.
-   *   <li>A worker that was still running when someone interrupted the wait: each invocation with
-   *       no result gets a skip, with the {@link InterruptedException} as its cause.
-   * </ul>
-   *
-   * <p>Then this method stores the {@code <test>}, so that the reports and the exit code see it.
-   * The results of the {@code <test>} freeze, so a worker that ends late cannot add a second
-   * result. Its code can still run: a method that ignores interruption keeps its thread.
-   *
-   * <p>Last, the test listeners get each new result. A listener that throws does not stop the other
-   * results. This method throws the first exception of a listener after all the results.
+   * <p>The invocations with no result get a skip with the exception of the worker or the
+   * interruption of the wait as the cause. When the time-out ran out, they get a time-out result.
    */
   private void recordUnfinishedParallelTest(
       TestRunner tr, ExecutionOutcome outcome, ExecutionOutcome.Task task, long timeOut) {
-    List<ITestResult> created;
-    boolean failed = false;
-    switch (task.getState()) {
-      case COMPLETED:
-        return;
-      case FAILED:
-        Throwable cause = Objects.requireNonNull(task.getCause(), "a failed task has a cause");
-        LOGGER.error("The <test> " + tr.getName() + " ended on an exception", cause);
-        created = tr.addSkipsForUnfinishedInvocations(cause);
-        failed = true;
-        break;
-      default:
-        InterruptedException interruption = outcome.getInterruption();
-        if (interruption != null) {
-          created = tr.addSkipsForUnfinishedInvocations(interruption);
-        } else {
-          created = tr.addTimeoutResultsForUnfinishedInvocations(timeOut);
-        }
-        break;
+    if (task.getState() == ExecutionOutcome.State.COMPLETED) {
+      return;
     }
-    // A <test> that stopped before its end fails the run, even when every new result is a skip.
-    if ((failed || !created.isEmpty()) && exitCodeListener instanceof ExitCodeListener) {
+    if (exitCodeListener instanceof ExitCodeListener) {
       ((ExitCodeListener) exitCodeListener).recordAbnormalStop();
     }
     ISuiteResult sr = new SuiteResult(xmlSuite, tr);
     try (AutoCloseableLock ignore = suiteResultsLock.lock()) {
       suiteResults.putIfAbsent(tr.getName(), sr);
     }
-    List<ITestListener> listeners =
-        ListenerOrderDeterminer.reversedOrder(
-            tr.getTestListeners(), configuration.getListenerComparator());
-    RuntimeException listenerFailure = null;
-    for (ITestResult result : created) {
-      try {
-        TestListenerHelper.runTestListeners(result, listeners);
-      } catch (RuntimeException e) {
-        listenerFailure = addFailure(listenerFailure, e);
-      }
-      TestListenerHelper.runTestListeners(
-          result, Collections.singletonList(tr.getExitCodeListener()));
-      // A listener can change the status. The result then moves to the map of its new status.
-      tr.classifyAdmittedResult(result);
-    }
-    if (listenerFailure != null) {
-      throw listenerFailure;
+    Throwable cause = task.getCause();
+    if (cause != null) {
+      LOGGER.error("The <test> " + tr.getName() + " ended on an exception", cause);
+      tr.addSkipsForUnfinishedInvocations(cause);
+    } else if (outcome.getInterruption() != null) {
+      tr.addSkipsForUnfinishedInvocations(outcome.getInterruption());
+    } else {
+      tr.addTimeoutResultsForUnfinishedInvocations(timeOut);
     }
   }
 

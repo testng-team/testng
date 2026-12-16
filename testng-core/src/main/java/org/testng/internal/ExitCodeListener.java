@@ -26,6 +26,7 @@ import org.testng.xml.XmlSuite;
  */
 public class ExitCodeListener implements ITestListener, IReporter, IExecutionListener {
   private volatile boolean hasTests = false;
+  private volatile boolean abnormalStop = false;
   private final ExitCode status = new ExitCode();
   private boolean hasPassedTests = false;
   private boolean failIfAllTestsSkipped = false;
@@ -51,19 +52,17 @@ public class ExitCodeListener implements ITestListener, IReporter, IExecutionLis
   }
 
   /**
-   * Tells if no test started or ended in the run.
+   * Tells if no test started or ended in the run, and no {@code <test>} stopped before its end.
    *
-   * @return {@code true} when the run has no test results.
+   * @return {@code true} when the run has nothing to report.
    */
   public boolean noTestsFound() {
-    return !hasTests;
+    return !hasTests && !abnormalStop;
   }
 
-  /**
-   * Records that a {@code <test>} stopped before its end, for example because a listener threw in
-   * {@code onStart}. The run then fails, even when no test method failed.
-   */
+  /** Records that a {@code <test>} stopped before its end. The run then fails. */
   public void recordAbnormalStop() {
+    abnormalStop = true;
     status.recordFailure();
   }
 

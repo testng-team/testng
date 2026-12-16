@@ -27,6 +27,7 @@ import org.testng.internal.ExitCode;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.timeout.samples.issue3789.HeldSample;
+import org.testng.timeout.samples.issue3789.NoTestMethodSample;
 import org.testng.timeout.samples.issue3789.ThrowingOnStartListener;
 import org.testng.timeout.samples.issue3789.TwoMethodsSample;
 import org.testng.xml.XmlSuite;
@@ -242,6 +243,49 @@ public class Issue3789Test extends SimpleBaseTest {
     never.countDown();
   }
 
+  @Test(description = "GITHUB-3789")
+  public void aTimeOutAfterTheLastTestMethodStillFailsTheRun() {
+    XmlSuite suite = createXmlSuite("issue3789-blocked-finish");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    suite.setTimeOut("1000");
+    createXmlTest(suite, BlockingOnFinishListener.BLOCKED, TwoMethodsSample.class);
+    createXmlTest(suite, "good", TwoMethodsSample.class);
+    TestNG testng = create(suite);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    BlockingOnFinishListener blocking = new BlockingOnFinishListener();
+    testng.addListener((ITestNGListener) tla);
+    testng.addListener((ITestNGListener) blocking);
+    try {
+      testng.run();
+    } finally {
+      blocking.release.countDown();
+    }
+
+    assertThat(blocking.entered.getCount()).as("onFinish was held").isZero();
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).isEmpty();
+    assertThat(tla.getPassedTests()).hasSize(4);
+    assertThat(ExitCode.hasFailure(testng.getStatus()))
+        .as("a <test> that the time-out stopped in onFinish fails the run")
+        .isTrue();
+  }
+
+  @Test(description = "GITHUB-3789")
+  public void aFailedTestWithNoResultExitsAsFailedNotAsHasNoTest() {
+    XmlSuite suite = createXmlSuite("issue3789-no-result");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, ThrowingOnStartListener.BAD, NoTestMethodSample.class);
+    createXmlTest(suite, "empty", NoTestMethodSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) new ThrowingOnStartListener());
+
+    testng.run();
+
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
   private Run runGoodAndBad(String timeOut, ITestNGListener... extraListeners) {
     XmlSuite suite = createXmlSuite("issue3789");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
@@ -287,6 +331,32 @@ public class Issue3789Test extends SimpleBaseTest {
     @Override
     public void onFinish(ISuite suite) {
       this.suite = suite;
+    }
+  }
+
+  /**
+   * Holds {@code onFinish} of the {@code <test>} named {@value #BLOCKED} until the test releases
+   * it, and ignores interruption. A hold ends after 10 seconds at the latest.
+   */
+  private static final class BlockingOnFinishListener implements ITestListener {
+    private static final String BLOCKED = "blocked";
+    private final CountDownLatch entered = new CountDownLatch(1);
+    private final CountDownLatch release = new CountDownLatch(1);
+
+    @Override
+    public void onFinish(ITestContext context) {
+      if (!BLOCKED.equals(context.getName())) {
+        return;
+      }
+      entered.countDown();
+      long end = System.currentTimeMillis() + 10_000;
+      while (release.getCount() > 0 && System.currentTimeMillis() < end) {
+        try {
+          release.await(50, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+          // Keep onFinish held across the cancellation, as a stubborn listener does.
+        }
+      }
     }
   }
 

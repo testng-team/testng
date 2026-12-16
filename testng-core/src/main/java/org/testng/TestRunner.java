@@ -1364,23 +1364,11 @@ public class TestRunner
   }
 
   /**
-   * Gives a result to each test invocation that has no result yet, because the suite time-out ran
-   * out. Then freezes the results.
-   *
-   * <p>{@link SuiteRunner} calls this method when the time-out of the suite stops a {@code <test>}.
-   * An invocation that was running gets a failure with a {@link ThreadTimeoutException}. An
-   * invocation that did not start gets a skip, with a {@link ThreadTimeoutException} as the cause.
-   *
-   * <p>After this call, the runner ignores new results, for example from a worker that the time-out
-   * cancelled. A result whose listeners still run goes into the map of its status now, so that the
-   * reports can see it.
-   *
-   * @param timeOut the time-out of the suite, in milliseconds.
-   * @return the results that this method added. The caller runs the test listeners for them, then
-   *     calls {@link #classifyAdmittedResult} for each.
+   * Gives a result to each invocation with no result, when the suite time-out stops this {@code
+   * <test>}: a failure with a {@link ThreadTimeoutException} if it was running, else a skip.
    */
-  List<ITestResult> addTimeoutResultsForUnfinishedInvocations(long timeOut) {
-    return finalizeUnfinishedInvocations(
+  void addTimeoutResultsForUnfinishedInvocations(long timeOut) {
+    finalizeUnfinishedInvocations(
         (method, running) ->
             running
                 ? newUnfinishedResult(
@@ -1396,45 +1384,33 @@ public class TestRunner
                             + " of the suite ran out")));
   }
 
-  /**
-   * Gives a skip to each test invocation that has no result yet, because the {@code <test>} could
-   * not finish. Then freezes the results.
-   *
-   * <p>{@link SuiteRunner} calls this method when the worker of the {@code <test>} ended on an
-   * exception, or when someone interrupted the wait for the worker. No time-out ran out, so no
-   * result gets a {@link ThreadTimeoutException}.
-   *
-   * @param cause the exception that stopped the {@code <test>}. Each skip keeps it as its cause.
-   * @return the results that this method added. The caller runs the test listeners for them, then
-   *     calls {@link #classifyAdmittedResult} for each.
-   */
-  List<ITestResult> addSkipsForUnfinishedInvocations(Throwable cause) {
-    return finalizeUnfinishedInvocations(
+  /** Gives a skip, with {@code cause}, to each invocation with no result. */
+  void addSkipsForUnfinishedInvocations(Throwable cause) {
+    finalizeUnfinishedInvocations(
         (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
   }
 
   /**
-   * Gives a result to each test invocation that has no result yet, then freezes the results. A
-   * second call finds the results frozen, and adds nothing.
+   * Gives a result to each invocation with no result, freezes the results, then runs the test
+   * listeners for the new results. A second call adds nothing.
    *
-   * @param factory creates the result of one invocation. Its second argument tells if the
-   *     invocation was running.
+   * <p>A listener that throws does not stop the other results. This method throws the first
+   * exception after the last result.
    */
-  private List<ITestResult> finalizeUnfinishedInvocations(
+  private void finalizeUnfinishedInvocations(
       BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
     synchronized (resultLock) {
       if (resultsFrozen) {
-        return created;
+        return;
       }
-      ITestNGMethod[] methods = methodsEligibleForTimeoutReporting();
-      for (ITestNGMethod method : methods) {
+      for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
         int running = Math.min(missing, runningInvocationCount(method));
         for (int i = 0; i < missing; i++) {
           ITestResult result = factory.apply(method, i < running);
           placeClassifiedResult(result);
-          // Admitted, so that classifyAdmittedResult can move it after its listeners ran.
+          // Admitted, so that classifyAdmittedResult moves it if a listener changes its status.
           admittedResults.add(result);
           created.add(result);
         }
@@ -1445,7 +1421,35 @@ public class TestRunner
       resultsFrozen = true;
       publishAdmittedResults();
     }
-    return created;
+    List<ITestListener> listeners =
+        ListenerOrderDeterminer.reversedOrder(
+            getTestListeners(), m_configuration.getListenerComparator());
+    RuntimeException listenerFailure = null;
+    for (ITestResult result : created) {
+      try {
+        TestListenerHelper.runTestListeners(result, listeners);
+      } catch (RuntimeException e) {
+        listenerFailure = withSuppressed(listenerFailure, e);
+      }
+      TestListenerHelper.runTestListeners(result, Collections.singletonList(getExitCodeListener()));
+      classifyAdmittedResult(result);
+    }
+    if (listenerFailure != null) {
+      throw listenerFailure;
+    }
+  }
+
+  /** Returns {@code first}, with {@code next} as a suppressed exception, or {@code next}. */
+  // A listener can throw the same exception object twice, and a Throwable cannot suppress itself.
+  @SuppressWarnings("ReferenceEquality")
+  static RuntimeException withSuppressed(@Nullable RuntimeException first, RuntimeException next) {
+    if (first == null) {
+      return next;
+    }
+    if (first != next) {
+      first.addSuppressed(next);
+    }
+    return first;
   }
 
   /**
@@ -1563,7 +1567,7 @@ public class TestRunner
    * Puts an admitted result into the map of its status, after the listeners ran. This works after a
    * freeze too, because the result was admitted before it.
    */
-  void classifyAdmittedResult(ITestResult tr) {
+  private void classifyAdmittedResult(ITestResult tr) {
     synchronized (resultLock) {
       if (!admittedResults.remove(tr)) {
         return;

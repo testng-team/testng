@@ -247,7 +247,8 @@ public class Issue3513Test extends SimpleBaseTest {
         runParallelSuite(
             outputDir, "after-test", AfterMethodBlockedSample.class, /* interceptor */ null);
 
-    assertThat(run.testng.getStatus()).isEqualTo(0);
+    // The time-out stops the <test> in its @AfterMethod: the run fails, with no failed test.
+    assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
         .as(outcomes(run.tla))
@@ -256,7 +257,7 @@ public class Issue3513Test extends SimpleBaseTest {
 
     IgnoreInterruption.releaseAll(DRAIN_MILLIS);
     run.awaitEveryTestFinished();
-    assertThat(run.testng.getStatus()).isEqualTo(0);
+    assertThat(run.testng.getStatus()).isEqualTo(ExitCode.FAILED);
     assertThat(run.tla.getPassedTests())
         .extracting(ITestResult::getName)
         .as(outcomes(run.tla))
