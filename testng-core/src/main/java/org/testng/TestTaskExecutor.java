@@ -122,7 +122,7 @@ class TestTaskExecutor {
             xmlTest.getName(), timeOut);
     Utils.log("TestTaskExecutor", 2, msg);
     try {
-      // A time-out of 0 means no time-out; awaitCompletion with 0 returns at once.
+      // A time-out of 0 means no time-out; awaiting with 0 returns at once.
       long waitTimeOut = timeOut == 0 ? Long.MAX_VALUE : timeOut;
       if (reUse) {
         // With the shared global pool, wait for the graph of this <test> only. Keep the pool
