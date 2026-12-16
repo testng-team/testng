@@ -12,7 +12,7 @@ class PhoneyWorker<T> implements IWorker<T> {
 
   @Override
   public List<T> getTasks() {
-    // A PhoneyWorker stands in for a thread id, never for work: it has no tasks to report.
+    // A PhoneyWorker only holds a thread id. It does no work, so it has no tasks.
     return List.of();
   }
 

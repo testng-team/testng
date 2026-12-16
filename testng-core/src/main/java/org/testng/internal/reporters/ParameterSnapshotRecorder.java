@@ -5,31 +5,37 @@ import org.testng.ITestListener;
 import org.testng.ITestResult;
 
 /**
- * Fills a suite's {@link ParameterSnapshots}: the one place a reporting snapshot is taken, so that
- * however many reporters read one, the user's {@code toString()} runs once per invocation.
+ * Fills the {@link ParameterSnapshots} of a suite. This is the only place where TestNG stores a
+ * parameter snapshot. So the {@code toString()} method of a value runs once for each invocation,
+ * however many reporters read the stored snapshot.
  *
- * <p>Both lifecycle points it listens to run before the method body does, once the values have been
- * assigned, so what it captures is what the invocation started with -- whatever the method later
- * does to those values:
+ * <p>It listens at two points. Both come after TestNG sets the values and before the method body
+ * runs. So it captures the values that the invocation starts with, whatever the method then does to
+ * them:
  *
  * <ul>
- *   <li>{@code onTestStart}: {@code TestInvoker} builds the result with its parameters, sets {@code
- *       STARTED} and only then runs the listeners -- including for the invocations it registers as
- *       skipped without ever running them;
- *   <li>{@code beforeConfiguration}: {@code ConfigInvoker} calls {@code setParameters} immediately
- *       before it runs the configuration listeners. A configuration skipped because an earlier one
- *       failed is the exception: its parameters are never computed, so there is nothing to capture
- *       and nothing to report.
+ *   <li>{@code onTestStart}: {@code TestInvoker} builds the result with its parameters, sets the
+ *       status to {@code STARTED}, and only then calls the listeners. It does this also for an
+ *       invocation that it records as skipped and never runs.
+ *   <li>{@code beforeConfiguration}: {@code ConfigInvoker} calls {@code setParameters} just before
+ *       it calls the configuration listeners. A configuration method that TestNG skips because an
+ *       earlier one failed is different. TestNG never computes its parameters, so there is nothing
+ *       to capture and nothing to report.
  * </ul>
  *
- * <p>It is installed on every {@code TestRunner} of the suite as a listener, so no invoker has to
- * know that reporting snapshots exist -- ahead of the ones the runner was given, since a reporter
- * being told that an invocation is starting has to find its snapshot already taken.
+ * <p>{@code SuiteRunner} adds it as a listener to each {@code TestRunner} of the suite, so no
+ * invoker needs to know about the snapshots. It goes before the listeners that the runner already
+ * has. A reporter that learns that an invocation starts must find the snapshot already taken.
  */
 public final class ParameterSnapshotRecorder implements ITestListener, IConfigurationListener {
 
   private final ParameterSnapshots snapshots;
 
+  /**
+   * Creates a recorder that fills a store.
+   *
+   * @param snapshots the store of the suite.
+   */
   public ParameterSnapshotRecorder(ParameterSnapshots snapshots) {
     this.snapshots = snapshots;
   }
@@ -46,10 +52,10 @@ public final class ParameterSnapshotRecorder implements ITestListener, IConfigur
 
   @Override
   public void onConfigurationSuccess(ITestResult result) {
-    // Offers the snapshot back rather than dropping it: what this listener knows is that the
-    // reporters printing a configuration as it passes have been told -- a configuration finishing
-    // is dispatched in reverse, so this one, registered first, is told last among them. Whether the
-    // offer is taken is the store's to decide; see ParameterSnapshots#discard.
+    // Offer the snapshot back, and do not drop it here. TestNG tells the configuration listeners
+    // about the end of a method in reverse order. With the default order, this listener is first
+    // in the list, so it hears after the built-in reporters. The store decides whether to drop the
+    // snapshot. See ParameterSnapshots#discard.
     snapshots.discard(result);
   }
 }

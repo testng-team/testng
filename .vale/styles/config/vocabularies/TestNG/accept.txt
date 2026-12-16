@@ -290,6 +290,7 @@ listenerMethod
 loadability
 loadClasses
 localName
+logicalName
 lookups
 lowlink
 m_before
@@ -311,6 +312,7 @@ m_verbose
 maintainer
 matchers?
 maxDepth
+maxEnd
 maxTime
 memoize
 memoized
@@ -328,6 +330,7 @@ methodParams
 methodResults
 methodSelectors
 millis
+minStart
 modCount
 moduleFactory
 msg
@@ -399,6 +402,7 @@ recurse
 reimplement
 removeAll
 removeNode
+reporterMessages
 reportResults
 rescans
 resolveEntity
@@ -408,6 +412,7 @@ retryAnalyzer
 returnCode
 returnType
 rewraps
+rootBuffer
 rootCause
 rootClass
 rootNode
@@ -482,6 +487,7 @@ thisMethod
 threadCount
 threadFactory
 threadId
+threadNumber
 threadpool
 throwable
 throwables
