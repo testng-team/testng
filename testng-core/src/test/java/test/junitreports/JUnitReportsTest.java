@@ -41,6 +41,7 @@ import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.TestHelper;
 import test.junitreports.issue2124.TestClassSample;
+import test.junitreports.issue3824.JUnitReportSample;
 import test.junitreports.issue421.ParallelRunSample;
 import test.junitreports.issue421.RunOrderSample;
 import test.junitreports.issue993.SampleTestClass;
@@ -107,6 +108,45 @@ public class JUnitReportsTest extends SimpleBaseTest {
           .withFailMessage("skipped count validation.")
           .isEqualTo(attributes.get(SKIPPED).intValue());
     }
+  }
+
+  @Test(description = "GITHUB-3824")
+  public void testJUnitReportReporterIncludesSuccessPercentageFailuresAndDisabledOnlyClasses()
+      throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    Class<?>[] classes =
+        new Class<?>[] {
+          JUnitReportSample.OnlyDisabled.class,
+          JUnitReportSample.Percent.class,
+          JUnitReportSample.AllPercent.class
+        };
+    TestNG tng = createTests(outputDir, "suite", classes);
+    LocalJUnitReportReporter reportReporter = new LocalJUnitReportReporter();
+    tng.addListener(reportReporter);
+    tng.run();
+
+    // A class with only a disabled method gets a report with that method skipped.
+    Testsuite onlyDisabled = reportReporter.getTestsuite(JUnitReportSample.OnlyDisabled.class.getName());
+    assertThat(onlyDisabled).isNotNull();
+    assertThat(onlyDisabled.getTests()).isEqualTo(1);
+    assertThat(onlyDisabled.getSkipped()).isEqualTo(1);
+    assertThat(testCaseNames(onlyDisabled)).containsExactly("off");
+
+    // The result that failed within the success percentage is a skipped test case,
+    // next to the passed invocation.
+    Testsuite percent = reportReporter.getTestsuite(JUnitReportSample.Percent.class.getName());
+    assertThat(percent).isNotNull();
+    assertThat(percent.getTests()).isEqualTo(2);
+    assertThat(percent.getSkipped()).isEqualTo(1);
+    assertThat(percent.getFailures()).isEqualTo(0);
+    assertThat(testCaseNames(percent)).containsExactly("halfPass", "halfPass");
+
+    // A class whose only results failed within the success percentage gets a report too.
+    Testsuite allPercent = reportReporter.getTestsuite(JUnitReportSample.AllPercent.class.getName());
+    assertThat(allPercent).isNotNull();
+    assertThat(allPercent.getTests()).isEqualTo(2);
+    assertThat(allPercent.getSkipped()).isEqualTo(2);
+    assertThat(testCaseNames(allPercent)).containsExactly("alwaysFails", "alwaysFails");
   }
 
   @Test
