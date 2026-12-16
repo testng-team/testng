@@ -1023,6 +1023,7 @@
   <test name="XmlReporter_duration_tests">
     <classes>
       <class name="org.testng.reporters.AbstractXmlReporterDurationTest"/>
+      <class name="org.testng.reporters.XMLReporterConfigTest"/>
     </classes>
   </test>
 
