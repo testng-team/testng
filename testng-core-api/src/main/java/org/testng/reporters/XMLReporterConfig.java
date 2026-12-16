@@ -146,7 +146,26 @@ public class XMLReporterConfig implements IReporterConfig {
     return fileFragmentationLevel;
   }
 
+  /**
+   * Sets how the XML reporters split the report into files.
+   *
+   * @param fileFragmentationLevel {@link #FF_LEVEL_NONE}, {@link #FF_LEVEL_SUITE} or {@link
+   *     #FF_LEVEL_SUITE_RESULT}
+   * @throws IllegalArgumentException if the level is not one of these values. The XML reporters
+   *     know no other level.
+   */
   public void setFileFragmentationLevel(int fileFragmentationLevel) {
+    if (fileFragmentationLevel < FF_LEVEL_NONE || fileFragmentationLevel > FF_LEVEL_SUITE_RESULT) {
+      throw new IllegalArgumentException(
+          "The file fragmentation level must be "
+              + FF_LEVEL_NONE
+              + ", "
+              + FF_LEVEL_SUITE
+              + " or "
+              + FF_LEVEL_SUITE_RESULT
+              + ", not "
+              + fileFragmentationLevel);
+    }
     this.fileFragmentationLevel = fileFragmentationLevel;
   }
 
