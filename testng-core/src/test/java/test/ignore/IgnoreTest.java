@@ -10,14 +10,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.testng.ITestNGMethod;
+import org.testng.ITestObjectFactory;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.Ignore;
 import org.testng.annotations.Test;
+import org.testng.internal.TestNGMethod;
+import org.testng.internal.annotations.DefaultAnnotationTransformer;
+import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.IgnoreListener;
+import org.testng.internal.annotations.JDK15AnnotationFinder;
 import org.testng.internal.collections.Pair;
+import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 import test.InvokedMethodListener;
 import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
@@ -31,6 +38,7 @@ import test.ignore.issue2868.IgnoredSiblingOneSample;
 import test.ignore.issue2868.IgnoredSiblingTwoSample;
 import test.ignore.issue2868.InvocationDoublingTransformer;
 import test.ignore.issue2868.LazyChildSample;
+import test.ignore.issue2868.LazyParentSample;
 import test.ignore.issue2868.RunnerSiblingOneSample;
 import test.ignore.issue2868.RunnerSiblingTwoSample;
 import test.ignore.issue2868.SharedParentSample;
@@ -167,6 +175,26 @@ public class IgnoreTest extends SimpleBaseTest {
     // transformer answers once and the doubled count reaches the run.
     assertThat(transformer.getOccurringClasses()).containsExactly(LazyChildSample.class);
     assertThat(listener.getSucceedMethodNames()).containsExactly("inherited", "inherited");
+  }
+
+  @Test(description = "GITHUB-2868")
+  public void cloning_a_bound_inherited_method_keeps_the_running_class() throws Exception {
+    IAnnotationFinder finder = new JDK15AnnotationFinder(new DefaultAnnotationTransformer());
+    Method inherited = LazyParentSample.class.getMethod("inherited");
+    TestNGMethod bound =
+        TestNGMethod.forRunningClass(
+            new ITestObjectFactory() {},
+            inherited,
+            finder,
+            new XmlTest(new XmlSuite()),
+            LazyChildSample.class);
+
+    // A copy runs an invocation on its own: the pooled invocations of a method each run on a
+    // clone. The clone of a method whose lazy @Factory product does not exist yet has no
+    // instance either, so the running class stays the only annotation context the clone has,
+    // and the clone must answer for the class that runs the method just like the bound copy.
+    assertThat(bound.runningClass()).isEqualTo(LazyChildSample.class);
+    assertThat(bound.clone().runningClass()).isEqualTo(LazyChildSample.class);
   }
 
   /** Applies {@code @Ignore} like the default transformer and records what it was handed. */

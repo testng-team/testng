@@ -288,6 +288,12 @@ public class TestNGMethod extends BaseTestMethod {
             getConstructorOrMethod().requireMethod(),
             getAnnotationFinder(),
             cloneInstance());
+    // The constructor that made the copy hands no running class over, so carry the one this
+    // method answers for: a pooled invocation runs each of its invocations on a copy, and the
+    // copy of a bound method whose lazy @Factory product does not exist yet has no instance
+    // either. The class stays then the only annotation context the copy has, and dropping it
+    // would make the copy read the @Test for the declaring class of an inherited method.
+    clone.m_runningClass = m_runningClass;
     clone.setXmlTest(getXmlTest());
     clone.setXmlOccurrence(getXmlClass(), getXmlInclude(), getXmlOccurrenceIndex());
     ITestClass tc = getTestClass();
