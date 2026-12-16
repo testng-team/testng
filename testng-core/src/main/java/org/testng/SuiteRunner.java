@@ -579,6 +579,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    *
    * <p>The invocations with no result get a skip with the exception of the worker or the
    * interruption of the wait as the cause. When the time-out ran out, they get a time-out result.
+   * Each case is logged, because the run can fail with every method passed, for example when an
+   * {@code @AfterMethod} blocks.
    */
   private void recordUnfinishedParallelTest(
       TestRunner tr, ExecutionOutcome outcome, ExecutionOutcome.Task task, long timeOut) {
@@ -597,8 +599,15 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
       LOGGER.error("The <test> " + tr.getName() + " ended on an exception", cause);
       tr.addSkipsForUnfinishedInvocations(cause);
     } else if (outcome.getInterruption() != null) {
+      LOGGER.error("The wait for the <test> " + tr.getName() + " was interrupted. The run fails.");
       tr.addSkipsForUnfinishedInvocations(outcome.getInterruption());
     } else {
+      LOGGER.error(
+          "The <test> "
+              + tr.getName()
+              + " did not end within the suite time-out of "
+              + timeOut
+              + " ms. The run fails.");
       tr.addTimeoutResultsForUnfinishedInvocations(timeOut);
     }
   }

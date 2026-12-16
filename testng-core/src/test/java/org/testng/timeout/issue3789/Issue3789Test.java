@@ -3,6 +3,9 @@ package org.testng.timeout.issue3789;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -29,6 +32,7 @@ import org.testng.internal.Configuration;
 import org.testng.internal.ExitCode;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
+import org.testng.timeout.samples.issue3789.BlockedAfterMethodLauncher;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.timeout.samples.issue3789.NoTestMethodSample;
 import org.testng.timeout.samples.issue3789.ThrowingOnStartListener;
@@ -293,6 +297,40 @@ public class Issue3789Test extends SimpleBaseTest {
     testng.run();
 
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
+  /**
+   * Every test method passes, so no result tells why the run fails. The log must. It goes through
+   * slf4j-simple, which keeps the {@code System.out} it saw first, so the run happens in a child
+   * Java virtual machine (JVM).
+   */
+  @Test(description = "GITHUB-3789")
+  public void aTimeOutWithNoFailedMethodIsLogged() throws Exception {
+    File outputDirectory = createDirInTempDir("issue3789-log");
+    File log = new File(outputDirectory, "forked-output.log");
+    List<String> command = new ArrayList<>();
+    command.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+    command.add("-cp");
+    command.add(System.getProperty("java.class.path"));
+    command.add(BlockedAfterMethodLauncher.class.getName());
+    command.add(outputDirectory.getAbsolutePath());
+
+    Process process =
+        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log).start();
+    if (!process.waitFor(2, TimeUnit.MINUTES)) {
+      process.destroyForcibly().waitFor();
+      throw new AssertionError("The forked run did not finish within 2 minutes");
+    }
+    String output = new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8);
+
+    assertThat(process.exitValue()).as("the exit code%n%s", output).isEqualTo(ExitCode.FAILED);
+    assertThat(output)
+        .contains(
+            "The <test> "
+                + BlockedAfterMethodLauncher.TEST_NAME
+                + " did not end within the suite time-out of "
+                + BlockedAfterMethodLauncher.TIME_OUT_MILLIS
+                + " ms. The run fails.");
   }
 
   @Test(description = "GITHUB-3789")
