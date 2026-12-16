@@ -69,6 +69,7 @@ public class JUnitReportReporter implements IReporter {
         addResults(tc.getPassedTests().getAllResults(), results);
         addResults(tc.getFailedTests().getAllResults(), results);
         addResults(tc.getSkippedTests().getAllResults(), results);
+        addResults(tc.getFailedButWithinSuccessPercentageTests().getAllResults(), results);
         addResults(tc.getFailedConfigurations().getAllResults(), results);
         for (ITestResult tr : tc.getPassedConfigurations().getAllResults()) {
           ITestNGMethod configMethod = tr.getMethod();
@@ -80,6 +81,12 @@ public class JUnitReportReporter implements IReporter {
           }
         }
       }
+    }
+
+    // A class whose methods are all disabled has no results, but it still gets a report
+    // that lists the disabled methods as skipped (GITHUB-3824).
+    for (Class<?> cls : mapping.keySet()) {
+      results.putIfAbsent(cls, new HashSet<>());
     }
 
     final String hostname = getHostName();
