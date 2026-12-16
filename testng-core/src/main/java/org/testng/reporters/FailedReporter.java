@@ -1,5 +1,10 @@
 package org.testng.reporters;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -40,9 +45,12 @@ import org.testng.xml.XmlTest;
 /**
  * Writes {@code testng-failed.xml} for each suite that has failed or skipped tests to run again.
  * The file is a suite that runs those tests again, with the methods that they need. TestNG writes
- * the file to the output directory of the suite, and to the output directory of the run. In the
- * output directory of the run, each such suite writes the same file, so the file of the last one
- * stays (GITHUB-3825).
+ * the file to the output directory of the suite, and to the output directory of the run. When more
+ * than one suite has such tests, the file in the output directory of the run is a suite whose
+ * suite-files point at the file of each of them. When TestNG cannot write one of those files, or
+ * two of those suites write the same file, it removes the file in the output directory of the run
+ * and logs an error. When that file is also the file of one of those suites, TestNG writes that
+ * suite to it and logs an error (GITHUB-3825).
  *
  * @author <a href="mailto:cedric@beust.com">Cedric Beust</a>
  * @author <a href='mailto:the_mindstorm[at]evolva[dot]ro'>Alexandru Popescu</a>
@@ -53,6 +61,7 @@ public class FailedReporter implements IReporter {
 
   private @Nullable XmlSuite m_xmlSuite;
   private final Map<String, Map<Object, MethodInvocationKey>> keyCache = new ConcurrentHashMap<>();
+  private final List<Map.Entry<Path, String>> failedSuiteFiles = new ArrayList<>();
 
   /** Creates the reporter. */
   public FailedReporter() {}
@@ -71,8 +80,83 @@ public class FailedReporter implements IReporter {
   @Override
   public void generateReport(
       List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+    failedSuiteFiles.clear();
     for (ISuite suite : suites) {
       generateFailureSuite(suite.getXmlSuite(), suite, outputDirectory);
+    }
+    if (failedSuiteFiles.size() < 2) {
+      return;
+    }
+    List<Path> files =
+        failedSuiteFiles.stream().map(it -> realPath(it.getKey())).collect(Collectors.toList());
+    List<Path> shared =
+        files.stream()
+            .filter(it -> Collections.frequency(files, it) > 1)
+            .distinct()
+            .collect(Collectors.toList());
+    List<Path> unwritten =
+        failedSuiteFiles.stream()
+            .filter(it -> !isWritten(it.getKey(), it.getValue()))
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toList());
+    File merged = new File(outputDirectory, TESTNG_FAILED_XML);
+    int owner = files.indexOf(realPath(merged.toPath().toAbsolutePath()));
+    if (owner >= 0 && !shared.contains(files.get(owner))) {
+      String xml = failedSuiteFiles.get(owner).getValue();
+      if (!isWritten(merged.toPath(), xml)) {
+        Utils.writeUtf8File(outputDirectory, TESTNG_FAILED_XML, xml);
+      }
+      if (isWritten(merged.toPath(), xml)) {
+        Utils.error(merged + " is also the file of a failed suite, so it holds only that suite");
+      } else {
+        boolean ignored = merged.delete();
+        Utils.error("Could not write " + merged + (merged.exists() ? "" : ", so it was removed"));
+      }
+      return;
+    }
+    if (!shared.isEmpty() || !unwritten.isEmpty()) {
+      boolean ignored = merged.delete();
+      Utils.error(
+          (shared.isEmpty()
+                  ? "Could not write " + unwritten
+                  : "More than one failed suite writes " + shared)
+              + ", so "
+              + merged
+              + (merged.exists() ? " holds only some of the failed suites" : " was removed"));
+      return;
+    }
+    Path root = realPath(Paths.get(outputDirectory).toAbsolutePath());
+    XmlSuite failedSuites = new XmlSuite();
+    failedSuites.setName("Failed suites");
+    failedSuites.setSuiteFiles(
+        files.stream()
+            .map(
+                it ->
+                    it.startsWith(root)
+                        ? root.relativize(it).toString().replace(File.separatorChar, '/')
+                        : it.toString())
+            .collect(Collectors.toList()));
+    String xml = failedSuites.toXml();
+    Utils.writeUtf8File(outputDirectory, TESTNG_FAILED_XML, xml);
+    if (!isWritten(merged.toPath(), xml)) {
+      boolean ignored = merged.delete();
+      Utils.error("Could not write " + merged + (merged.exists() ? "" : ", so it was removed"));
+    }
+  }
+
+  private static Path realPath(Path path) {
+    try {
+      return path.toRealPath();
+    } catch (IOException e) {
+      return path;
+    }
+  }
+
+  private static boolean isWritten(Path file, String xml) {
+    try {
+      return Files.isRegularFile(file) && Files.readString(file).equals(Utils.escapeUnicode(xml));
+    } catch (IOException e) {
+      return false;
     }
   }
 
@@ -112,8 +196,12 @@ public class FailedReporter implements IReporter {
         failedSuite.setListeners(merged);
       }
       ReportPathResolver.validateDirectory(suite.getOutputDirectory());
-      Utils.writeUtf8File(outputDir, TESTNG_FAILED_XML, failedSuite.toXml());
-      Utils.writeUtf8File(suite.getOutputDirectory(), TESTNG_FAILED_XML, failedSuite.toXml());
+      String xml = failedSuite.toXml();
+      Utils.writeUtf8File(outputDir, TESTNG_FAILED_XML, xml);
+      Utils.writeUtf8File(suite.getOutputDirectory(), TESTNG_FAILED_XML, xml);
+      failedSuiteFiles.add(
+          Map.entry(
+              Paths.get(suite.getOutputDirectory(), TESTNG_FAILED_XML).toAbsolutePath(), xml));
     }
   }
 
