@@ -89,6 +89,12 @@ public class Issue3789Test extends SimpleBaseTest {
                   goodFinished.countDown();
                 }
               }
+
+              @Override
+              public void onTestSkipped(ITestResult result) {
+                // A listener that clears the interrupt status must not hide it from the caller.
+                Thread.interrupted();
+              }
             });
     AtomicBoolean interruptedAfterRun = new AtomicBoolean();
     Thread runner =

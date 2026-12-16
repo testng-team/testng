@@ -560,6 +560,10 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
         listenerFailure = TestRunner.withSuppressed(listenerFailure, e);
       }
     }
+    if (outcome.getInterruption() != null) {
+      // A listener of the new skips can clear the interrupt status. The caller must still see it.
+      Thread.currentThread().interrupt();
+    }
     if (listenerFailure != null) {
       throw listenerFailure;
     }
