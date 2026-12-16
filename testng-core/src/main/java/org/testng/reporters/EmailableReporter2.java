@@ -31,30 +31,45 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlSuite.ParallelMode;
 
 /**
- * Reporter that generates a single-page HTML report of the test results.
+ * Writes a report of the test results on one HTML page. The default file name is {@code
+ * emailable-report.html}.
  *
- * <p>It declares that it reads the invocation-time parameter snapshots: the page is written once
- * every invocation of the run is over, so a data provider that hands the same mutable row to every
- * invocation, or a test that changes what it was given, would otherwise leave every scenario of
- * that method reporting the value's final state. See {@link ParameterSnapshotReader}.
+ * <p>This class implements {@link ParameterSnapshotReader}, so the run asks TestNG to store and
+ * keep the parameter snapshots for it. TestNG writes this page after all the invocations of the run
+ * end. Without the snapshots, the page can show a parameter as the test left it. For example, a
+ * data provider can give the same changeable row to each invocation, or a test can change a value
+ * that it gets. See {@link ParameterSnapshotReader}.
  */
 public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   private static final Logger LOG = Logger.getLogger(EmailableReporter2.class);
 
-  /** Null until {@link #generateReport} opens it; read it through {@link #writer()}. */
+  /** The writer of the report file. It is {@code null} until {@link #generateReport} opens it. */
   protected @Nullable PrintWriter writer;
 
+  /** The results that {@link #generateReport} collects, one for each suite. */
   protected final List<SuiteResult> suiteResults = new ArrayList<>();
 
-  // Reusable buffer
+  // A buffer that the methods reuse.
   private final StringBuilder buffer = new StringBuilder();
 
   private String fileName = "emailable-report.html";
 
+  /**
+   * Sets the name of the report file. When the system property {@code emailable.report2.name} is
+   * set and not blank, {@link #createWriter} uses its value instead.
+   *
+   * @param fileName the name of the file.
+   */
   public void setFileName(String fileName) {
     this.fileName = fileName;
   }
 
+  /**
+   * Returns the name of the report file.
+   *
+   * @return the name of the file. After {@link #createWriter} runs, it is the value of the system
+   *     property {@code emailable.report2.name}, when that property is set and not blank.
+   */
   public String getFileName() {
     return fileName;
   }
@@ -84,6 +99,15 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     return Objects.requireNonNull(writer, "generateReport() has not opened the writer yet");
   }
 
+  /**
+   * Creates the output directory when it does not exist, and opens the report file in it. When the
+   * system property {@code emailable.report2.name} is set and not blank, its value becomes the file
+   * name.
+   *
+   * @param outdir the output directory.
+   * @return a writer for the report file.
+   * @throws IOException when TestNG cannot open the file.
+   */
   protected PrintWriter createWriter(String outdir) throws IOException {
     boolean ignored = new File(outdir).mkdirs();
     String jvmArg = RuntimeBehavior.getDefaultEmailableReport2Name();
@@ -93,6 +117,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     return new PrintWriter(newBufferedWriter(new File(outdir, fileName).toPath()));
   }
 
+  /** Writes the document type and the opening {@code <html>} tag. */
   protected void writeDocumentStart() {
     PrintWriter writer = writer();
     writer.println(
@@ -100,6 +125,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer.println("<html xmlns=\"https://www.w3.org/1999/xhtml\">");
   }
 
+  /** Writes the {@code <head>} element, with the title and the style sheet. */
   protected void writeHead() {
     writer().println("<head>");
     writer().println("<meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\"/>");
@@ -108,6 +134,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer().println("</head>");
   }
 
+  /** Writes the CSS styles of the report. */
   protected void writeStylesheet() {
     PrintWriter writer = writer();
     writer.print("<style type=\"text/css\">");
@@ -130,6 +157,10 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer.println("</style>");
   }
 
+  /**
+   * Writes the {@code <body>} element. It holds the suite summary, the scenario summary and the
+   * details of each scenario.
+   */
   protected void writeBody() {
     writer().println("<body>");
     writeSuiteSummary();
@@ -138,10 +169,17 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer().println("</body>");
   }
 
+  /** Writes the closing {@code </html>} tag. */
   protected void writeDocumentEnd() {
     writer().println("</html>");
   }
 
+  /**
+   * Writes a table with one row for each test. A row shows the numbers of passed, skipped, retried
+   * and failed tests, the time, and the included and excluded groups. When there is more than one
+   * test, it adds a row with the totals. The total time is the sum of the times of the tests, also
+   * when the tests run in parallel (GITHUB-3822).
+   */
   protected void writeSuiteSummary() {
     NumberFormat integerFormat = NumberFormat.getIntegerInstance();
     NumberFormat decimalFormat = NumberFormat.getNumberInstance();
@@ -220,7 +258,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       }
     }
 
-    // Print totals if there was more than one test
+    // Write the totals when there is more than one test.
     if (testIndex > 1) {
       writer().print("<tr>");
       writer().print("<th>Total</th>");
@@ -239,7 +277,12 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer().println("</table>");
   }
 
-  /** Writes a summary of all the test scenarios. */
+  /**
+   * Writes a table that lists each scenario. A scenario is one test result. Each scenario row links
+   * to the details of its scenario. For each test, the table lists the failed configuration
+   * methods, the failed tests, the skipped configuration methods, the skipped tests, the retried
+   * tests and the passed tests, in that order.
+   */
   protected void writeScenarioSummary() {
     PrintWriter writer = writer();
     writer.print("<table id='summary'>");
@@ -315,7 +358,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer.println("</table>");
   }
 
-  /** Writes the scenario summary for the results of a given state for a single test. */
+  /** Writes the summary rows of one status of one test, and returns the number of scenarios. */
   private int writeScenarioSummary(
       String description,
       List<ClassResult> classResults,
@@ -348,14 +391,12 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
           long start = firstResult.getStartMillis();
           long duration = firstResult.getEndMillis() - start;
 
-          // The first method per class shares a row with the class
-          // header
+          // The first method of a class goes on the same row as the class name.
           if (methodIndex > 0) {
             buffer.append("<tr class=\"").append(cssClass).append("\">");
           }
 
-          // Write the timing information with the first scenario per
-          // method
+          // Write the start time and the duration with the first scenario of each method.
           buffer
               .append("<td><a href=\"#m")
               .append(scenarioIndex)
@@ -374,7 +415,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
               .append("</td></tr>");
           scenarioIndex++;
 
-          // Write the remaining scenarios for the method
+          // Write the other scenarios of the method.
           for (int i = 1; i < resultsCount; i++) {
             buffer
                 .append("<tr class=\"")
@@ -392,7 +433,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
           methodIndex++;
         }
 
-        // Write the test results for the class
+        // Write the row of the class, and then the rows of its scenarios.
         writer.print("<tr class=\"");
         writer.print(cssClass);
         writer.print("\">");
@@ -410,13 +451,20 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     return scenarioCount;
   }
 
+  /**
+   * Formats the start time of a scenario for the summary table. This class returns the number of
+   * milliseconds since the epoch. A subclass can override this method.
+   *
+   * @param startTimeInMillisFromEpoch the start time, in milliseconds since the epoch.
+   * @return the text to show.
+   */
   protected String getFormattedStartTime(long startTimeInMillisFromEpoch) {
     return String.valueOf(startTimeInMillisFromEpoch);
   }
 
   /**
-   * Returns the name shown for one invocation in the summary table. The Java method name is always
-   * kept. A non-blank {@code ITest} custom name is appended only for actual test methods.
+   * Returns the name of one invocation in the summary table. It is the Java method name. The custom
+   * name from {@code customTestName} follows in brackets, when there is one.
    */
   private static String invocationDisplayName(ITestResult result) {
     String methodName = result.getMethod().getMethodName();
@@ -428,8 +476,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   }
 
   /**
-   * Returns the scenario heading for one invocation. The heading keeps the class and method
-   * identity. A non-blank {@code ITest} custom name is appended only for actual test methods.
+   * Returns the heading of one invocation in the scenario details. It is the class name, then
+   * {@code #}, then the method name. The custom name from {@code customTestName} follows in
+   * brackets, when there is one.
    */
   private static String scenarioHeading(String className, ITestResult result) {
     String methodName = result.getMethod().getMethodName();
@@ -441,9 +490,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   }
 
   /**
-   * Returns the {@code ITest} custom name when it should appear next to the Java method name.
-   * Configuration methods and blank names yield an empty string, so the Java method name stays the
-   * identity.
+   * Returns the name from {@link ITestResult#getName()}, to show next to the Java method name. It
+   * returns an empty string for a configuration method, for a blank name, and for a name that
+   * equals the method name.
    */
   private static String customTestName(ITestResult result) {
     if (!result.getMethod().isTest()) {
@@ -456,7 +505,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     return name;
   }
 
-  /** Writes the details for all test scenarios. */
+  /** Writes the details of each scenario, in the same order as the scenario summary. */
   protected void writeScenarioDetails() {
     PrintWriter writer = writer();
     int scenarioIndex = 0;
@@ -478,7 +527,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
   }
 
-  /** Writes the scenario details for the results of a given state for a single test. */
+  /** Writes the details of the scenarios in a list of class results, and returns their number. */
   private int writeScenarioDetails(List<ClassResult> classResults, int startingScenarioIndex) {
     int scenarioIndex = startingScenarioIndex;
     for (ClassResult classResult : classResults) {
@@ -500,7 +549,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     return scenarioIndex - startingScenarioIndex;
   }
 
-  /** Writes the details for an individual test scenario. */
+  /** Writes the details of one scenario. */
   private void writeScenario(int scenarioIndex, String label, ITestResult result) {
     writer().print("<h3 id=\"m");
     writer().print(scenarioIndex);
@@ -510,17 +559,15 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
 
     writer().print("<table class=\"result\">");
 
-    // Write test parameters (if any)
+    // Write the parameters, if there are any.
     Object[] parameters = result.getParameters();
-    // The colspan of the rows below, which is an arity and not a rendering: how many values an
-    // invocation was given does not change under a reporter's feet the way one value's toString()
-    // does.
+    // The colspan of the rows below. It is the number of parameters of the result, not their text.
     int parameterCount = parameters == null ? 0 : parameters.length;
     boolean hasRows = dumpFactoryParametersInfo(result.getFactoryParameters());
     hasRows |= dumpInvocationParametersInfo(result);
     dumpAttributesInfo(result.getMethod().getAttributes());
 
-    // Write reporter messages (if any)
+    // Write the Reporter messages, if there are any.
     List<String> reporterMessages = Reporter.getOutput(result);
     if (!reporterMessages.isEmpty()) {
       writer().print("<tr><th");
@@ -539,7 +586,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       hasRows = true;
     }
 
-    // Write exception (if any)
+    // Write the exception, if there is one.
     Throwable throwable = result.getThrowable();
     if (throwable != null) {
       writer().print("<tr><th");
@@ -574,9 +621,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   }
 
   /**
-   * The values the {@code @Factory} produced the instance with, which are not invocation parameters
-   * and have no snapshot: nothing captures them, and there is no invocation for them to have been
-   * captured at. They are read here as they always were.
+   * Writes the values that the {@code @Factory} used to create the instance. They are not
+   * parameters of the invocation, and no snapshot holds them. So this method reads them from the
+   * result when it writes the report.
    */
   private boolean dumpFactoryParametersInfo(Object[] factoryParameters) {
     if (factoryParameters.length == 0) {
@@ -584,22 +631,26 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
     List<String> values = new ArrayList<>(factoryParameters.length);
     for (Object factoryParameter : factoryParameters) {
-      // String.valueOf writes the word for an object whose toString() answered null, which
-      // Utils.toString(Object) answers null for and Utils.escapeHtml does not accept. The snapshot
-      // side of the page settles the same case in ParameterSnapshot#plainValues.
+      // When toString() returns null, Utils.toString(Object) returns null too, and
+      // Utils.escapeHtml does not accept null. So String.valueOf writes the word null instead.
+      // ParameterSnapshot#plainValues does the same for the parameters of the invocation.
       values.add(String.valueOf(Utils.toString(factoryParameter)));
     }
     return dumpParametersInfo("Factory Parameter", values);
   }
 
-  /** The values the invocation ran with, as they were when it started; see the class javadoc. */
+  /**
+   * Writes the values from {@link ParameterSnapshots#reportedPlainValuesOf}. When TestNG stored a
+   * snapshot, they are the values as they were when the invocation started. See the class javadoc.
+   */
   private boolean dumpInvocationParametersInfo(ITestResult result) {
     return dumpParametersInfo("Parameter", ParameterSnapshots.reportedPlainValuesOf(result));
   }
 
   /**
-   * Writes one header row and one value row, or nothing at all when there is nothing to write --
-   * which is what tells {@code writeScenario} whether the table needs its invisible filler row.
+   * Writes one row of headers and one row of values, and returns {@code true}. When there are no
+   * values, it writes nothing and returns {@code false}. {@code writeScenario} uses the result to
+   * decide whether the table needs its hidden empty row.
    */
   private boolean dumpParametersInfo(String prefix, List<String> values) {
     PrintWriter writer = writer();
@@ -644,6 +695,13 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
   }
 
+  /**
+   * Writes the {@link Reporter} messages of a scenario, with a line break between them. It escapes
+   * the HTML in each message when {@link Reporter#getEscapeHtml()} is {@code true}.
+   *
+   * @param reporterMessages the messages.
+   * @throws IllegalStateException when {@code reporterMessages} is empty.
+   */
   protected void writeReporterMessages(List<String> reporterMessages) {
     PrintWriter writer = writer();
     writer.print("<div class=\"messages\">");
@@ -667,6 +725,12 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer.print("</div>");
   }
 
+  /**
+   * Writes the stack trace of an exception, with its HTML escaped. {@link Utils#shortStackTrace}
+   * decides how much of the trace to keep.
+   *
+   * @param throwable the exception.
+   */
   protected void writeStackTrace(Throwable throwable) {
     PrintWriter writer = writer();
     writer.print("<div class=\"stacktrace\">");
@@ -675,40 +739,44 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   }
 
   /**
-   * Writes a TH element with the specified contents and CSS class names.
+   * Writes a {@code <th>} element with the given content and CSS classes. The content is HTML, and
+   * this method does not escape it.
    *
-   * @param html the HTML contents
-   * @param cssClasses the space-delimited CSS classes or null if there are no classes to apply
+   * @param html the HTML content.
+   * @param cssClasses the CSS classes, separated by spaces.
    */
   protected void writeTableHeader(String html, String cssClasses) {
     writeTag("th", html, cssClasses);
   }
 
   /**
-   * Writes a TD element with the specified contents.
+   * Writes a {@code <td>} element with the given content and no CSS class. The content is HTML, and
+   * this method does not escape it.
    *
-   * @param html the HTML contents
+   * @param html the HTML content.
    */
   protected void writeTableData(String html) {
     writeTableData(html, null);
   }
 
   /**
-   * Writes a TD element with the specified contents and CSS class names.
+   * Writes a {@code <td>} element with the given content and CSS classes. The content is HTML, and
+   * this method does not escape it.
    *
-   * @param html the HTML contents
-   * @param cssClasses the space-delimited CSS classes or null if there are no classes to apply
+   * @param html the HTML content.
+   * @param cssClasses the CSS classes, separated by spaces, or {@code null} for no class.
    */
   protected void writeTableData(String html, @Nullable String cssClasses) {
     writeTag("td", html, cssClasses);
   }
 
   /**
-   * Writes an arbitrary HTML element with the specified contents and CSS class names.
+   * Writes an HTML element with the given tag, content and CSS classes. The content is HTML, and
+   * this method does not escape it.
    *
-   * @param tag the tag name
-   * @param html the HTML contents
-   * @param cssClasses the space-delimited CSS classes or null if there are no classes to apply
+   * @param tag the name of the tag.
+   * @param html the HTML content.
+   * @param cssClasses the CSS classes, separated by spaces, or {@code null} for no class.
    */
   protected void writeTag(String tag, String html, @Nullable String cssClasses) {
     PrintWriter writer = writer();
@@ -726,12 +794,17 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     writer.print(">");
   }
 
-  /** Groups {@link TestResult}s by suite. */
+  /** The results of one suite, with a {@link TestResult} for each test. */
   protected static class SuiteResult {
     private final String suiteName;
     private final List<TestResult> testResults = new ArrayList<>();
     private final ParallelMode mode;
 
+    /**
+     * Collects the results of a suite.
+     *
+     * @param suite the suite.
+     */
     public SuiteResult(ISuite suite) {
       suiteName = suite.getName();
       mode = suite.getXmlSuite().getParallel();
@@ -740,23 +813,40 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       }
     }
 
+    /**
+     * Returns the name of the suite.
+     *
+     * @return the name.
+     */
     public String getSuiteName() {
       return suiteName;
     }
 
-    /** @return the test results (possibly empty) */
+    /**
+     * Returns the results of each test of the suite.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<TestResult> getTestResults() {
       return testResults;
     }
 
+    /**
+     * Returns the parallel mode of the suite.
+     *
+     * @return the parallel mode.
+     */
     public ParallelMode getParallelMode() {
       return mode;
     }
   }
 
-  /** Groups {@link ClassResult}s by test, type (configuration or test), and status. */
+  /**
+   * The results of one test, grouped by status, and by kind: configuration method or test method.
+   * Each group is a list of {@link ClassResult}s.
+   */
   protected static class TestResult {
-    /** Orders test results by class name and then by method name (in lexicographic order). */
+    /** Orders results by class name, and then by method name, in the natural order of strings. */
     protected static final Comparator<ITestResult> RESULT_COMPARATOR =
         Comparator.comparing((ITestResult o) -> o.getTestClass().getName())
             .thenComparing(o -> o.getMethod().getMethodName());
@@ -776,6 +866,12 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     private final String includedGroups;
     private final String excludedGroups;
 
+    /**
+     * Collects the results of a test. A skipped result that TestNG retried counts as retried, not
+     * as skipped.
+     *
+     * @param context the context of the test.
+     */
     public TestResult(ITestContext context) {
       testName = context.getName();
 
@@ -815,10 +911,12 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
 
     /**
-     * Groups test results by method and then by class.
+     * Groups results by class, and then by method name. It first sorts them with {@link
+     * #RESULT_COMPARATOR}.
      *
-     * @param results All test results
-     * @return Test result grouped by method and class
+     * @param results the results.
+     * @return a {@link ClassResult} for each class. The list is empty when {@code results} is
+     *     empty.
      */
     protected List<ClassResult> groupResults(Set<ITestResult> results) {
       List<ClassResult> classResults = new ArrayList<>();
@@ -843,7 +941,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
 
           String className = result.getTestClass().getName();
           if (!previousClassName.equals(className)) {
-            // Different class implies different method
+            // A new class also starts a new method.
             if (resultsPerMethod.isEmpty()) {
               throw new IllegalStateException("Results per method should NOT have been empty");
             }
@@ -878,72 +976,137 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       return classResults;
     }
 
+    /**
+     * Returns the name of the test.
+     *
+     * @return the name.
+     */
     public String getTestName() {
       return testName;
     }
 
-    /** @return the results for failed configurations (possibly empty) */
+    /**
+     * Returns the results of the failed configuration methods.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getFailedConfigurationResults() {
       return failedConfigurationResults;
     }
 
-    /** @return the results for failed tests (possibly empty) */
+    /**
+     * Returns the results of the failed tests.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getFailedTestResults() {
       return failedTestResults;
     }
 
-    /** @return the results for skipped configurations (possibly empty) */
+    /**
+     * Returns the results of the skipped configuration methods.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getSkippedConfigurationResults() {
       return skippedConfigurationResults;
     }
 
-    /** @return the results for skipped tests (possibly empty) */
+    /**
+     * Returns the results of the skipped tests that TestNG did not retry.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getSkippedTestResults() {
       return skippedTestResults;
     }
 
+    /**
+     * Returns the results of the skipped tests that TestNG retried.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getRetriedTestResults() {
       return retriedTestResults;
     }
 
-    /** @return the results for passed tests (possibly empty) */
+    /**
+     * Returns the results of the passed tests.
+     *
+     * @return the results. The list can be empty.
+     */
     public List<ClassResult> getPassedTestResults() {
       return passedTestResults;
     }
 
+    /**
+     * Returns the number of failed tests.
+     *
+     * @return the number.
+     */
     public int getFailedTestCount() {
       return failedTestCount;
     }
 
+    /**
+     * Returns the number of skipped tests that TestNG did not retry.
+     *
+     * @return the number.
+     */
     public int getSkippedTestCount() {
       return skippedTestCount;
     }
 
+    /**
+     * Returns the number of skipped tests that TestNG retried.
+     *
+     * @return the number.
+     */
     public int getRetriedTestCount() {
       return retriedTestCount;
     }
 
+    /**
+     * Returns the number of passed tests.
+     *
+     * @return the number.
+     */
     public int getPassedTestCount() {
       return passedTestCount;
     }
 
+    /**
+     * Returns the time from the start to the end of the test.
+     *
+     * @return the time, in milliseconds.
+     */
     public long getDuration() {
       return duration;
     }
 
+    /**
+     * Returns the groups that the test includes.
+     *
+     * @return the groups, separated by a comma and a space.
+     */
     public String getIncludedGroups() {
       return includedGroups;
     }
 
+    /**
+     * Returns the groups that the test excludes.
+     *
+     * @return the groups, separated by a comma and a space.
+     */
     public String getExcludedGroups() {
       return excludedGroups;
     }
 
     /**
-     * Formats an array of groups for display.
+     * Joins groups, with a comma and a space between them.
      *
-     * @param groups The groups
-     * @return The String value of the groups
+     * @param groups the groups.
+     * @return the joined groups, or an empty string when there are none.
      */
     protected String formatGroups(String[] groups) {
       if (groups.length == 0) {
@@ -959,40 +1122,59 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
   }
 
-  /** Groups {@link MethodResult}s by class. */
+  /** The results of one class, with a {@link MethodResult} for each method. */
   protected static class ClassResult {
     private final String className;
     private final List<MethodResult> methodResults;
 
     /**
-     * @param className the class name
-     * @param methodResults the non-null, non-empty {@link MethodResult} list
+     * Creates the result of a class.
+     *
+     * @param className the name of the class.
+     * @param methodResults the results of each method. The list must not be empty.
      */
     public ClassResult(String className, List<MethodResult> methodResults) {
       this.className = className;
       this.methodResults = methodResults;
     }
 
+    /**
+     * Returns the name of the class.
+     *
+     * @return the name.
+     */
     public String getClassName() {
       return className;
     }
 
-    /** @return the non-null, non-empty {@link MethodResult} list */
+    /**
+     * Returns the results of each method of the class.
+     *
+     * @return the list that the constructor got.
+     */
     public List<MethodResult> getMethodResults() {
       return methodResults;
     }
   }
 
-  /** Groups test results by method. */
+  /** The results of one method. */
   protected static class MethodResult {
     private final List<ITestResult> results;
 
-    /** @param results the non-null, non-empty result list */
+    /**
+     * Creates the result of a method.
+     *
+     * @param results the results. The list must not be empty.
+     */
     public MethodResult(List<ITestResult> results) {
       this.results = results;
     }
 
-    /** @return the non-null, non-empty result list */
+    /**
+     * Returns the results of the method.
+     *
+     * @return the list that the constructor got.
+     */
     public List<ITestResult> getResults() {
       return results;
     }

@@ -29,6 +29,11 @@ import test.annotationtransformer.issue2312.SampleTestClass;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer;
 import test.annotationtransformer.issue2536.data.nested.ClassContainer.NonGroupClass3;
 import test.annotationtransformer.issue2536.listeners.ExternalGroupManager;
+import test.annotationtransformer.issue2730.ClassLevelTransformer;
+import test.annotationtransformer.issue2730.FirstListenersClass;
+import test.annotationtransformer.issue2730.InvocationCountTransformer;
+import test.annotationtransformer.issue2730.ListenersTransformer;
+import test.annotationtransformer.issue2730.SecondListenersClass;
 
 public class AnnotationTransformerTest extends SimpleBaseTest {
 
@@ -275,6 +280,37 @@ public class AnnotationTransformerTest extends SimpleBaseTest {
     myTestNG.run();
     int retried = RetryListener.getExecutionCount();
     assertThat(retried).isEqualTo(1);
+  }
+
+  @Test(description = "GITHUB-2730")
+  public void ensureAnnotationTransformerInvokedOnceForClassLevelTestAnnotation() {
+    TestNG testng = create(test.annotationtransformer.issue2730.SampleTestClass.class);
+    ClassLevelTransformer transformer = new ClassLevelTransformer();
+    testng.addListener(transformer);
+    testng.run();
+    assertThat(transformer.getTransformedClasses())
+        .containsExactly(test.annotationtransformer.issue2730.SampleTestClass.class);
+  }
+
+  @Test(description = "GITHUB-2730")
+  public void classLevelTestAnnotationChangeIsAppliedOnce() {
+    TestNG testng = create(test.annotationtransformer.issue2730.SampleTestClass.class);
+    testng.addListener(new InvocationCountTransformer());
+    TestListenerAdapter tla = new TestListenerAdapter();
+    testng.addListener(tla);
+    testng.run();
+    // The transformer raises invocationCount from 1 to 2. Each extra call would add one more run.
+    assertThat(tla.getPassedTests()).hasSize(2);
+  }
+
+  @Test(description = "GITHUB-2730")
+  public void inheritedListenersAnnotationIsTransformedOncePerImplementingClass() {
+    TestNG testng = create(FirstListenersClass.class, SecondListenersClass.class);
+    ListenersTransformer transformer = new ListenersTransformer();
+    testng.addListener(transformer);
+    testng.run();
+    assertThat(transformer.getTransformedClasses())
+        .containsExactlyInAnyOrder(FirstListenersClass.class, SecondListenersClass.class);
   }
 
   @Test(description = "GITHUB-2536", dataProvider = "getXmlPackages")
