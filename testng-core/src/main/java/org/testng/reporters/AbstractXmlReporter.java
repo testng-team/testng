@@ -69,18 +69,26 @@ public abstract class AbstractXmlReporter
   }
 
   protected final void writeSuite(XMLStringBuffer rootBuffer, ISuite suite) {
+    writeSuite(rootBuffer, suite, /* perSuite= */ false);
+  }
+
+  final void writeSuite(XMLStringBuffer rootBuffer, ISuite suite, boolean perSuite) {
     switch (config.getFileFragmentationLevel()) {
       case XMLReporterConfig.FF_LEVEL_NONE:
-        writeSuiteToBuffer(rootBuffer, suite);
         break;
       case XMLReporterConfig.FF_LEVEL_SUITE:
       case XMLReporterConfig.FF_LEVEL_SUITE_RESULT:
-        File suiteFile = referenceSuite(rootBuffer, suite);
-        writeSuiteToFile(suiteFile, suite);
+        // A per-suite report already occupies the file that the suite link would point to.
+        if (!perSuite) {
+          File suiteFile = referenceSuite(rootBuffer, suite);
+          writeSuiteToFile(suiteFile, suite);
+          return;
+        }
         break;
       default:
         throw new AssertionError("Unexpected value: " + config.getFileFragmentationLevel());
     }
+    writeSuiteToBuffer(rootBuffer, suite);
   }
 
   private void writeSuiteToFile(File suiteFile, ISuite suite) {
