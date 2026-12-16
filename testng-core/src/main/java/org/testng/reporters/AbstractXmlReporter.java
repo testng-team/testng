@@ -304,7 +304,9 @@ public abstract class AbstractXmlReporter
     for (ISuiteResult sr : s.getResults().values()) {
       ITestContext testContext = sr.getTestContext();
       passed += testContext.getPassedTests().size();
-      failed += testContext.getFailedTests().size();
+      failed +=
+          testContext.getFailedTests().size()
+              + testContext.getFailedButWithinSuccessPercentageTests().size();
       int retriedPerTest = 0;
       int skippedPerTest = 0;
       for (ITestResult result : testContext.getSkippedTests().getAllResults()) {

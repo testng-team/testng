@@ -30,6 +30,7 @@ import test.SimpleBaseTest;
 import test.reports.issue2906.SampleOneTestCase;
 import test.reports.issue2906.SampleThreeTestCase;
 import test.reports.issue2906.SampleTwoTestCase;
+import test.reports.issue3830.HalfPassSample;
 
 public class PerSuiteXMLReporterTest extends SimpleBaseTest {
 
@@ -87,6 +88,29 @@ public class PerSuiteXMLReporterTest extends SimpleBaseTest {
           map.put(CommandLineArgs.GENERATE_RESULTS_PER_SUITE, "true");
           testng.configure(map);
         });
+  }
+
+  @Test(description = "GITHUB-3830")
+  public void ensureResultsThatFailWithinSuccessPercentageAreCounted() throws Exception {
+    XmlSuite xmlSuite = createXmlSuite("suite_github_3830");
+    createXmlTest(xmlSuite, "test_github_3830", HalfPassSample.class);
+    File dir = createDirInTempDir("github_3830");
+    TestNG testng = create(dir.toPath(), xmlSuite);
+    testng.setUseDefaultListeners(true);
+    testng.setGenerateResultsPerSuite(true);
+    testng.run();
+    File resultsFile = new File(new File(dir, xmlSuite.getName()), "testng-results.xml");
+    assertThat(resultsFile).exists();
+    Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resultsFile);
+    Node node =
+        (Node)
+            XPathFactory.newInstance()
+                .newXPath()
+                .compile("/testng-results")
+                .evaluate(doc, XPathConstants.NODE);
+    assertThat(node.getAttributes().getNamedItem("total").getNodeValue()).isEqualTo("2");
+    assertThat(node.getAttributes().getNamedItem("passed").getNodeValue()).isEqualTo("1");
+    assertThat(node.getAttributes().getNamedItem("failed").getNodeValue()).isEqualTo("1");
   }
 
   private void runTest(Consumer<TestNG> tweaker) throws Exception {
