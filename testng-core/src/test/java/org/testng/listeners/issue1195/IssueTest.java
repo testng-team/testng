@@ -7,10 +7,14 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
+import org.testng.TestNGException;
 import org.testng.annotations.Test;
 import org.testng.listeners.samples.issue1195.factory.MixedListenerFactory;
 import org.testng.listeners.samples.issue1195.inherited.InheritedFactoryChild;
 import org.testng.listeners.samples.issue1195.nested.NestedFactoryHolderSample;
+import org.testng.listeners.samples.issue1195.transitive.DirectOuterSample;
+import org.testng.listeners.samples.issue1195.transitive.DormantOuterSample;
+import org.testng.listeners.samples.issue1195.transitive.InfoOuterSample;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlSuite;
@@ -154,6 +158,73 @@ public class IssueTest extends SimpleBaseTest {
     // product runs.
     assertThat(passedMethods(adapter)).containsExactly("made");
     assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void listenersOfAClassThatATransitiveIInstanceInfoFactoryKeepsInTheRunAreAdded() {
+    CountingInterceptor.reset();
+    MixedListenerFactory.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-transitive-instance-info");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(InfoOuterSample.class)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // The factory of the class returned its product in the IInstanceInfo form, and the factory
+    // of that product produced the instances whose test ran. The factory data of the result
+    // slot carries the provenance of the class to the factory of its product, so the class
+    // stays in the run: its listener stays in the run, and the listener factory that its
+    // annotation declares stays the factory of the run.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isEqualTo(1);
+    assertThat(CountingInterceptor.invocations(MixedListenerFactory.class)).isEqualTo(1);
+    assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);
+    // The test of the leaf ran, and the test method that the run leaves out did not.
+    assertThat(passedMethods(adapter)).containsExactly("produced");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void listenersOfAClassWhoseTransitiveFactoryContributesNoTestAreNotAdded() {
+    CountingInterceptor.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-dormant-transitive-factory");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(DormantOuterSample.class)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // No test of the whole chain is in the run: the test of the class and the test of its
+    // transitive product sit in the group that the run leaves out. Provenance keeps no class
+    // in the run that contributes no selected test, so the listener of the class stays out.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isZero();
+    // Nothing of the chain ran, so the status of the run says that it found no test.
+    assertThat(passedMethods(adapter)).isEmpty();
+  }
+
+  @Test(
+      description = "GITHUB-1195",
+      expectedExceptions = TestNGException.class,
+      expectedExceptionsMessageRegExp =
+          "\\nFound a default constructor and also a Factory method when working with "
+              + ".*DirectMiddleSample.*")
+  public void aFactoryChainThroughADirectResultRunsIntoTheRecordedMismatch() {
+    XmlSuite suite = createXmlSuite("GITHUB-1195-direct-transitive-factory");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(DirectOuterSample.class)));
+    test.addIncludedGroup("issue1195-a");
+    create(suite).run();
+
+    // The direct return form keeps the wrapper in the declaring class check of the factory of
+    // the product, the way GITHUB-553 records it: a result of a factory that itself declares a
+    // factory stops the discovery with the recorded mismatch. The provenance of a chain that
+    // the IInstanceInfo return form carries is covered above; a chain that the direct return
+    // form carries reaches the listener selection only when that recorded check moves, which
+    // is a decision about GITHUB-553 and not about the provenance.
   }
 
   /**
