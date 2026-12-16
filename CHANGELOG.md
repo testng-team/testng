@@ -96,6 +96,7 @@ Next release: 7.13.0.
 - Building TestNG now requires JDK 25 and uses Gradle 9.6.1; published artifacts still target Java 11
 - Refreshed the build plugins: Error Prone 5.1.0, SonarQube 7.3.1, Kotlin 2.4.10, AssertJ 3.27.7
 - GitHub Actions test matrix now covers Java 26 and early-access 27/28, and every action is pinned to a commit SHA
+- org.testng.internal.annotations.JDK15AnnotationFinder calls the IAnnotationTransformer once for each annotation object it creates, and keeps one object per class, method or constructor rather than per name. A class-level @Test is no longer transformed again at every lookup of the class, a @Listeners annotation read from an interface is kept for each implementing class, and same-named classes loaded by different class loaders no longer share a transformed annotation. JDK15AnnotationFinderTest covers the class loaders (Toyeshh Medikonda)
 
 #### Possible backward incompatible changes
 
@@ -162,6 +163,7 @@ Next release: 7.13.0.
 - org.testng.internal.ITestClassConfigInfo.getInstanceBeforeClassMethods and getInstanceAfterClassMethods take the instance's UUID instead of the instance (PR #3345). The package is internal and OSGi exported: an implementation or a caller outside TestNG stops compiling and linking.
 - org.testng.internal.objects.pojo.DetailedAttributes is immutable: its no-argument constructor and its six setters are replaced by a constructor taking every attribute (PR #3374). The package is internal and OSGi exported, so a caller outside TestNG stops compiling and linking.
 - org.testng.internal.MethodInstance.SORT_BY_INDEX is removed (PR #3689, see [GITHUB-3676](https://github.com/testng-team/testng/issues/3676) above). The package is internal and OSGi exported, so a caller outside TestNG stops compiling and linking. Sort with MethodInstance.byXmlOrder(List) instead: pass it every method of the list to sort, and sort that list with the comparator it returns. byXmlOrder sorts in the same order of the `<class>` and `<include>` tags, and follows the rules of Comparator. It does not compare a method that was not in that list.
+- An IAnnotationTransformer is called once for a class-level @Test, and once per implementing class for a @Listeners annotation read from an interface. It used to be called again at each lookup of the class, twice at the first one. A transformer that counted those calls, or relied on running again to re-apply a change to the annotation, now sees one call. org.testng.internal.annotations.JDK15AnnotationFinder keeps its public signatures, so nothing stops compiling.
 
 ### Deprecated
 

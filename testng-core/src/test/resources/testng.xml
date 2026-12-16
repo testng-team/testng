@@ -97,6 +97,7 @@
       <class name="org.testng.internal.thread.graph.GraphOrchestratorTest"/>
       <class name="org.testng.internal.KeyAwareAutoCloseableLockTest"/>
       <class name="org.testng.internal.BaseTestMethodTest"/>
+      <class name="org.testng.internal.annotations.JDK15AnnotationFinderTest"/>
       <class name="org.testng.reflect.ReflectionHelperTest"/>
       <class name="test.privatemethod.PrivateMethodTest$PrivateMethodInnerTest"/>
       <class name="test.multiple.TestMultiple"/>
