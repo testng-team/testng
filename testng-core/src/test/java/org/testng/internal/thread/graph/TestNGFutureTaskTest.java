@@ -3,6 +3,7 @@ package org.testng.internal.thread.graph;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +43,23 @@ public class TestNGFutureTaskTest {
 
     assertThat(callback.reported).isSameAs(worker);
     assertThat(callback.error).isNull();
+  }
+
+  @Test(description = "GITHUB-3842")
+  public void ensureCancellingTheTaskReportsTheWorkerToTheCallback() {
+    IWorker<String> worker = new SampleWorker(() -> {});
+    RecordingCallback callback = new RecordingCallback();
+    TestNGFutureTask<String> task = new TestNGFutureTask<>(worker, callback);
+
+    assertThat(task.cancel(false))
+        .withFailMessage("cancel() must not throw for a task that has not run yet")
+        .isTrue();
+
+    assertThat(callback.reported)
+        .withFailMessage(
+            "the orchestrator cannot finish the graph unless a cancelled worker is reported")
+        .isSameAs(worker);
+    assertThat(callback.error).isInstanceOf(CancellationException.class);
   }
 
   /** The task runs on the calling thread, so plain fields are enough to capture the callback. */
