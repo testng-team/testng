@@ -6,12 +6,21 @@ import java.util.concurrent.ExecutorService;
 import org.testng.ITestResult;
 import org.testng.internal.invokers.TestMethodWithDataProviderMethodWorker;
 
+/** Runs the workers of data provider rows on an executor, and returns their results as futures. */
 public final class Async {
 
   private Async() {
-    // Defeat instantiation
+    // No instances.
   }
 
+  /**
+   * Runs a worker on an executor service.
+   *
+   * @param worker the worker of one data provider row.
+   * @param service the executor service that runs the worker.
+   * @return a future that completes with the results of the worker, or with the exception that it
+   *     throws, when the executor runs the task.
+   */
   public static CompletableFuture<List<ITestResult>> run(
       TestMethodWithDataProviderMethodWorker worker, ExecutorService service) {
     AsyncTask asyncTask = new AsyncTask(worker);

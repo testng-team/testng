@@ -29,27 +29,47 @@ import org.testng.log4testng.Logger;
 import org.testng.xml.XmlSuite;
 
 /**
- * This class implements an HTML reporter for suites.
+ * Writes a set of HTML pages for each suite, in the {@code old} directory of the output directory.
+ * It skips a suite that has no tests. It also writes an {@code index.html} that lists each suite
+ * whose {@code getResults()} is not empty.
  *
- * @deprecated - This reporter is deprecated as of TestNG <code>7.9.0</code> in favour of {@link
- *     org.testng.reporters.jq.Main}
+ * @deprecated since TestNG <code>7.9.0</code>. Use {@link org.testng.reporters.jq.Main} instead.
  * @author cbeust
  * @author <a href='mailto:the_mindstorm@evolva.ro'>Alexandru Popescu</a>
  */
 @Deprecated
 public class SuiteHTMLReporter implements IReporter {
+  /**
+   * The name of the page that lists the methods that ran, in the order of {@code
+   * getAllInvokedMethods()}.
+   */
   public static final String METHODS_CHRONOLOGICAL = "methods.html";
+
+  /** The name of the page that lists the methods that ran, sorted by method name. */
   public static final String METHODS_ALPHABETICAL = "methods-alphabetical.html";
+
+  /** The name of the page that lists the groups of the suite and their methods. */
   public static final String GROUPS = "groups.html";
+
+  /** The name of the page that lists the test classes and their methods. */
   public static final String CLASSES = "classes.html";
+
+  /** The name of the page that lists the lines of {@link Reporter#getOutput()}. */
   public static final String REPORTER_OUTPUT = "reporter-output.html";
+
+  /** The name of the page that lists the methods that the suite excludes. */
   public static final String METHODS_NOT_RUN = "methods-not-run.html";
+
+  /** The name of the page that shows the XML of the suite. */
   public static final String TESTNG_XML = "testng.xml.html";
+
   private static final String TD_A_TARGET_MAIN_FRAME_HREF = "<td><a target='mainFrame' href='";
   private static final String CLOSE_TD = "</td>";
 
   private final Map<String, ITestClass> m_classes = new HashMap<>();
-  /** Null until {@link #generateReport} sets it; read it through {@link #outputDirectory()}. */
+  /**
+   * It is null until {@link #generateReport} sets it. Read it through {@link #outputDirectory()}.
+   */
   private @Nullable String m_outputDirectory;
 
   private String outputDirectory() {
@@ -72,9 +92,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     for (ISuite suite : suites) {
 
-      //
-      // Generate the various reports
-      //
+      // Write the pages of the suite.
       XmlSuite xmlSuite = suite.getXmlSuite();
       if (xmlSuite.getTests().isEmpty()) {
         continue;
@@ -96,10 +114,11 @@ public class SuiteHTMLReporter implements IReporter {
   }
 
   /**
-   * Overridable by subclasses to create different directory names (e.g. with timestamps).
+   * Returns the directory for the pages. This class returns {@code outputDirectory} as it is. A
+   * subclass can override this method to use another name, for example a name with a time stamp.
    *
-   * @param outputDirectory the output directory specified by the user
-   * @return the name of the output directory of the report
+   * @param outputDirectory the {@code old} directory in the output directory of the run.
+   * @return the directory for the pages.
    */
   protected String generateOutputDirectoryName(String outputDirectory) {
     return outputDirectory;
@@ -124,7 +143,9 @@ public class SuiteHTMLReporter implements IReporter {
     Utils.writeFile(getOutputDirectory(xmlSuite), TESTNG_XML, sb);
   }
 
-  /** Generate the main index.html file that lists all the suites and their result */
+  /**
+   * Writes the {@code index.html} that lists each suite whose {@code getResults()} is not empty.
+   */
   private void generateIndex(List<ISuite> suites) {
     StringBuilder sb = new StringBuilder();
     String title = "Test results";
@@ -242,9 +263,7 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateReporterOutput(XmlSuite xmlSuite) {
     StringBuilder sb = new StringBuilder();
 
-    //
-    // Reporter output
-    //
+    // Write the Reporter output.
     sb.append("<h2>Reporter output</h2>").append("<table>");
     List<String> output = Reporter.getOutput();
     for (String line : output) {
@@ -335,9 +354,10 @@ public class SuiteHTMLReporter implements IReporter {
     return sb.toString();
   }
 
-  /** Generate information about the methods that were run */
+  /** The HTML text that marks an after configuration method in the method tables: {@code <<}. */
   public static final String AFTER = "&lt;&lt;";
 
+  /** The HTML text that marks a before configuration method in the method tables: {@code >>}. */
   public static final String BEFORE = "&gt;&gt;";
 
   private static String getMethodName(String name) {
@@ -454,14 +474,14 @@ public class SuiteHTMLReporter implements IReporter {
     }
   }
 
-  /** Generate a HTML color based on the class of the method */
+  /** Returns an HTML color made from the hash code of the class of the method. */
   private String createColor(ITestNGMethod tm) {
-    // real class can be null if this client is remote (not serializable)
+    // The real class can be null when this client is remote, because it is not serializable.
     long color = tm.getRealClass() != null ? tm.getRealClass().hashCode() & 0xffffff : 0xffffff;
     long[] rgb = {
       ((color & 0xff0000) >> 16) & 0xff, ((color & 0x00ff00) >> 8) & 0xff, color & 0xff
     };
-    // Not too dark
+    // Keep the color from being too dark.
     for (int i = 0; i < rgb.length; i++) {
       if (rgb[i] < 0x60) {
         rgb[i] += 0x60;
@@ -498,7 +518,7 @@ public class SuiteHTMLReporter implements IReporter {
     return result.toString();
   }
 
-  /** Generate information about methods and groups */
+  /** Writes the page that lists the groups of the suite and their methods. */
   private void generateMethodsAndGroups(XmlSuite xmlSuite, ISuite suite) {
     StringBuilder sb = new StringBuilder();
 
@@ -554,13 +574,11 @@ public class SuiteHTMLReporter implements IReporter {
     Utils.writeFile(getOutputDirectory(xmlSuite), "main.html", index);
   }
 
-  /** */
+  /** Writes {@code toc.html}, the table of contents of a suite. */
   private void generateTableOfContents(XmlSuite xmlSuite, ISuite suite) {
     StringBuilder tableOfContents = new StringBuilder();
 
-    //
-    // Generate methods and groups hyperlinks
-    //
+    // Write the links to the pages of the methods and the groups.
     Map<String, ISuiteResult> suiteResults = suite.getResults();
     int groupCount = suite.getMethodsByGroups().size();
     int methodCount = 0;
@@ -568,7 +586,7 @@ public class SuiteHTMLReporter implements IReporter {
       ITestNGMethod[] methods = sr.getTestContext().getAllTestMethods();
       methodCount += methods.length;
 
-      // Collect testClasses
+      // Collect the test classes.
       for (ITestNGMethod tm : methods) {
         ITestClass tc = Utils.requireTestClassOf(tm);
         m_classes.put(tc.getRealClass().getName(), tc);
@@ -641,12 +659,10 @@ public class SuiteHTMLReporter implements IReporter {
         .append("</tr>")
         .append("</table>");
 
-    //
-    // Generate results for individual tests
-    //
+    // Write the results of each test.
 
-    // Order the results so we can show the failures first, then the skip and
-    // finally the successes
+    // Put the tests with failures first, then the tests with skips, and then the tests that passed.
+    // A test with no failed, skipped or passed results goes with the failures.
     Map<String, ISuiteResult> redResults = new HashMap<>();
     Map<String, ISuiteResult> yellowResults = new HashMap<>();
     Map<String, ISuiteResult> greenResults = new HashMap<>();
@@ -750,10 +766,11 @@ public class SuiteHTMLReporter implements IReporter {
   }
 
   /**
-   * Writes a property file for each suite result.
+   * Writes a {@code .properties} file for each test of the suite. Each file holds the {@code
+   * toString()} of each result of the suite.
    *
-   * @param xmlSuite - The {@link XmlSuite} suite.
-   * @param suite - The {@link ISuite} object.
+   * @param xmlSuite the XML of the suite.
+   * @param suite the suite.
    */
   private void generateSuites(XmlSuite xmlSuite, ISuite suite) {
     Map<String, ISuiteResult> suiteResults = suite.getResults();
