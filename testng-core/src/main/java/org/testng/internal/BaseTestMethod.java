@@ -674,6 +674,20 @@ public abstract class BaseTestMethod
   }
 
   /**
+   * Returns the class that supplies the groups without creating a lazy {@code @Factory} instance.
+   */
+  Class<?> effectiveClassForGroups() {
+    if (isInstanceInstantiated()) {
+      Object instance = getInstance();
+      if (instance != null) {
+        return instance.getClass();
+      }
+    }
+    // A lazy factory uses a constructor, so its instance has the declaring class.
+    return getConstructorOrMethod().getDeclaringClass();
+  }
+
+  /**
    * Reads the groups of this method from its annotation, and from the same annotation on its class.
    * Then reads the groups and the methods that this method depends on.
    *
@@ -682,18 +696,8 @@ public abstract class BaseTestMethod
   protected void initGroups(Class<? extends ITestOrConfiguration> annotationClass) {
     ITestOrConfiguration annotation =
         getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
-    Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
-    if (isInstanceInstantiated()) {
-      Object object = getInstance();
-      if (object != null) {
-        clazz = object.getClass();
-      }
-    }
-    // When the lazy @Factory instance does not exist yet, keep the declaring class. Only a
-    // constructor factory makes lazy instances, and it creates exactly that class. So there is no
-    // need to create the instance to read its class.
     ITestOrConfiguration classAnnotation =
-        getAnnotationFinder().findAnnotation(clazz, annotationClass);
+        getAnnotationFinder().findAnnotation(effectiveClassForGroups(), annotationClass);
 
     setGroups(
         getStringArray(
