@@ -214,7 +214,9 @@ public class GraphOrchestrator<T> {
       IWorker<T> w = mapping.get(upstreamNode);
       if (w != null) {
         long threadId = w.getCurrentThreadId();
-        mapping.put(node, new PhoneyWorker<>(threadId));
+        if (threadId > 0) {
+          mapping.put(node, new PhoneyWorker<>(threadId));
+        }
       }
     }
   }
