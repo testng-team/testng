@@ -504,6 +504,8 @@ org.testng.factory.FactoryDataProviderTest#factoryWithNonStaticDataProvider	PASS
 org.testng.factory.FactoryDataProviderTest#factoryWithNonStaticDataProviderShouldFail	PASS 1
 org.testng.factory.FactoryDataProviderTest#factoryWithNotStaticDataProvider	PASS 1
 org.testng.factory.FactoryDataProviderTest#factoryWithStaticDataProvider	PASS 1
+org.testng.factory.FactoryDataProviderTest#inheritedFactoryWithExternalDataProvider	PASS 4
+org.testng.factory.FactoryDataProviderTest#inheritedFactoryWithLocalProviderInAncestor	PASS 1
 org.testng.factory.FactoryFailureTest#factoryProducesNoInstancesTest	PASS 1
 org.testng.factory.FactoryFailureTest#factoryThrowingShouldNotRunTests	PASS 1
 org.testng.factory.FactoryInSeparateClassTest#checkSum	PASS 1
