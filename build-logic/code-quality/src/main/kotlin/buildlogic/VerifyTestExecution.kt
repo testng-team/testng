@@ -342,6 +342,10 @@ internal fun executionOf(results: List<TestCaseResult>): Execution {
     // The fork count is the GCD of all the raw totals, so dividing by it gives the real count on
     // any machine. If the build is ever changed to split classes across forks instead of repeating
     // them, the GCD becomes 1 and this does nothing.
+    //
+    // The GCD is the fork count only while some test runs once in each fork, as many tests in both
+    // suites do. In a suite where every test runs an even number of times, the GCD is too large. A
+    // mixed test can then read as forks that disagree.
     val forks = runs.values.map { it.values.sum() }.reduceOrNull(::gcd) ?: 1
     val outcomes = sortedMapOf<String, VerifyTestExecution.Outcome>()
     val forksDisagree = sortedMapOf<String, String>()
@@ -349,6 +353,11 @@ internal fun executionOf(results: List<TestCaseResult>): Execution {
         // The fork count divides each total, but not always each status. PASS 3 SKIP 1 over two
         // forks is one fork with PASS 2 and one with PASS 1 SKIP 1. Rounding either count would
         // record an outcome that no fork had, so the disagreement is reported instead.
+        //
+        // A difference that divides evenly goes unseen, because a result file merges the forks and
+        // does not say which fork ran a test. PASS 3 in one fork and PASS 1 SKIP 2 in the other
+        // fold to PASS 2 SKIP 1. A status that the line does not hold still fails the build,
+        // because the fold keeps every status.
         if (counts.values.all { it % forks == 0 }) {
             outcomes[name] = VerifyTestExecution.Outcome(counts.mapValues { it.value / forks })
         } else {
@@ -432,9 +441,11 @@ internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTe
                 "Malformed platform-dependent entry at line ${index + 1}: $line"
             }
         }
-        val statusWords =
-            line.trim().split(Regex("\\s+")).count { it in VerifyTestExecution.Outcome.STATUSES }
-        if (statusWords > 1) {
+        // Punctuation can join two statuses, as in PASS 2,SKIP 1, so a status counts wherever no
+        // letter touches it. The count starts after the name and leaves out the platform status.
+        val outcomeText = line.trim().split(Regex("\\s+"), limit = 2).getOrElse(1) { "" }
+            .replace(WINDOWS_PASS_OTHER_SKIP, "")
+        if (STATUS_NAME.findAll(outcomeText).count() > 1) {
             check(outcome?.isMixed() == true) {
                 "Malformed mixed entry at line ${index + 1}: $line"
             }
@@ -451,6 +462,11 @@ internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTe
 }
 
 private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
+
+/** A status that no letter touches: `PASS 2,SKIP 1` holds two, and `PASSED` holds none. */
+private val STATUS_NAME = Regex(
+    VerifyTestExecution.Outcome.STATUSES.joinToString("|", "(?<![A-Za-z])(?:", ")(?![A-Za-z])")
+)
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then one or more pairs
@@ -578,26 +594,29 @@ internal fun problemsIn(e: Evidence): List<String> {
     }
 
     if (e.updatingInventory) {
-        val missingContracts = e.expected.filterValues { it.isPlatformDependent() }.keys -
-            e.ranNow.keys - e.forksDisagree.keys
+        // A person writes the platform-dependent and mixed lines, so a refresh does not drop one
+        // whose test has gone. Only a person can say whether the test or the line is wrong.
+        val missingContracts =
+            e.expected.filterValues { it.isPlatformDependent() || it.isMixed() }.keys -
+                e.ranNow.keys - e.forksDisagree.keys
         if (missingContracts.isNotEmpty()) {
-            problems += "Platform-dependent expectations have no test result:\n  " +
+            problems += "Expectations kept by hand have no test result:\n  " +
                 missingContracts.sorted().joinToString("\n  ") +
                 "\n  Restore the tests, or remove their expectations from the inventory explicitly."
         }
         // A refresh writes what ran, but it does not write or change a mixed outcome on its own.
         // A partial skip that a refresh wrote would become the baseline, and nobody would have
         // said why the skip is expected. So a person writes each mixed line, and a refresh keeps
-        // it only while the run matches it exactly.
+        // it only while the run matches it exactly. The rule above reports a mixed line whose test
+        // has gone, because a refresh has no outcome to write for it.
         val mixed = (e.expected.filterValues { it.isMixed() }.keys +
             e.ranNow.filterValues { it.isMixed() }.keys)
-            .filter { e.expected[it] != e.ranNow[it] && it !in e.forksDisagree }
+            .filter { it in e.ranNow && e.expected[it] != e.ranNow[it] }
         if (mixed.isNotEmpty()) {
             problems += "A refresh does not write a mixed outcome, and these do not match " +
                 "the inventory:\n  " +
                 mixed.sorted().joinToString("\n  ") { name ->
-                    "$name: ran ${e.ranNow[name] ?: "nothing"}, " +
-                        "kept by hand: ${e.expected[name] ?: "nothing"}"
+                    "$name: ran ${e.ranNow[name]}, kept by hand: ${e.expected[name] ?: "nothing"}"
                 } +
                 "\n  If the run is correct, write its outcome in the inventory by hand, " +
                 "then refresh again."

@@ -759,17 +759,36 @@ class VerifyTestExecutionRulesTest {
             mapOf(name to Outcome("PASS", 3)),
             mapOf(name to outcome("PASS" to 3, "SKIP" to 1)),
             mapOf(name to outcome("PASS" to 1, "SKIP" to 2)),
-            emptyMap(),
         )) {
             var written = false
             val evidence = Evidence(ranNow = ranNow, expected = kept, updatingInventory = true)
             val problems = updateOrFail(evidence) { written = true }
-            val reported = "$name: ran ${ranNow[name] ?: "nothing"}, kept by hand: PASS 2 SKIP 1"
+            val reported = "$name: ran ${ranNow[name]}, kept by hand: PASS 2 SKIP 1"
             assert(problems.any { it.contains(reported) }) {
                 "the changed mixed line was not reported for $ranNow: $problems"
             }
             assert(!written) { "the refresh replaced the mixed line with $ranNow" }
         }
+    }
+
+    @Test(description = "a refresh asks to restore a gone mixed test or remove its line")
+    fun aRefreshDoesNotDropTheLineOfAGoneMixedTest() {
+        val name = "test.A#rows"
+        var written = false
+        val problems = updateOrFail(
+            Evidence(
+                expected = mapOf(name to outcome("PASS" to 2, "SKIP" to 1)),
+                updatingInventory = true,
+            )
+        ) { written = true }
+        // One problem, and not the one that asks for an outcome to write by hand.
+        val found = problems.singleOrNull().orEmpty()
+        for (part in listOf("no test result", name, "Restore the tests")) {
+            assert(found.contains(part)) {
+                "expected the missing result alone, got:\n${problems.joinToString("\n")}"
+            }
+        }
+        assert(!written) { "the refresh dropped the line of a gone mixed test" }
     }
 
     @Test(description = "a refresh refuses a partial skip of a platform-dependent test")
@@ -800,12 +819,25 @@ class VerifyTestExecutionRulesTest {
             listOf("$name\tSKIP 1 PASS 2"),
             listOf("$name\tPASS 2 SKIP 0"),
             listOf("$name PASS 2 SKIP 1"),
+            listOf("$name\tPASS 2,SKIP 1"),
+            listOf("$name\tPASS 2;SKIP 1"),
+            listOf("$name\tPASS2 SKIP1"),
             listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 3"),
             listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 1 SKIP 2"),
         )) {
             assert(runCatching { readHandKeptExpectations(lines) }.isFailure) {
                 "a damaged mixed line was accepted: $lines"
             }
+        }
+    }
+
+    @Test(description = "a refresh drops a damaged line with one status, so it can rebuild it")
+    fun aDamagedLineWithOneStatusCanBeRebuilt() {
+        // The second line is sound, and its name holds a status word, which is not an outcome.
+        for (text in listOf("PASS many", "PASS 2,3", "PASSED 2", "SKIP")) {
+            val lines = listOf("test.A#rows\t$text", "test.B#check_FAIL_path\tPASS 1")
+            val kept = readHandKeptExpectations(lines)
+            assert(kept.isEmpty()) { "read a kept entry from $lines: $kept" }
         }
     }
 
