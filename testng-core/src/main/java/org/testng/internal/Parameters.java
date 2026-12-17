@@ -743,8 +743,9 @@ public class Parameters {
 
     Class<?> cls = clazz.getRealClass();
     boolean shouldBeStatic = false;
-    boolean isDataProviderClassAbstract = Modifier.isAbstract(cls.getModifiers());
-    if (dataProviderClass != null && !isDataProviderClassAbstract) {
+    boolean isAbstractLocalProvider =
+        dataProviderClass == cls && Modifier.isAbstract(cls.getModifiers());
+    if (dataProviderClass != null && !isAbstractLocalProvider) {
       cls = dataProviderClass;
       shouldBeStatic = true;
     }
