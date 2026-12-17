@@ -62,6 +62,11 @@ public class FactoryDataProviderTest extends SimpleBaseTest {
     runTest(factoryClass, 43, 44);
   }
 
+  @Test(description = "GITHUB-3247")
+  public void inheritedFactoryWithLocalProviderInAncestor() {
+    runTest(InheritedFactoryDataProviderSample.LocalProviderChild.class, 43, 44);
+  }
+
   private static void runTest(Class<?> cls, int n1, int n2) {
     TestNG tng = create(cls);
     TestListenerAdapter tla = new TestListenerAdapter();

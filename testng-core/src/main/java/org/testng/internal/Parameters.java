@@ -722,10 +722,11 @@ public class Parameters {
   /**
    * Finds the {@code @DataProvider} method with the name {@code name}.
    *
-   * <p>It searches {@code dataProviderClass}, unless that is {@code null} or the test class is
-   * abstract. Then it searches the test class. A data provider method that is not static needs an
-   * instance. In {@code dataProviderClass}, TestNG creates one. In the test class, it uses {@code
-   * instance}, or tries to create one.
+   * <p>It searches {@code dataProviderClass} when set. For a provider in an abstract factory's
+   * hierarchy, it searches the factory class instead. Without {@code dataProviderClass}, it
+   * searches the test class. A data provider method that is not static needs an instance. For an
+   * external provider, TestNG creates one. For a local provider, it uses {@code instance}, or tries
+   * to create one.
    *
    * @return the data provider, or {@code null} when there is none.
    * @throws TestNGException when two data providers have the name.
@@ -744,7 +745,9 @@ public class Parameters {
     Class<?> cls = clazz.getRealClass();
     boolean shouldBeStatic = false;
     boolean isAbstractLocalProvider =
-        dataProviderClass == cls && Modifier.isAbstract(cls.getModifiers());
+        dataProviderClass != null
+            && dataProviderClass.isAssignableFrom(cls)
+            && Modifier.isAbstract(cls.getModifiers());
     if (dataProviderClass != null && !isAbstractLocalProvider) {
       cls = dataProviderClass;
       shouldBeStatic = true;

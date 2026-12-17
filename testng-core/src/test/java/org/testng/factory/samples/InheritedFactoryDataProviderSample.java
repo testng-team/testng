@@ -39,4 +39,15 @@ public class InheritedFactoryDataProviderSample {
       return new Object[] {new BaseFactorySample(n)};
     }
   }
+
+  public abstract static class AbstractLocalProvider extends NotStaticDataProvider {}
+
+  public abstract static class LocalProviderParent extends AbstractLocalProvider {
+    @Factory(dataProvider = "dp", dataProviderClass = AbstractLocalProvider.class)
+    public Object[] create(int n) {
+      return new Object[] {new BaseFactorySample(n)};
+    }
+  }
+
+  public static class LocalProviderChild extends LocalProviderParent {}
 }
