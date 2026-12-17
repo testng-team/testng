@@ -90,7 +90,7 @@ public class ThreadUtil {
           });
     }
     try {
-      invokeAll(configuration, name, callables, threadPoolSize, timeout);
+      invokeAll(configuration, name, callables, threadPoolSize, timeout, 0);
       return true;
     } catch (InterruptedException handled) {
       Logger.getLogger(ThreadUtil.class).error(handled.getMessage(), handled);
@@ -101,6 +101,7 @@ public class ThreadUtil {
 
   /**
    * Runs the tasks in parallel, as {@link #executeAndWait} does, and tells how each one ended.
+   * After a cancellation, it gives the cancelled tasks up to 250 ms to end.
    *
    * @param timeout the time to wait for the tasks, in milliseconds. 0 means no limit.
    * @return how each task ended, and the interruption of the wait, if any. After an interruption,
@@ -137,7 +138,13 @@ public class ThreadUtil {
     try {
       // The futures tell what the JDK saw at the deadline. A task that ends late stays cancelled.
       for (Future<Object> future :
-          invokeAll(configuration, name, callables, threadPoolSize, timeout)) {
+          invokeAll(
+              configuration,
+              name,
+              callables,
+              threadPoolSize,
+              timeout,
+              CANCELLED_TASK_GRACE_MILLIS)) {
         outcomes.add(outcomeOf(future));
       }
       return new ExecutionOutcome(outcomes, null);
@@ -151,6 +158,12 @@ public class ThreadUtil {
       return new ExecutionOutcome(outcomes, interruption);
     }
   }
+
+  /**
+   * How long {@link #executeAndWaitForOutcome} waits for the cancelled tasks to end. A task that
+   * ends in time keeps its results, and its teardown runs before the caller reads them.
+   */
+  private static final long CANCELLED_TASK_GRACE_MILLIS = 250;
 
   private static final ExecutionOutcome.Task COMPLETED =
       new ExecutionOutcome.Task(ExecutionOutcome.State.COMPLETED, null);
@@ -180,7 +193,8 @@ public class ThreadUtil {
 
   /**
    * Runs the callables with {@link ExecutorService#invokeAll}, which cancels the tasks that did not
-   * end when the time-out runs out, when the wait is interrupted, or when a submission fails.
+   * end when the time-out runs out, when the wait is interrupted, or when a submission fails. After
+   * a cancellation, it waits at most {@code graceMillis} for the pool to end.
    *
    * @return the futures of {@code invokeAll}, each one done.
    * @throws InterruptedException when the wait is interrupted.
@@ -190,7 +204,8 @@ public class ThreadUtil {
       String name,
       List<Callable<Object>> callables,
       int threadPoolSize,
-      long timeout)
+      long timeout,
+      long graceMillis)
       throws InterruptedException {
     Utils.log(
         "ThreadUtil",
@@ -213,10 +228,16 @@ public class ThreadUtil {
                 new LinkedBlockingQueue<>(),
                 new TestNGThreadFactory(name));
     try {
-      if (timeout != 0) {
-        return pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS);
+      List<Future<Object>> futures =
+          timeout != 0
+              ? pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS)
+              : pooledExecutor.invokeAll(callables);
+      if (graceMillis > 0 && futures.stream().anyMatch(Future::isCancelled)) {
+        // A cancelled task can still end on its own: its results and its teardown then count.
+        pooledExecutor.shutdown();
+        pooledExecutor.awaitTermination(graceMillis, TimeUnit.MILLISECONDS);
       }
-      return pooledExecutor.invokeAll(callables);
+      return futures;
     } finally {
       pooledExecutor.shutdown();
     }

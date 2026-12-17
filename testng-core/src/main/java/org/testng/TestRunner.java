@@ -176,6 +176,10 @@ public class TestRunner
       new IdentityHashMap<>();
   private final Set<ITestResult> admittedResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
+  // The results of the configuration methods that were running when the results froze. Each one
+  // got a result of its own, so the runner drops the result it reports later.
+  private final Set<ITestResult> replacedConfigurationResults =
+      Collections.newSetFromMap(new IdentityHashMap<>());
   private volatile boolean resultsFrozen;
   private volatile boolean hasInterceptedMethods;
   private volatile ITestNGMethod[] interceptedTestMethods = new ITestNGMethod[0];
@@ -1365,7 +1369,9 @@ public class TestRunner
 
   /**
    * Gives a result to each invocation with no result, when the suite time-out stops this {@code
-   * <test>}: a failure with a {@link ThreadTimeoutException} if it was running, else a skip.
+   * <test>}: a failure with a {@link ThreadTimeoutException} if it was running, else a skip. A
+   * configuration method that was running fails the same way, so its tests are reported as when a
+   * configuration method throws.
    */
   void addTimeoutResultsForUnfinishedInvocations(long timeOut) {
     finalizeUnfinishedInvocations(
@@ -1384,7 +1390,10 @@ public class TestRunner
                             + " of the suite ran out")));
   }
 
-  /** Gives a skip, with {@code cause}, to each invocation with no result. */
+  /**
+   * Gives a skip, with {@code cause}, to each invocation with no result and to each running
+   * configuration method.
+   */
   void addSkipsForUnfinishedInvocations(Throwable cause) {
     finalizeUnfinishedInvocations(
         (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
@@ -1397,9 +1406,12 @@ public class TestRunner
    * <p>A listener that throws does not stop the other results. This method throws the first
    * exception after the last result.
    */
+  // A configuration result is removed by identity: two results of one method can be equal.
+  @SuppressWarnings("ReferenceEquality")
   private void finalizeUnfinishedInvocations(
       BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
+    List<ITestResult> createdConfigurations = new ArrayList<>();
     synchronized (resultLock) {
       if (resultsFrozen) {
         return;
@@ -1415,6 +1427,17 @@ public class TestRunner
           created.add(result);
         }
       }
+      for (ITestResult running : runningConfigurationResults()) {
+        m_configsToBeInvoked.getAllResults().removeIf(each -> each == running);
+        replacedConfigurationResults.add(running);
+        ITestResult template = factory.apply(running.getMethod(), true);
+        TestResult result =
+            TestResult.newEndTimeAwareTestResult(
+                running.getMethod(), this, template.getThrowable(), running.getStartMillis());
+        result.setStatus(template.getStatus());
+        result.setParameters(running.getParameters());
+        createdConfigurations.add(result);
+      }
       if (m_endInstant == null) {
         m_endInstant = Instant.now();
       }
@@ -1425,6 +1448,18 @@ public class TestRunner
         ListenerOrderDeterminer.reversedOrder(
             getTestListeners(), m_configuration.getListenerComparator());
     RuntimeException listenerFailure = null;
+    for (ITestResult result : createdConfigurations) {
+      try {
+        TestListenerHelper.runPostConfigurationListeners(
+            result,
+            null,
+            getConfigurationListeners(),
+            m_confListener,
+            m_configuration.getListenerComparator());
+      } catch (RuntimeException e) {
+        listenerFailure = withSuppressed(listenerFailure, e);
+      }
+    }
     for (ITestResult result : created) {
       try {
         TestListenerHelper.runTestListeners(result, listeners);
@@ -1450,6 +1485,36 @@ public class TestRunner
       first.addSuppressed(next);
     }
     return first;
+  }
+
+  /** Returns the results of the configuration methods that started and have not ended yet. */
+  private List<ITestResult> runningConfigurationResults() {
+    List<ITestResult> running = new ArrayList<>();
+    for (ITestResult each : m_configsToBeInvoked.getAllResults()) {
+      if (each.getStatus() == ITestResult.STARTED) {
+        running.add(each);
+      }
+    }
+    return running;
+  }
+
+  /**
+   * Tells if the result of a configuration method can be reported. It cannot when the method was
+   * still running when the results froze, because it then got a time-out result or a skip.
+   *
+   * @param tr the result of the configuration method, before the listeners hear that it ended.
+   * @return {@code false} when the listeners must not hear of {@code tr}.
+   */
+  // Removed by identity, as in finalizeUnfinishedInvocations.
+  @SuppressWarnings("ReferenceEquality")
+  public boolean admitConfigurationResult(ITestResult tr) {
+    synchronized (resultLock) {
+      if (replacedConfigurationResults.contains(tr)) {
+        return false;
+      }
+      m_configsToBeInvoked.getAllResults().removeIf(each -> each == tr);
+      return true;
+    }
   }
 
   /**

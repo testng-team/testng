@@ -31,6 +31,7 @@ import org.testng.ListenerComparator;
 import org.testng.Reporter;
 import org.testng.SuiteRunState;
 import org.testng.TestNGException;
+import org.testng.TestRunner;
 import org.testng.annotations.IConfigurationAnnotation;
 import org.testng.internal.ClassHelper;
 import org.testng.internal.ConfigurationMethod;
@@ -703,6 +704,11 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
           internalConfigurationListener,
           comparator);
     } else {
+      if (m_testContext instanceof TestRunner
+          && !((TestRunner) m_testContext).admitConfigurationResult(tr)) {
+        // The suite time-out already gave this configuration method a result.
+        return;
+      }
       TestListenerHelper.runPostConfigurationListeners(
           tr,
           tm,

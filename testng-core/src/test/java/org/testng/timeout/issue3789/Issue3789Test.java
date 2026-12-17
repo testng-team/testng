@@ -18,6 +18,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.testng.IConfigurationListener;
 import org.testng.ISuite;
 import org.testng.ISuiteListener;
 import org.testng.ITestContext;
@@ -33,8 +34,10 @@ import org.testng.internal.ExitCode;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.timeout.samples.issue3789.BlockedAfterMethodLauncher;
+import org.testng.timeout.samples.issue3789.HeldBeforeClassSample;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.timeout.samples.issue3789.NoTestMethodSample;
+import org.testng.timeout.samples.issue3789.SlowThenQuickSample;
 import org.testng.timeout.samples.issue3789.ThrowingOnStartListener;
 import org.testng.timeout.samples.issue3789.TwoMethodsSample;
 import org.testng.xml.XmlSuite;
@@ -300,6 +303,84 @@ public class Issue3789Test extends SimpleBaseTest {
   }
 
   /**
+   * A {@code @BeforeClass} that the suite time-out stops gets the result of a {@code @BeforeClass}
+   * that throws: a configuration failure, and its tests are skipped. A build tool that reads only
+   * the results then still sees a failure.
+   */
+  @Test(description = "GITHUB-3789")
+  public void aConfigurationMethodThatTheTimeOutStopsFailsAsIfItThrew() throws Exception {
+    HeldBeforeClassSample.arm();
+    XmlSuite suite = createXmlSuite("issue3789-held-before-class");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    suite.setTimeOut("1000");
+    createXmlTest(suite, "held", HeldBeforeClassSample.class);
+    createXmlTest(suite, "good", TwoMethodsSample.class);
+    TestNG testng = create(suite);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    ConfigurationSuccesses successes = new ConfigurationSuccesses();
+    testng.addListener((ITestNGListener) tla);
+    testng.addListener((ITestNGListener) successes);
+    try {
+      testng.run();
+    } finally {
+      assertThat(HeldBeforeClassSample.releaseAndAwaitWorkerEnd(10_000))
+          .as("the held @BeforeClass returned")
+          .isTrue();
+    }
+
+    assertThat(tla.getConfigurationFailures())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("setUp");
+              assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+            });
+    // The @BeforeClass returned after the time-out. Its own result is dropped.
+    assertThat(successes.names).isEmpty();
+    assertThat(tla.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("a", "b");
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getPassedTests()).hasSize(2);
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED | ExitCode.SKIPPED);
+  }
+
+  /**
+   * The time-out interrupts {@code slow()}, and the worker goes on with {@code quick()} and the
+   * {@code @AfterTest}. TestNG waits a short time for the cancelled worker, so both keep their own
+   * results.
+   */
+  @Test(description = "GITHUB-3789")
+  public void aWorkerThatEndsSoonAfterTheTimeOutKeepsItsResults() {
+    XmlSuite suite = createXmlSuite("issue3789-slow-then-quick");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    suite.setTimeOut("1000");
+    createXmlTest(suite, "slow", SlowThenQuickSample.class);
+    createXmlTest(suite, "good", TwoMethodsSample.class);
+    TestNG testng = create(suite);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    ConfigurationSuccesses successes = new ConfigurationSuccesses();
+    testng.addListener((ITestNGListener) tla);
+    testng.addListener((ITestNGListener) successes);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("slow");
+              assertThat(result.getThrowable()).isInstanceOf(InterruptedException.class);
+            });
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).contains("quick");
+    assertThat(tla.getSkippedTests()).isEmpty();
+    assertThat(successes.names).containsExactly("tearDown");
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
+  /**
    * Every test method passes, so no result tells why the run fails. The log must. It goes through
    * slf4j-simple, which keeps the {@code System.out} it saw first, so the run happens in a child
    * Java virtual machine (JVM).
@@ -415,6 +496,15 @@ public class Issue3789Test extends SimpleBaseTest {
       this.tla = tla;
       this.listener = listener;
       this.suite = suite;
+    }
+  }
+
+  private static final class ConfigurationSuccesses implements IConfigurationListener {
+    final List<String> names = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void onConfigurationSuccess(ITestResult itr) {
+      names.add(itr.getName());
     }
   }
 
