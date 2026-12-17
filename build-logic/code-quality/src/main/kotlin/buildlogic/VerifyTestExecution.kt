@@ -27,7 +27,8 @@ import org.gradle.api.tasks.TaskAction
  *  2. nothing under `.samples.` ran, unless [factoryProduced] says a registered `@Factory` makes
  *     it -- those classes are TestNG input, and several are written to fail, so one running is
  *     both a false failure and a sign the boundary leaked;
- *  3. the set of tests that ran still matches [inventory].
+ *  3. the set of tests that ran still matches [inventory], with the same statuses and no fewer
+ *     invocations of each status. [Outcome] describes the entries.
  *
  * The third is the one that survives a package migration. The first two both read the suite file,
  * so neither can see a class that disappeared from the suite *and* the code in the same edit --
@@ -95,12 +96,13 @@ abstract class VerifyTestExecution : DefaultTask() {
 
     @TaskAction
     fun verify() {
-        val (executedClasses, ranNow) = actualExecution()
+        val execution = actualExecution()
+        val ranNow = execution.outcomes
         val baseline = inventory.get().asFile
         val updating = update.getOrElse(false)
         val previousInventory =
             if (updating) {
-                readPlatformDependentExpectations(baseline.readLines())
+                readHandKeptExpectations(baseline.readLines())
             } else {
                 readInventory(baseline.name, baseline.readLines())
             }
@@ -108,8 +110,9 @@ abstract class VerifyTestExecution : DefaultTask() {
         val evidence = Evidence(
             declared = declaredClasses(),
             mentioned = if (mentionedIn.isEmpty) null else mentionedClasses(),
-            executed = executedClasses,
+            executed = execution.classes,
             ranNow = ranNow,
+            forksDisagree = execution.forksDisagree,
             expected = previousInventory,
             silent = knownSilent.entries(),
             byFactory = if (factoryProduced.isPresent) factoryProduced.entries() else emptySet(),
@@ -172,91 +175,106 @@ abstract class VerifyTestExecution : DefaultTask() {
         return found
     }
 
-    /** Returns the classes that ran, and `class#method` -> [Outcome] for the inventory. */
-    private fun actualExecution(): Pair<Set<String>, Map<String, Outcome>> {
+    /** Reads every result file of the run, and folds the results into one [Execution]. */
+    private fun actualExecution(): Execution {
         val files = results.get().asFile
             .listFiles { f -> f.name.startsWith("TEST-") && f.extension == "xml" }
             ?: emptyArray()
         if (files.isEmpty()) {
             throw GradleException("No test results in ${results.get()}. Run the whole suite, not a --tests subset.")
         }
-        val classes = sortedSetOf<String>()
-        val runs = mutableMapOf<String, MutableList<String>>()
-        files.forEach { file ->
-            parseTestCases(file.readText()).forEach { testCase ->
-                // "method[3](arg)" is invocation 3 of the method. The index and data-provider
-                // arguments vary with ordering, so they are folded away -- but the number of
-                // invocations is kept, because losing one is a regression worth catching.
-                classes += testCase.className
-                runs.getOrPut("${testCase.className}#${testCase.methodName}") { mutableListOf() } +=
-                    testCase.status
-            }
-        }
-        // Gradle starts one test fork per two CPUs, and each fork runs the whole suite. So every
-        // test runs once per fork, and every raw count is the real count times the fork count.
-        // That number changes with the machine: 6 on a 12 CPU laptop, 2 on a CI runner.
-        //
-        // The fork count is the GCD of all the raw counts, so dividing by it gives the real count
-        // on any machine. If the build is ever changed to split classes across forks instead of
-        // repeating them, the GCD becomes 1 and this does nothing.
-        val forks = runs.values.map { it.size }.reduceOrNull(::gcd) ?: 1
-        val inventory = runs.mapValues { (_, statuses) ->
-            // Worst status wins: one failure among many invocations is still a failing test.
-            val status = when {
-                statuses.contains("FAIL") -> "FAIL"
-                statuses.all { it == "SKIP" } -> "SKIP"
-                else -> "PASS"
-            }
-            Outcome(status, statuses.size / forks)
-        }
-        return classes to inventory
+        return executionOf(files.flatMap { parseTestCases(it.readText()) })
     }
 
-    /** What happened to one test method across all of its invocations. */
-    data class Outcome(val status: String, val invocations: Int) {
+    /**
+     * What happened to one test method across all of its invocations: a count for each status.
+     *
+     * An inventory line writes it as status and count pairs, in the order PASS, SKIP, FAIL. A test
+     * with one status keeps the shape it always had, `PASS 3`. A test with more than one status is
+     * mixed: `PASS 2 SKIP 1` is a data provider with one row that skips. One folded status hid that
+     * row, because `PASS 2 SKIP 1` and `PASS 3` both read `PASS 3`. So a test that started to skip
+     * one of its invocations still matched its line.
+     *
+     * `PASS@Windows|SKIP@!Windows` records a test that passes on Windows and skips elsewhere. It is
+     * never mixed, so every invocation of such a test must pass on Windows and skip elsewhere.
+     */
+    data class Outcome(val counts: Map<String, Int>) {
+        constructor(status: String, invocations: Int) : this(mapOf(status to invocations))
+
         init {
-            // A generated count is always one or more. Each key is created with its first status,
-            // and the fork count is the greatest common divisor of every raw size, which divides
-            // each of them. So zero or less can only arrive by damage, and this damage switches a
-            // rule off rather than tripping it: with a baseline of 0, the invocation comparison
-            // `now.invocations < was.invocations` is false for every real count, so a lost
-            // data-provider row would go unreported for that test forever.
-            require(invocations > 0) { "an outcome runs at least once, got $invocations" }
-            require(status in VALID_STATUSES || status == WINDOWS_PASS_OTHER_SKIP) {
-                "unsupported outcome status: $status"
+            require(counts.isNotEmpty()) { "an outcome has at least one status" }
+            counts.forEach { (status, count) ->
+                // A generated count is always one or more. Each status is counted from its
+                // first invocation, and only a count that the fork count divides becomes an
+                // outcome. So zero or less can only arrive by damage, and this damage switches a
+                // rule off rather than tripping it: with a baseline of 0, the comparison "fewer
+                // than recorded" is false for every real count, so a lost data-provider row would
+                // go unreported for that test forever.
+                require(count > 0) { "an outcome runs at least once, got $count" }
+                require(status in STATUSES || status == WINDOWS_PASS_OTHER_SKIP) {
+                    "unsupported outcome status: $status"
+                }
+            }
+            require(!isPlatformDependent() || counts.size == 1) {
+                "a platform-dependent outcome has no other status: $counts"
             }
         }
 
-        override fun toString() = "$status $invocations"
+        /** Every invocation, whatever its status. */
+        val invocations: Int get() = counts.values.sum()
 
-        fun isPlatformDependent(): Boolean = status == WINDOWS_PASS_OTHER_SKIP
+        override fun toString() =
+            (STATUSES + WINDOWS_PASS_OTHER_SKIP).filter { it in counts }
+                .joinToString(" ") { "$it ${counts.getValue(it)}" }
 
-        fun accepts(actualStatus: String, osName: String): Boolean =
-            actualStatus == status ||
-                (status == WINDOWS_PASS_OTHER_SKIP &&
-                    if (osName.startsWith("Windows", ignoreCase = true)) {
-                        actualStatus == "PASS"
-                    } else {
-                        actualStatus == "SKIP"
-                    })
+        fun isPlatformDependent(): Boolean = WINDOWS_PASS_OTHER_SKIP in counts
+
+        /** True when the invocations of the test did not all end with the same status. */
+        fun isMixed(): Boolean = counts.size > 1
+
+        /**
+         * The counts that this outcome expects from a run on [osName]. A platform-dependent outcome
+         * expects PASS on Windows and SKIP on any other operating system.
+         */
+        fun expectedOn(osName: String): Map<String, Int> {
+            val count = counts[WINDOWS_PASS_OTHER_SKIP] ?: return counts
+            val status = if (osName.startsWith("Windows", ignoreCase = true)) "PASS" else "SKIP"
+            return mapOf(status to count)
+        }
+
+        /**
+         * True when [actual], from a run on [osName], has the statuses that this outcome expects,
+         * and no fewer invocations of each. An extra invocation passes, as a new test does. A new
+         * status does not: `PASS 2 SKIP 1` against `PASS 3` is a skip with the same total.
+         */
+        fun accepts(actual: Outcome, osName: String): Boolean {
+            val expected = expectedOn(osName)
+            return actual.counts.keys == expected.keys &&
+                expected.all { (status, count) -> actual.counts.getValue(status) >= count }
+        }
 
         companion object {
-            private val VALID_STATUSES = setOf("PASS", "SKIP", "FAIL")
+            /** The statuses of a result, in the order an inventory line writes them. */
+            internal val STATUSES = listOf("PASS", "SKIP", "FAIL")
 
             fun parse(text: String): Outcome? {
                 val parts = text.trim().split(Regex("\\s+"))
-                if (parts.size != 2) return null
-                val invocations = parts[1].toIntOrNull() ?: return null
+                if (parts.size < 2 || parts.size % 2 != 0) return null
+                val pairs = parts.chunked(2).map { (status, count) ->
+                    status to (count.toIntOrNull() ?: return null)
+                }
+                // One spelling for each outcome, so a status appears once, and in the order of
+                // STATUSES. A line that repeats a status cannot say which count is the real one.
+                val statuses = pairs.map { it.first }
+                if (statuses.size > 1 && statuses != STATUSES.filter { it in statuses }) return null
                 return try {
-                    if (invocations > 0) Outcome(parts[0], invocations) else null
+                    Outcome(pairs.toMap())
                 } catch (_: IllegalArgumentException) {
                     null
                 }
             }
         }
     }
-
-    private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
     private companion object {
         val CLASS_ENTRY = Regex("""<class\s+name="([^"]+)"""")
@@ -290,6 +308,58 @@ private val TEST_CASE = Regex(
     RegexOption.DOT_MATCHES_ALL,
 )
 
+/** What one run of the suite produced, with the results of every fork folded together. */
+internal data class Execution(
+    /** Classes that produced results. */
+    val classes: Set<String>,
+    /** `class#method` to what happened to it, for one fork. */
+    val outcomes: Map<String, VerifyTestExecution.Outcome>,
+    /** `class#method` to its counts over all forks, for each test that the forks disagree on. */
+    val forksDisagree: Map<String, String>,
+)
+
+/**
+ * Folds the results of every fork into one [VerifyTestExecution.Outcome] for each test method.
+ *
+ * The result does not depend on the order of [results], because the forks finish in any order.
+ */
+internal fun executionOf(results: List<TestCaseResult>): Execution {
+    val classes = sortedSetOf<String>()
+    val runs = mutableMapOf<String, MutableMap<String, Int>>()
+    results.forEach { testCase ->
+        // "method[3](arg)" is invocation 3 of the method. The index and data-provider arguments
+        // vary with ordering, so they are folded away -- but the number of invocations with each
+        // status is kept, because losing one, or one that starts to skip, is a regression.
+        classes += testCase.className
+        val key = "${testCase.className}#${testCase.methodName}"
+        val counts = runs.getOrPut(key) { mutableMapOf() }
+        counts[testCase.status] = (counts[testCase.status] ?: 0) + 1
+    }
+    // Gradle starts one test fork per two CPUs, and each fork runs the whole suite. So every test
+    // runs once per fork, and every raw count is the real count times the fork count. That number
+    // changes with the machine: 6 on a 12 CPU laptop, 2 on a CI runner.
+    //
+    // The fork count is the GCD of all the raw totals, so dividing by it gives the real count on
+    // any machine. If the build is ever changed to split classes across forks instead of repeating
+    // them, the GCD becomes 1 and this does nothing.
+    val forks = runs.values.map { it.values.sum() }.reduceOrNull(::gcd) ?: 1
+    val outcomes = sortedMapOf<String, VerifyTestExecution.Outcome>()
+    val forksDisagree = sortedMapOf<String, String>()
+    runs.forEach { (name, counts) ->
+        // The fork count divides each total, but not always each status. PASS 3 SKIP 1 over two
+        // forks is one fork with PASS 2 and one with PASS 1 SKIP 1. Rounding either count would
+        // record an outcome that no fork had, so the disagreement is reported instead.
+        if (counts.values.all { it % forks == 0 }) {
+            outcomes[name] = VerifyTestExecution.Outcome(counts.mapValues { it.value / forks })
+        } else {
+            forksDisagree[name] = "${VerifyTestExecution.Outcome(counts)} over $forks forks"
+        }
+    }
+    return Execution(classes, outcomes, forksDisagree)
+}
+
+private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+
 /**
  * Everything the rules read, with no Gradle types in it.
  *
@@ -309,7 +379,12 @@ internal data class Evidence(
     val executed: Set<String> = emptySet(),
     /** `class#method` to what happened, from this run. */
     val ranNow: Map<String, VerifyTestExecution.Outcome> = emptyMap(),
-    /** `class#method` to what the inventory records. */
+    /** `class#method` to its counts over all forks, for each test that the forks disagree on. */
+    val forksDisagree: Map<String, String> = emptyMap(),
+    /**
+     * `class#method` to what the inventory records. While the inventory is being rewritten, only
+     * the entries that a person keeps: the platform-dependent ones and the mixed ones.
+     */
     val expected: Map<String, VerifyTestExecution.Outcome> = emptyMap(),
     /** Entries of the known-silent list. */
     val silent: Set<String> = emptySet(),
@@ -333,14 +408,21 @@ internal fun preservePlatformDependentExpectations(
         if (previous?.isPlatformDependent() != true) {
             outcome
         } else {
-            check(previous.accepts(outcome.status, osName)) {
-                "$name expected ${previous.status} on $osName, but ran as ${outcome.status}"
+            check(previous.expectedOn(osName).keys == outcome.counts.keys) {
+                "$name expected $WINDOWS_PASS_OTHER_SKIP on $osName, but ran as $outcome"
             }
-            VerifyTestExecution.Outcome(previous.status, outcome.invocations)
+            VerifyTestExecution.Outcome(WINDOWS_PASS_OTHER_SKIP, outcome.invocations)
         }
     }
 
-internal fun readPlatformDependentExpectations(lines: List<String>): Map<String, VerifyTestExecution.Outcome> {
+/**
+ * Reads the entries that a person keeps by hand, for a refresh of the inventory: the
+ * platform-dependent ones and the mixed ones.
+ *
+ * Any other line that does not parse is dropped, so a damaged file can still be rebuilt. A line
+ * that looks like a kept entry is refused instead, because dropping it erases the expectation.
+ */
+internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTestExecution.Outcome> {
     val entries = linkedMapOf<String, MutableList<VerifyTestExecution.Outcome>>()
     lines.forEachIndexed { index, line ->
         val separator = line.indexOf('\t')
@@ -350,21 +432,29 @@ internal fun readPlatformDependentExpectations(lines: List<String>): Map<String,
                 "Malformed platform-dependent entry at line ${index + 1}: $line"
             }
         }
+        val statusWords =
+            line.trim().split(Regex("\\s+")).count { it in VerifyTestExecution.Outcome.STATUSES }
+        if (statusWords > 1) {
+            check(outcome?.isMixed() == true) {
+                "Malformed mixed entry at line ${index + 1}: $line"
+            }
+        }
         if (separator <= 0 || outcome == null) return@forEachIndexed
         entries.getOrPut(line.substring(0, separator)) { mutableListOf() } += outcome
     }
     return entries.mapNotNull { (name, outcomes) ->
-        val platform = outcomes.firstOrNull { it.isPlatformDependent() } ?: return@mapNotNull null
-        check(outcomes.all { it == platform }) { "Conflicting platform-dependent entries for $name" }
-        name to platform
+        val kept = outcomes.firstOrNull { it.isPlatformDependent() || it.isMixed() }
+            ?: return@mapNotNull null
+        check(outcomes.all { it == kept }) { "Conflicting hand-kept entries for $name" }
+        name to kept
     }.toMap()
 }
 
 private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
 
 /**
- * Reads the inventory. Every non-blank line must be `class#method`, a tab, then a status and count.
- * `PASS@Windows|SKIP@!Windows` records a test that passes on Windows and skips elsewhere.
+ * Reads the inventory. Every non-blank line must be `class#method`, a tab, then one or more pairs
+ * of a status and a count, as [VerifyTestExecution.Outcome] describes.
  *
  * A line that does not parse is refused, not skipped. Skipping one made the entry look like a test
  * that had never existed, so the rule that reports a lost test could not report it -- and that rule
@@ -379,6 +469,8 @@ internal fun readInventory(name: String, lines: List<String>): Map<String, Verif
                 "Malformed entry at $name:${index + 1}: <$line>\n" +
                     "  Each line is class#method, a tab, then a status and a count, as in\n" +
                     "  org.testng.memory.MemoryLeakTestNg#testMemoryLeak\tPASS 1\n" +
+                    "  A mixed outcome has one pair per status, in the order PASS, SKIP, FAIL:\n" +
+                    "  class#method\tPASS 2 SKIP 1\n" +
                     "  Rebuild the file with -PupdateExecutionInventory if it was damaged."
             )
         line.substringBefore('\t') to (index + 1 to outcome)
@@ -475,12 +567,40 @@ internal fun problemsIn(e: Evidence): List<String> {
             "\n  The @Factory that created it is gone, or the class is."
     }
 
+    // Each fork runs the whole suite, so the forks give a test that is not flaky the same outcome.
+    // A test they disagree on has no single outcome to compare or to write. This holds in both
+    // modes: a refresh that rounded the counts would write an outcome that no fork had.
+    if (e.forksDisagree.isNotEmpty()) {
+        problems += "The forks disagree on the outcome of these tests:\n  " +
+            e.forksDisagree.entries.sortedBy { it.key }
+                .joinToString("\n  ") { (name, counts) -> "$name: $counts" } +
+            "\n  Each fork runs the whole suite. A test with another outcome in one fork is flaky."
+    }
+
     if (e.updatingInventory) {
-        val missingContracts = e.expected.filterValues { it.isPlatformDependent() }.keys - e.ranNow.keys
+        val missingContracts = e.expected.filterValues { it.isPlatformDependent() }.keys -
+            e.ranNow.keys - e.forksDisagree.keys
         if (missingContracts.isNotEmpty()) {
             problems += "Platform-dependent expectations have no test result:\n  " +
                 missingContracts.sorted().joinToString("\n  ") +
                 "\n  Restore the tests, or remove their expectations from the inventory explicitly."
+        }
+        // A refresh writes what ran, but it does not write or change a mixed outcome on its own.
+        // A partial skip that a refresh wrote would become the baseline, and nobody would have
+        // said why the skip is expected. So a person writes each mixed line, and a refresh keeps
+        // it only while the run matches it exactly.
+        val mixed = (e.expected.filterValues { it.isMixed() }.keys +
+            e.ranNow.filterValues { it.isMixed() }.keys)
+            .filter { e.expected[it] != e.ranNow[it] && it !in e.forksDisagree }
+        if (mixed.isNotEmpty()) {
+            problems += "A refresh does not write a mixed outcome, and these do not match " +
+                "the inventory:\n  " +
+                mixed.sorted().joinToString("\n  ") { name ->
+                    "$name: ran ${e.ranNow[name] ?: "nothing"}, " +
+                        "kept by hand: ${e.expected[name] ?: "nothing"}"
+                } +
+                "\n  If the run is correct, write its outcome in the inventory by hand, " +
+                "then refresh again."
         }
         return problems
     }
@@ -488,12 +608,13 @@ internal fun problemsIn(e: Evidence): List<String> {
     // Only losses and regressions fail. A test that is new here is not a defect: it arrives from
     // master as often as from a branch, it is visible in the diff either way, and failing on it
     // would make every pull request red the moment master gained a test.
-    val gone = e.expected.keys - e.ranNow.keys
+    val gone = e.expected.keys - e.ranNow.keys - e.forksDisagree.keys
     // Any status change is flagged, not only a worsening one: a skip that starts passing is good
-    // news, but it still means the recorded outcome is stale.
+    // news, but it still means the recorded outcome is stale. Each status is compared on its own,
+    // so one skip among passing invocations is a change even when the total stays the same.
     val changed = e.expected.filter { (name, was) ->
         val now = e.ranNow[name] ?: return@filter false
-        !was.accepts(now.status, e.osName) || now.invocations < was.invocations
+        !was.accepts(now, e.osName)
     }
 
     if (gone.isNotEmpty()) {
@@ -505,7 +626,13 @@ internal fun problemsIn(e: Evidence): List<String> {
             changed.entries.sortedBy { it.key }.joinToString("\n") { (name, was) ->
                 "  $name: was ${was}, now ${e.ranNow[name]}"
             } +
-            "\n  If that is intended, rerun with -PupdateExecutionInventory and commit the diff."
+            "\n  If that is intended, rerun with -PupdateExecutionInventory and commit the diff." +
+            if (changed.any { (name, was) -> was.isMixed() || e.ranNow.getValue(name).isMixed() }) {
+                "\n  A refresh does not write a mixed outcome. " +
+                    "Write the line of a mixed test by hand."
+            } else {
+                ""
+            }
     }
     return problems
 }
