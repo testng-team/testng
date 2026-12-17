@@ -34,16 +34,18 @@ import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 /**
- * Writes a JUnit XML report for each test class that has a passed, failed or skipped test, or a
- * failed configuration method. It leaves out the results that failed within the success percentage
- * (GITHUB-3824). It writes the reports to the {@code junitreports} directory of the output
- * directory. The file name is {@code TEST-}, then the class name, then {@code .xml}. The report of
- * a class holds those results from all the suites of the run.
+ * Writes a JUnit XML report for each test class that has a passed, failed or skipped test, a failed
+ * configuration method, or a test method that the run leaves out. It leaves out the results that
+ * failed within the success percentage (GITHUB-3824). It writes the reports to the {@code
+ * junitreports} directory of the output directory. The file name is {@code TEST-}, then the class
+ * name, then {@code .xml}. The report of a class holds those results from all the suites of the
+ * run.
  *
- * <p>A failed configuration method shows as a test case. A disabled method that the suite excludes
- * shows as a skipped test case, when its class has a report (GITHUB-3824). The time of a test can
- * include the time of the before and after method configuration methods of its instance. See {@code
- * getNextConfiguration}.
+ * <p>A failed configuration method shows as a test case. A test method that the run leaves out
+ * shows as a skipped test case in the report of the test class that has it, such as a disabled test
+ * method, a test method of an excluded group, or one that the {@code <include>} or {@code
+ * <exclude>} tags leave out (GITHUB-1830). The time of a test can include the time of the before
+ * and after method configuration methods of its instance. See {@code getNextConfiguration}.
  */
 public class JUnitReportReporter implements IReporter {
 
@@ -85,8 +87,10 @@ public class JUnitReportReporter implements IReporter {
 
     final String hostname = getHostName();
 
-    for (Map.Entry<Class<?>, Set<ITestResult>> entry : results.entrySet()) {
-      Class<?> cls = entry.getKey();
+    // A test class whose test methods were all left out has no result, but it has a report.
+    Set<Class<?>> classes = new HashSet<>(results.keySet());
+    classes.addAll(mapping.keySet());
+    for (Class<?> cls : classes) {
       Properties p1 = new Properties();
       p1.setProperty(XMLConstants.ATTR_NAME, cls.getName());
       p1.setProperty(XMLConstants.ATTR_TIMESTAMP, JUnitXMLReporter.formattedTime());
@@ -98,7 +102,7 @@ public class JUnitReportReporter implements IReporter {
       int testCount = 0;
       float totalTime = 0;
 
-      Collection<ITestResult> iTestResults = sort(entry.getValue());
+      Collection<ITestResult> iTestResults = sort(results.getOrDefault(cls, Set.of()));
 
       for (ITestResult tr : iTestResults) {
 
@@ -129,9 +133,9 @@ public class JUnitReportReporter implements IReporter {
         testTag.properties.setProperty(XMLConstants.ATTR_TIME, "" + formatTime(time));
         testCases.add(testTag);
       }
-      int ignored = mapping.get(entry.getKey()).size();
+      int ignored = mapping.get(cls).size();
 
-      for (ITestNGMethod eachMethod : mapping.get(entry.getKey())) {
+      for (ITestNGMethod eachMethod : mapping.get(cls)) {
         testCases.add(createIgnoredTestTagFor(eachMethod, cls));
       }
 
