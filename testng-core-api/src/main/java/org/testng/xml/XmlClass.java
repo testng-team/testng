@@ -154,6 +154,7 @@ public class XmlClass implements Cloneable {
     XmlClass result = new XmlClass(getName(), getIndex(), loadClasses());
     result.setExcludedMethods(getExcludedMethods());
     result.setIncludedMethods(getIncludedMethods());
+    result.setParameters(getLocalParameters());
 
     return result;
   }
