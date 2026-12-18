@@ -25,6 +25,8 @@ import org.testng.annotations.Test;
 import org.testng.invocationcount.issue1719.IssueTest;
 import org.testng.invocationcount.samples.FailedInvocationCount;
 import org.testng.invocationcount.samples.FailedInvocationCount2;
+import org.testng.invocationcount.samples.PooledFailedInvocationCount;
+import org.testng.invocationcount.samples.PooledFailedInvocationCountGlobal;
 import org.testng.invocationcount.samples.issue3170.DataDrivenWithSuccessPercentageAndInvocationCountDefinedSample;
 import org.testng.invocationcount.samples.issue3170.DataDrivenWithSuccessPercentageDefinedSample;
 import org.testng.invocationcount.samples.issue3180.SampleTestContainer;
@@ -71,6 +73,47 @@ public class FailedInvocationCountTest extends SimpleBaseTest {
     assertThat(tla.getPassedTests().size()).isEqualTo(8);
     assertThat(tla.getFailedTests().size()).isEqualTo(7);
     assertThat(tla.getSkippedTests().size()).isEqualTo(5);
+  }
+
+  // GITHUB-3804: with a threadPoolSize, the invocations that have not started when the first
+  // ones fail are skipped. The pool runs two invocations at a time, so two fail and the two
+  // that start afterwards are skipped.
+  @Test
+  public void verifyPooledAttributeShouldStop() {
+    TestNG testng = create(PooledFailedInvocationCount.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    testng.addListener(tla);
+    testng.run();
+
+    assertThat(tla.getPassedTests().size()).isEqualTo(0);
+    assertThat(tla.getFailedTests().size()).isEqualTo(2);
+    assertThat(tla.getSkippedTests().size()).isEqualTo(2);
+  }
+
+  @Test
+  public void verifyPooledGloballyShouldStop() {
+    TestNG testng = create(PooledFailedInvocationCountGlobal.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    testng.setSkipFailedInvocationCounts(true);
+    testng.addListener(tla);
+    testng.run();
+
+    assertThat(tla.getPassedTests().size()).isEqualTo(0);
+    assertThat(tla.getFailedTests().size()).isEqualTo(2);
+    assertThat(tla.getSkippedTests().size()).isEqualTo(2);
+  }
+
+  @Test
+  public void verifyPooledGloballyShouldNotStop() {
+    TestNG testng = create(PooledFailedInvocationCountGlobal.class);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    testng.setSkipFailedInvocationCounts(false);
+    testng.addListener(tla);
+    testng.run();
+
+    assertThat(tla.getPassedTests().size()).isEqualTo(0);
+    assertThat(tla.getFailedTests().size()).isEqualTo(4);
+    assertThat(tla.getSkippedTests().size()).isEqualTo(0);
   }
 
   @Test(dataProvider = "dp")
