@@ -54,7 +54,8 @@ public class JUnitXMLReporter implements IResultListener2 {
   private int m_numFailed = 0;
   private Queue<ITestResult> m_allTests = new ConcurrentLinkedDeque<>();
   private Queue<ITestResult> m_configIssues = new ConcurrentLinkedDeque<>();
-  private final Map<String, String> m_fileNameMap = new HashMap<>();
+  // The file names that this instance gave, for each output directory.
+  private final Map<String, Set<String>> m_fileNames = new HashMap<>();
   private int m_fileNameIncrementer = 0;
 
   /** Stores the result. */
@@ -297,30 +298,23 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   /**
-   * Returns the file name of the report of a test, without the extension. The key is the suite name
-   * joined to the test name, with nothing between them. So two different pairs of names can give
-   * the same key. The first time for a key, the file name is the test name. After that, a number
-   * from {@code m_fileNameIncrementer} follows the test name.
-   *
-   * <p>The names are not always unique (GITHUB-3841). When two reports get the same name, the later
-   * report replaces the earlier one. For example, the second report of a test named {@code T} can
-   * get the name {@code T0}, which is also the name of the report of a test named {@code T0}. A new
-   * instance of this listener starts the names again, so its reports can replace those of an
-   * earlier run.
+   * Returns the file name of the report of a test, without the extension. The file name is the test
+   * name. If this instance already gave that name in the output directory of the test, a number
+   * from {@code m_fileNameIncrementer} follows the test name. The number goes up until this
+   * instance did not give the name in the directory yet. So each report of this instance gets a
+   * file of its own (GITHUB-3841). A new instance of this listener starts the names again, so its
+   * reports can replace those of an earlier run.
    *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
   private @Nullable String generateFileName(ITestContext context) {
-    String fileName;
-    String keyToSearch = context.getSuite().getName() + context.getName();
-    if (m_fileNameMap.get(keyToSearch) == null) {
-      fileName = context.getName();
-    } else {
-      fileName = context.getName() + m_fileNameIncrementer++;
+    Set<String> given =
+        m_fileNames.computeIfAbsent(context.getOutputDirectory(), directory -> new HashSet<>());
+    String fileName = ReportPathResolver.component(context.getName());
+    while (!given.add(fileName)) {
+      fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
-
-    m_fileNameMap.put(keyToSearch, fileName);
-    return ReportPathResolver.component(fileName);
+    return fileName;
   }
 }
