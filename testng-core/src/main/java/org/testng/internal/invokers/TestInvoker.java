@@ -176,8 +176,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         && pooled.count.get() > 0
         && !testMethod.isDataDriven()
         && (m_skipFailedInvocationCounts || testMethod.skipFailedInvocations())) {
-      ITestResult result =
-          registerSkippedTestResult(testMethod, System.currentTimeMillis(), null);
+      ITestResult result = registerSkippedTestResult(testMethod, System.currentTimeMillis(), null);
       m_notifier.addSkippedTest(testMethod, result);
       invokeListenersForSkippedTestResult(
           result, new InvokedMethod(System.currentTimeMillis(), result));
