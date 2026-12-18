@@ -43,6 +43,17 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     assertThat(output.resolve("a").resolve("bc.xml")).isRegularFile();
   }
 
+  @Test(description = "GITHUB-3841")
+  public void twoSpellingsOfOneOutputDirectoryShareTheFileNames() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    JUnitXMLReporter shared = new JUnitXMLReporter();
+
+    run(output, shared, suite("S", "T"));
+    run(output.resolve("."), shared, suite("S", "T"));
+
+    assertThat(reportedTests(output.resolve("S"))).containsExactly("T", "T");
+  }
+
   public static class PassingSample {
     @Test
     public void ok() {}

@@ -1,5 +1,7 @@
 package org.testng.reporters;
 
+import java.io.File;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Collection;
@@ -305,16 +307,31 @@ public class JUnitXMLReporter implements IResultListener2 {
    * file of its own (GITHUB-3841). A new instance of this listener starts the names again, so its
    * reports can replace those of an earlier run.
    *
+   * <p>The directory counts by its canonical path, so two spellings of one directory, such as
+   * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
+   * share this instance can finish in parallel.
+   *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
-  private @Nullable String generateFileName(ITestContext context) {
+  private synchronized @Nullable String generateFileName(ITestContext context) {
     Set<String> given =
-        m_fileNames.computeIfAbsent(context.getOutputDirectory(), directory -> new HashSet<>());
+        m_fileNames.computeIfAbsent(
+            canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
     String fileName = ReportPathResolver.component(context.getName());
     while (!given.add(fileName)) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     return fileName;
+  }
+
+  private static String canonicalPath(String directory) {
+    File file = new File(directory);
+    try {
+      return file.getCanonicalPath();
+    } catch (IOException e) {
+      // The absolute path still tells most directories apart.
+      return file.getAbsolutePath();
+    }
   }
 }
