@@ -340,6 +340,7 @@ Next release: 7.13.0.
 
 ## [7.12.0] - 2026-01-22
 
+- [GITHUB-3857](https://github.com/testng-team/testng/issues/3857): A test that depends on a method, or on a group, is now skipped when an invocation of that method failed within its success percentage. org.testng.internal.invokers.TestInvoker read the passed, failed and skipped results of each dependency but not the failed-but-within-success-percentage ones, so such a result counted as a pass and the dependent ran, although the dependsOnMethods and dependsOnGroups javadoc promise a skip when a dependency was not a success. org.testng.internal.ITestResultNotifier gains a default getFailedButWithinSuccessPercentageTests(ITestNGMethod) that answers none, so an implementation written before it keeps working; TestRunner overrides it with the results it already records. DependentTest covers dependsOnMethods and dependsOnGroups
 ### Changed
 
 - Updated GitHub Actions test matrix to include JDK 25 and JDK 26 EA (Bartek Florczak)

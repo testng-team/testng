@@ -732,6 +732,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Check that each upstream method passed.
     for (ITestNGMethod method : methods) {
       boolean onAnotherInstance = isOnlyOnAnotherInstance(testMethod, method, methods);
+      Set<ITestResult> failedWithinSuccessPercentageTests =
+          m_notifier.getFailedButWithinSuccessPercentageTests(method);
+      Set<ITestResult> failedWithinSuccessPercentageResults =
+          onAnotherInstance
+              ? failedWithinSuccessPercentageTests
+              : keepSameInstances(testMethod, failedWithinSuccessPercentageTests);
+      if (!failedWithinSuccessPercentageResults.isEmpty()) {
+        // A result that failed within its success percentage is not a success, so the method did
+        // not pass either (GITHUB-3857).
+        return true;
+      }
+
       Set<ITestResult> passedTests = m_notifier.getPassedTests(method);
       Set<ITestResult> results =
           onAnotherInstance ? passedTests : keepSameInstances(testMethod, passedTests);

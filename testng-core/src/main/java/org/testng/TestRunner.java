@@ -1661,6 +1661,11 @@ public class TestRunner
   }
 
   @Override
+  public Set<ITestResult> getFailedButWithinSuccessPercentageTests(ITestNGMethod tm) {
+    return m_failedButWithinSuccessPercentageTests.getResults(tm);
+  }
+
+  @Override
   public void addSkippedTest(ITestNGMethod tm, ITestResult tr) {
     synchronized (resultLock) {
       if (resultsFrozen) {
