@@ -51,6 +51,7 @@ import org.testng.TestException;
 import org.testng.TestNGException;
 import org.testng.TestNotInvokedException;
 import org.testng.TestRunner;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.collections.CollectionUtils;
 import org.testng.internal.AutoCloseableLock;
 import org.testng.internal.BaseTestMethod;
@@ -71,6 +72,7 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
+import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
 import org.testng.internal.thread.ThreadExecutionException;
 import org.testng.internal.thread.ThreadUtil;
@@ -166,15 +168,17 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       return Collections.emptyList();
     }
 
-    // A pooled invocation that has not started yet is skipped once another invocation of the
-    // pool has failed, when skipFailedInvocations applies. Each invocation runs as a clone whose
-    // invocationCount is 1, so cancelRemainingInvocations has nothing left to cancel for it.
-    // A data-driven method is left alone: each clone runs every row, and a failure of one row
-    // must not skip the other rows of the clones that have not started.
+    // A pooled invocation that has not started yet is skipped once the failures of the pool
+    // exceed the number that the successPercentage allows, when skipFailedInvocations applies.
+    // A failure within the successPercentage is tolerated, so it does not skip the invocations
+    // that have not started. Each invocation runs as a clone whose invocationCount is 1, so
+    // cancelRemainingInvocations has nothing left to cancel for it. A data-driven method is left
+    // alone: each clone runs every row, and a failure of one row must not skip the other rows of
+    // the clones that have not started.
     PooledFailures pooled = m_pooledFailures.get(testMethod);
     if (pooled != null
-        && pooled.count.get() > 0
-        && !testMethod.isDataDriven()
+        && pooled.count.get() > pooled.failuresAllowed(testMethod)
+        && !isDataDriven(testMethod)
         && (m_skipFailedInvocationCounts || testMethod.skipFailedInvocations())) {
       ITestResult result = registerSkippedTestResult(testMethod, System.currentTimeMillis(), null);
       m_notifier.addSkippedTest(testMethod, result);
@@ -759,16 +763,15 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           onAnotherInstance ? failedTests : keepSameInstances(testMethod, failedTests);
       Set<ITestResult> skippedResults =
           onAnotherInstance ? skippedAttempts : keepSameInstances(testMethod, skippedAttempts);
-      // TestNG records a retried attempt as skipped and marks it with ITestResult.wasRetried(). So
-      // only a skipped result that was not retried means that the method did not pass. A skipped
-      // data provider row does not count as a retry because another row passed (GITHUB-3805). A
-      // failure is never a retried attempt. With data provider rows, a row that failed or was
-      // skipped for good must not hide behind a row that passed.
-      boolean skippedForGood = skippedResults.stream().anyMatch(result -> !result.wasRetried());
+      // TestNG records a retried attempt as skipped. So a passed result together with a skipped
+      // one can be a retry that passed. A skipped data provider row next to a passed row also
+      // counts as a retry (GITHUB-3805). A failure is never a retried attempt. With data provider
+      // rows, a row that failed must not hide behind a row that passed and a retried attempt.
+      boolean wasMethodRetried = !results.isEmpty() && !skippedAttempts.isEmpty();
 
-      if (!failedResults.isEmpty() || skippedForGood) {
-        // A failed result means that the method did not pass. So does a skipped result that is not
-        // a retried attempt.
+      if (!failedResults.isEmpty() || (!wasMethodRetried && !skippedResults.isEmpty())) {
+        // A failed result means that the method did not pass. A skipped result does too, unless
+        // wasMethodRetried takes it for a retry.
         return true;
       }
 
@@ -1130,6 +1133,25 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return index >= 0 ? (Object) index : Arrays.toString(testResult.getParameters());
   }
 
+  /**
+   * Tells whether {@code testMethod} gets its parameters from a data provider. {@link
+   * ITestNGMethod#isDataDriven()} only reads the {@code @Test} of the method, but a {@code @Test}
+   * on the class can name the data provider too, and {@link Parameters} merges the two. So the
+   * class annotation is checked as well.
+   */
+  private boolean isDataDriven(ITestNGMethod testMethod) {
+    if (testMethod.isDataDriven()) {
+      return true;
+    }
+    ITestAnnotation classLevel =
+        AnnotationHelper.findTest(annotationFinder(), testMethod.getRealClass());
+    return classLevel != null
+        && (!classLevel.getDataProvider().trim().isEmpty()
+            || (classLevel.getDataProviderClass() != null
+                && classLevel.getDataProviderClass() != Object.class)
+            || !classLevel.getDataProviderDynamicClass().isEmpty());
+  }
+
   /** The failures of the invocations of a method with a threadPoolSize. */
   private static final class PooledFailures {
 
@@ -1141,6 +1163,15 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     PooledFailures(ITestNGMethod testMethod) {
       this.invocationCount = testMethod.getInvocationCount();
+    }
+
+    /**
+     * The number of failures that the successPercentage of {@code testMethod} tolerates, counted
+     * against the invocationCount of the method. This is the same allowance that {@link
+     * BaseInvoker#handleException} uses to mark a failure as within the success percentage.
+     */
+    long failuresAllowed(ITestNGMethod testMethod) {
+      return (100L - testMethod.getSuccessPercentage()) * invocationCount / 100;
     }
   }
 
