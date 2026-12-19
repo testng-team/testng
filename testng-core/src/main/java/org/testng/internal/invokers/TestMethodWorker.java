@@ -159,12 +159,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       testMethodInstance.getInstance();
       Throwable instantiationFailure = lazyInstantiationFailure(testMethodInstance);
       if (instantiationFailure != null) {
-        long start = System.currentTimeMillis();
-        ITestResult result =
-            m_testInvoker.registerSkippedTestResult(testMethod, start, instantiationFailure);
-        m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
-        m_testInvoker.invokeListenersForSkippedTestResult(result, new InvokedMethod(start, result));
-        testResults().add(result);
+        reportSkipped(testMethod, instantiationFailure);
         continue;
       }
 
@@ -183,6 +178,28 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
         }
       }
     }
+  }
+
+  /**
+   * Reports each test method of this worker as skipped, because the worker never runs. For example,
+   * the executor service rejected the worker. The result of each method has {@code cause} as its
+   * throwable. A method that depends on one of these methods then sees a skipped upstream method,
+   * and TestNG skips it too.
+   *
+   * @param cause the reason why the worker never runs.
+   */
+  public void reportNotStarted(Throwable cause) {
+    for (IMethodInstance testMethodInstance : m_methodInstances) {
+      reportSkipped(testMethodInstance.getMethod(), cause);
+    }
+  }
+
+  private void reportSkipped(ITestNGMethod testMethod, Throwable cause) {
+    long start = System.currentTimeMillis();
+    ITestResult result = m_testInvoker.registerSkippedTestResult(testMethod, start, cause);
+    m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
+    m_testInvoker.invokeListenersForSkippedTestResult(result, new InvokedMethod(start, result));
+    testResults().add(result);
   }
 
   private boolean doesTaskHavePreRequisites() {

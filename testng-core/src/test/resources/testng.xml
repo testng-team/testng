@@ -119,6 +119,7 @@
       <class name="test.mannotation.issue1976.IssueTest" />
       <class name="org.testng.concurrency.FactoryTest" />
       <class name="org.testng.concurrency.CustomExecutorServiceFactoryTest"/>
+      <class name="org.testng.concurrency.rejected.RejectedWorkerTest"/>
       <class name="org.testng.concurrency.SharedThreadPoolTest"/>
       <class name="org.testng.concurrency.issue2361.IssueTest"/>
       <class name="org.testng.concurrency.issue3577.IssueTest"/>
