@@ -85,7 +85,7 @@ abstract class VerifyTestExecution : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val mentionedIn: ConfigurableFileCollection
 
-    /** Where the test task wrote its JUnit XML. */
+    /** Where the test task wrote its results. [ForkRecorder] writes the fork records there too. */
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val results: DirectoryProperty
@@ -175,15 +175,21 @@ abstract class VerifyTestExecution : DefaultTask() {
         return found
     }
 
-    /** Reads every result file of the run, and folds the results into one [Execution]. */
+    /** Reads the fork record of each fork of the run, and compares the forks in one [Execution]. */
     private fun actualExecution(): Execution {
-        val files = results.get().asFile
-            .listFiles { f -> f.name.startsWith("TEST-") && f.extension == "xml" }
-            ?: emptyArray()
-        if (files.isEmpty()) {
-            throw GradleException("No test results in ${results.get()}. Run the whole suite, not a --tests subset.")
+        val dir = results.get().dir(FORK_RECORDS).asFile
+        val records = dir.listFiles()?.mapNotNull { file -> forkOfRecord(file)?.let { it to file } }
+            .orEmpty()
+        if (records.isEmpty()) {
+            throw GradleException(
+                "No fork records in $dir. Run the test task of the whole suite again."
+            )
         }
-        return executionOf(files.flatMap { parseTestCases(it.readText()) })
+        return executionOf(
+            records.associate { (fork, file) ->
+                fork to readForkRecord(file.name, file.readLines())
+            }
+        )
     }
 
     /**
@@ -204,12 +210,11 @@ abstract class VerifyTestExecution : DefaultTask() {
         init {
             require(counts.isNotEmpty()) { "an outcome has at least one status" }
             counts.forEach { (status, count) ->
-                // A generated count is always one or more. Each status is counted from its
-                // first invocation, and only a count that the fork count divides becomes an
-                // outcome. So zero or less can only arrive by damage, and this damage switches a
-                // rule off rather than tripping it: with a baseline of 0, the comparison "fewer
-                // than recorded" is false for every real count, so a lost data-provider row would
-                // go unreported for that test forever.
+                // A generated count is always one or more, because each status is counted from
+                // its first invocation. So zero or less can only arrive by damage, and this
+                // damage switches a rule off rather than tripping it: with a baseline of 0, the
+                // comparison "fewer than recorded" is false for every real count, so a lost
+                // data-provider row would go unreported for that test forever.
                 require(count > 0) { "an outcome runs at least once, got $count" }
                 require(status in STATUSES || status == WINDOWS_PASS_OTHER_SKIP) {
                     "unsupported outcome status: $status"
@@ -288,86 +293,59 @@ internal data class TestCaseResult(
     val status: String,
 )
 
-internal fun parseTestCases(xml: String): List<TestCaseResult> =
-    TEST_CASE.findAll(xml).map { match ->
-        val body = match.groupValues[3]
-        TestCaseResult(
-            methodName = match.groupValues[1].substringBefore('['),
-            className = match.groupValues[2],
-            status = when {
-                body.contains("<failure") || body.contains("<error") -> "FAIL"
-                body.contains("<skipped") -> "SKIP"
-                else -> "PASS"
-            },
-        )
-    }.toList()
-
-// Captures the body too, so a <skipped/> or <failure> inside can be seen.
-private val TEST_CASE = Regex(
-    """<testcase\s+name="([^"]*)"\s+classname="([^"]*)"[^>]*?(?:/>|>(.*?)</testcase>)""",
-    RegexOption.DOT_MATCHES_ALL,
-)
-
-/** What one run of the suite produced, with the results of every fork folded together. */
+/** What one run of the suite produced, with the results of the forks compared. */
 internal data class Execution(
     /** Classes that produced results. */
     val classes: Set<String>,
-    /** `class#method` to what happened to it, for one fork. */
+    /** `class#method` to what happened to it in each fork, for each test the forks agree on. */
     val outcomes: Map<String, VerifyTestExecution.Outcome>,
-    /** `class#method` to its counts over all forks, for each test that the forks disagree on. */
+    /** `class#method` to what happened to it in each fork, for each test the forks disagree on. */
     val forksDisagree: Map<String, String>,
 )
 
 /**
- * Folds the results of every fork into one [VerifyTestExecution.Outcome] for each test method.
+ * Compares the results of the forks, and gives one [VerifyTestExecution.Outcome] for each test
+ * method that the forks agree on.
  *
- * The result does not depend on the order of [results], because the forks finish in any order.
+ * [forks] maps each fork to its results, as its fork record gives them. The result does not depend
+ * on the number of forks, or on the order of the results in a fork.
  */
-internal fun executionOf(results: List<TestCaseResult>): Execution {
+internal fun executionOf(forks: Map<String, List<TestCaseResult>>): Execution {
     val classes = sortedSetOf<String>()
-    val runs = mutableMapOf<String, MutableMap<String, Int>>()
-    results.forEach { testCase ->
-        // "method[3](arg)" is invocation 3 of the method. The index and data-provider arguments
-        // vary with ordering, so they are folded away -- but the number of invocations with each
-        // status is kept, because losing one, or one that starts to skip, is a regression.
-        classes += testCase.className
-        val key = "${testCase.className}#${testCase.methodName}"
-        val counts = runs.getOrPut(key) { mutableMapOf() }
-        counts[testCase.status] = (counts[testCase.status] ?: 0) + 1
+    // For each fork, `class#method` to a count for each status.
+    val counts = forks.mapValues { (_, results) ->
+        val runs = mutableMapOf<String, MutableMap<String, Int>>()
+        results.forEach { testCase ->
+            classes += testCase.className
+            val key = "${testCase.className}#${testCase.methodName}"
+            runs.getOrPut(key) { mutableMapOf() }.merge(testCase.status, 1, Int::plus)
+        }
+        runs
     }
-    // Gradle starts one test fork per two CPUs, and each fork runs the whole suite. So every test
-    // runs once per fork, and every raw count is the real count times the fork count. That number
-    // changes with the machine: 6 on a 12 CPU laptop, 2 on a CI runner.
-    //
-    // The fork count is the GCD of all the raw totals, so dividing by it gives the real count on
-    // any machine. If the build is ever changed to split classes across forks instead of repeating
-    // them, the GCD becomes 1 and this does nothing.
-    //
-    // The GCD is the fork count only while some test runs once in each fork, as many tests in both
-    // suites do. In a suite where every test runs an even number of times, the GCD is too large. A
-    // mixed test can then read as forks that disagree.
-    val forks = runs.values.map { it.values.sum() }.reduceOrNull(::gcd) ?: 1
+    // A fork is named by a number, so a shorter name comes first: fork 2 before fork 10.
+    val order = forks.keys.sortedWith(compareBy({ it.length }, { it }))
     val outcomes = sortedMapOf<String, VerifyTestExecution.Outcome>()
     val forksDisagree = sortedMapOf<String, String>()
-    runs.forEach { (name, counts) ->
-        // The fork count divides each total, but not always each status. PASS 3 SKIP 1 over two
-        // forks is one fork with PASS 2 and one with PASS 1 SKIP 1. Rounding either count would
-        // record an outcome that no fork had, so the disagreement is reported instead.
-        //
-        // A difference that divides evenly goes unseen, because a result file merges the forks and
-        // does not say which fork ran a test. PASS 3 in one fork and PASS 1 SKIP 2 in the other
-        // fold to PASS 2 SKIP 1. A status that the line does not hold still fails the build,
-        // because the fold keeps every status.
-        if (counts.values.all { it % forks == 0 }) {
-            outcomes[name] = VerifyTestExecution.Outcome(counts.mapValues { it.value / forks })
+    counts.values.flatMap { it.keys }.toSet().forEach { name ->
+        // Gradle hands the whole suite to each fork, so each fork runs each test. A fork that
+        // gives a test other counts, or does not run it, disagrees with the others. No count is
+        // divided or rounded, so an outcome is always one that each fork had.
+        val inEachFork = order.map { fork -> fork to counts.getValue(fork)[name].orEmpty() }
+        val agreed = inEachFork.map { it.second }.toSet().singleOrNull()
+        if (agreed != null) {
+            outcomes[name] = VerifyTestExecution.Outcome(agreed)
         } else {
-            forksDisagree[name] = "${VerifyTestExecution.Outcome(counts)} over $forks forks"
+            forksDisagree[name] = inEachFork.joinToString(", ") { (fork, statuses) ->
+                if (statuses.isEmpty()) {
+                    "nothing in fork $fork"
+                } else {
+                    "${VerifyTestExecution.Outcome(statuses)} in fork $fork"
+                }
+            }
         }
     }
     return Execution(classes, outcomes, forksDisagree)
 }
-
-private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
 /**
  * Everything the rules read, with no Gradle types in it.
@@ -388,7 +366,7 @@ internal data class Evidence(
     val executed: Set<String> = emptySet(),
     /** `class#method` to what happened, from this run. */
     val ranNow: Map<String, VerifyTestExecution.Outcome> = emptyMap(),
-    /** `class#method` to its counts over all forks, for each test that the forks disagree on. */
+    /** `class#method` to what happened to it in each fork, for each test the forks disagree on. */
     val forksDisagree: Map<String, String> = emptyMap(),
     /**
      * `class#method` to what the inventory records. While the inventory is being rewritten, only
@@ -585,7 +563,7 @@ internal fun problemsIn(e: Evidence): List<String> {
 
     // Each fork runs the whole suite, so the forks give a test that is not flaky the same outcome.
     // A test they disagree on has no single outcome to compare or to write. This holds in both
-    // modes: a refresh that rounded the counts would write an outcome that no fork had.
+    // modes: a refresh that took the outcome of one fork would write what another fork did not do.
     if (e.forksDisagree.isNotEmpty()) {
         problems += "The forks disagree on the outcome of these tests:\n  " +
             e.forksDisagree.entries.sortedBy { it.key }

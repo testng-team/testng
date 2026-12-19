@@ -2,7 +2,6 @@ package buildlogic
 
 import buildlogic.VerifyTestExecution.Outcome
 import buildlogic.TestCaseResult
-import buildlogic.parseTestCases
 import buildlogic.readHandKeptExpectations
 import org.testng.annotations.Test
 
@@ -445,37 +444,32 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
-    // --- folding the results of every fork --------------------------------------------------------
+    // --- comparing the results of the forks -----------------------------------------------------
 
     private fun result(test: String, status: String) =
         TestCaseResult(test.substringAfter('#'), test.substringBefore('#'), status)
 
+    private fun results(test: String, vararg statuses: String) = statuses.map { result(test, it) }
+
     @Test(description = "PASS+PASS, PASS+SKIP, SKIP+SKIP and PASS+FAIL give four outcomes")
     fun twoInvocationsKeepTheirStatusesApart() {
         val execution = executionOf(
-            listOf(
-                // A test with one invocation makes the fork count one.
-                result("test.A#once", "PASS"),
-                result("test.A#passPass", "PASS"),
-                result("test.A#passPass", "PASS"),
-                result("test.A#passSkip", "PASS"),
-                result("test.A#passSkip", "SKIP"),
-                result("test.A#skipSkip", "SKIP"),
-                result("test.A#skipSkip", "SKIP"),
-                result("test.A#passFail", "PASS"),
-                result("test.A#passFail", "FAIL"),
+            mapOf(
+                "1" to results("test.A#passPass", "PASS", "PASS") +
+                    results("test.A#passSkip", "PASS", "SKIP") +
+                    results("test.A#skipSkip", "SKIP", "SKIP") +
+                    results("test.A#passFail", "PASS", "FAIL")
             )
         )
         assert(
             execution.outcomes ==
                 mapOf(
-                    "test.A#once" to Outcome("PASS", 1),
                     "test.A#passPass" to Outcome("PASS", 2),
                     "test.A#passSkip" to outcome("PASS" to 1, "SKIP" to 1),
                     "test.A#skipSkip" to Outcome("SKIP", 2),
                     "test.A#passFail" to outcome("PASS" to 1, "FAIL" to 1),
                 )
-        ) { "folded the wrong outcomes: ${execution.outcomes}" }
+        ) { "gave the wrong outcomes: ${execution.outcomes}" }
         assert(execution.forksDisagree.isEmpty()) {
             "found a disagreement in one fork: ${execution.forksDisagree}"
         }
@@ -483,45 +477,39 @@ class VerifyTestExecutionRulesTest {
 
     @Test(description = "the fork count and the order of the results do not change the outcomes")
     fun theForkCountAndTheOrderDoNotChangeTheOutcomes() {
-        val oneFork = listOf(
-            result("test.A#once", "PASS"),
-            result("test.A#rows", "PASS"),
-            result("test.A#rows", "SKIP"),
-            result("test.A#rows", "PASS"),
-            result("test.B#skipped", "SKIP"),
-        )
-        val expected = executionOf(oneFork)
-        assert(expected.outcomes["test.A#rows"] == outcome("PASS" to 2, "SKIP" to 1)) {
-            "folded the wrong outcome: ${expected.outcomes}"
-        }
+        val ran = results("test.A#rows", "PASS", "SKIP", "PASS") + results("test.B#skipped", "SKIP")
+        val expected = executionOf(mapOf("1" to ran))
+        assert(
+            expected.outcomes == mapOf(
+                "test.A#rows" to outcome("PASS" to 2, "SKIP" to 1),
+                "test.B#skipped" to Outcome("SKIP", 1),
+            )
+        ) { "gave the wrong outcomes: ${expected.outcomes}" }
+        val orders = listOf(ran, ran.reversed(), ran.sortedBy { it.status })
         for (forks in 2..4) {
-            val all = List(forks) { oneFork }.flatten()
-            for (order in listOf(all, all.reversed(), all.sortedBy { it.status })) {
-                val execution = executionOf(order)
-                assert(execution == expected) {
-                    "$forks forks gave $execution, one fork gave $expected"
-                }
+            // Each fork runs the tests in another order, as forks do.
+            val execution = executionOf((1..forks).associate { "$it" to orders[it % orders.size] })
+            assert(execution == expected) {
+                "$forks forks gave $execution, one fork gave $expected"
             }
         }
     }
 
-    @Test(description = "forks that disagree on a test are reported, not rounded, in both modes")
+    @Test(description = "forks that disagree on a test are reported, not merged, in both modes")
     fun forksThatDisagreeAreReported() {
         // Two forks. Both pass test.A#once. One passes test.A#rows, and the other skips it.
         val execution = executionOf(
-            listOf(
-                result("test.A#once", "PASS"),
-                result("test.A#rows", "PASS"),
-                result("test.A#once", "PASS"),
-                result("test.A#rows", "SKIP"),
+            mapOf(
+                "1" to results("test.A#once", "PASS") + results("test.A#rows", "PASS"),
+                "2" to results("test.A#once", "PASS") + results("test.A#rows", "SKIP"),
             )
         )
         assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
-            "kept an outcome no fork had: ${execution.outcomes}"
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
         }
-        assert(execution.forksDisagree == mapOf("test.A#rows" to "PASS 1 SKIP 1 over 2 forks")) {
-            "did not report the disagreement: ${execution.forksDisagree}"
-        }
+        val disagreement = "test.A#rows: PASS 1 in fork 1, SKIP 1 in fork 2"
+        val reported = execution.forksDisagree.entries.joinToString { "${it.key}: ${it.value}" }
+        assert(reported == disagreement) { "did not report the disagreement: $reported" }
         val evidence = Evidence(
             ranNow = execution.outcomes,
             forksDisagree = execution.forksDisagree,
@@ -531,7 +519,6 @@ class VerifyTestExecutionRulesTest {
             ),
         )
         // One problem, so the test is not also reported as one that no longer runs.
-        val disagreement = "test.A#rows: PASS 1 SKIP 1 over 2 forks"
         val found = problems(evidence)
         assert(found.size == 1 && found.single().contains(disagreement)) {
             "expected the disagreement alone, got:\n${found.joinToString("\n")}"
@@ -541,7 +528,69 @@ class VerifyTestExecutionRulesTest {
             written = true
         }
         assert(refresh.any { it.contains(disagreement) }) { "refresh: $refresh" }
-        assert(!written) { "the refresh wrote an outcome that no fork had" }
+        assert(!written) { "the refresh wrote an outcome that a fork did not have" }
+    }
+
+    @Test(description = "forks with other counts are reported, also when the totals divide evenly")
+    fun forksWithOtherCountsAndEvenTotalsAreReported() {
+        // Two forks, and two tests whose totals are also the totals of two forks that agree.
+        // test.A#count runs 3 times in one fork and once in the other: PASS 4 is also PASS 2 twice.
+        // test.A#rows has PASS 4 SKIP 2 in total, which is also PASS 2 SKIP 1 twice. Only the
+        // fork that ran each invocation tells the two cases apart.
+        val execution = executionOf(
+            mapOf(
+                "1" to results("test.A#once", "PASS") +
+                    results("test.A#count", "PASS", "PASS", "PASS") +
+                    results("test.A#rows", "PASS", "PASS", "PASS"),
+                "2" to results("test.A#once", "PASS") +
+                    results("test.A#count", "PASS") +
+                    results("test.A#rows", "PASS", "SKIP", "SKIP"),
+            )
+        )
+        assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
+        }
+        assert(
+            execution.forksDisagree == mapOf(
+                "test.A#count" to "PASS 3 in fork 1, PASS 1 in fork 2",
+                "test.A#rows" to "PASS 3 in fork 1, PASS 1 SKIP 2 in fork 2",
+            )
+        ) { "did not report the disagreements: ${execution.forksDisagree}" }
+        // The inventory holds the outcomes that the totals divided by two give. A fork had neither.
+        val found = problems(
+            Evidence(
+                ranNow = execution.outcomes,
+                forksDisagree = execution.forksDisagree,
+                expected = mapOf(
+                    "test.A#once" to Outcome("PASS", 1),
+                    "test.A#count" to Outcome("PASS", 2),
+                    "test.A#rows" to outcome("PASS" to 2, "SKIP" to 1),
+                ),
+            )
+        )
+        assert(
+            found.size == 1 &&
+                found.single().contains("test.A#count: PASS 3 in fork 1, PASS 1 in fork 2") &&
+                found.single().contains("test.A#rows: PASS 3 in fork 1, PASS 1 SKIP 2 in fork 2")
+        ) { "expected the two disagreements alone, got:\n${found.joinToString("\n")}" }
+    }
+
+    @Test(description = "a test that one fork does not run is a disagreement")
+    fun aTestThatOneForkDoesNotRunIsReported() {
+        val execution = executionOf(
+            mapOf(
+                "10" to results("test.A#once", "PASS"),
+                "2" to results("test.A#once", "PASS") + results("test.A#rows", "PASS"),
+            )
+        )
+        assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
+        }
+        // Fork 2 comes before fork 10.
+        val reported = execution.forksDisagree
+        assert(reported == mapOf("test.A#rows" to "PASS 1 in fork 2, nothing in fork 10")) {
+            "did not report the disagreement: $reported"
+        }
     }
 
     // --- reading the inventory ----------------------------------------------------------------------
@@ -550,37 +599,6 @@ class VerifyTestExecutionRulesTest {
     // that never existed, so the rule above could not report its loss. That is the one rule the
     // class doc calls "the one that survives a package migration", switched off by a bad merge or
     // by an editor that turned a tab into spaces.
-
-    @Test(description = "self-closing results are parsed separately from following skipped results")
-    fun selfClosingTestResultsKeepTheirOwnStatus() {
-        val parsed = parseTestCases(
-            """<testsuite>
-                |<testcase name="passes" classname="test.A" time="0.1"/>
-                |<testcase name="skips" classname="test.A" time="0.0"><skipped/></testcase>
-                |</testsuite>""".trimMargin()
-        )
-        assert(
-            parsed == listOf(
-                TestCaseResult("passes", "test.A", "PASS"),
-                TestCaseResult("skips", "test.A", "SKIP"),
-            )
-        ) { "parsed the wrong test results: $parsed" }
-    }
-
-    @Test(description = "each data-provider invocation keeps its own status, under its method name")
-    fun dataProviderInvocationsKeepTheirOwnStatus() {
-        val parsed = parseTestCases(
-            """<testsuite>
-                |<testcase name="rows[0](a)" classname="test.A" time="0.1"/>
-                |<testcase name="rows[1](b)" classname="test.A" time="0.0"><skipped/></testcase>
-                |<testcase name="rows[2](c)" classname="test.A"><failure message="no"/></testcase>
-                |<testcase name="rows[3](d)" classname="test.A"><error message="no"/></testcase>
-                |</testsuite>""".trimMargin()
-        )
-        val expected =
-            listOf("PASS", "SKIP", "FAIL", "FAIL").map { TestCaseResult("rows", "test.A", it) }
-        assert(parsed == expected) { "parsed the wrong test results: $parsed" }
-    }
 
     private fun refused(vararg lines: String): String {
         try {
@@ -902,16 +920,21 @@ class VerifyTestExecutionRulesTest {
         )
     }
 
-    @Test(description = "a skipped data-provider row is caught from the result files to the rules")
-    fun aSkippedRowIsCaughtFromTheResultFiles() {
-        // The results of one fork, read twice, as two forks write them.
-        val fork = """<testsuite>
-            |<testcase name="once" classname="test.A" time="0.1"/>
-            |<testcase name="rows[0](a)" classname="test.A" time="0.1"/>
-            |<testcase name="rows[1](b)" classname="test.A" time="0.0"><skipped/></testcase>
-            |<testcase name="rows[2](c)" classname="test.A" time="0.1"/>
-            |</testsuite>""".trimMargin()
-        val execution = executionOf(parseTestCases(fork) + parseTestCases(fork))
+    @Test(description = "a skipped data-provider row is caught from the fork records to the rules")
+    fun aSkippedRowIsCaughtFromTheForkRecords() {
+        // The same record in two forks.
+        val record = listOf(
+            "test.A#once\tPASS",
+            "test.A#rows\tPASS",
+            "test.A#rows\tSKIP",
+            "test.A#rows\tPASS",
+        )
+        val execution = executionOf(
+            mapOf(
+                "1" to readForkRecord("fork-1.txt", record),
+                "2" to readForkRecord("fork-2.txt", record.reversed()),
+            )
+        )
         fun evidence(vararg inventory: String) = Evidence(
             executed = execution.classes,
             ranNow = execution.outcomes,
