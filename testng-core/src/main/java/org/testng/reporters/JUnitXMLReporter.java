@@ -152,9 +152,14 @@ public class JUnitXMLReporter implements IResultListener2 {
 
     document.pop();
     try {
-      ReportPathResolver.validateDirectory(context.getOutputDirectory());
-      Utils.writeUtf8File(
-          context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
+      // The lock is on the class, not on this instance: with the default listeners each test
+      // gets its own instance, and two tests that finish in parallel must not pick file names
+      // from the same directory listing before either report is written (GITHUB-3859).
+      synchronized (JUnitXMLReporter.class) {
+        ReportPathResolver.validateDirectory(context.getOutputDirectory());
+        Utils.writeUtf8File(
+            context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
+      }
     } catch (RuntimeException | Error reportFailed) {
       // This class is a listener, not an IReporter. TestNG catches the exceptions of each
       // IReporter, but TestRunner does not catch an exception from onFinish. So an exception here
@@ -311,6 +316,15 @@ public class JUnitXMLReporter implements IResultListener2 {
    * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
    * share this instance can finish in parallel.
    *
+   * <p>A name is also taken when the directory already holds a report whose file name differs
+   * only in case, such as {@code T.xml} for a test named {@code t}. On a case-insensitive file
+   * system the two names are one file, so the second report would replace the first. With the
+   * default listeners each test gets its own instance, so the names this instance gave cannot
+   * see that collision; the directory listing can. Comparing without case on every file system
+   * gives the same file names on each platform, at the cost of a number after the test name
+   * where the file system would have kept both names (GITHUB-3859). A report with exactly the
+   * same file name is still replaced, so a new run overwrites its own earlier reports.
+   *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
@@ -319,10 +333,29 @@ public class JUnitXMLReporter implements IResultListener2 {
         m_fileNames.computeIfAbsent(
             canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
     String fileName = ReportPathResolver.component(context.getName());
-    while (!given.add(fileName)) {
+    while (!given.add(fileName) || hasCaseVariantFile(context.getOutputDirectory(), fileName)) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     return fileName;
+  }
+
+  /**
+   * Returns whether the directory holds a file whose name is {@code fileName + ".xml"} in a
+   * different case. A file with exactly that name does not count: replacing it is how a new run
+   * overwrites the report of the same test.
+   */
+  private static boolean hasCaseVariantFile(String directory, String fileName) {
+    String[] names = new File(directory).list();
+    if (names == null) {
+      return false;
+    }
+    String target = fileName + ".xml";
+    for (String name : names) {
+      if (name.equalsIgnoreCase(target) && !name.equals(target)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String canonicalPath(String directory) {
