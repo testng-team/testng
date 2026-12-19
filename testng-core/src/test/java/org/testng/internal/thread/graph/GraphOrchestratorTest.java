@@ -2,9 +2,13 @@ package org.testng.internal.thread.graph;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,6 +19,7 @@ import org.testng.IDynamicGraph;
 import org.testng.annotations.Test;
 import org.testng.internal.DynamicGraph;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.thread.IThreadWorkerFactory;
 import org.testng.thread.IWorker;
 
 public class GraphOrchestratorTest {
@@ -101,6 +106,12 @@ public class GraphOrchestratorTest {
     assertThat(service.shutdowns()).isEqualTo(1);
   }
 
+  /**
+   * The orchestrator does not know whether a node passed. It releases the dependents of a rejected
+   * worker after the handler for workers that never start has run. {@code TestTaskExecutor} passes
+   * a handler that records a skipped result, so a {@code dependsOnMethods} dependent is skipped.
+   * {@code org.testng.concurrency.rejected.RejectedWorkerTest} checks that end to end.
+   */
   @Test
   public void dependentsRunWhenAPredecessorSubmissionIsRejectedWithThreadAffinity()
       throws InterruptedException {
@@ -135,6 +146,135 @@ public class GraphOrchestratorTest {
       } else {
         System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, previous);
       }
+    }
+  }
+
+  /**
+   * Some workers are accepted and still run when the executor rejects another one. Their callbacks
+   * come on other threads, at the same time as the scheduling of the rejected worker. Each node is
+   * submitted once, the handler hears about the rejected worker before its dependent starts, and
+   * the graph completes once.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectionAmongRunningWorkersSchedulesEachNodeOnceAndCompletesOnce()
+      throws InterruptedException {
+    CountDownLatch rejectionSeen = new CountDownLatch(1);
+    PartlyRejectingExecutorService service = new PartlyRejectingExecutorService("b", 3);
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    for (String node : List.of("a", "b", "c", "d", "e")) {
+      graph.addNode(node);
+    }
+    // e depends on a, which runs, and on b, which the executor rejects.
+    graph.addEdge(0, "e", "a");
+    graph.addEdge(0, "e", "b");
+    List<String> events = new CopyOnWriteArrayList<>();
+    IThreadWorkerFactory<String> factory =
+        freeNodes -> {
+          List<IWorker<String>> workers = new ArrayList<>();
+          for (String node : freeNodes) {
+            workers.add(
+                new SampleWorker(
+                    List.of(node),
+                    () -> {
+                      try {
+                        // Keep a, c and d running until the rejection of b is handled.
+                        assertThat(rejectionSeen.await(10, TimeUnit.SECONDS)).isTrue();
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                      }
+                      events.add("ran " + node);
+                    }));
+          }
+          return workers;
+        };
+
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) -> {
+              events.add("not started " + worker.getTasks());
+              rejectionSeen.countDown();
+            });
+    orchestrator.run();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(service.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(service.submissions())
+        .containsOnlyKeys("a", "b", "c", "d", "e")
+        .allSatisfy((node, count) -> assertThat(count.get()).as(node).isEqualTo(1));
+    assertThat(events)
+        .containsExactlyInAnyOrder("not started [b]", "ran a", "ran c", "ran d", "ran e");
+    assertThat(events.indexOf("not started [b]")).isLessThan(events.indexOf("ran e"));
+    assertThat(events.indexOf("ran a")).isLessThan(events.indexOf("ran e"));
+    assertThat(orchestrator.getFailures())
+        .singleElement()
+        .isInstanceOf(RejectedExecutionException.class);
+    assertThat(service.shutdowns()).isEqualTo(1);
+    assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)).isEqualTo(5);
+  }
+
+  /** Runs each task on a pool, except the worker of one node, which it rejects. */
+  private static class PartlyRejectingExecutorService extends AbstractExecutorService {
+
+    private final String rejectedNode;
+    private final ExecutorService delegate;
+    private final Map<String, AtomicInteger> submissions = new ConcurrentHashMap<>();
+    private final AtomicInteger shutdowns = new AtomicInteger();
+
+    PartlyRejectingExecutorService(String rejectedNode, int threads) {
+      this.rejectedNode = rejectedNode;
+      this.delegate = Executors.newFixedThreadPool(threads);
+    }
+
+    Map<String, AtomicInteger> submissions() {
+      return submissions;
+    }
+
+    int shutdowns() {
+      return shutdowns.get();
+    }
+
+    @Override
+    public void execute(Runnable command) {
+      @SuppressWarnings("unchecked")
+      List<String> tasks = ((IWorker<String>) command).getTasks();
+      for (String task : tasks) {
+        submissions.computeIfAbsent(task, key -> new AtomicInteger()).incrementAndGet();
+      }
+      if (tasks.contains(rejectedNode)) {
+        throw new RejectedExecutionException("rejected on purpose");
+      }
+      delegate.execute(command);
+    }
+
+    @Override
+    public void shutdown() {
+      shutdowns.incrementAndGet();
+      delegate.shutdown();
+    }
+
+    @Override
+    public List<Runnable> shutdownNow() {
+      return delegate.shutdownNow();
+    }
+
+    @Override
+    public boolean isShutdown() {
+      return delegate.isShutdown();
+    }
+
+    @Override
+    public boolean isTerminated() {
+      return delegate.isTerminated();
+    }
+
+    @Override
+    public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+      return delegate.awaitTermination(timeout, unit);
     }
   }
 

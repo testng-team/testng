@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.testng.IDynamicGraph;
 import org.testng.internal.AutoCloseableLock;
@@ -22,6 +23,10 @@ import org.testng.thread.IWorker;
  * status of the nodes of the worker, and runs the nodes that are then free. The nodes become
  * finished, unless thread affinity is on and the worker did not complete. Then they become ready
  * again.
+ *
+ * <p>When the executor service rejects a worker, the orchestrator keeps the exception in {@link
+ * #getFailures()}, tells the handler for workers that never start, and marks the nodes of the
+ * worker finished. Then it runs the nodes that are free.
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
@@ -39,6 +44,7 @@ public class GraphOrchestrator<T> {
   private final @Nullable Comparator<T> comparator;
   private final IThreadWorkerFactory<T> factory;
   private final boolean shutdownExecutorOnFinish;
+  private final BiConsumer<IWorker<T>, Throwable> notStartedHandler;
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
   private boolean graphCompleted;
@@ -81,11 +87,38 @@ public class GraphOrchestrator<T> {
       IDynamicGraph<T> graph,
       @Nullable Comparator<T> comparator,
       boolean shutdownExecutorOnFinish) {
+    this(service, factory, graph, comparator, shutdownExecutorOnFinish, (worker, cause) -> {});
+  }
+
+  /**
+   * Creates an orchestrator that tells the caller about each worker that never starts.
+   *
+   * @param service the executor service that runs the workers.
+   * @param factory the factory that creates a worker for the free nodes.
+   * @param graph the graph to run.
+   * @param comparator the order in which to give the free nodes to the factory, or {@code null} for
+   *     the order of the graph.
+   * @param shutdownExecutorOnFinish whether to shut down the executor service when the graph
+   *     finishes. See {@link #GraphOrchestrator(ExecutorService, IThreadWorkerFactory,
+   *     IDynamicGraph, Comparator, boolean)}.
+   * @param notStartedHandler gets each worker that the executor service rejects, with the exception
+   *     of the rejection. The orchestrator calls it before it marks the nodes of the worker
+   *     finished, and so before a dependent node can start. The handler can record a result for the
+   *     nodes, so that a dependent node sees that its upstream node did not pass.
+   */
+  public GraphOrchestrator(
+      ExecutorService service,
+      IThreadWorkerFactory<T> factory,
+      IDynamicGraph<T> graph,
+      @Nullable Comparator<T> comparator,
+      boolean shutdownExecutorOnFinish,
+      BiConsumer<IWorker<T>, Throwable> notStartedHandler) {
     this.service = service;
     this.graph = graph;
     this.comparator = comparator;
     this.factory = factory;
     this.shutdownExecutorOnFinish = shutdownExecutorOnFinish;
+    this.notStartedHandler = notStartedHandler;
   }
 
   /**
@@ -145,7 +178,10 @@ public class GraphOrchestrator<T> {
           TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
           service.execute(task);
         } catch (RuntimeException ex) {
+          // The worker never runs. Tell the handler before the nodes are finished, so that a
+          // dependent node does not start before the handler recorded why the node did not pass.
           failures.add(ex);
+          reportNotStarted(worker, ex);
           setStatus(worker, IDynamicGraph.Status.FINISHED);
           rejected = true;
         }
@@ -186,6 +222,16 @@ public class GraphOrchestrator<T> {
       }
       handleThreadAffinity(freeNodes);
       runNodes(freeNodes);
+    }
+  }
+
+  private void reportNotStarted(IWorker<T> worker, Throwable cause) {
+    try {
+      notStartedHandler.accept(worker, cause);
+    } catch (RuntimeException handlerFailure) {
+      // A handler that throws must not stop the graph from finishing. Keep its exception with the
+      // others, so that the caller can report it.
+      failures.add(handlerFailure);
     }
   }
 

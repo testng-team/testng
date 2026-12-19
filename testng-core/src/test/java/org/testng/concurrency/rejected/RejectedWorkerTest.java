@@ -1,0 +1,76 @@
+package org.testng.concurrency.rejected;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
+import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
+import org.testng.TestNG;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+import org.testng.internal.RuntimeBehavior;
+import org.testng.xml.XmlSuite;
+import test.SimpleBaseTest;
+
+/**
+ * A worker that the pool rejects never runs. TestNG reports its method as skipped, with the
+ * rejection as the cause, and skips the methods that depend on it. The other methods run, and the
+ * run ends.
+ */
+public class RejectedWorkerTest extends SimpleBaseTest {
+
+  @DataProvider
+  public Object[][] pools() {
+    return new Object[][] {
+      {false, false}, {true, false}, {false, true}, {true, true},
+    };
+  }
+
+  @Test(dataProvider = "pools", timeOut = 30_000)
+  public void aRejectedMethodIsSkippedAndItsDependentDoesNotRun(
+      boolean globalThreadPool, boolean threadAffinity) {
+    String previous = System.getProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY);
+    System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, String.valueOf(threadAffinity));
+    try {
+      XmlSuite suite = createXmlSuite("suite", "test", RejectedSample.class);
+      suite.setParallel(XmlSuite.ParallelMode.METHODS);
+      suite.setThreadCount(2);
+      suite.shouldUseGlobalThreadPool(globalThreadPool);
+      TestNG testng = create(suite);
+      RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("upstream");
+      testng.setExecutorServiceFactory(factory);
+      TestListenerAdapter listener = new TestListenerAdapter();
+      testng.addListener(listener);
+
+      testng.run();
+
+      assertThat(factory.rejections()).isEqualTo(1);
+      assertThat(names(listener.getPassedTests())).containsExactly("independent");
+      assertThat(listener.getFailedTests()).isEmpty();
+      assertThat(names(listener.getSkippedTests()))
+          .containsExactlyInAnyOrder("upstream", "dependent");
+      ITestResult upstream = find(listener.getSkippedTests(), "upstream");
+      assertThat(upstream.getThrowable()).isInstanceOf(RejectedExecutionException.class);
+      ITestResult dependent = find(listener.getSkippedTests(), "dependent");
+      assertThat(dependent.getThrowable())
+          .hasMessageContaining("depends on not successfully finished methods");
+      assertThat(testng.getStatus()).isNotZero();
+    } finally {
+      if (previous == null) {
+        System.clearProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY);
+      } else {
+        System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, previous);
+      }
+    }
+  }
+
+  private static List<String> names(List<ITestResult> results) {
+    return results.stream().map(ITestResult::getName).collect(Collectors.toList());
+  }
+
+  private static ITestResult find(List<ITestResult> results, String name) {
+    return results.stream().filter(r -> r.getName().equals(name)).findFirst().orElseThrow();
+  }
+}
