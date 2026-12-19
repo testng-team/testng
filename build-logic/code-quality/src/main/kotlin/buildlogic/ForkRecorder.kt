@@ -10,7 +10,8 @@ import org.gradle.api.tasks.testing.TestResult
  * The directory, in the results of a test task, that holds one fork record for each fork.
  *
  * The record of fork `n` is `fork-n.txt`. It has one `class#method<TAB>status` line for each
- * invocation that the fork ran, and the status is `PASS`, `SKIP` or `FAIL`.
+ * invocation that the fork ran, and the status is `PASS`, `SKIP` or `FAIL`. The record of a fork
+ * that ran no test is empty.
  */
 internal const val FORK_RECORDS = "forks"
 
@@ -40,7 +41,12 @@ class ForkRecorder(private val results: () -> File) : TestListener {
 
     private val records = sortedMapOf<String, MutableList<String>>()
 
-    override fun beforeSuite(suite: TestDescriptor) {}
+    @Synchronized
+    override fun beforeSuite(suite: TestDescriptor) {
+        // A fork gets a record when its suite starts, not at its first test. So a fork that runs
+        // no test still has a record, and the comparison reports each test as missing from it.
+        forkOf(suite)?.let { records.getOrPut(it) { mutableListOf() } }
+    }
 
     override fun beforeTest(testDescriptor: TestDescriptor) {}
 

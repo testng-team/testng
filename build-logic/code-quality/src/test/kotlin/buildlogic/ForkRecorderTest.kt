@@ -102,6 +102,33 @@ class ForkRecorderTest {
         }
     }
 
+    @Test(description = "a fork that runs no test gets an empty record, so its tests are missing")
+    fun aForkThatRunsNoTestIsCompared() {
+        val results = newResultsDirectory()
+        val recorder = ForkRecorder { results }
+        recorder.beforeSuite(run)
+        val inFork3 = classIn(3, "test.A")
+        val inFork5 = classIn(5, "test.A")
+        // Gradle starts the suite of each fork, and only fork 3 runs a test.
+        recorder.beforeSuite(inFork3.parent!!.parent!!.parent!!)
+        recorder.beforeSuite(inFork5.parent!!.parent!!.parent!!)
+        recorder.afterTest(test(inFork3, "once"), result(ResultType.SUCCESS))
+        recorder.afterSuite(run, result(ResultType.SUCCESS))
+
+        val records = File(results, FORK_RECORDS).listFiles()!!.toList()
+        val written = records.associate { it.name to it.readLines() }
+        val expected =
+            mapOf("fork-3.txt" to listOf("test.A#once\tPASS"), "fork-5.txt" to listOf(""))
+        assert(written == expected) { "wrote the wrong records: $written" }
+        val execution = executionOf(
+            records.associate { forkOfRecord(it)!! to readForkRecord(it.name, it.readLines()) }
+        )
+        val reported = execution.forksDisagree
+        assert(reported == mapOf("test.A#once" to "PASS 1 in fork 3, nothing in fork 5")) {
+            "did not report the test that fork 5 did not run: $reported"
+        }
+    }
+
     @Test(description = "a test outside a test executor stops the task instead of a guess")
     fun aTestOutsideATestExecutorIsRefused() {
         val recorder = ForkRecorder { newResultsDirectory() }

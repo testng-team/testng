@@ -419,11 +419,18 @@ internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTe
                 "Malformed platform-dependent entry at line ${index + 1}: $line"
             }
         }
-        // Punctuation can join two statuses, as in PASS 2,SKIP 1, so a status counts wherever no
-        // letter touches it. The count starts after the name and leaves out the platform status.
-        val outcomeText = line.trim().split(Regex("\\s+"), limit = 2).getOrElse(1) { "" }
-            .replace(WINDOWS_PASS_OTHER_SKIP, "")
-        if (STATUS_NAME.findAll(outcomeText).count() > 1) {
+        // After the tab there is only the outcome, so each status word there counts, also one
+        // that punctuation or a letter joins to another: PASS 2,SKIP 1 or PASSSKIP 1. A line with
+        // no tab is damaged, and its name can run into the outcome: test.A#rowsPASS 2 SKIP 1.
+        // There a status word counts unless more of a Java name follows it, so check_FAIL_path
+        // holds none. The platform status is not counted.
+        val statuses = if (separator >= 0) {
+            val outcomeText = line.substring(separator + 1)
+            OUTCOME_STATUS.findAll(outcomeText.replace(WINDOWS_PASS_OTHER_SKIP, ""))
+        } else {
+            STATUS_OUTSIDE_A_NAME.findAll(line.replace(WINDOWS_PASS_OTHER_SKIP, ""))
+        }
+        if (statuses.count() > 1) {
             check(outcome?.isMixed() == true) {
                 "Malformed mixed entry at line ${index + 1}: $line"
             }
@@ -441,10 +448,12 @@ internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTe
 
 private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
 
-/** A status that no letter touches: `PASS 2,SKIP 1` holds two, and `PASSED` holds none. */
-private val STATUS_NAME = Regex(
-    VerifyTestExecution.Outcome.STATUSES.joinToString("|", "(?<![A-Za-z])(?:", ")(?![A-Za-z])")
-)
+/** A status anywhere: `PASS 2,SKIP 1` and `PASSSKIP 1` hold two each. */
+private val OUTCOME_STATUS = Regex(VerifyTestExecution.Outcome.STATUSES.joinToString("|"))
+
+/** A status that no more of a Java name follows: `rowsPASS 2` holds one, `check_FAIL_path` none. */
+private val STATUS_OUTSIDE_A_NAME =
+    Regex(VerifyTestExecution.Outcome.STATUSES.joinToString("|", "(?:", ")(?![A-Za-z_$])"))
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then one or more pairs

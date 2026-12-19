@@ -837,6 +837,9 @@ class VerifyTestExecutionRulesTest {
             listOf("$name\tSKIP 1 PASS 2"),
             listOf("$name\tPASS 2 SKIP 0"),
             listOf("$name PASS 2 SKIP 1"),
+            listOf("$name PASS 2 SKIP"),
+            listOf("${name}PASS 2 SKIP 1"),
+            listOf("$name\tPASSSKIP 1"),
             listOf("$name\tPASS 2,SKIP 1"),
             listOf("$name\tPASS 2;SKIP 1"),
             listOf("$name\tPASS2 SKIP1"),
@@ -857,14 +860,19 @@ class VerifyTestExecutionRulesTest {
             val kept = readHandKeptExpectations(lines)
             assert(kept.isEmpty()) { "read a kept entry from $lines: $kept" }
         }
+        // With no tab, the name can run into the outcome, but a status word inside a name still
+        // does not count.
+        for (line in listOf("test.B#check_FAIL_path PASS 1", "test.B#check_FAIL_pathPASS 1")) {
+            val kept = readHandKeptExpectations(listOf(line))
+            assert(kept.isEmpty()) { "read a kept entry from $line: $kept" }
+        }
     }
 
     // --- what counts as a count ---------------------------------------------------------------------
     //
-    // A generated count is always one or more. Each status is counted from its first invocation,
-    // and only a count that the fork count divides becomes an outcome. So zero or less can only
-    // arrive by damage, and it is damage that switches a rule off: a baseline of 0 makes "fewer
-    // than recorded" false for every real count.
+    // A generated count is always one or more, because each status is counted from its first
+    // invocation. So zero or less can only arrive by damage, and it is damage that switches a rule
+    // off: a baseline of 0 makes "fewer than recorded" false for every real count.
 
     @Test(description = "a count of zero is refused, because it hides every later count")
     fun aZeroCountIsRefused() {
