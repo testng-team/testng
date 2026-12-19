@@ -732,6 +732,18 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Check that each upstream method passed.
     for (ITestNGMethod method : methods) {
       boolean onAnotherInstance = isOnlyOnAnotherInstance(testMethod, method, methods);
+      Set<ITestResult> failedWithinSuccessPercentageTests =
+          m_notifier.getFailedButWithinSuccessPercentageTests(method);
+      Set<ITestResult> failedWithinSuccessPercentageResults =
+          onAnotherInstance
+              ? failedWithinSuccessPercentageTests
+              : keepSameInstances(testMethod, failedWithinSuccessPercentageTests);
+      if (!failedWithinSuccessPercentageResults.isEmpty()) {
+        // A result that failed within its success percentage is not a success, so the method did
+        // not pass either (GITHUB-3857).
+        return true;
+      }
+
       Set<ITestResult> passedTests = m_notifier.getPassedTests(method);
       Set<ITestResult> results =
           onAnotherInstance ? passedTests : keepSameInstances(testMethod, passedTests);
@@ -741,15 +753,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           onAnotherInstance ? failedTests : keepSameInstances(testMethod, failedTests);
       Set<ITestResult> skippedResults =
           onAnotherInstance ? skippedAttempts : keepSameInstances(testMethod, skippedAttempts);
-      // TestNG records a retried attempt as skipped. So a passed result together with a skipped
-      // one can be a retry that passed. A skipped data provider row next to a passed row also
-      // counts as a retry (GITHUB-3805). A failure is never a retried attempt. With data provider
-      // rows, a row that failed must not hide behind a row that passed and a retried attempt.
-      boolean wasMethodRetried = !results.isEmpty() && !skippedAttempts.isEmpty();
+      // TestNG records a retried attempt as skipped and marks it with ITestResult.wasRetried(). So
+      // only a skipped result that was not retried means that the method did not pass. A skipped
+      // data provider row does not count as a retry because another row passed (GITHUB-3805). A
+      // failure is never a retried attempt. With data provider rows, a row that failed or was
+      // skipped for good must not hide behind a row that passed.
+      boolean skippedForGood = skippedResults.stream().anyMatch(result -> !result.wasRetried());
 
-      if (!failedResults.isEmpty() || (!wasMethodRetried && !skippedResults.isEmpty())) {
-        // A failed result means that the method did not pass. A skipped result does too, unless
-        // wasMethodRetried takes it for a retry.
+      if (!failedResults.isEmpty() || skippedForGood) {
+        // A failed result means that the method did not pass. So does a skipped result that is not
+        // a retried attempt.
         return true;
       }
 
