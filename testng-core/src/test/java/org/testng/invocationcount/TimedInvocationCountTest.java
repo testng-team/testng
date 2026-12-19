@@ -29,9 +29,9 @@ public class TimedInvocationCountTest extends SimpleBaseTest {
     return new Object[][] {
       {TimedInvocationsSample.WithoutTimeOut.class, false, 4, NO_TIME_OUT},
       {TimedInvocationsSample.WithTimeOut.class, false, 4, OWN_THREAD},
-      {TimedInvocationsSample.WithTimeOut.class, true, 4, OWN_THREAD},
+      {TimedInvocationsSample.WithTimeOut.class, true, 4, SAME_THREAD},
       {TimedInvocationsSample.WithInvocationTimeOut.class, false, 1, OWN_THREAD},
-      {TimedInvocationsSample.WithInvocationTimeOut.class, true, 1, OWN_THREAD},
+      {TimedInvocationsSample.WithInvocationTimeOut.class, true, 1, SAME_THREAD},
       {TimedInvocationsSample.WithTimeOutOnAThreadPool.class, false, 4, SAME_THREAD},
       {TimedInvocationsSample.WithInvocationTimeOutOnAThreadPool.class, false, 4, SAME_THREAD},
       {TimedInvocationsSample.WithInvocationTimeOutAndRows.class, false, 2, OWN_THREAD}
@@ -40,10 +40,9 @@ public class TimedInvocationCountTest extends SimpleBaseTest {
 
   /**
    * The body runs four times, and each run counts once, with or without a {@code timeOut} or an
-   * {@code invocationTimeOut}, with or without a thread pool. A method with a time-out that is not
-   * a pooled invocation runs on a thread of its own. Without a thread pool, the invocations of a
-   * method with an {@code invocationTimeOut} run in one timed call for each row, and the call gives
-   * one result.
+   * {@code invocationTimeOut}, with or without a thread pool, and on both ways of waiting for the
+   * time-out. Without a thread pool, the invocations of a method with an {@code invocationTimeOut}
+   * run in one timed call for each row, and the call gives one result.
    */
   @Test(dataProvider = "samples")
   public void eachInvocationRunsAndCountsOnce(

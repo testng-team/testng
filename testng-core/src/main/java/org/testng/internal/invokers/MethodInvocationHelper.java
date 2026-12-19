@@ -46,7 +46,6 @@ import org.testng.internal.thread.ThreadExecutionException;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlSuite;
-import org.testng.xml.XmlTest;
 
 /**
  * Calls test methods, configuration methods and data providers by reflection, with or without a
@@ -401,9 +400,10 @@ public class MethodInvocationHelper {
   }
 
   /**
-   * Runs a method with its time-out. When the method is one invocation of a thread pool, it runs on
-   * the current thread while another thread watches the time. Otherwise the method runs on a new
-   * thread, and the current thread waits.
+   * Runs a method with its time-out. When the current thread is a TestNG thread, and the parallel
+   * mode of the {@code <test>} is not {@code tests}, the method runs on the current thread while
+   * another thread watches the time. Otherwise the method runs on a new thread, and the current
+   * thread waits.
    *
    * @param config the configuration of the TestNG run.
    * @param tm the method.
@@ -430,17 +430,13 @@ public class MethodInvocationHelper {
       ITestResult testResult,
       @Nullable IHookable hookable)
       throws InterruptedException, ThreadExecutionException {
-    XmlTest xmlTest = Utils.requireTestContextOf(testResult).getCurrentXmlTest();
     if (ThreadUtil.isTestNGThread()
-        && xmlTest.getParallel() != XmlSuite.ParallelMode.TESTS
-        && TestNgMethodUtils.isPooledInvocationClone(tm)
-        && xmlTest.getTimeOut(XmlTest.DEFAULT_TIMEOUT_MS) != 0) {
-      // The current thread belongs to the invocation pool of this method. Keep the invocation on
-      // that pool, so threadPoolSize limits its threads. TestInvoker stops waiting for the pool at
-      // the time-out.
+        && Utils.requireTestContextOf(testResult).getCurrentXmlTest().getParallel()
+            != XmlSuite.ParallelMode.TESTS) {
+      // The current thread already comes from a TestNG executor. Do not make another one, or the
+      // time-out of that executor is lost.
       return invokeWithTimeoutWithNoExecutor(tm, instance, parameterValues, testResult, hookable);
     } else {
-      // A method that ignores interruption must not keep the graph worker past its own time-out.
       return invokeWithTimeoutWithNewExecutor(
           config, tm, instance, parameterValues, testResult, hookable);
     }
@@ -544,72 +540,65 @@ public class MethodInvocationHelper {
     long startupGraceMillis = Math.max(realTimeOut, TIMEOUT_STARTUP_GRACE_MILLIS);
     long startupDeadline = System.currentTimeMillis() + startupGraceMillis;
     boolean finished = false;
-    try {
-      while (!finished) {
-        long executionStartMillis = imr.getExecutionStartMillis();
-        long waitMillis;
-        if (executionStartMillis < 0) {
-          // The method has not started. Wait in short steps, so that TestNG sees the start soon.
-          // Stop when the limit for the start runs out.
-          long remainingStartup = startupDeadline - System.currentTimeMillis();
-          if (remainingStartup <= 0) {
-            break;
-          }
-          waitMillis = Math.min(remainingStartup, TIMEOUT_STARTUP_POLL_MILLIS);
-        } else {
-          // The method runs. It has until its start time plus the time-out.
-          waitMillis = executionStartMillis + realTimeOut - System.currentTimeMillis();
-          if (waitMillis <= 0) {
-            break;
-          }
+    while (!finished) {
+      long executionStartMillis = imr.getExecutionStartMillis();
+      long waitMillis;
+      if (executionStartMillis < 0) {
+        // The method has not started. Wait in short steps, so that TestNG sees the start soon.
+        // Stop when the limit for the start runs out.
+        long remainingStartup = startupDeadline - System.currentTimeMillis();
+        if (remainingStartup <= 0) {
+          break;
         }
-        finished = exec.awaitTermination(waitMillis, TimeUnit.MILLISECONDS);
-      }
-
-      if (!finished) {
-        // A method that started and ran too long gets the usual time-out message, so that tools
-        // that read it still work. Only a method that never started gets the other message,
-        // because the method itself was not slow.
-        ThreadTimeoutException exception =
-            imr.getExecutionStartMillis() < 0
-                ? new ThreadTimeoutException(buildNeverStartedMessage(tm, startupGraceMillis))
-                : new ThreadTimeoutException(tm, realTimeOut);
-        StackTraceElement[] realStackTrace = getRunningMethodStackTrace(exec);
-        if (realStackTrace != null) {
-          exception.setStackTrace(realStackTrace);
-        }
-        imr.stop();
-        // Call shutdownNow only after reading the stack trace. The default executor interrupts the
-        // thread. The method can ignore the interrupt and keep running.
-        exec.shutdownNow();
-        testResult.setThrowable(exception);
-        testResult.setStatus(ITestResult.FAILURE);
-        return false;
+        waitMillis = Math.min(remainingStartup, TIMEOUT_STARTUP_POLL_MILLIS);
       } else {
-        Utils.log(
-            "Invoker " + Thread.currentThread().hashCode(),
-            3,
-            "Method " + tm.getMethodName() + " completed within the time-out " + tm.getTimeOut());
-      }
-      try {
-        boolean flag = future.get();
-        if (flag) {
-          // No exception, so the method passed. A hookable that did not call the method leaves the
-          // status alone, so that the caller fails the test with a TestNotInvokedException
-          // (GITHUB-3788).
-          testResult.setStatus(ITestResult.SUCCESS);
+        // The method runs. It has until its start time plus the time-out.
+        waitMillis = executionStartMillis + realTimeOut - System.currentTimeMillis();
+        if (waitMillis <= 0) {
+          break;
         }
-        return flag;
-      } catch (ExecutionException e) {
-        // A FutureTask that fails always has a cause. The code that catches this wrapper reads the
-        // cause back out.
-        throw new ThreadExecutionException(Objects.requireNonNull(e.getCause()));
       }
-    } catch (InterruptedException e) {
-      // The enclosing test stopped while this method ran. Stop the method too.
+      finished = exec.awaitTermination(waitMillis, TimeUnit.MILLISECONDS);
+    }
+
+    if (!finished) {
+      // A method that started and ran too long gets the usual time-out message, so that tools
+      // that read it still work. Only a method that never started gets the other message,
+      // because the method itself was not slow.
+      ThreadTimeoutException exception =
+          imr.getExecutionStartMillis() < 0
+              ? new ThreadTimeoutException(buildNeverStartedMessage(tm, startupGraceMillis))
+              : new ThreadTimeoutException(tm, realTimeOut);
+      StackTraceElement[] realStackTrace = getRunningMethodStackTrace(exec);
+      if (realStackTrace != null) {
+        exception.setStackTrace(realStackTrace);
+      }
       imr.stop();
+      // Call shutdownNow only after reading the stack trace. The default executor interrupts the
+      // thread. The method can ignore the interrupt and keep running.
       exec.shutdownNow();
-      throw e;
+      testResult.setThrowable(exception);
+      testResult.setStatus(ITestResult.FAILURE);
+      return false;
+    } else {
+      Utils.log(
+          "Invoker " + Thread.currentThread().hashCode(),
+          3,
+          "Method " + tm.getMethodName() + " completed within the time-out " + tm.getTimeOut());
+    }
+    try {
+      boolean flag = future.get();
+      if (flag) {
+        // No exception, so the method passed. A hookable that did not call the method leaves the
+        // status alone, so that the caller fails the test with a TestNotInvokedException
+        // (GITHUB-3788).
+        testResult.setStatus(ITestResult.SUCCESS);
+      }
+      return flag;
+    } catch (ExecutionException e) {
+      // A FutureTask that fails always has a cause. The code that catches this wrapper reads the
+      // cause back out.
+      throw new ThreadExecutionException(Objects.requireNonNull(e.getCause()));
     }
   }
 
