@@ -53,6 +53,16 @@ public class XmlTestTest extends SimpleBaseTest {
     assertThat(xmlTest.getXmlClasses().size()).isEqualTo(copyXmlTest.getXmlClasses().size());
   }
 
+  @Test
+  public void cloneKeepsLocalClassParameters() {
+    XmlClass source = new XmlClass("Example", false);
+    source.setParameters(Map.of("id", "1"));
+    XmlClass copy = (XmlClass) source.clone();
+    assertThat(copy.getLocalParameters()).containsExactly(Map.entry("id", "1"));
+    copy.setParameters(Map.of("id", "2"));
+    assertThat(source.getLocalParameters()).containsExactly(Map.entry("id", "1"));
+  }
+
   @Test(description = "GITHUB-3385")
   public void addIncludedGroupRepairsGroupsWithoutRun() {
     XmlTest test = createXmlTest(createXmlSuite("suite"), "test");
