@@ -122,16 +122,18 @@ class TestTaskExecutor {
             xmlTest.getName(), timeOut);
     Utils.log("TestTaskExecutor", 2, msg);
     try {
+      // A time-out of 0 means no time-out; awaiting with 0 returns at once.
+      long waitTimeOut = timeOut == 0 ? Long.MAX_VALUE : timeOut;
       if (reUse) {
         // With the shared global pool, wait for the graph of this <test> only. Keep the pool
         // running for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of
         // the run.
         boolean ignored =
             Objects.requireNonNull(orchestrator, "execute() has started the graph")
-                .awaitCompletion(timeOut, TimeUnit.MILLISECONDS);
+                .awaitCompletion(waitTimeOut, TimeUnit.MILLISECONDS);
       } else {
         ExecutorService running = Objects.requireNonNull(service, "execute() has started the pool");
-        boolean ignored = running.awaitTermination(timeOut, TimeUnit.MILLISECONDS);
+        boolean ignored = running.awaitTermination(waitTimeOut, TimeUnit.MILLISECONDS);
         running.shutdownNow();
       }
     } catch (InterruptedException handled) {
