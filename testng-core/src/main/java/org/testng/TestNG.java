@@ -210,6 +210,9 @@ public class TestNG {
       new org.testng.internal.ExitCodeListener();
   private @Nullable ExitCode exitCode;
   private boolean runFailed;
+  // A suite that never ran, because the executor service rejected its worker. It has no result,
+  // so only this flag makes the run fail.
+  private boolean suiteNeverRan;
   private boolean childSuiteParsingFailed;
   private final Map<Class<? extends IExecutionVisualiser>, IExecutionVisualiser>
       m_executionVisualisers = new LinkedHashMap<>();
@@ -269,13 +272,15 @@ public class TestNG {
    * child suite of the only requested suite fails before any tests run. That case returns 8.
    *
    * <p>Otherwise, the status is 8 when the run has no test results, not even skipped ones. This
-   * method checks that before the values below, so 8 hides all of them.
+   * method checks that before the values below, so 8 hides all of them. When a suite never ran,
+   * because the executor service rejected its worker, the status is 1 in place of 8.
    *
    * <p>Otherwise, the status is the sum of these values:
    *
    * <ul>
    *   <li>1 when a test or a configuration method failed.
    *   <li>2 when a test or a configuration method was skipped.
+   *   <li>1 when a suite never ran, because the executor service rejected its worker.
    *   <li>4 when a test failed within its success percentage.
    * </ul>
    *
@@ -291,9 +296,10 @@ public class TestNG {
       return ExitCode.FAILED;
     }
     if (noTestsFound) {
-      return ExitCode.HAS_NO_TEST;
+      return suiteNeverRan ? ExitCode.FAILED : ExitCode.HAS_NO_TEST;
     }
-    return requireExitCode().getExitCode();
+    int status = requireExitCode().getExitCode();
+    return suiteNeverRan ? status | ExitCode.FAILED : status;
   }
 
   /**
@@ -1580,6 +1586,7 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
+    suiteNeverRan = false;
     boolean ownScriptSelectionSnapshot = false;
     childSuiteParsingFailed = false;
     try {
@@ -1797,6 +1804,7 @@ public class TestNG {
             m_suiteThreadPoolSize);
     taskExecutor.execute();
     taskExecutor.awaitCompletion();
+    suiteNeverRan = taskExecutor.someSuiteNeverRan();
 
     //
     // Return the suite runners. run() writes the reports.

@@ -11,6 +11,7 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.graph.TestNGFutureTask;
 import org.testng.xml.XmlSuite;
@@ -77,6 +78,49 @@ public class RejectedWorkerTest extends SimpleBaseTest {
         System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, previous);
       }
     }
+  }
+
+  /**
+   * A suite whose worker the pool rejects never runs, so it has no result. TestNG logs it and fails
+   * the run, and the other suites run. The rejected suite can be the child suite of another suite:
+   * the parent suite runs after it, as after a child suite that ran.
+   */
+  @Test(dataProvider = "suiteLayouts", timeOut = 30_000)
+  public void aRejectedSuiteFailsTheRunAndTheOtherSuitesRun(
+      boolean asChildSuite, boolean cancelInsteadOfReject) {
+    XmlSuite kept = createXmlSuite("kept", "kept-test", PassingSample.class);
+    XmlSuite rejected = createXmlSuite("rejected", "rejected-test", PassingSample.class);
+    TestNG testng;
+    if (asChildSuite) {
+      kept.getChildSuites().add(rejected);
+      rejected.setParentSuite(kept);
+      testng = create(kept);
+    } else {
+      testng = create(kept, rejected);
+    }
+    testng.setSuiteThreadPoolSize(2);
+    RejectingExecutorServiceFactory factory =
+        new RejectingExecutorServiceFactory("rejected", cancelInsteadOfReject);
+    testng.setExecutorServiceFactory(factory);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(factory.rejections()).isEqualTo(1);
+    assertThat(listener.getPassedTests())
+        .singleElement()
+        .satisfies(r -> assertThat(r.getTestContext().getName()).isEqualTo("kept-test"));
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests()).isEmpty();
+    assertThat(ExitCode.hasFailure(testng.getStatus()))
+        .withFailMessage("a suite that never ran must fail the run, got %d", testng.getStatus())
+        .isTrue();
+  }
+
+  @DataProvider
+  public Object[][] suiteLayouts() {
+    return new Object[][] {{false, false}, {true, false}, {false, true}, {true, true}};
   }
 
   private static List<String> names(List<ITestResult> results) {
