@@ -10,6 +10,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.IExecutorServiceFactory;
+import org.testng.ISuite;
 import org.testng.ITestNGMethod;
 import org.testng.thread.IWorker;
 
@@ -19,11 +20,11 @@ import org.testng.thread.IWorker;
  */
 class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
-  private final String rejectedMethod;
+  private final String rejectedName;
   private final AtomicInteger rejections = new AtomicInteger();
 
-  RejectingExecutorServiceFactory(String rejectedMethod) {
-    this.rejectedMethod = rejectedMethod;
+  RejectingExecutorServiceFactory(String rejectedName) {
+    this.rejectedName = rejectedName;
   }
 
   int rejections() {
@@ -61,7 +62,7 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
     public void execute(Runnable command) {
       if (command instanceof IWorker && runsTheRejectedMethod((IWorker<?>) command)) {
         rejections.incrementAndGet();
-        throw new RejectedExecutionException("rejected on purpose: " + rejectedMethod);
+        throw new RejectedExecutionException("rejected on purpose: " + rejectedName);
       }
       delegate.execute(command);
     }
@@ -70,8 +71,10 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
       return worker.getTasks().stream()
           .anyMatch(
               task ->
-                  task instanceof ITestNGMethod
-                      && ((ITestNGMethod) task).getMethodName().equals(rejectedMethod));
+                  (task instanceof ITestNGMethod
+                          && ((ITestNGMethod) task).getMethodName().equals(rejectedName))
+                      || (task instanceof ISuite
+                          && ((ISuite) task).getName().equals(rejectedName)));
     }
 
     @Override
