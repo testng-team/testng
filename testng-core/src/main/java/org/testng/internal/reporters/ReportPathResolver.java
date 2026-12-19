@@ -18,13 +18,15 @@ import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 
 /**
- * Maps report names to path components without changing the names shown in reports.
+ * Turns the names of suites and tests into names of report directories. The reports still show the
+ * names as they are.
  *
- * <p>The configured output root may resolve through symbolic links. TestNG rejects symbolic links,
- * junctions, and other special entries as derived report directories. A concurrent filesystem
- * change can still redirect a later write.
+ * <p>The path of the output directory can go through symbolic links. But TestNG does not accept a
+ * symbolic link, a junction or another special entry as the report directory of a suite or a test.
+ * A change to the file system at the same time can still send a later write to another place.
  *
- * <p>Equal names share a path. Case variants can also share a path on case-insensitive filesystems.
+ * <p>Equal names get the same directory. On a file system that ignores case, names that differ only
+ * in case can also get the same directory.
  */
 public final class ReportPathResolver {
   private static final String ENCODED_PREFIX = "__testng_";
@@ -33,14 +35,32 @@ public final class ReportPathResolver {
 
   private ReportPathResolver() {}
 
-  /** Reports a filesystem failure while inspecting a report directory. */
+  /** Reports that TestNG could not read the attributes of a report directory. */
   public static final class InspectionException extends TestNGException {
+    /**
+     * Creates the exception.
+     *
+     * @param message the message.
+     * @param cause the error from the file system.
+     */
     public InspectionException(String message, IOException cause) {
       super(message, cause);
     }
   }
 
-  /** Returns a stable path component for a logical suite or test name, including a null name. */
+  /**
+   * Returns a directory name for the name of a suite or a test. The same name always gives the same
+   * result.
+   *
+   * <p>{@code isPlainComponent} decides which names stay as they are. For example, such a name uses
+   * only letters, digits and a few punctuation characters, and Windows does not reserve it. Each
+   * other name becomes {@code __testng_}, followed by a SHA-256 hash of the name in hexadecimal.
+   * The hash reads the name as UTF-16 characters, not as UTF-8 bytes. A {@code null} name gives the
+   * same result as the name {@code "null"}.
+   *
+   * @param logicalName the name of the suite or the test, or {@code null}.
+   * @return the directory name.
+   */
   public static String component(@Nullable String logicalName) {
     String name = Objects.requireNonNullElse(logicalName, "null");
     if (isPlainComponent(name)) {
@@ -67,10 +87,19 @@ public final class ReportPathResolver {
   }
 
   /**
-   * Resolves a logical directory name under a configured output directory.
+   * Returns the report directory for a name, in the output directory. It first checks the real
+   * target on the file system, as {@link #validateDirectory(String)} does.
    *
-   * <p>This method validates the physical target but preserves the configured path spelling in the
-   * returned path. A relative output directory therefore stays relative.
+   * <p>The returned path keeps the output directory as the caller wrote it. So a relative output
+   * directory stays relative.
+   *
+   * @param outputDirectory the output directory. It must not be {@code null}.
+   * @param logicalName the name of the suite or the test.
+   * @return the path of the report directory.
+   * @throws NullPointerException when {@code outputDirectory} is {@code null}.
+   * @throws TestNGException when TestNG cannot resolve the output directory, or when it is not a
+   *     directory. Also when the target exists and is a symbolic link or not a directory. It is an
+   *     {@link InspectionException} when TestNG cannot read the attributes of the target.
    */
   public static Path directory(@Nullable String outputDirectory, String logicalName) {
     String rootName = Objects.requireNonNull(outputDirectory, "report output directory");
@@ -83,13 +112,28 @@ public final class ReportPathResolver {
     return path(rootName, logicalName);
   }
 
-  /** Maps a logical name to a report directory without accessing the filesystem. */
+  /**
+   * Returns the report directory for a name, in the output directory. It does not use the file
+   * system.
+   *
+   * @param outputDirectory the output directory. It must not be {@code null}.
+   * @param logicalName the name of the suite or the test.
+   * @return the path of the report directory.
+   * @throws NullPointerException when {@code outputDirectory} is {@code null}.
+   */
   public static Path path(@Nullable String outputDirectory, String logicalName) {
     return Path.of(Objects.requireNonNull(outputDirectory, "report output directory"))
         .resolve(component(logicalName));
   }
 
-  /** Rejects a derived report directory that is a link, special file, or non-directory file. */
+  /**
+   * Checks a report directory. It rejects a symbolic link, a special file, and a file that is not a
+   * directory. A directory that does not exist passes, because the report writer creates it.
+   *
+   * @param directory the path of the report directory.
+   * @throws TestNGException when the path is a symbolic link, a special file or not a directory. It
+   *     is an {@link InspectionException} when TestNG cannot read the attributes of the path.
+   */
   public static void validateDirectory(String directory) {
     validateDirectory(Path.of(directory));
   }
@@ -101,7 +145,7 @@ public final class ReportPathResolver {
       if (attributes.isSymbolicLink()) {
         throw new TestNGException("Report directory is a symbolic link: " + directory);
       }
-      // Windows junctions may be reported as both directories and other file types.
+      // Windows can report a junction as a directory and as another file type at the same time.
       if (attributes.isOther() || !attributes.isDirectory()) {
         throw new TestNGException("Report directory is not a directory: " + directory);
       }
@@ -113,7 +157,8 @@ public final class ReportPathResolver {
   }
 
   private static Path canonicalRoot(String outputDirectory) {
-    // Resolve links before parent segments. Lexical normalization can choose a different root.
+    // Resolve the links before the ".." parts. Normalizing the text of the path first can give a
+    // different root.
     Path root = Path.of(outputDirectory).toAbsolutePath();
     Path existing = root;
     Deque<Path> missing = new ArrayDeque<>();

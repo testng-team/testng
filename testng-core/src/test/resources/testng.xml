@@ -97,6 +97,7 @@
       <class name="org.testng.internal.thread.graph.GraphOrchestratorTest"/>
       <class name="org.testng.internal.KeyAwareAutoCloseableLockTest"/>
       <class name="org.testng.internal.BaseTestMethodTest"/>
+      <class name="org.testng.internal.annotations.JDK15AnnotationFinderTest"/>
       <class name="org.testng.reflect.ReflectionHelperTest"/>
       <class name="test.privatemethod.PrivateMethodTest$PrivateMethodInnerTest"/>
       <class name="test.multiple.TestMultiple"/>
@@ -118,6 +119,7 @@
       <class name="test.mannotation.issue1976.IssueTest" />
       <class name="org.testng.concurrency.FactoryTest" />
       <class name="org.testng.concurrency.CustomExecutorServiceFactoryTest"/>
+      <class name="org.testng.concurrency.rejected.RejectedWorkerTest"/>
       <class name="org.testng.concurrency.SharedThreadPoolTest"/>
       <class name="org.testng.concurrency.issue2361.IssueTest"/>
       <class name="org.testng.concurrency.issue3577.IssueTest"/>
@@ -141,6 +143,7 @@
       <class name="test.reports.XmlReporterParametersTest"/>
       <class name="test.reports.JqReportParametersTest"/>
       <class name="test.reports.EmailableReporterParametersTest"/>
+      <class name="test.reports.TestHTMLReporterParametersTest"/>
       <class name="test.reports.PerSuiteXMLReporterTest"/>
       <class name="test.annotationtransformer.AnnotationTransformerTest" />
 <!--
@@ -199,6 +202,7 @@
       <class name="org.testng.parameters.ParameterInjectAndOptionTest" />
       <class name="org.testng.parameters.ParametersPackageLevelMethodTest" />
       <class name="org.testng.parameters.issue2238.IssueTest"/>
+      <class name="org.testng.parameters.issue3806.IssueTest"/>
       <class name="test.reports.FailedReporterTest" />
       <class name="test.reports.EmailableReporterTest"/>
       <class name="test.failedreporter.FailedReporterScenariosTest"/>
@@ -241,6 +245,7 @@
       <class name="org.testng.factory.issue1041.IssueTest"/>
       <class name="org.testng.factory.issue3576.IssueTest"/>
       <class name="org.testng.factory.issue3650.IssueTest"/>
+      <class name="org.testng.factory.issue3808.IssueTest"/>
       <class name="org.testng.factory.issue1924.IssueTest"/>
       <class name="org.testng.factory.FactoryWithExcludedGroupTest" />
       <class name="org.testng.factory.issue1745.Github1745Test"/>
@@ -843,6 +848,7 @@
       <class name="org.testng.reporters.XmlCharFilteringWriterTest" />
       <class name="org.testng.reporters.FileStringBufferTest" />
       <class name="org.testng.reporters.JUnitXMLReporterTest" />
+      <class name="org.testng.reporters.JUnitXMLReporterFileNameTest" />
       <class name="org.testng.reporters.JUnitReportTimestampTest" />
       <class name="org.testng.reporters.JUnitReportTimeTest" />
       <class name="org.testng.internal.reporters.ParameterValueTest" />
@@ -961,6 +967,7 @@
     <classes>
       <class name="test.enable.EnableTest"/>
       <class name="test.ignore.IgnoreTest"/>
+      <class name="test.ignore.issue3726.IssueTest"/>
     </classes>
   </test>
 
@@ -1019,6 +1026,7 @@
   <test name="XmlReporter_duration_tests">
     <classes>
       <class name="org.testng.reporters.AbstractXmlReporterDurationTest"/>
+      <class name="org.testng.reporters.XMLReporterConfigTest"/>
     </classes>
   </test>
 

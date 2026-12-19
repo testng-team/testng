@@ -27,9 +27,9 @@ matrix.addAxis({
 // LTS releases: the only versions an ltsOnly distribution publishes
 const ltsJava = ['11', '17', '21', '25'];
 // GA feature releases that are not LTS
-const nonLtsJava = ['26'];
+const nonLtsJava = ['26', '27'];
 // Early-access JDKs (not yet released). Verify they are downloadable before adding.
-const eaJava = ['27', '28'];
+const eaJava = ['28', '29'];
 matrix.addAxis({
   name: 'java_version',
   // Strings allow versions like 18-ea
@@ -126,9 +126,9 @@ include.forEach(v => {
   jvmArgs.push(`-Duser.language=${v.locale.language}`);
   v.java_vendor = v.java_distribution.vendor;
   v.java_distribution = v.java_distribution.value;
-  if (v.java_distribution === 'oracle') {
-    v.oracle_java_website = eaJava.includes(v.java_version) ? 'jdk.java.net' : 'oracle.com';
-  }
+  // An EA row installs its test JDK from Oracle OpenJDK (jdk.java.net) with the "<feature>-ea"
+  // syntax of setup-java. Gradle still selects it as vendor "oracle": its java.vendor is Oracle.
+  v.ea_java_version = eaJava.includes(v.java_version) ? `${v.java_version}-ea` : '';
   v.non_ea_java_version = eaJava.includes(v.java_version) ? '' : v.java_version;
   if (v.java_distribution !== 'semeru' && random() > 0.5) {
     // The following options randomize instruction selection in JIT compiler

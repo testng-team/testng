@@ -5,9 +5,10 @@ import org.testng.ITestResult;
 import org.testng.internal.IResultListener2;
 
 /**
- * A very simple <code>ITestListener</code> used by the TestNG runner to find out the exit code.
+ * A listener that does nothing. TestNG does not use it. TestNG finds the exit code with {@link
+ * org.testng.internal.ExitCodeListener}.
  *
- * @deprecated - This class stands deprecated as of TestNG <code>v7.10.0</code>
+ * @deprecated since TestNG <code>v7.10.0</code>.
  */
 @Deprecated
 public class ExitCodeListener implements IResultListener2 {

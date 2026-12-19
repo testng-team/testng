@@ -230,6 +230,30 @@ public class FailedReporterTest extends SimpleBaseTest {
     assertThat(tla.getPassedTests()).isEmpty();
   }
 
+  @Test(description = "GITHUB-3826")
+  public void testRerunOfAMethodKeepsTheSettingsOfItsTest() throws IOException {
+    XmlSuite suite = createXmlSuite("settings_suite");
+    XmlTest xmlTest = createXmlTest(suite, "settings_test", FailureSample.class);
+    xmlTest.setParallel(XmlSuite.ParallelMode.METHODS);
+    xmlTest.setThreadCount(7);
+    xmlTest.setPreserveOrder(false);
+    xmlTest.setVerbose(2);
+    xmlTest.setGroupByInstances(true);
+    TestNG tng = create(mTempDirectory.toPath(), suite);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(mTempDirectory, "testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed).hasSize(1);
+    assertThat(failed.get(0).getTests()).hasSize(1);
+    XmlTest failedTest = failed.get(0).getTests().get(0);
+    assertThat(failedTest.getParallel()).isEqualTo(XmlSuite.ParallelMode.METHODS);
+    assertThat(failedTest.getThreadCount()).isEqualTo(7);
+    assertThat(failedTest.getPreserveOrder()).isFalse();
+    assertThat(failedTest.getVerbose()).isEqualTo(2);
+    assertThat(failedTest.getGroupByInstances()).isTrue();
+  }
+
   @Test(description = "github-1297")
   public void testInclusionOfPassedTestsDependOnFailedGroup() {
     triggerTest(

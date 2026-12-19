@@ -57,22 +57,26 @@ import org.testng.internal.collections.Pair;
  *       its own gets the annotation of the class of its test instance, with that method in the key.
  *   <li>A lookup on a class uses the annotation and the class that the caller names. So a class
  *       that gets the annotation from a superclass gets its own object.
- *   <li>A lookup of {@link Listeners} on the interfaces of a class uses only the annotation. So all
- *       the classes that implement the interface get the same object.
+ *   <li>A lookup of {@link Listeners} on the interfaces of a class uses the annotation and that
+ *       class. So each class that implements the interface gets its own object.
  * </ul>
+ *
+ * <p>The key holds the class, method or constructor itself rather than its name, so same-named
+ * classes of different class loaders get their own objects.
  *
  * <p>When the transformer is enabled, the finder passes each new object to it before it keeps the
  * object. The transformer can change only the {@link Test}, configuration, {@link DataProvider},
- * {@link Factory} and {@link Listeners} annotations. A lookup on a class, or on the interfaces of a
- * class, also passes the object to the transformer at each call. So the transformer gets the object
- * twice at the first of these calls, and once at each later call (GITHUB-2730).
+ * {@link Factory} and {@link Listeners} annotations. It gets each object once, when the finder
+ * creates it; a later lookup that returns the kept object does not call it again (GITHUB-2730).
  */
 public class JDK15AnnotationFinder implements IAnnotationFinder {
 
   private final JDK15TagFactory m_tagFactory = new JDK15TagFactory();
   private final Map<Class<? extends IAnnotation>, Class<? extends Annotation>> m_annotationMap =
       new ConcurrentHashMap<>();
-  private final Map<String, IAnnotation> m_annotations = new ConcurrentHashMap<>();
+  // Keyed by the annotation and the reflected class, method or constructor themselves, not by their
+  // names, so same-named classes of different class loaders keep their own entries.
+  private final Map<Pair<Annotation, ?>, IAnnotation> m_annotations = new ConcurrentHashMap<>();
 
   private final IAnnotationTransformer m_transformer;
 
@@ -299,7 +303,7 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
               cls,
               null,
               null,
-              new Pair<>(inter.getAnnotation(a), annotationClass),
+              new Pair<>(inter.getAnnotation(a), cls),
               null));
     }
     for (Class<?> superInterface : inter.getInterfaces()) {
@@ -322,15 +326,12 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
 
     IAnnotation result =
         m_annotations.computeIfAbsent(
-            p.toString(),
+            p,
             key -> {
               IAnnotation obj = m_tagFactory.createTag(cls, testMethod, a, annotationClass);
               transform(obj, testClass, testConstructor, testMethod, whichClass);
               return obj;
             });
-    if (whichClass == null && testClass != null) {
-      transform(result, testClass, testConstructor, testMethod, whichClass);
-    }
     //noinspection unchecked
     return (A) result;
   }

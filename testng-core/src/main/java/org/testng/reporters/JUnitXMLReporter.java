@@ -1,5 +1,7 @@
 package org.testng.reporters;
 
+import java.io.File;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Collection;
@@ -22,8 +24,16 @@ import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
 /**
- * A JUnit XML report generator (replacing the original JUnitXMLReporter that was based on XML
- * APIs).
+ * A listener that writes a JUnit XML report for each {@code <test>}, when the test finishes. It
+ * writes the report to the directory that {@link ITestContext#getOutputDirectory()} returns. By
+ * default, that is the output directory of the suite. {@code generateFileName} decides the file
+ * name.
+ *
+ * <p>The report holds the results that this listener stored since its last report. With the default
+ * listeners on and the default test runner factory, TestNG adds a new instance of this listener to
+ * each {@code <test>}. An instance that more than one {@code <test>} shares, for example through
+ * {@code TestNG.addListener}, can put the results of a test that runs in parallel into the report
+ * of another test (GITHUB-3827).
  *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
@@ -46,10 +56,11 @@ public class JUnitXMLReporter implements IResultListener2 {
   private int m_numFailed = 0;
   private Queue<ITestResult> m_allTests = new ConcurrentLinkedDeque<>();
   private Queue<ITestResult> m_configIssues = new ConcurrentLinkedDeque<>();
-  private final Map<String, String> m_fileNameMap = new HashMap<>();
+  // The file names that this instance gave, for each output directory.
+  private final Map<String, Set<String>> m_fileNames = new HashMap<>();
   private int m_fileNameIncrementer = 0;
 
-  /** Invoked each time a test succeeds. */
+  /** Stores the result. */
   @Override
   public void onTestSuccess(ITestResult tr) {
     m_allTests.add(tr);
@@ -60,24 +71,24 @@ public class JUnitXMLReporter implements IResultListener2 {
     m_allTests.add(tr);
   }
 
-  /** Invoked each time a test fails. */
+  /** Stores the result, and counts it as a failure. */
   @Override
   public void onTestFailure(ITestResult tr) {
     m_allTests.add(tr);
     m_numFailed++;
   }
 
-  /** Invoked each time a test is skipped. */
+  /** Stores the result. */
   @Override
   public void onTestSkipped(ITestResult tr) {
     m_allTests.add(tr);
   }
 
-  /** Invoked after the test class is instantiated and before any configuration method is called. */
+  /** Does nothing. */
   @Override
   public void onStart(ITestContext context) {}
 
-  /** Invoked after all the tests have run and all their Configuration methods have been called. */
+  /** Writes the report of the test from the stored results, and then clears them. */
   @Override
   public void onFinish(ITestContext context) {
     generateReport(context);
@@ -101,9 +112,11 @@ public class JUnitXMLReporter implements IResultListener2 {
   public void onConfigurationSuccess(ITestResult itr) {}
 
   /**
-   * generate the XML report given what we know from all the test results
+   * Writes the report of a test from the stored results. The report lists the failed and skipped
+   * configuration methods, then the tests, and then the excluded methods as ignored. When TestNG
+   * cannot write the file, this method does not throw an exception.
    *
-   * @param context The test context
+   * @param context the context of the test.
    */
   protected void generateReport(ITestContext context) {
 
@@ -143,13 +156,13 @@ public class JUnitXMLReporter implements IResultListener2 {
       Utils.writeUtf8File(
           context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
     } catch (RuntimeException | Error reportFailed) {
-      // This class is a listener, not an IReporter: TestRunner calls onFinish with nothing around
-      // it, where TestNG wraps every IReporter in its own try/catch. So anything raised here ends
-      // the whole run, and no other report is written either. A listener handles its own faults;
-      // this one loses its file and says so.
+      // This class is a listener, not an IReporter. TestNG catches the exceptions of each
+      // IReporter, but TestRunner does not catch an exception from onFinish. So an exception here
+      // ends the whole run, and TestNG writes no other report. So this listener catches its own
+      // exceptions. It loses its file and logs the error.
       //
-      // Error as well, since toXML() holds the whole report in memory twice over and an
-      // OutOfMemoryError is not a RuntimeException.
+      // Catch Error too. toXML() holds the whole report in memory twice, and an OutOfMemoryError
+      // is not a RuntimeException.
       LOG.error("JUnit XML report for " + context.getName() + " failed", reportFailed);
     }
   }
@@ -233,13 +246,13 @@ public class JUnitXMLReporter implements IResultListener2 {
       attrs.setProperty(XMLConstants.ATTR_TYPE, t.getClass().getName());
       String message = t.getMessage();
       if ((message != null) && !message.isEmpty()) {
-        attrs.setProperty(XMLConstants.ATTR_MESSAGE, encodeAttr(message)); // ENCODE
+        attrs.setProperty(XMLConstants.ATTR_MESSAGE, encodeAttr(message)); // Escape it.
       }
       doc.push(XMLConstants.FAILURE, attrs);
       doc.addCDATA(Utils.shortStackTrace(t, false));
       doc.pop();
     } else {
-      doc.addEmptyElement(XMLConstants.FAILURE); // THIS IS AN ERROR
+      doc.addEmptyElement(XMLConstants.FAILURE); // A failure with no exception.
     }
   }
 
@@ -266,7 +279,7 @@ public class JUnitXMLReporter implements IResultListener2 {
     while (idx != -1) {
       result.append(str, start, idx);
       if (JUnitXMLReporter.ENTITY.matcher(str.substring(idx)).matches()) {
-        // do nothing it is an entity;
+        // It is an entity. Keep the ampersand.
         result.append("&");
       } else {
         result.append("&amp;");
@@ -279,7 +292,7 @@ public class JUnitXMLReporter implements IResultListener2 {
     return result.toString();
   }
 
-  /** Reset all member variables for next test. */
+  /** Clears the stored results and the failure count for the next test. */
   private void resetAll() {
     m_allTests = new ConcurrentLinkedDeque<>();
     m_configIssues = new ConcurrentLinkedDeque<>();
@@ -287,22 +300,38 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   /**
-   * This method guarantees unique file names for reports.<br>
-   * Also, this will guarantee that the old reports are overwritten when tests are run again.
+   * Returns the file name of the report of a test, without the extension. The file name is the test
+   * name. If this instance already gave that name in the output directory of the test, a number
+   * from {@code m_fileNameIncrementer} follows the test name. The number goes up until this
+   * instance did not give the name in the directory yet. So each report of this instance gets a
+   * file of its own (GITHUB-3841). A new instance of this listener starts the names again, so its
+   * reports can replace those of an earlier run.
    *
-   * @param context test context
-   * @return unique name for the file associated with this test context.
+   * <p>The directory counts by its canonical path, so two spellings of one directory, such as
+   * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
+   * share this instance can finish in parallel.
+   *
+   * @param context the context of the test.
+   * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
-  private @Nullable String generateFileName(ITestContext context) {
-    String fileName;
-    String keyToSearch = context.getSuite().getName() + context.getName();
-    if (m_fileNameMap.get(keyToSearch) == null) {
-      fileName = context.getName();
-    } else {
-      fileName = context.getName() + m_fileNameIncrementer++;
+  private synchronized @Nullable String generateFileName(ITestContext context) {
+    Set<String> given =
+        m_fileNames.computeIfAbsent(
+            canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
+    String fileName = ReportPathResolver.component(context.getName());
+    while (!given.add(fileName)) {
+      fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
+    return fileName;
+  }
 
-    m_fileNameMap.put(keyToSearch, fileName);
-    return ReportPathResolver.component(fileName);
+  private static String canonicalPath(String directory) {
+    File file = new File(directory);
+    try {
+      return file.getCanonicalPath();
+    } catch (IOException e) {
+      // The absolute path still tells most directories apart.
+      return file.getAbsolutePath();
+    }
   }
 }

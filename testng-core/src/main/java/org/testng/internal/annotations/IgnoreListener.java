@@ -20,8 +20,9 @@ import org.testng.internal.Utils;
  *   <li>The class in which TestNG found the annotation.
  *   <li>A superclass of one of these two classes.
  *   <li>The package of one of these two classes, or a parent package. The package of a superclass
- *       does not count. The search for a parent package stops at a package in which Java has loaded
- *       no class (GITHUB-3726).
+ *       does not count. Each package is read in the context of the class loader of the class that
+ *       owns it, and the search reads the {@code package-info} of every parent package, even when
+ *       Java has loaded no class in it (GITHUB-3726).
  * </ul>
  *
  * <p>Each search through a class and its superclasses stops at the nearest {@code @Ignore}. Each
@@ -57,8 +58,7 @@ public class IgnoreListener implements IAnnotationTransformer {
       typedTestClass = testMethod.getDeclaringClass();
     }
     Class<?> ignoredClass = findIgnoredClass(typedTestClass);
-    Package ignoredPackage =
-        findIgnoredPackage(typedTestClass == null ? null : typedTestClass.getPackage());
+    Package ignoredPackage = findIgnoredPackage(typedTestClass);
     ignoreTest(annotation, ignoredClass);
     ignoreTest(annotation, ignoredPackage);
     if (clazz != null && clazz != typedTestClass) {
@@ -66,7 +66,7 @@ public class IgnoreListener implements IAnnotationTransformer {
       if (otherClass != ignoredClass) {
         ignoreTest(annotation, otherClass);
       }
-      Package otherPackage = findIgnoredPackage(clazz.getPackage());
+      Package otherPackage = findIgnoredPackage(clazz);
       if (!Objects.equals(otherPackage, ignoredPackage)) {
         ignoreTest(annotation, otherPackage);
       }
@@ -102,17 +102,60 @@ public class IgnoreListener implements IAnnotationTransformer {
     annotation.setDescription(ignoredDescription);
   }
 
-  @SuppressWarnings("deprecation")
-  private static @Nullable Package findIgnoredPackage(@Nullable Package testPackage) {
+  /**
+   * Searches the package of the given class and, when that package holds none, its parent packages
+   * for an {@code @Ignore}. The package is the one that the JVM defined for the class loader of the
+   * given class, so a test class that an isolated class loader defined reads its annotations in the
+   * context of that loader. The package is never looked up again by name, which would resolve it in
+   * the context of the loader of TestNG itself and could return a same-named package with other
+   * annotations (GITHUB-3726).
+   */
+  private static @Nullable Package findIgnoredPackage(@Nullable Class<?> clazz) {
+    if (clazz == null) {
+      return null;
+    }
+    Package testPackage = clazz.getPackage();
     if (testPackage == null || testPackage.isAnnotationPresent(Ignore.class)) {
       return testPackage;
     }
-    String[] parts = Utils.splitOnLiteral(testPackage.getName(), ".");
+    return findIgnoredPackage(testPackage.getName(), clazz.getClassLoader());
+  }
+
+  /**
+   * Searches the named package and, when that package holds none, its parent packages for an
+   * {@code @Ignore}. A package in which Java has loaded no class has no {@code Package} object, so
+   * its {@code package-info} is loaded on demand to read the annotation from it. A package with
+   * neither a loaded class nor a {@code package-info} carries no annotation, and the search
+   * continues to the packages above it (GITHUB-3726).
+   */
+  private static @Nullable Package findIgnoredPackage(
+      String packageName, @Nullable ClassLoader loader) {
+    Package testPackage = findPackage(packageName, loader);
+    if (testPackage != null && testPackage.isAnnotationPresent(Ignore.class)) {
+      return testPackage;
+    }
+    String[] parts = Utils.splitOnLiteral(packageName, ".");
     String[] parentParts = Arrays.copyOf(parts, parts.length - 1);
     String parentPackageName = String.join(".", parentParts);
     if (parentPackageName.isEmpty()) {
       return null;
     }
-    return findIgnoredPackage(Package.getPackage(parentPackageName));
+    return findIgnoredPackage(parentPackageName, loader);
+  }
+
+  /**
+   * Reads the {@code Package} of the named package in the context of the given class loader, which
+   * is the class loader of the test class. A missing {@code package-info} means that the package
+   * carries no annotation. A {@code package-info} that fails to link is not read as missing: the
+   * {@code LinkageError} propagates to the caller.
+   */
+  private static @Nullable Package findPackage(String packageName, @Nullable ClassLoader loader) {
+    try {
+      Class<?> packageInfo = Class.forName(packageName + ".package-info", false, loader);
+      return packageInfo.getPackage();
+    } catch (ClassNotFoundException e) {
+      // The package has no package-info, so it carries no annotations.
+      return null;
+    }
   }
 }
