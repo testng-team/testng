@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
@@ -69,11 +70,23 @@ public class DependentTest extends SimpleBaseTest {
   @Test(description = "GITHUB-3857")
   public void dependentIsSkippedWhenItsDependencyFailsWithinSuccessPercentage() {
     TestNG testng = create(org.testng.dependent.samples.issue3857.SuccessPercentageSample.class);
-    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    // Passive collector: InvokedMethodNameListener throws on a
+    // failed-but-within-success-percentage result whose method has not
+    // succeeded yet, which would record an ordinary failure and skip the
+    // dependents even without the fix under test.
+    TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
     testng.run();
-    assertThat(listener.getSucceedMethodNames()).containsOnly("upstream", "groupUpstream");
-    assertThat(listener.getSkippedMethodNames()).contains("dependent", "groupDependent");
+    assertThat(listener.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsOnly("upstream", "groupUpstream");
+    assertThat(listener.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .contains("dependent", "groupDependent");
+    assertThat(listener.getFailedButWithinSuccessPercentageTests())
+        .extracting(ITestResult::getName)
+        .contains("upstream", "groupUpstream");
+    assertThat(listener.getFailedTests()).isEmpty();
   }
 
   @Test(
