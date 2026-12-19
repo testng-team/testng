@@ -25,8 +25,8 @@ public interface IAnnotationTransformer extends ITestNGListener {
    * @param testConstructor the constructor, when TestNG reads the annotation for a constructor.
    *     Otherwise {@code null}.
    * @param testMethod the method, when TestNG reads the annotation for a method. Otherwise {@code
-   *     null}. A method with no {@code @Test} of its own gets the {@code @Test} of its class. Then
-   *     the annotation comes from the class, but this parameter still holds the method.
+   *     null}. When TestNG processes a method using a class-level {@code @Test} annotation,
+   *     {@code testMethod} is still that method.
    */
   default void transform(
       ITestAnnotation annotation,
