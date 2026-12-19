@@ -4,19 +4,28 @@ import static java.lang.String.format;
 import static java.lang.String.join;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import org.testng.IReporter;
+import org.testng.ISuite;
+import org.testng.SkipException;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.reporters.FailedReporter;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 import org.testng.xml.internal.Parser;
@@ -252,6 +261,209 @@ public class FailedReporterTest extends SimpleBaseTest {
     assertThat(failedTest.getPreserveOrder()).isFalse();
     assertThat(failedTest.getVerbose()).isEqualTo(2);
     assertThat(failedTest.getGroupByInstances()).isTrue();
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testRerunOfTheOutputDirectoryFileCoversEveryFailedSuite() throws IOException {
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(mTempDirectory.toPath(), first, second);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(mTempDirectory, "testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed).extracting(XmlSuite::getName).containsExactly("Failed suites");
+    assertThat(failed.get(0).getChildSuites())
+        .extracting(XmlSuite::getName)
+        .containsExactly("Failed suite [first]", "Failed suite [second]");
+
+    TestListenerAdapter tla = rerunFailedXml();
+    assertThat(tla.getFailedTests())
+        .extracting(it -> it.getTestClass().getRealClass(), it -> it.getMethod().getMethodName())
+        .containsExactlyInAnyOrder(
+            tuple(FailedReporterSampleTest.class, "f2"),
+            tuple(FailedReporter2SampleTest.class, "f1"));
+    assertThat(tla.getSkippedTests())
+        .extracting(it -> it.getTestClass().getRealClass(), it -> it.getMethod().getMethodName())
+        .containsExactly(tuple(FailedReporterSampleTest.class, "f1"));
+    assertThat(tla.getPassedTests()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testOutputDirectoryFileIsRemovedWhenASuiteFileIsNotWritten() {
+    assertThat(new File(mTempDirectory, "first/testng-failed.xml/blocked").mkdirs()).isTrue();
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(mTempDirectory.toPath(), first, second);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    assertThat(new File(mTempDirectory, "second/testng-failed.xml")).isFile();
+    assertThat(new File(mTempDirectory, "testng-failed.xml")).doesNotExist();
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testOutputDirectoryFilePointsAtSuiteFilesOutsideOfIt() throws IOException {
+    File run = new File(mTempDirectory, "run");
+    File elsewhere = new File(mTempDirectory, "elsewhere");
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(run.toPath(), first, second);
+    tng.addListener(
+        new IReporter() {
+          @Override
+          public void generateReport(
+              List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+            new FailedReporter().generateReport(xmlSuites, suites, elsewhere.getAbsolutePath());
+          }
+        });
+    tng.run();
+    if (File.separatorChar == '/') {
+      Path firstFile = run.toPath().resolve("first/testng-failed.xml").toRealPath();
+      Path decoy = new File(elsewhere, firstFile.toString()).toPath();
+      Files.createDirectories(decoy.getParent());
+      Files.copy(run.toPath().resolve("second/testng-failed.xml"), decoy);
+    }
+    List<XmlSuite> failed =
+        new Parser(new File(elsewhere, "testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed.get(0).getSuiteFiles())
+        .containsExactly(
+            run.toPath().resolve("first/testng-failed.xml").toRealPath().toString(),
+            run.toPath().resolve("second/testng-failed.xml").toRealPath().toString());
+    assertThat(failed.get(0).getChildSuites())
+        .extracting(XmlSuite::getName)
+        .containsExactly("Failed suite [first]", "Failed suite [second]");
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testOutputDirectoryThroughASymbolicLinkPointsAtTheSuiteFiles() throws IOException {
+    Path actual = Files.createDirectories(mTempDirectory.toPath().resolve("actual/subdir"));
+    Path alias = mTempDirectory.toPath().resolve("alias");
+    try {
+      Files.createSymbolicLink(alias, actual);
+    } catch (IOException | UnsupportedOperationException | SecurityException unavailable) {
+      throw new SkipException("Symbolic links are unavailable on this filesystem", unavailable);
+    }
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(alias.resolve("../reports"), first, second);
+    tng.setUseDefaultListeners(true);
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(mTempDirectory, "actual/reports/testng-failed.xml").getAbsolutePath())
+            .parseToList();
+    assertThat(failed.get(0).getSuiteFiles())
+        .containsExactly("first/testng-failed.xml", "second/testng-failed.xml");
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testOutputDirectoryFileIsKeptWhenItIsASuiteFile() throws IOException {
+    File run = new File(mTempDirectory, "run");
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(run.toPath(), first, second);
+    tng.addListener(
+        new IReporter() {
+          @Override
+          public void generateReport(
+              List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+            new FailedReporter()
+                .generateReport(xmlSuites, suites, new File(run, "first").getAbsolutePath());
+          }
+        });
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(run, "first/testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed).extracting(XmlSuite::getName).containsExactly("Failed suite [first]");
+    assertThat(new File(run, "second/testng-failed.xml")).isFile();
+  }
+
+  @Test(description = "GITHUB-3825")
+  public void testOutputDirectoryFileIsKeptWhenOtherSuitesShareASuiteFile() throws IOException {
+    File run = new File(mTempDirectory, "run");
+    File shared = new File(mTempDirectory, "shared");
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    XmlSuite third = createXmlSuite("third");
+    createXmlTest(third, "third_test", FailedReporterSampleTest.class);
+    TestNG tng = create(run.toPath(), first, second, third);
+    tng.addListener(
+        new IReporter() {
+          @Override
+          public void generateReport(
+              List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+            List<ISuite> sharing = new ArrayList<>();
+            for (ISuite suite : suites) {
+              sharing.add(
+                  (ISuite)
+                      Proxy.newProxyInstance(
+                          ISuite.class.getClassLoader(),
+                          new Class<?>[] {ISuite.class},
+                          (proxy, method, args) ->
+                              "getOutputDirectory".equals(method.getName())
+                                      && !"first".equals(suite.getName())
+                                  ? shared.getAbsolutePath()
+                                  : method.invoke(suite, args)));
+            }
+            new FailedReporter()
+                .generateReport(xmlSuites, sharing, new File(run, "first").getAbsolutePath());
+          }
+        });
+    tng.run();
+    List<XmlSuite> failed =
+        new Parser(new File(run, "first/testng-failed.xml").getAbsolutePath()).parseToList();
+    assertThat(failed).extracting(XmlSuite::getName).containsExactly("Failed suite [first]");
+  }
+
+  @DataProvider
+  public Object[][] outputDirectoriesOfSuitesThatShareASuiteFile() {
+    return new Object[][] {{"elsewhere", true}, {"shared", false}};
+  }
+
+  @Test(description = "GITHUB-3825", dataProvider = "outputDirectoriesOfSuitesThatShareASuiteFile")
+  public void testOutputDirectoryFileIsRemovedWhenSuitesShareASuiteFile(
+      String outputDirectory, boolean keepsSharedFile) {
+    File shared = new File(mTempDirectory, "shared");
+    File elsewhere = new File(mTempDirectory, outputDirectory);
+    XmlSuite first = createXmlSuite("first");
+    createXmlTest(first, "first_test", FailedReporterSampleTest.class);
+    XmlSuite second = createXmlSuite("second");
+    createXmlTest(second, "second_test", FailedReporter2SampleTest.class);
+    TestNG tng = create(new File(mTempDirectory, "run").toPath(), first, second);
+    tng.addListener(
+        new IReporter() {
+          @Override
+          public void generateReport(
+              List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+            List<ISuite> sharing = new ArrayList<>();
+            for (ISuite suite : suites) {
+              sharing.add(
+                  (ISuite)
+                      Proxy.newProxyInstance(
+                          ISuite.class.getClassLoader(),
+                          new Class<?>[] {ISuite.class},
+                          (proxy, method, args) ->
+                              "getOutputDirectory".equals(method.getName())
+                                  ? shared.getAbsolutePath()
+                                  : method.invoke(suite, args)));
+            }
+            new FailedReporter().generateReport(xmlSuites, sharing, elsewhere.getAbsolutePath());
+          }
+        });
+    tng.run();
+    assertThat(new File(shared, "testng-failed.xml").isFile()).isEqualTo(keepsSharedFile);
+    assertThat(new File(elsewhere, "testng-failed.xml")).doesNotExist();
   }
 
   @Test(description = "github-1297")
