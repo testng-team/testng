@@ -60,8 +60,8 @@ public class TestNGMethod extends BaseTestMethod {
   }
 
   /**
-   * Creates the method without reading {@code @Test} or the {@code <test>}. {@link #clone()} uses
-   * it and copies the settings itself.
+   * Creates the method without reading {@code @Test} or the {@code <test>}. Both {@link #clone()}
+   * and {@link #bind} use it to copy a method.
    */
   private TestNGMethod(
       ITestObjectFactory objectFactory,
@@ -183,11 +183,74 @@ public class TestNGMethod extends BaseTestMethod {
   }
 
   /**
+   * Binds this method to a factory instance with its own invocation counter and attribute array.
+   * TestNG reads the annotations again when the instance has a different runtime class.
+   *
+   * @param instance the instance that runs the method.
+   * @return the method for that instance.
+   */
+  public TestNGMethod bind(IObject.IdentifiableObject instance) {
+    TestNGMethod bound =
+        new TestNGMethod(
+            m_objectFactory,
+            getConstructorOrMethod().requireMethod(),
+            getAnnotationFinder(),
+            instance);
+    copyInitializedState(bound);
+    CustomAttribute[] attributes = getAttributes();
+    XmlTest xmlTest = getXmlTest();
+    if (xmlTest != null && !effectiveClassForGroups().equals(bound.effectiveClassForGroups())) {
+      bound.init(xmlTest);
+      attributes = bound.getAttributes();
+    }
+    // The annotation finder can return the same array even after init() reads the annotation again.
+    bound.m_attributes = attributes.clone();
+    return bound;
+  }
+
+  private void copyInitializedState(TestNGMethod target) {
+    target.setXmlTest(getXmlTest());
+    target.setXmlOccurrence(getXmlClass(), getXmlInclude(), getXmlOccurrenceIndex());
+    ITestClass tc = getTestClass();
+    if (tc != null) {
+      // A method that has no test class yet gives the copy no test class.
+      // ConfigurationMethod.clone() does the same.
+      NoOpTestClass testClass = new NoOpTestClass(tc);
+      testClass.setBeforeTestMethods(clone(tc.getBeforeTestMethods()));
+      testClass.setAfterTestMethod(clone(tc.getAfterTestMethods()));
+      target.m_testClass = testClass;
+    }
+    target.setDate(getDate());
+    target.setGroups(getGroups());
+    target.setGroupsDependedUpon(getGroupsDependedUpon(), Collections.emptyList());
+    target.setMethodsDependedUpon(getMethodsDependedUpon());
+    target.setAlwaysRun(isAlwaysRun());
+    target.m_beforeGroups = getBeforeGroups();
+    target.m_afterGroups = getAfterGroups();
+    target.setMissingGroup(getMissingGroup());
+    target.setThreadPoolSize(getThreadPoolSize());
+    target.setDescription(getDescription());
+    target.setEnabled(getEnabled());
+    target.setParameterInvocationCount(getParameterInvocationCount());
+    target.setInvocationCount(getInvocationCount());
+    target.m_successPercentage = getSuccessPercentage();
+    target.isDataDriven = isDataDriven();
+    target.setTimeOut(getTimeOut());
+    target.setInvocationTimeOut(getInvocationTimeOut());
+    target.setIgnoreMissingDependencies(ignoreMissingDependencies());
+    target.setRetryAnalyzerClass(getRetryAnalyzerClass());
+    target.setSkipFailedInvocations(skipFailedInvocations());
+    target.setInvocationNumbers(getInvocationNumbers());
+    target.setPriority(getPriority());
+  }
+
+  /**
    * Copies this method. TestNG runs each invocation of a method with a pool of threads on a copy.
    * When the method has a test class, the copy gets a test class that wraps it, with copies of its
    * {@code @BeforeMethod} and {@code @AfterMethod} methods.
    *
-   * <p>The copy gets its own array of the custom attributes; the attributes themselves are shared.
+   * <p>Pool workers share the invocation counter. Each copy gets its own array of custom
+   * attributes. The attributes themselves are shared.
    *
    * @see org.testng.internal.BaseTestMethod#clone()
    */
@@ -199,44 +262,9 @@ public class TestNGMethod extends BaseTestMethod {
             getConstructorOrMethod().requireMethod(),
             getAnnotationFinder(),
             cloneInstance());
-    clone.setXmlTest(getXmlTest());
-    clone.setXmlOccurrence(getXmlClass(), getXmlInclude(), getXmlOccurrenceIndex());
-    ITestClass tc = getTestClass();
-    if (tc != null) {
-      // A method that has no test class yet gives the copy no test class.
-      // ConfigurationMethod.clone() does the same.
-      NoOpTestClass testClass = new NoOpTestClass(tc);
-      testClass.setBeforeTestMethods(clone(tc.getBeforeTestMethods()));
-      testClass.setAfterTestMethod(clone(tc.getAfterTestMethods()));
-      clone.m_testClass = testClass;
-    }
-    clone.setDate(getDate());
-    clone.setGroups(getGroups());
-    clone.setGroupsDependedUpon(getGroupsDependedUpon(), Collections.emptyList());
-    clone.setMethodsDependedUpon(getMethodsDependedUpon());
-    clone.setAlwaysRun(isAlwaysRun());
-    clone.m_beforeGroups = getBeforeGroups();
-    clone.m_afterGroups = getAfterGroups();
+    copyInitializedState(clone);
     clone.m_currentInvocationCount = m_currentInvocationCount;
-    clone.setMissingGroup(getMissingGroup());
-    clone.setThreadPoolSize(getThreadPoolSize());
-    clone.setDescription(getDescription());
-    clone.setEnabled(getEnabled());
-    clone.setParameterInvocationCount(getParameterInvocationCount());
-    clone.setInvocationCount(getInvocationCount());
-    clone.m_successPercentage = getSuccessPercentage();
-    clone.isDataDriven = isDataDriven();
-    clone.setTimeOut(getTimeOut());
-    clone.setInvocationTimeOut(getInvocationTimeOut());
-    clone.setIgnoreMissingDependencies(ignoreMissingDependencies());
-    clone.setRetryAnalyzerClass(getRetryAnalyzerClass());
-    clone.setSkipFailedInvocations(skipFailedInvocations());
-    clone.setInvocationNumbers(getInvocationNumbers());
-    clone.setPriority(getPriority());
-    // The constructor that made the clone does not read the @Test annotation, so copy them too.
-    // getAttributes() returns the array itself, so the copy gets an array of its own.
     clone.m_attributes = getAttributes().clone();
-
     return clone;
   }
 
