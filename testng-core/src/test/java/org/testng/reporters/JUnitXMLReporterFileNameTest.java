@@ -54,6 +54,22 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     assertThat(reportedTests(output.resolve("S"))).containsExactly("T", "T");
   }
 
+  @Test(description = "GITHUB-3859")
+  public void testsWhoseNamesDifferOnlyInCaseEachGetAReport() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    TestNG testng = create(output, suite("S", "T", "t"));
+    testng.setUseDefaultListeners(true);
+    testng.run();
+
+    // Each test gets its own JUnitXMLReporter instance from the default listeners. Before the
+    // fix, the reports were T.xml and t.xml, which are one file on a case-insensitive file
+    // system, so the report of t replaced the report of T.
+    assertThat(reportedTests(output.resolve("S"))).containsExactlyInAnyOrder("T", "t");
+    assertThat(output.resolve("S").resolve("T.xml")).isRegularFile();
+    assertThat(output.resolve("S").resolve("t0.xml")).isRegularFile();
+    assertThat(output.resolve("S").resolve("t.xml")).doesNotExist();
+  }
+
   public static class PassingSample {
     @Test
     public void ok() {}
