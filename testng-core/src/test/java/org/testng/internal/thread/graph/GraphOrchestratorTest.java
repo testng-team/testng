@@ -6,16 +6,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.IDynamicGraph;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.DynamicGraph;
 import org.testng.internal.RuntimeBehavior;
@@ -155,11 +158,12 @@ public class GraphOrchestratorTest {
    * submitted once, the handler hears about the rejected worker before its dependent starts, and
    * the graph completes once.
    */
-  @Test(timeOut = 30_000)
-  public void aRejectionAmongRunningWorkersSchedulesEachNodeOnceAndCompletesOnce()
-      throws InterruptedException {
+  @Test(timeOut = 30_000, dataProvider = "notStartedModes")
+  public void aRejectionAmongRunningWorkersSchedulesEachNodeOnceAndCompletesOnce(
+      boolean cancelInsteadOfReject) throws InterruptedException {
     CountDownLatch rejectionSeen = new CountDownLatch(1);
-    PartlyRejectingExecutorService service = new PartlyRejectingExecutorService("b", 3);
+    PartlyRejectingExecutorService service =
+        new PartlyRejectingExecutorService("b", 3, cancelInsteadOfReject);
     DynamicGraph<String> graph = new DynamicGraph<>();
     for (String node : List.of("a", "b", "c", "d", "e")) {
       graph.addNode(node);
@@ -212,21 +216,145 @@ public class GraphOrchestratorTest {
     assertThat(events.indexOf("ran a")).isLessThan(events.indexOf("ran e"));
     assertThat(orchestrator.getFailures())
         .singleElement()
-        .isInstanceOf(RejectedExecutionException.class);
+        .isInstanceOf(
+            cancelInsteadOfReject
+                ? TestNGFutureTask.CancelledBeforeStartException.class
+                : RejectedExecutionException.class);
     assertThat(service.shutdowns()).isEqualTo(1);
     assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)).isEqualTo(5);
   }
 
-  /** Runs each task on a pool, except the worker of one node, which it rejects. */
+  /**
+   * The executor service either rejects the worker, or cancels its task before the worker starts.
+   * The orchestrator handles both as a worker that never runs. See GITHUB-3842.
+   */
+  @DataProvider
+  public Object[][] notStartedModes() {
+    return new Object[][] {{false}, {true}};
+  }
+
+  /**
+   * A task that is cancelled while its worker runs is reported when the worker returns. So a
+   * dependent node does not start while its upstream worker still runs, and the graph completes
+   * once. See GITHUB-3842.
+   */
+  @Test(timeOut = 30_000, description = "GITHUB-3842")
+  public void aTaskCancelledWhileItRunsReleasesItsDependentOnlyWhenItReturns()
+      throws InterruptedException {
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    List<String> events = new CopyOnWriteArrayList<>();
+    List<TestNGFutureTask<?>> tasks = new CopyOnWriteArrayList<>();
+    AtomicInteger shutdowns = new AtomicInteger();
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    ExecutorService service =
+        new AbstractExecutorService() {
+          @Override
+          public void execute(Runnable command) {
+            tasks.add((TestNGFutureTask<?>) command);
+            pool.execute(command);
+          }
+
+          @Override
+          public void shutdown() {
+            shutdowns.incrementAndGet();
+            pool.shutdown();
+          }
+
+          @Override
+          public List<Runnable> shutdownNow() {
+            return pool.shutdownNow();
+          }
+
+          @Override
+          public boolean isShutdown() {
+            return pool.isShutdown();
+          }
+
+          @Override
+          public boolean isTerminated() {
+            return pool.isTerminated();
+          }
+
+          @Override
+          public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+            return pool.awaitTermination(timeout, unit);
+          }
+        };
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("e");
+    graph.addEdge(0, "e", "a");
+    IThreadWorkerFactory<String> factory =
+        freeNodes -> {
+          List<IWorker<String>> workers = new ArrayList<>();
+          for (String node : freeNodes) {
+            workers.add(
+                new SampleWorker(
+                    List.of(node),
+                    () -> {
+                      if (node.equals("a")) {
+                        started.countDown();
+                        try {
+                          // Ignore the cancellation, as a test method that does not check for it.
+                          assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException e) {
+                          Thread.currentThread().interrupt();
+                        }
+                        events.add("a returned");
+                      } else {
+                        events.add("ran " + node);
+                      }
+                    }));
+          }
+          return workers;
+        };
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) -> events.add("not started " + worker.getTasks()));
+    orchestrator.run();
+    assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+
+    assertThat(tasks.get(0).cancel(false)).isTrue();
+    assertThat(orchestrator.awaitCompletion(200, TimeUnit.MILLISECONDS))
+        .withFailMessage("the graph must not complete while the cancelled worker still runs")
+        .isFalse();
+    assertThat(events).isEmpty();
+
+    release.countDown();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(events).containsExactly("a returned", "ran e");
+    assertThat(tasks).hasSize(2);
+    assertThat(orchestrator.getFailures())
+        .singleElement()
+        .isInstanceOf(CancellationException.class)
+        .isNotInstanceOf(TestNGFutureTask.CancelledBeforeStartException.class);
+    assertThat(shutdowns.get()).isEqualTo(1);
+  }
+
+  /**
+   * Runs each task on a pool, except the worker of one node. It rejects that worker, or cancels its
+   * task before the worker starts.
+   */
   private static class PartlyRejectingExecutorService extends AbstractExecutorService {
 
     private final String rejectedNode;
+    private final boolean cancelInsteadOfReject;
     private final ExecutorService delegate;
     private final Map<String, AtomicInteger> submissions = new ConcurrentHashMap<>();
     private final AtomicInteger shutdowns = new AtomicInteger();
 
-    PartlyRejectingExecutorService(String rejectedNode, int threads) {
+    PartlyRejectingExecutorService(
+        String rejectedNode, int threads, boolean cancelInsteadOfReject) {
       this.rejectedNode = rejectedNode;
+      this.cancelInsteadOfReject = cancelInsteadOfReject;
       this.delegate = Executors.newFixedThreadPool(threads);
     }
 
@@ -246,6 +374,11 @@ public class GraphOrchestratorTest {
         submissions.computeIfAbsent(task, key -> new AtomicInteger()).incrementAndGet();
       }
       if (tasks.contains(rejectedNode)) {
+        if (cancelInsteadOfReject) {
+          // Accept the task, then cancel it before a thread runs it.
+          ((Future<?>) command).cancel(false);
+          return;
+        }
         throw new RejectedExecutionException("rejected on purpose");
       }
       delegate.execute(command);

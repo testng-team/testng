@@ -24,9 +24,10 @@ import org.testng.thread.IWorker;
  * finished, unless thread affinity is on and the worker did not complete. Then they become ready
  * again.
  *
- * <p>When the executor service rejects a worker, the orchestrator keeps the exception in {@link
- * #getFailures()}, tells the handler for workers that never start, and marks the nodes of the
- * worker finished. Then it runs the nodes that are free.
+ * <p>When the executor service rejects a worker, or the task of a worker is cancelled before the
+ * worker starts, the orchestrator keeps the exception in {@link #getFailures()}, tells the handler
+ * for workers that never start, and marks the nodes of the worker finished. Then it runs the nodes
+ * that are free.
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
@@ -101,10 +102,12 @@ public class GraphOrchestrator<T> {
    * @param shutdownExecutorOnFinish whether to shut down the executor service when the graph
    *     finishes. See {@link #GraphOrchestrator(ExecutorService, IThreadWorkerFactory,
    *     IDynamicGraph, Comparator, boolean)}.
-   * @param notStartedHandler gets each worker that the executor service rejects, with the exception
-   *     of the rejection. The orchestrator calls it before it marks the nodes of the worker
-   *     finished, and so before a dependent node can start. The handler can record a result for the
-   *     nodes, so that a dependent node sees that its upstream node did not pass.
+   * @param notStartedHandler gets each worker that never runs, with the exception that tells why:
+   *     the exception of the executor service that rejects the worker, or a {@link
+   *     TestNGFutureTask.CancelledBeforeStartException} for a task that is cancelled before its
+   *     worker starts. The orchestrator calls it before it marks the nodes of the worker finished,
+   *     and so before a dependent node can start. The handler can record a result for the nodes, so
+   *     that a dependent node sees that its upstream node did not pass.
    */
   public GraphOrchestrator(
       ExecutorService service,
@@ -171,9 +174,14 @@ public class GraphOrchestrator<T> {
       mapNodeToWorker(workers, nodes);
 
       boolean rejected = false;
+      // Mark every worker running before the first submission. A task that is cancelled at once
+      // calls afterExecute on this thread, and that call must not find the other nodes free and
+      // submit them a second time.
       for (IWorker<T> worker : workers) {
         mapNodeToParent(nodes);
         setStatus(worker, IDynamicGraph.Status.RUNNING);
+      }
+      for (IWorker<T> worker : workers) {
         try {
           TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
           service.execute(task);
@@ -213,9 +221,15 @@ public class GraphOrchestrator<T> {
       if (t != null) {
         failures.add(t);
       }
-      // Do this in each case, on purpose. Set the status of the nodes of a worker that threw too.
-      // Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
-      setStatus(r, computeStatus(r));
+      if (t instanceof TestNGFutureTask.CancelledBeforeStartException) {
+        // The worker never runs, as when the executor service rejects it. See GITHUB-3842.
+        reportNotStarted(r, t);
+        setStatus(r, IDynamicGraph.Status.FINISHED);
+      } else {
+        // Do this in each case, on purpose. Set the status of the nodes of a worker that threw
+        // too. Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
+        setStatus(r, computeStatus(r));
+      }
       List<T> freeNodes = graph.getFreeNodes();
       if (comparator != null) {
         freeNodes.sort(comparator);

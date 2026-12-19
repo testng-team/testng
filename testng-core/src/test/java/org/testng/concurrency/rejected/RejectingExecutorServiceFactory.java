@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -14,16 +15,19 @@ import org.testng.ITestNGMethod;
 import org.testng.thread.IWorker;
 
 /**
- * Creates pools that reject the worker of each test method with a given name. The pools run every
- * other task, such as the workers of the other test methods.
+ * Creates pools that reject the worker of each test method with a given name, or that cancel its
+ * task before the worker starts. The pools run every other task, such as the workers of the other
+ * test methods.
  */
 class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
   private final String rejectedMethod;
+  private final boolean cancelInsteadOfReject;
   private final AtomicInteger rejections = new AtomicInteger();
 
-  RejectingExecutorServiceFactory(String rejectedMethod) {
+  RejectingExecutorServiceFactory(String rejectedMethod, boolean cancelInsteadOfReject) {
     this.rejectedMethod = rejectedMethod;
+    this.cancelInsteadOfReject = cancelInsteadOfReject;
   }
 
   int rejections() {
@@ -61,6 +65,11 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
     public void execute(Runnable command) {
       if (command instanceof IWorker && runsTheRejectedMethod((IWorker<?>) command)) {
         rejections.incrementAndGet();
+        if (cancelInsteadOfReject && command instanceof Future) {
+          // Accept the task, then cancel it before a thread runs it.
+          ((Future<?>) command).cancel(false);
+          return;
+        }
         throw new RejectedExecutionException("rejected on purpose: " + rejectedMethod);
       }
       delegate.execute(command);

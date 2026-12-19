@@ -2,6 +2,7 @@ package org.testng.concurrency.rejected;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
@@ -11,26 +12,33 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.thread.graph.TestNGFutureTask;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 
 /**
- * A worker that the pool rejects never runs. TestNG reports its method as skipped, with the
- * rejection as the cause, and skips the methods that depend on it. The other methods run, and the
- * run ends.
+ * A worker that the pool rejects, or whose task the pool cancels before it starts, never runs.
+ * TestNG reports its method as skipped, with the rejection or the cancellation as the cause, and
+ * skips the methods that depend on it. The other methods run, and the run ends.
  */
 public class RejectedWorkerTest extends SimpleBaseTest {
 
   @DataProvider
   public Object[][] pools() {
-    return new Object[][] {
-      {false, false}, {true, false}, {false, true}, {true, true},
-    };
+    List<Object[]> rows = new ArrayList<>();
+    for (boolean globalThreadPool : new boolean[] {false, true}) {
+      for (boolean threadAffinity : new boolean[] {false, true}) {
+        for (boolean cancelInsteadOfReject : new boolean[] {false, true}) {
+          rows.add(new Object[] {globalThreadPool, threadAffinity, cancelInsteadOfReject});
+        }
+      }
+    }
+    return rows.toArray(new Object[0][]);
   }
 
   @Test(dataProvider = "pools", timeOut = 30_000)
   public void aRejectedMethodIsSkippedAndItsDependentDoesNotRun(
-      boolean globalThreadPool, boolean threadAffinity) {
+      boolean globalThreadPool, boolean threadAffinity, boolean cancelInsteadOfReject) {
     String previous = System.getProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY);
     System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, String.valueOf(threadAffinity));
     try {
@@ -39,7 +47,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       suite.setThreadCount(2);
       suite.shouldUseGlobalThreadPool(globalThreadPool);
       TestNG testng = create(suite);
-      RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("upstream");
+      RejectingExecutorServiceFactory factory =
+          new RejectingExecutorServiceFactory("upstream", cancelInsteadOfReject);
       testng.setExecutorServiceFactory(factory);
       TestListenerAdapter listener = new TestListenerAdapter();
       testng.addListener(listener);
@@ -52,7 +61,11 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       assertThat(names(listener.getSkippedTests()))
           .containsExactlyInAnyOrder("upstream", "dependent");
       ITestResult upstream = find(listener.getSkippedTests(), "upstream");
-      assertThat(upstream.getThrowable()).isInstanceOf(RejectedExecutionException.class);
+      assertThat(upstream.getThrowable())
+          .isInstanceOf(
+              cancelInsteadOfReject
+                  ? TestNGFutureTask.CancelledBeforeStartException.class
+                  : RejectedExecutionException.class);
       ITestResult dependent = find(listener.getSkippedTests(), "dependent");
       assertThat(dependent.getThrowable())
           .hasMessageContaining("depends on not successfully finished methods");
