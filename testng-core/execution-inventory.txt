@@ -1366,6 +1366,7 @@ org.testng.xml.XmlSuiteTest#unreadableRootSuiteIsNotClassifiedAsChildFailure	PAS
 org.testng.xml.XmlSuiteTest$ParentSuiteTest#shouldNotRunWhenChildSuiteIsMissing	PASS 1
 org.testng.xml.XmlTestTest#addIncludedGroupAfterAddMetaGroupRepairsMissingRun	PASS 1
 org.testng.xml.XmlTestTest#addIncludedGroupRepairsGroupsWithoutRun	PASS 1
+org.testng.xml.XmlTestTest#cloneKeepsLocalClassParameters	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenBothGroupsHaveNoRun	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenOnlyOneSideHasARun	PASS 1
 org.testng.xml.XmlTestTest#metaGroupsAreMutableWhenTheTestDeclaresNoGroups	PASS 1
