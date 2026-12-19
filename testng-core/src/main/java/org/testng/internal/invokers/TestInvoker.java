@@ -51,6 +51,7 @@ import org.testng.TestException;
 import org.testng.TestNGException;
 import org.testng.TestNotInvokedException;
 import org.testng.TestRunner;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.collections.CollectionUtils;
 import org.testng.internal.AutoCloseableLock;
 import org.testng.internal.BaseTestMethod;
@@ -71,6 +72,7 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
+import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
 import org.testng.internal.thread.ThreadExecutionException;
 import org.testng.internal.thread.ThreadUtil;
@@ -164,6 +166,26 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         testMethod.getConstructorOrMethod().requireMethod(), annotationFinder())) {
       // A method that is not enabled does not run.
       return Collections.emptyList();
+    }
+
+    // A pooled invocation that has not started yet is skipped once the failures of the pool
+    // exceed the number that the successPercentage allows, when skipFailedInvocations applies.
+    // A failure within the successPercentage is tolerated, so it does not skip the invocations
+    // that have not started. Each invocation runs as a clone whose invocationCount is 1, so
+    // cancelRemainingInvocations has nothing left to cancel for it. A data-driven method is left
+    // alone: each clone runs every row, and a failure of one row must not skip the other rows of
+    // the clones that have not started.
+    PooledFailures pooled = m_pooledFailures.get(testMethod);
+    if (pooled != null
+        && pooled.count.get() > pooled.failuresAllowed(testMethod)
+        && !isDataDriven(testMethod)
+        && (m_skipFailedInvocationCounts || testMethod.skipFailedInvocations())) {
+      ITestResult result = registerSkippedTestResult(testMethod, System.currentTimeMillis(), null);
+      m_notifier.addSkippedTest(testMethod, result);
+      invokeListenersForSkippedTestResult(
+          result, new InvokedMethod(System.currentTimeMillis(), result));
+      testMethod.incrementCurrentInvocationCount();
+      return Collections.singletonList(result);
     }
 
     Map<String, String> parameters = testMethod.findMethodParameters(context.getCurrentXmlTest());
@@ -1112,6 +1134,25 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return index >= 0 ? (Object) index : Arrays.toString(testResult.getParameters());
   }
 
+  /**
+   * Tells whether {@code testMethod} gets its parameters from a data provider. {@link
+   * ITestNGMethod#isDataDriven()} only reads the {@code @Test} of the method, but a {@code @Test}
+   * on the class can name the data provider too, and {@link Parameters} merges the two. So the
+   * class annotation is checked as well.
+   */
+  private boolean isDataDriven(ITestNGMethod testMethod) {
+    if (testMethod.isDataDriven()) {
+      return true;
+    }
+    ITestAnnotation classLevel =
+        AnnotationHelper.findTest(annotationFinder(), testMethod.getRealClass());
+    return classLevel != null
+        && (!classLevel.getDataProvider().trim().isEmpty()
+            || (classLevel.getDataProviderClass() != null
+                && classLevel.getDataProviderClass() != Object.class)
+            || !classLevel.getDataProviderDynamicClass().isEmpty());
+  }
+
   /** The failures of the invocations of a method with a threadPoolSize. */
   private static final class PooledFailures {
 
@@ -1123,6 +1164,15 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     PooledFailures(ITestNGMethod testMethod) {
       this.invocationCount = testMethod.getInvocationCount();
+    }
+
+    /**
+     * The number of failures that the successPercentage of {@code testMethod} tolerates, counted
+     * against the invocationCount of the method. This is the same allowance that {@link
+     * BaseInvoker#handleException} uses to mark a failure as within the success percentage.
+     */
+    long failuresAllowed(ITestNGMethod testMethod) {
+      return (100L - testMethod.getSuccessPercentage()) * invocationCount / 100;
     }
   }
 
