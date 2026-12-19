@@ -340,6 +340,103 @@ public class GraphOrchestratorTest {
   }
 
   /**
+   * Two graphs share one pool, as the {@code <test>} tags of a suite with the global thread pool
+   * do. Cancelling one graph interrupts its worker that runs, reports its worker that waits in the
+   * queue and its dependent node as not started, and completes that graph. The other graph and the
+   * pool keep running.
+   */
+  @Test(timeOut = 30_000)
+  public void cancellingAGraphStopsOnlyItsOwnWorkOnASharedPool() throws InterruptedException {
+    ExecutorService shared = Executors.newFixedThreadPool(2);
+    try {
+      CountDownLatch bothRunning = new CountDownLatch(2);
+      CountDownLatch releaseOther = new CountDownLatch(1);
+      List<String> events = new CopyOnWriteArrayList<>();
+
+      DynamicGraph<String> cancelledGraph = new DynamicGraph<>();
+      cancelledGraph.addNode("running");
+      cancelledGraph.addNode("dependent");
+      cancelledGraph.addNode("queued");
+      cancelledGraph.addEdge(0, "dependent", "running");
+      IThreadWorkerFactory<String> cancelledFactory =
+          freeNodes -> {
+            List<IWorker<String>> workers = new ArrayList<>();
+            for (String node : freeNodes) {
+              workers.add(
+                  new SampleWorker(
+                      List.of(node),
+                      () -> {
+                        if (!node.equals("running")) {
+                          events.add("ran " + node);
+                          return;
+                        }
+                        bothRunning.countDown();
+                        try {
+                          Thread.sleep(20_000);
+                          events.add("running was not interrupted");
+                        } catch (InterruptedException e) {
+                          events.add("running interrupted");
+                        }
+                      }));
+            }
+            return workers;
+          };
+      GraphOrchestrator<String> cancelled =
+          new GraphOrchestrator<>(
+              shared,
+              cancelledFactory,
+              cancelledGraph,
+              null,
+              false,
+              (worker, cause) -> events.add("not started " + worker.getTasks()));
+
+      DynamicGraph<String> otherGraph = new DynamicGraph<>();
+      otherGraph.addNode("other");
+      GraphOrchestrator<String> other =
+          new GraphOrchestrator<>(
+              shared,
+              freeNodes ->
+                  List.of(
+                      new SampleWorker(
+                          freeNodes,
+                          () -> {
+                            bothRunning.countDown();
+                            try {
+                              assertThat(releaseOther.await(10, TimeUnit.SECONDS)).isTrue();
+                            } catch (InterruptedException e) {
+                              Thread.currentThread().interrupt();
+                            }
+                            events.add("ran other");
+                          })),
+              otherGraph,
+              null,
+              false);
+
+      other.run();
+      cancelled.run();
+      // "running" and "other" use both threads, so "queued" waits in the queue of the pool.
+      assertThat(bothRunning.await(10, TimeUnit.SECONDS)).isTrue();
+
+      cancelled.cancel();
+
+      assertThat(cancelled.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+      assertThat(events)
+          .containsExactlyInAnyOrder(
+              "running interrupted", "not started [queued]", "not started [dependent]");
+      assertThat(shared.isShutdown()).isFalse();
+      assertThat(other.awaitCompletion(100, TimeUnit.MILLISECONDS)).isFalse();
+
+      releaseOther.countDown();
+
+      assertThat(other.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+      assertThat(events).contains("ran other");
+      assertThat(shared.isShutdown()).isFalse();
+    } finally {
+      shared.shutdownNow();
+    }
+  }
+
+  /**
    * Runs each task on a pool, except the worker of one node. It rejects that worker, or cancels its
    * task before the worker starts.
    */

@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.annotations.Test;
 
 /**
@@ -17,12 +18,21 @@ public final class StubbornTimedSample {
 
   private static volatile CountDownLatch release = new CountDownLatch(1);
   private static final Set<Thread> threads = ConcurrentHashMap.newKeySet();
+  private static final AtomicInteger running = new AtomicInteger();
+  private static final AtomicInteger mostRunning = new AtomicInteger();
 
   private StubbornTimedSample() {}
 
   public static void reset() {
     release = new CountDownLatch(1);
     threads.clear();
+    running.set(0);
+    mostRunning.set(0);
+  }
+
+  /** Returns the largest number of method bodies that ran at the same time. */
+  public static int mostRunningAtOnce() {
+    return mostRunning.get();
   }
 
   public static void release() {
@@ -36,6 +46,15 @@ public final class StubbornTimedSample {
 
   static void holdIgnoringInterruption() {
     threads.add(Thread.currentThread());
+    mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+    try {
+      hold();
+    } finally {
+      running.decrementAndGet();
+    }
+  }
+
+  private static void hold() {
     long end = System.currentTimeMillis() + MAX_HOLD_MILLIS;
     CountDownLatch latch = release;
     while (latch.getCount() > 0 && System.currentTimeMillis() < end) {
@@ -55,9 +74,17 @@ public final class StubbornTimedSample {
     }
   }
 
-  /** A method whose invocations run on a pool of their own. */
+  /** A method whose invocations run on a pool of their own, with a time-out for each one. */
   public static class Pooled {
-    @Test(timeOut = 200, threadPoolSize = 2, invocationCount = 2)
+    @Test(timeOut = 200, threadPoolSize = 2, invocationCount = 4)
+    public void stubborn() {
+      holdIgnoringInterruption();
+    }
+  }
+
+  /** A method whose invocations run on a pool of their own, with one time-out for all of them. */
+  public static class PooledWithInvocationTimeOut {
+    @Test(invocationTimeOut = 300, threadPoolSize = 2, invocationCount = 4)
     public void stubborn() {
       holdIgnoringInterruption();
     }

@@ -154,6 +154,13 @@ class TestTaskExecutor {
     } catch (InterruptedException handled) {
       LOGGER.error(handled.getMessage(), handled);
       Thread.currentThread().interrupt();
+      // The <test> stops, for example because the suite time-out under parallel="tests" ran out.
+      // Stop its methods too. Cancel the work of this graph only: a shared global pool keeps
+      // running for the other <test> tags. A pool of this <test> is shut down at once.
+      Objects.requireNonNull(orchestrator, "execute() has started the graph").cancel();
+      if (!reUse) {
+        Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();
+      }
     }
     reportWorkerFailures();
   }

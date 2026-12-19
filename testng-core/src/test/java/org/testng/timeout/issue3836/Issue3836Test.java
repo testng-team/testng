@@ -9,10 +9,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.testng.ITestNGListener;
 import org.testng.ITestResult;
+import org.testng.SkipException;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.timeout.samples.issue3836.InterruptibleSample;
+import org.testng.timeout.samples.issue3836.SkippingConfigurationSample;
 import org.testng.timeout.samples.issue3836.SleepySample;
 import org.testng.timeout.samples.issue3836.StubbornTimedSample;
 import org.testng.xml.XmlSuite;
@@ -48,29 +51,41 @@ public class Issue3836Test extends SimpleBaseTest {
 
   /**
    * A method with a {@code threadPoolSize} runs its invocations on a pool of their own. They ignore
-   * interruption and never end before the test releases them. With {@code time-out="0"}, the run
-   * still ends at the time-out of the method, the threads of the graph end with it, and the results
-   * are the ones of a run with no {@code time-out} attribute.
+   * interruption and hold until the test releases them. With {@code time-out="0"}, the results are
+   * the ones of a run with no {@code time-out} attribute, and the invocations never run on more
+   * threads than the {@code threadPoolSize}.
+   *
+   * <p>With a {@code timeOut}, the run ends at that time-out while the invocations are still held,
+   * and the threads of the graph end with it. With an {@code invocationTimeOut} only, TestNG waits
+   * for the invocations, with or without the {@code time-out} attribute, so the test releases them
+   * after a moment.
    */
-  @Test(dataProvider = "threadPools", description = "GITHUB-3836")
-  public void aPooledMethodThatIgnoresInterruptionDoesNotKeepTheRunOpen(
-      boolean useGlobalThreadPool, boolean onTheTest) throws InterruptedException {
+  @Test(dataProvider = "pooledSamples", description = "GITHUB-3836")
+  public void aPooledMethodThatIgnoresInterruptionKeepsItsThreadPoolSize(
+      Class<?> sample, boolean endsAtTheTimeOut, boolean useGlobalThreadPool, boolean onTheTest)
+      throws InterruptedException {
     List<String> outcomes = new ArrayList<>();
     // An empty time-out stands for no time-out attribute.
     for (String timeOut : List.of("0", "")) {
       StubbornTimedSample.reset();
+      Thread releaser = endsAtTheTimeOut ? null : releaseAfter(500);
       try {
         long startNanos = System.nanoTime();
-        Run run = run(StubbornTimedSample.Pooled.class, timeOut, useGlobalThreadPool, onTheTest);
+        Run run = run(sample, timeOut, useGlobalThreadPool, onTheTest);
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
-        assertThat(elapsedMillis)
-            .as("the run must end at the time-out of the method, not when the method ends")
-            .isLessThan(DRAIN_MILLIS);
-        assertThat(StubbornTimedSample.threads())
-            .as("the invocations are still held when the run ends")
-            .isNotEmpty()
-            .allMatch(Thread::isAlive);
+        assertThat(StubbornTimedSample.mostRunningAtOnce())
+            .as("the invocations must not run on more threads than the threadPoolSize")
+            .isBetween(1, 2);
+        if (endsAtTheTimeOut) {
+          assertThat(elapsedMillis)
+              .as("the run must end at the time-out of the method, not when the method ends")
+              .isLessThan(DRAIN_MILLIS);
+          assertThat(StubbornTimedSample.threads())
+              .as("the invocations are still held when the run ends")
+              .isNotEmpty()
+              .allMatch(Thread::isAlive);
+        }
         for (Thread graphThread : graphThreads(run.testName)) {
           graphThread.join(DRAIN_MILLIS);
           assertThat(graphThread.isAlive())
@@ -79,6 +94,9 @@ public class Issue3836Test extends SimpleBaseTest {
         }
         outcomes.add(outcome(run));
       } finally {
+        if (releaser != null) {
+          releaser.join(DRAIN_MILLIS);
+        }
         releaseAndDrain();
       }
     }
@@ -114,6 +132,85 @@ public class Issue3836Test extends SimpleBaseTest {
         .as("time-out=\"0\" and no time-out attribute")
         .isEqualTo(outcomes.get(1))
         .isEqualTo("status=1 passed=[] failed=[stubborn:ThreadTimeoutException] skipped=[]");
+  }
+
+  /**
+   * Under {@code parallel="tests"}, the suite time-out interrupts the thread of a {@code <test>}
+   * that waits for its graph. With {@code time-out="0"} on the {@code <test>}, that wait has no
+   * time-out of its own. TestNG then cancels the work of the graph: the method that runs is
+   * interrupted, and the method that has not started never runs. {@code GraphOrchestratorTest}
+   * checks that the cancellation leaves a shared pool running.
+   */
+  @Test(dataProvider = "globalThreadPool", description = "GITHUB-3836", timeOut = 30_000)
+  public void anInterruptedTestCancelsTheWorkOfItsGraph(boolean useGlobalThreadPool)
+      throws InterruptedException {
+    InterruptibleSample.reset();
+    XmlSuite suite = createXmlSuite("issue3836-interrupted");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setTimeOut("300");
+    XmlTest test =
+        createXmlTest(suite, "issue3836-" + RUNS.incrementAndGet(), InterruptibleSample.class);
+    test.setParallel(XmlSuite.ParallelMode.METHODS);
+    test.setThreadCount(1);
+    test.setTimeOut(0);
+    TestNG testng = create(suite);
+    testng.shouldUseGlobalThreadPool(useGlobalThreadPool);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener((ITestNGListener) listener);
+
+    long startNanos = System.nanoTime();
+    testng.run();
+    long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+
+    assertThat(InterruptibleSample.awaitInterruption(DRAIN_MILLIS))
+        .withFailMessage("the method that runs must be interrupted when its <test> stops")
+        .isTrue();
+    assertThat(elapsedMillis).isLessThan(DRAIN_MILLIS);
+    assertThat(InterruptibleSample.secondRan())
+        .withFailMessage("a method of a cancelled graph must not start")
+        .isFalse();
+  }
+
+  @DataProvider(name = "pooledSamples")
+  public Object[][] pooledSamples() {
+    List<Object[]> rows = new ArrayList<>();
+    for (Object[] pools : threadPools()) {
+      rows.add(new Object[] {StubbornTimedSample.Pooled.class, true, pools[0], pools[1]});
+      rows.add(
+          new Object[] {
+            StubbornTimedSample.PooledWithInvocationTimeOut.class, false, pools[0], pools[1]
+          });
+    }
+    return rows.toArray(new Object[0][]);
+  }
+
+  /**
+   * A configuration method with a time-out that throws a {@code SkipException} is skipped, not
+   * failed, under {@code parallel="methods"} and {@code time-out="0"}.
+   */
+  @Test(dataProvider = "skippingConfigurations", description = "GITHUB-3836")
+  public void aTimedConfigurationThatSkipsIsSkipped(Class<?> sample, boolean useGlobalThreadPool) {
+    Run run = run(sample, "0", useGlobalThreadPool, false);
+
+    assertThat(run.listener.getConfigurationFailures()).isEmpty();
+    assertThat(run.listener.getConfigurationSkips())
+        .singleElement()
+        .satisfies(r -> assertThat(r.getThrowable()).isInstanceOf(SkipException.class));
+  }
+
+  @DataProvider(name = "skippingConfigurations")
+  public Object[][] skippingConfigurations() {
+    return new Object[][] {
+      {SkippingConfigurationSample.SkippingBefore.class, false},
+      {SkippingConfigurationSample.SkippingBefore.class, true},
+      {SkippingConfigurationSample.SkippingAfter.class, false},
+      {SkippingConfigurationSample.SkippingAfter.class, true},
+    };
+  }
+
+  @DataProvider(name = "globalThreadPool")
+  public Object[][] globalThreadPool() {
+    return new Object[][] {{false}, {true}};
   }
 
   private static Run run(

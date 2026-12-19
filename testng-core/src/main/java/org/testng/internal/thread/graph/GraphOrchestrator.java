@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -49,6 +50,8 @@ public class GraphOrchestrator<T> {
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
   private boolean graphCompleted;
+  private boolean cancelled;
+  private final List<TestNGFutureTask<T>> submitted = new ArrayList<>();
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -182,8 +185,17 @@ public class GraphOrchestrator<T> {
         setStatus(worker, IDynamicGraph.Status.RUNNING);
       }
       for (IWorker<T> worker : workers) {
+        if (cancelled) {
+          // cancel() ran. Start no other worker, and report it as not started, so that its nodes
+          // get a result and the graph can finish.
+          reportNotStarted(worker, new CancellationException("The graph was cancelled"));
+          setStatus(worker, IDynamicGraph.Status.FINISHED);
+          rejected = true;
+          continue;
+        }
         try {
           TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
+          submitted.add(task);
           service.execute(task);
         } catch (RuntimeException ex) {
           // The worker never runs. Tell the handler before the nodes are finished, so that a
@@ -204,6 +216,26 @@ public class GraphOrchestrator<T> {
       handleThreadAffinity(nodes);
     }
     finishIfComplete();
+  }
+
+  /**
+   * Cancels the work of this graph, and only of this graph. The orchestrator starts no other
+   * worker. It cancels the task of each worker that it submitted, and interrupts the workers that
+   * run. The executor service keeps running, so a shared pool still runs the work of other graphs.
+   *
+   * <p>A worker that has not started never runs, and a worker that will not start is reported as
+   * not started, as a rejected worker is. A worker that runs is reported when it returns. So each
+   * node gets a result, and the graph finishes once every running worker returns.
+   */
+  public void cancel() {
+    List<TestNGFutureTask<T>> tasks;
+    try (AutoCloseableLock ignore = internalLock.lock()) {
+      cancelled = true;
+      tasks = new ArrayList<>(submitted);
+    }
+    for (TestNGFutureTask<T> task : tasks) {
+      task.cancel(true);
+    }
   }
 
   private void mapNodeToParent(List<T> freeNodes) {
