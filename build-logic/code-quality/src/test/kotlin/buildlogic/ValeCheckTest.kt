@@ -1,10 +1,14 @@
 package buildlogic
 
 import java.io.File
+import java.nio.file.Files
+import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
+import org.testng.SkipException
 import org.testng.annotations.Test
 
 class ValeCheckTest {
@@ -68,5 +72,120 @@ class ValeCheckTest {
         assertTrue(task().batches(emptyList()).isEmpty())
         val longPath = File("x".repeat(8100))
         assertEquals(task().batches(listOf(longPath)), listOf(listOf(longPath)))
+    }
+
+    private fun tempDir(): File = Files.createTempDirectory("vale-check-test").toFile().also { it.deleteOnExit() }
+
+    private fun script(dir: File, name: String, body: String, executable: Boolean = true): File =
+        File(dir, name).also {
+            it.writeText("#!/bin/sh\n$body\n")
+            it.setExecutable(executable)
+        }
+
+    private fun launcher(configured: String?, path: String?, windows: Boolean = false): List<String> =
+        task().launcherCommand(configured, path, "3.9.0", windows)
+
+    private fun skipOnWindows(reason: String) {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            throw SkipException(reason)
+        }
+    }
+
+    @Test
+    fun valeOnPathIsUsedAndAnEarlierNonExecutableEntryIsSkipped() {
+        skipOnWindows("Windows has no executable bit to clear")
+        val broken = tempDir().also { script(it, "vale", "exit 0", executable = false) }
+        val good = tempDir()
+        val vale = script(good, "vale", "exit 0")
+        val path = listOf(broken, good).joinToString(File.pathSeparator)
+        assertEquals(launcher(null, path), listOf(vale.absolutePath))
+    }
+
+    @Test
+    fun npxIsTheFallbackWhenPathHasNoVale() {
+        val npx = listOf("npx", "--yes", "@vvago/vale@3.9.0")
+        assertEquals(launcher(null, null), npx)
+        assertEquals(launcher(null, ""), npx)
+        assertEquals(launcher(null, tempDir().absolutePath), npx)
+        assertEquals(launcher("  ", null), npx)
+        assertEquals(launcher(null, null, windows = true), listOf("npx.cmd", "--yes", "@vvago/vale@3.9.0"))
+    }
+
+    @Test
+    fun windowsLooksForValeExeAndValeBat() {
+        val dir = tempDir()
+        val bat = File(dir, "vale.bat").also { it.writeText(""); it.setExecutable(true) }
+        assertEquals(launcher(null, dir.absolutePath, windows = true), listOf(bat.absolutePath))
+        assertEquals(launcher(null, dir.absolutePath), listOf("npx", "--yes", "@vvago/vale@3.9.0"))
+    }
+
+    @Test
+    fun configuredExecutableWinsOverPathAndMustBeAnExecutableFile() {
+        skipOnWindows("Windows has no executable bit to clear")
+        val onPath = tempDir().also { script(it, "vale", "exit 0") }
+        val configured = script(tempDir(), "my-vale", "exit 0")
+        assertEquals(launcher(configured.absolutePath, onPath.absolutePath), listOf(configured.absolutePath))
+
+        val notExecutable = script(tempDir(), "plain", "exit 0", executable = false)
+        val ex = expectThrows(GradleException::class.java) { launcher(notExecutable.absolutePath, onPath.absolutePath) }
+        assertTrue(ex.message!!.contains(notExecutable.absolutePath))
+        expectThrows(GradleException::class.java) { launcher(tempDir().absolutePath, null) }
+        expectThrows(GradleException::class.java) { launcher(File(tempDir(), "missing").absolutePath, null) }
+    }
+
+    private class Fake(val dir: File, val vale: File, val calls: File)
+
+    private fun fakeVale(lintExit: Int): Fake {
+        val dir = tempDir()
+        val calls = File(dir, "calls.log")
+        val vale =
+            script(
+                dir,
+                "vale",
+                """
+                if [ "${'$'}1" = "--version" ]; then echo "vale version 3.9.0"; exit 0; fi
+                echo "${'$'}@" >> "${'$'}(dirname "${'$'}0")/calls.log"
+                exit $lintExit
+                """.trimIndent(),
+            )
+        return Fake(dir, vale, calls)
+    }
+
+    private fun configOnlyTask(fake: Fake): ValeCheck =
+        task().also {
+            it.workingDirectory.set(fake.dir)
+            it.report.set(File(fake.dir, "report.txt"))
+            it.valeExecutable.set(fake.vale.absolutePath)
+            it.valeVersion.set("3.9.0")
+            it.valeNpmVersion.set("3.9.0")
+            it.failOnFindings.set(true)
+        }
+
+    @Test
+    fun aConfigurationOnlyChangeLintsOneThrowawayFileAndDeletesIt() {
+        skipOnWindows("The fake Vale is a POSIX shell script")
+        val fake = fakeVale(lintExit = 0)
+        val report = File(fake.dir, "report.txt").also { it.writeText("stale finding") }
+        configOnlyTask(fake).check()
+
+        val calls = fake.calls.readLines()
+        assertEquals(calls.size, 1)
+        val args = calls.single().split(" ")
+        assertEquals(args.dropLast(1), listOf("--no-exit", "--output=line"))
+        val probe = File(args.last())
+        assertTrue(probe.name.endsWith(".md"))
+        assertFalse(probe.exists())
+        assertEquals(report.readText(), "")
+    }
+
+    @Test
+    fun aConfigurationOnlyChangeFailsWhenValeCannotLoadItsRules() {
+        skipOnWindows("The fake Vale is a POSIX shell script")
+        val fake = fakeVale(lintExit = 2)
+        val ex = expectThrows(GradleException::class.java) { configOnlyTask(fake).check() }
+        assertTrue(ex.message!!.contains("Vale failed to run"))
+        assertTrue(ex.message!!.contains("exit 2"))
+        val probe = File(fake.calls.readLines().single().split(" ").last())
+        assertFalse(probe.exists())
     }
 }

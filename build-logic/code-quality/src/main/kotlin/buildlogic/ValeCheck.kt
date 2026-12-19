@@ -110,25 +110,34 @@ abstract class ValeCheck : DefaultTask() {
      * A local install is faster and works offline. npx is the fallback, so nothing is required.
      * Windows npm ships `npx.cmd`, and `CreateProcess` only appends `.exe`, so name it in full.
      */
-    private fun launcher(): List<String> {
-        valeExecutable.orNull?.takeIf(String::isNotBlank)?.let { configured ->
-            val file = File(configured)
+    private fun launcher(): List<String> =
+        launcherCommand(valeExecutable.orNull, System.getenv("PATH"), valeNpmVersion.get(), isWindows)
+
+    /** The logic of [launcher], with the environment passed in so a test can supply its own. */
+    internal fun launcherCommand(
+        configured: String?,
+        path: String?,
+        npmVersion: String,
+        windows: Boolean,
+    ): List<String> {
+        configured?.takeIf(String::isNotBlank)?.let { executable ->
+            val file = File(executable)
             if (!file.isFile || !file.canExecute()) {
-                throw GradleException("$name: '$configured' is not an executable file.")
+                throw GradleException("$name: '$executable' is not an executable file.")
             }
             return listOf(file.absolutePath)
         }
-        val names = if (isWindows) listOf("vale.exe", "vale.bat") else listOf("vale")
+        val names = if (windows) listOf("vale.exe", "vale.bat") else listOf("vale")
         val onPath =
-            System.getenv("PATH")
+            path
                 ?.split(File.pathSeparator)
                 ?.asSequence()
                 ?.flatMap { dir -> names.asSequence().map { File(dir, it) } }
                 ?.firstOrNull { it.isFile && it.canExecute() }
                 ?.absolutePath
         if (onPath != null) return listOf(onPath)
-        val npx = if (isWindows) "npx.cmd" else "npx"
-        return listOf(npx, "--yes", "@vvago/vale@${valeNpmVersion.get()}")
+        val npx = if (windows) "npx.cmd" else "npx"
+        return listOf(npx, "--yes", "@vvago/vale@$npmVersion")
     }
 
     /** Splits the paths so no single command line approaches the platform limit. */
