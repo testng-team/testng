@@ -139,18 +139,9 @@ class TestTaskExecutor {
   public void awaitCompletion() {
     Utils.log("TestTaskExecutor", 2, "Starting executor test " + xmlTest.getName() + ".");
     TestRunner runner = factory instanceof TestRunner ? (TestRunner) factory : null;
-    long limit = runner == null ? 0 : runner.stallLimitMillis();
     try {
       while (!awaitSlice()) {
-        if (runner != null
-            && limit > 0
-            && runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS)) {
-          LOGGER.error(
-              "The <test> "
-                  + xmlTest.getName()
-                  + " made no progress for "
-                  + (limit + STALL_GRACE_MILLIS)
-                  + " ms: a method ignored the end of its time-out. The run fails.");
+        if (runner != null && stopIfStalled(runner)) {
           break;
         }
       }
@@ -163,6 +154,39 @@ class TestTaskExecutor {
       }
       reportWorkerFailures();
     }
+  }
+
+  /**
+   * Gives the missing results and returns {@code true} when the {@code <test>} made no progress for
+   * longer than its limit. The limit is read on each check, because code can raise the time-out of
+   * a method while the graph runs.
+   *
+   * <p>A listener that throws for one of the new results is logged, as on the worker threads, so
+   * that the run goes on to the next {@code <test>} and to the reports. See GITHUB-3243.
+   */
+  private boolean stopIfStalled(TestRunner runner) {
+    long limit = runner.stallLimitMillis();
+    if (limit <= 0) {
+      return false;
+    }
+    boolean stalled;
+    try {
+      stalled = runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS);
+    } catch (RuntimeException listenerFailure) {
+      LOGGER.error(
+          "A listener of test " + xmlTest.getName() + " threw for a time-out result",
+          listenerFailure);
+      stalled = true;
+    }
+    if (stalled) {
+      LOGGER.error(
+          "The <test> "
+              + xmlTest.getName()
+              + " made no progress for "
+              + (limit + STALL_GRACE_MILLIS)
+              + " ms: a method ignored the end of its time-out. The run fails.");
+    }
+    return stalled;
   }
 
   /**

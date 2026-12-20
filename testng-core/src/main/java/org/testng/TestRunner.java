@@ -1396,8 +1396,11 @@ public class TestRunner
                             + " of the suite ran out")));
   }
 
-  /** Records that the graph of this {@code <test>} starts, as the first sign of progress. */
-  void markProgress() {
+  /**
+   * Records progress of this {@code <test>}: its graph starts, or a test method returns. The wait
+   * for the graph stops early only after a long time with no progress.
+   */
+  public void markProgress() {
     lastProgressNanos = System.nanoTime();
   }
 

@@ -15,9 +15,12 @@ import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
 import org.testng.timeout.samples.issue3787.LongMethodSample;
+import org.testng.timeout.samples.issue3787.QuickSample;
+import org.testng.timeout.samples.issue3787.RaisedTimeOutSample;
 import org.testng.timeout.samples.issue3787.ShortMethodsSample;
 import org.testng.timeout.samples.issue3787.SlowBeforeClassSample;
 import org.testng.timeout.samples.issue3787.SlowBeforeMethodSample;
+import org.testng.timeout.samples.issue3787.ThrowingFailureListener;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
@@ -206,6 +209,41 @@ public class Issue3787Test extends SimpleBaseTest {
         .extracting(ITestResult::getName)
         .containsExactlyInAnyOrder("a", "b");
     assertThat(testng.getStatus()).isZero();
+  }
+
+  /** A time-out that code raises while the graph runs also raises the limit of the wait. */
+  @Test(description = "GITHUB-3787")
+  public void aTimeOutRaisedAtRunTimeRaisesTheLimit() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = suite(XmlSuite.ParallelMode.METHODS, 1, RaisedTimeOutSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("slow");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  /**
+   * A listener that throws for a time-out result is logged. The run goes on to the next {@code
+   * <test>}, as when a listener throws on a worker thread.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aListenerThatThrowsForATimeOutResultDoesNotStopTheRun() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = suite(XmlSuite.ParallelMode.METHODS, 2, HeldSample.class);
+    createXmlTest(suite, "next", QuickSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) new ThrowingFailureListener());
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("quick");
+    assertThat(testng.getStatus() & ExitCode.FAILED).isEqualTo(ExitCode.FAILED);
   }
 
   /**

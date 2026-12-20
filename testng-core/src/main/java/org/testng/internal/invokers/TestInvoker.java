@@ -1315,6 +1315,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     } finally {
       // Set the end time first.
       testResult.setEndMillis(System.currentTimeMillis());
+      // The method returned, so the <test> makes progress, even while the listeners below run.
+      if (m_testContext instanceof TestRunner) {
+        ((TestRunner) m_testContext).markProgress();
+      }
       cleanInterruptStatus();
       ExpectedExceptionsHolder expectedExceptionClasses =
           new ExpectedExceptionsHolder(
