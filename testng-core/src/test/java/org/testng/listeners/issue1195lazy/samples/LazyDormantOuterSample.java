@@ -8,9 +8,9 @@ import org.testng.internal.InstanceInfo;
 import org.testng.listeners.issue1195.InterceptorOfMixedClass;
 
 /**
- * The shape of {@link LazyInfoOuterSample}, whose whole chain contributes no test of the run:
- * the test of the class and the test that the lazy factory of its product creates sit in the
- * group that the run leaves out.
+ * The shape of {@link LazyInfoOuterSample}, whose whole chain contributes no test of the run: the
+ * test of the class and the test that the lazy factory of its product creates sit in the group that
+ * the run leaves out.
  */
 @Listeners(InterceptorOfMixedClass.class)
 public class LazyDormantOuterSample {
@@ -25,4 +25,3 @@ public class LazyDormantOuterSample {
     };
   }
 }
-
