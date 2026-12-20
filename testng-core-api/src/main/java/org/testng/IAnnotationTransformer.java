@@ -20,12 +20,13 @@ public interface IAnnotationTransformer extends ITestNGListener {
    * non-null.
    *
    * @param annotation The annotation that was read from your test class.
-   * @param testClass If the annotation was found on a class, this parameter represents this class
-   *     (null otherwise).
-   * @param testConstructor If the annotation was found on a constructor, this parameter represents
-   *     this constructor (null otherwise).
-   * @param testMethod If the annotation was found on a method, this parameter represents this
-   *     method (null otherwise).
+   * @param testClass the class, when TestNG reads the annotation for a class. Otherwise {@code
+   *     null}.
+   * @param testConstructor the constructor, when TestNG reads the annotation for a constructor.
+   *     Otherwise {@code null}.
+   * @param testMethod the method, when TestNG reads the annotation for a method. Otherwise {@code
+   *     null}. When TestNG processes a method using a class-level {@code @Test} annotation,
+   *     {@code testMethod} is still that method.
    */
   default void transform(
       ITestAnnotation annotation,

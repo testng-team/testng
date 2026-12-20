@@ -25,6 +25,7 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.collections.Lists;
+import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.LiteWeightTestNGMethod;
 import org.testng.internal.MethodHelper;
@@ -305,7 +306,11 @@ public class FailedReporter implements IReporter {
     Map<Class<?>, Set<ITestNGMethod>> methodsMap = new HashMap<>();
 
     for (ITestNGMethod m : methods) {
-      Object instances = m.getInstance();
+      // Do not create a lazy @Factory instance, or wait for the thread that creates it, only to
+      // read its class. A skip of the time-out can stand for such an instance. See GITHUB-3787.
+      boolean instanceMissing =
+          m instanceof BaseTestMethod && !((BaseTestMethod) m).isInstanceInstantiated();
+      Object instances = instanceMissing ? null : m.getInstance();
       Class<?> clazz = instances == null ? m.getRealClass() : instances.getClass();
       Set<ITestNGMethod> methodList = methodsMap.computeIfAbsent(clazz, k -> new HashSet<>());
       methodList.add(m);

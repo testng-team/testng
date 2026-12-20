@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.testng.IResultMap;
 import org.testng.ISuite;
@@ -22,8 +24,11 @@ import org.testng.internal.reporters.ParameterSnapshots;
  * The data of the HTML report. The constructor reads the passed, failed and skipped test results of
  * the suites once. It leaves out the results that failed within the success percentage.
  *
- * <p>{@link #getMethodsInGroup} uses only the name of the group. So it gives the methods of every
- * suite in that group (GITHUB-3866).
+ * <p>{@link #getMethodsInGroup(ISuite, String)} gives the methods of one suite in a group. The
+ * group panel of a suite reads that overload, so two suites that use the same group name do not
+ * list each other's methods (GITHUB-3866). {@link #getMethodsInGroup(String)} keeps the older
+ * behaviour: it uses only the name of the group, so it gives the union of the methods of every
+ * suite in that group.
  */
 public class Model {
   private final ListMultiMap<ISuite, ITestResult> m_model = Maps.newListMultiMap();
@@ -38,7 +43,9 @@ public class Model {
   // getStatusForSuite reads that as "passed".
   private final Map<String, String> m_statusBySuiteName = new HashMap<>();
   private final SetMultiMap<String, String> m_groupsBySuiteName = Maps.newSetMultiMap();
-  private final SetMultiMap<String, String> m_methodsByGroup = Maps.newSetMultiMap();
+  // Keyed by suite first: two suites may use the same group name for different methods, and
+  // the group panel of a suite must list only that suite's methods.
+  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup = new HashMap<>();
 
   /**
    * Reads the results of the suites.
@@ -129,8 +136,10 @@ public class Model {
     ITestNGMethod method = tr.getMethod();
     String[] groups = method.getGroups();
     m_groupsBySuiteName.putAll(suite.getName(), Arrays.asList(groups));
+    SetMultiMap<String, String> methodsByGroup =
+        m_methodsBySuiteAndGroup.computeIfAbsent(suite, s2 -> Maps.newSetMultiMap());
     for (String group : groups) {
-      m_methodsByGroup.put(group, method.getMethodName());
+      methodsByGroup.put(group, method.getMethodName());
     }
   }
 
@@ -272,15 +281,39 @@ public class Model {
   }
 
   /**
+   * Returns the names of the test methods of a suite in a group. It holds each name once. Two
+   * methods with the same name in different classes give one entry. The group panel of a suite
+   * reads this overload, so it lists only the methods of its own suite.
+   *
+   * @param suite the suite.
+   * @param groupName the name of the group.
+   * @return a new sorted list. For a suite that this model does not hold, an empty list.
+   */
+  public List<String> getMethodsInGroup(ISuite suite, String groupName) {
+    SetMultiMap<String, String> methodsByGroup = m_methodsBySuiteAndGroup.get(suite);
+    if (methodsByGroup == null) {
+      return new ArrayList<>();
+    }
+    List<String> result = new ArrayList<>(methodsByGroup.get(groupName));
+    Collections.sort(result);
+    return result;
+  }
+
+  /**
    * Returns the names of the test methods in a group. It collects them from the results of all
    * suites, and holds each name once. So the list can hold methods of other suites. Two methods
-   * with the same name in different classes give one entry.
+   * with the same name in different classes give one entry. For the methods of one suite, see
+   * {@link #getMethodsInGroup(ISuite, String)}.
    *
    * @param groupName the name of the group.
    * @return a new sorted list.
    */
   public List<String> getMethodsInGroup(String groupName) {
-    List<String> result = new ArrayList<>(m_methodsByGroup.get(groupName));
+    Set<String> methods = new HashSet<>();
+    for (SetMultiMap<String, String> methodsByGroup : m_methodsBySuiteAndGroup.values()) {
+      methods.addAll(methodsByGroup.get(groupName));
+    }
+    List<String> result = new ArrayList<>(methods);
     Collections.sort(result);
     return result;
   }

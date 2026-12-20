@@ -2,8 +2,7 @@ package buildlogic
 
 import buildlogic.VerifyTestExecution.Outcome
 import buildlogic.TestCaseResult
-import buildlogic.parseTestCases
-import buildlogic.readPlatformDependentExpectations
+import buildlogic.readHandKeptExpectations
 import org.testng.annotations.Test
 
 /**
@@ -194,13 +193,13 @@ class VerifyTestExecutionRulesTest {
     @Test(description = "a junction test must pass on Windows and skip elsewhere")
     fun platformDependentStatusMatchesItsOperatingSystem() {
         val expected = Outcome("PASS@Windows|SKIP@!Windows", 1)
-        assert(expected.accepts("PASS", "Windows 11")) { "Windows pass was rejected" }
-        assert(!expected.accepts("SKIP", "Windows 11")) { "Windows skip was accepted" }
-        assert(expected.accepts("SKIP", "Linux")) { "Linux skip was rejected" }
-        assert(!expected.accepts("PASS", "Linux")) { "Linux pass was accepted" }
-        assert(expected.accepts("SKIP", "Mac OS X")) { "macOS skip was rejected" }
-        assert(!expected.accepts("PASS", "Mac OS X")) { "macOS pass was accepted" }
-        assert(!expected.accepts("FAIL", "Windows 11")) { "Windows failure was accepted" }
+        assert(expected.accepts(Outcome("PASS", 1), "Windows 11")) { "Windows pass was rejected" }
+        assert(!expected.accepts(Outcome("SKIP", 1), "Windows 11")) { "Windows skip was accepted" }
+        assert(expected.accepts(Outcome("SKIP", 1), "Linux")) { "Linux skip was rejected" }
+        assert(!expected.accepts(Outcome("PASS", 1), "Linux")) { "Linux pass was accepted" }
+        assert(expected.accepts(Outcome("SKIP", 1), "Mac OS X")) { "macOS skip was rejected" }
+        assert(!expected.accepts(Outcome("PASS", 1), "Mac OS X")) { "macOS pass was accepted" }
+        assert(!expected.accepts(Outcome("FAIL", 1), "Windows 11")) { "Windows failure was accepted" }
     }
 
     @Test(description = "inventory rules compare platform outcomes using the evidence operating system")
@@ -234,42 +233,58 @@ class VerifyTestExecutionRulesTest {
             mapOf(name to previous),
             "Linux",
         )
-        assert(regeneratedOnWindows[name] == Outcome(previous.status, 2)) {
+        assert(regeneratedOnWindows[name] == Outcome("PASS@Windows|SKIP@!Windows", 2)) {
             "Windows regeneration lost the platform expectation: $regeneratedOnWindows"
         }
-        assert(regeneratedElsewhere[name] == Outcome(previous.status, 2)) {
+        assert(regeneratedElsewhere[name] == Outcome("PASS@Windows|SKIP@!Windows", 2)) {
             "non-Windows regeneration lost the platform expectation: $regeneratedElsewhere"
         }
     }
 
-    @Test(description = "regeneration retains platform expectations despite unrelated malformed lines")
-    fun platformExpectationsCanBeReadFromAnInventoryBeingRepaired() {
+    // A refresh reads the inventory as strictly as a verification does. It cannot tell which damaged
+    // line held an outcome that a person wrote, so it refuses every damaged line, and a person
+    // repairs it.
+
+    private fun handKept(vararg lines: String) =
+        readHandKeptExpectations("execution-inventory.txt", lines.toList())
+
+    private fun refusedByARefresh(vararg lines: String): String {
+        try {
+            handKept(*lines)
+        } catch (e: Exception) {
+            return e.message ?: ""
+        }
+        throw AssertionError("expected a refresh to refuse ${lines.toList()}")
+    }
+
+    @Test(description = "regeneration reads the platform expectations of a sound inventory")
+    fun platformExpectationsAreReadForARegeneration() {
         val name = "test.A#junction"
-        val expected = readPlatformDependentExpectations(
-            listOf(
-                "malformed inventory line",
-                "test.B#ordinary\tPASS 1",
-                "$name\tPASS@Windows|SKIP@!Windows 1",
-            )
-        )
+        val expected = handKept("test.B#ordinary\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1")
         assert(expected == mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))) {
             "read unexpected platform expectations: $expected"
         }
     }
 
-    @Test(description = "regeneration coalesces identical platform expectations")
-    fun duplicatePlatformExpectationsCanBeRepaired() {
-        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
-        val expectations = readPlatformDependentExpectations(listOf(line, line))
-        assert(expectations == mapOf("test.A#junction" to Outcome("PASS@Windows|SKIP@!Windows", 1)))
-        assertProblem(
-            Evidence(
-                expected = expectations,
-                ranNow = mapOf("test.A#junction" to Outcome("SKIP", 1)),
-                osName = "Windows",
-            ),
-            "test.A#junction",
+    @Test(description = "regeneration refuses a malformed line, also one that no kept entry is near")
+    fun anUnrelatedMalformedLineStopsARegeneration() {
+        val message = refusedByARefresh(
+            "test.B#ordinary\tPASS 1",
+            "malformed inventory line",
+            "test.A#junction\tPASS@Windows|SKIP@!Windows 1",
         )
+        for (part in listOf(":2", "malformed inventory line", "by hand")) {
+            assert(message.contains(part)) { "expected <$part> in the refusal, got: $message" }
+        }
+    }
+
+    @Test(description = "regeneration refuses a duplicate line, also an identical one")
+    fun aDuplicatePlatformLineStopsARegeneration() {
+        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
+        val message = refusedByARefresh(line, line)
+        assert(message.contains("Duplicate entry for test.A#junction")) {
+            "expected the duplicate to be named, got: $message"
+        }
     }
 
     @Test(description = "regeneration refuses conflicting platform expectations")
@@ -280,7 +295,7 @@ class VerifyTestExecutionRulesTest {
             listOf("$name\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1"),
             listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tSKIP 1"),
         )) {
-            assert(runCatching { readPlatformDependentExpectations(lines) }.isFailure) {
+            assert(runCatching { handKept(*lines.toTypedArray()) }.isFailure) {
                 "conflicting expectations were accepted: $lines"
             }
         }
@@ -290,7 +305,7 @@ class VerifyTestExecutionRulesTest {
     fun malformedPlatformCountCannotEraseTheExpectation() {
         for (count in listOf("0", "no-count", "")) {
             val line = "test.A#junction\tPASS@Windows|SKIP@!Windows $count"
-            assert(runCatching { readPlatformDependentExpectations(listOf(line)) }.isFailure) {
+            assert(runCatching { handKept(line) }.isFailure) {
                 "malformed platform expectation was accepted: $line"
             }
         }
@@ -373,28 +388,233 @@ class VerifyTestExecutionRulesTest {
         )
     }
 
+    // --- mixed outcomes ---------------------------------------------------------------------------
+    //
+    // The statuses of a test used to be folded into one: FAIL if any invocation failed, SKIP if all
+    // of them skipped, PASS otherwise. So PASS 2 SKIP 1 read as PASS 3, and a test that started to
+    // skip one of its invocations still matched its line. Each status now has its own count.
+
+    private fun outcome(vararg counts: Pair<String, Int>) = Outcome(mapOf(*counts))
+
+    @Test(description = "a new skip is reported even when the total stays the same")
+    fun aNewSkipWithTheSameTotalIsReported() {
+        val evidence = Evidence(
+            ranNow = mapOf("test.A#rows" to outcome("PASS" to 2, "SKIP" to 1)),
+            expected = mapOf("test.A#rows" to Outcome("PASS", 3)),
+        )
+        assertProblem(evidence, "test.A#rows: was PASS 3, now PASS 2 SKIP 1")
+        // A refresh refuses this outcome, so the message says how to record it instead.
+        assertProblem(evidence, "Write the line of a mixed test by hand.")
+        val unmixed = problems(evidence.copy(ranNow = mapOf("test.A#rows" to Outcome("SKIP", 3))))
+        assert(unmixed.none { it.contains("by hand") }) {
+            "a change with no mixed outcome got the hint: $unmixed"
+        }
+    }
+
+    @Test(description = "a status that appears, goes or shrinks is a change, whatever the total")
+    fun eachStatusIsComparedOnItsOwn() {
+        val name = "test.A#rows"
+        val mixed = outcome("PASS" to 2, "SKIP" to 1)
+        for ((was, now) in listOf(
+            Outcome("PASS", 3) to outcome("PASS" to 3, "SKIP" to 1),
+            Outcome("PASS", 2) to outcome("PASS" to 1, "FAIL" to 1),
+            Outcome("SKIP", 2) to outcome("PASS" to 1, "SKIP" to 1),
+            mixed to outcome("PASS" to 1, "SKIP" to 2),
+            mixed to Outcome("PASS", 3),
+            mixed to Outcome("SKIP", 3),
+            mixed to Outcome("PASS", 2),
+            mixed to outcome("PASS" to 2, "SKIP" to 1, "FAIL" to 1),
+        )) {
+            assertProblem(
+                Evidence(ranNow = mapOf(name to now), expected = mapOf(name to was)),
+                "$name: was $was, now $now",
+            )
+        }
+    }
+
+    @Test(description = "a matching mixed outcome passes, and so does an extra invocation")
+    fun aRecordedMixedOutcomeIsAccepted() {
+        val name = "test.A#rows"
+        val was = outcome("PASS" to 2, "SKIP" to 1)
+        // An extra invocation is accepted whatever its status, as a new test is. A refresh does
+        // not write it, so the line still needs a person to change it.
+        val extra = listOf(outcome("PASS" to 3, "SKIP" to 1), outcome("PASS" to 2, "SKIP" to 2))
+        for (now in listOf(was) + extra) {
+            assertNoProblem(Evidence(ranNow = mapOf(name to now), expected = mapOf(name to was)))
+        }
+    }
+
+    @Test(description = "a platform expectation rejects a partial skip on any operating system")
+    fun aPlatformExpectationRejectsAMixedResult() {
+        val name = "test.A#junction"
+        val partial = mapOf(name to outcome("PASS" to 1, "SKIP" to 1))
+        // With a count of 1, the run has every invocation the line asks for, and one extra.
+        for (count in listOf(1, 2)) {
+            val expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", count))
+            for (osName in listOf("Windows 11", "Linux", "Mac OS X")) {
+                assertProblem(
+                    Evidence(expected = expected, ranNow = partial, osName = osName),
+                    "$name: was PASS@Windows|SKIP@!Windows $count, now PASS 1 SKIP 1",
+                )
+            }
+        }
+    }
+
+    // --- comparing the results of the forks -----------------------------------------------------
+
+    private fun result(test: String, status: String) =
+        TestCaseResult(test.substringAfter('#'), test.substringBefore('#'), status)
+
+    private fun results(test: String, vararg statuses: String) = statuses.map { result(test, it) }
+
+    @Test(description = "PASS+PASS, PASS+SKIP, SKIP+SKIP and PASS+FAIL give four outcomes")
+    fun twoInvocationsKeepTheirStatusesApart() {
+        val execution = executionOf(
+            mapOf(
+                "1" to results("test.A#passPass", "PASS", "PASS") +
+                    results("test.A#passSkip", "PASS", "SKIP") +
+                    results("test.A#skipSkip", "SKIP", "SKIP") +
+                    results("test.A#passFail", "PASS", "FAIL")
+            )
+        )
+        assert(
+            execution.outcomes ==
+                mapOf(
+                    "test.A#passPass" to Outcome("PASS", 2),
+                    "test.A#passSkip" to outcome("PASS" to 1, "SKIP" to 1),
+                    "test.A#skipSkip" to Outcome("SKIP", 2),
+                    "test.A#passFail" to outcome("PASS" to 1, "FAIL" to 1),
+                )
+        ) { "gave the wrong outcomes: ${execution.outcomes}" }
+        assert(execution.forksDisagree.isEmpty()) {
+            "found a disagreement in one fork: ${execution.forksDisagree}"
+        }
+    }
+
+    @Test(description = "the fork count and the order of the results do not change the outcomes")
+    fun theForkCountAndTheOrderDoNotChangeTheOutcomes() {
+        val ran = results("test.A#rows", "PASS", "SKIP", "PASS") + results("test.B#skipped", "SKIP")
+        val expected = executionOf(mapOf("1" to ran))
+        assert(
+            expected.outcomes == mapOf(
+                "test.A#rows" to outcome("PASS" to 2, "SKIP" to 1),
+                "test.B#skipped" to Outcome("SKIP", 1),
+            )
+        ) { "gave the wrong outcomes: ${expected.outcomes}" }
+        val orders = listOf(ran, ran.reversed(), ran.sortedBy { it.status })
+        for (forks in 2..4) {
+            // Each fork runs the tests in another order, as forks do.
+            val execution = executionOf((1..forks).associate { "$it" to orders[it % orders.size] })
+            assert(execution == expected) {
+                "$forks forks gave $execution, one fork gave $expected"
+            }
+        }
+    }
+
+    @Test(description = "forks that disagree on a test are reported, not merged, in both modes")
+    fun forksThatDisagreeAreReported() {
+        // Two forks. Both pass test.A#once. One passes test.A#rows, and the other skips it.
+        val execution = executionOf(
+            mapOf(
+                "1" to results("test.A#once", "PASS") + results("test.A#rows", "PASS"),
+                "2" to results("test.A#once", "PASS") + results("test.A#rows", "SKIP"),
+            )
+        )
+        assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
+        }
+        val disagreement = "test.A#rows: PASS 1 in fork 1, SKIP 1 in fork 2"
+        val reported = execution.forksDisagree.entries.joinToString { "${it.key}: ${it.value}" }
+        assert(reported == disagreement) { "did not report the disagreement: $reported" }
+        val evidence = Evidence(
+            ranNow = execution.outcomes,
+            forksDisagree = execution.forksDisagree,
+            expected = mapOf(
+                "test.A#once" to Outcome("PASS", 1),
+                "test.A#rows" to Outcome("PASS", 1),
+            ),
+        )
+        // One problem, so the test is not also reported as one that no longer runs.
+        val found = problems(evidence)
+        assert(found.size == 1 && found.single().contains(disagreement)) {
+            "expected the disagreement alone, got:\n${found.joinToString("\n")}"
+        }
+        var written = false
+        val refresh = updateOrFail(evidence.copy(expected = emptyMap(), updatingInventory = true)) {
+            written = true
+        }
+        assert(refresh.any { it.contains(disagreement) }) { "refresh: $refresh" }
+        assert(!written) { "the refresh wrote an outcome that a fork did not have" }
+    }
+
+    @Test(description = "forks with other counts are reported, also when the totals divide evenly")
+    fun forksWithOtherCountsAndEvenTotalsAreReported() {
+        // Two forks, and two tests whose totals are also the totals of two forks that agree.
+        // test.A#count runs 3 times in one fork and once in the other: PASS 4 is also PASS 2 twice.
+        // test.A#rows has PASS 4 SKIP 2 in total, which is also PASS 2 SKIP 1 twice. Only the
+        // fork that ran each invocation tells the two cases apart.
+        val execution = executionOf(
+            mapOf(
+                "1" to results("test.A#once", "PASS") +
+                    results("test.A#count", "PASS", "PASS", "PASS") +
+                    results("test.A#rows", "PASS", "PASS", "PASS"),
+                "2" to results("test.A#once", "PASS") +
+                    results("test.A#count", "PASS") +
+                    results("test.A#rows", "PASS", "SKIP", "SKIP"),
+            )
+        )
+        assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
+        }
+        assert(
+            execution.forksDisagree == mapOf(
+                "test.A#count" to "PASS 3 in fork 1, PASS 1 in fork 2",
+                "test.A#rows" to "PASS 3 in fork 1, PASS 1 SKIP 2 in fork 2",
+            )
+        ) { "did not report the disagreements: ${execution.forksDisagree}" }
+        // The inventory holds the outcomes that the totals divided by two give. A fork had neither.
+        val found = problems(
+            Evidence(
+                ranNow = execution.outcomes,
+                forksDisagree = execution.forksDisagree,
+                expected = mapOf(
+                    "test.A#once" to Outcome("PASS", 1),
+                    "test.A#count" to Outcome("PASS", 2),
+                    "test.A#rows" to outcome("PASS" to 2, "SKIP" to 1),
+                ),
+            )
+        )
+        assert(
+            found.size == 1 &&
+                found.single().contains("test.A#count: PASS 3 in fork 1, PASS 1 in fork 2") &&
+                found.single().contains("test.A#rows: PASS 3 in fork 1, PASS 1 SKIP 2 in fork 2")
+        ) { "expected the two disagreements alone, got:\n${found.joinToString("\n")}" }
+    }
+
+    @Test(description = "a test that one fork does not run is a disagreement")
+    fun aTestThatOneForkDoesNotRunIsReported() {
+        val execution = executionOf(
+            mapOf(
+                "10" to results("test.A#once", "PASS"),
+                "2" to results("test.A#once", "PASS") + results("test.A#rows", "PASS"),
+            )
+        )
+        assert(execution.outcomes == mapOf("test.A#once" to Outcome("PASS", 1))) {
+            "kept an outcome that a fork did not have: ${execution.outcomes}"
+        }
+        // Fork 2 comes before fork 10.
+        val reported = execution.forksDisagree
+        assert(reported == mapOf("test.A#rows" to "PASS 1 in fork 2, nothing in fork 10")) {
+            "did not report the disagreement: $reported"
+        }
+    }
+
     // --- reading the inventory ----------------------------------------------------------------------
     //
     // A line that does not parse used to be dropped in silence. The entry then looked like a test
     // that never existed, so the rule above could not report its loss. That is the one rule the
     // class doc calls "the one that survives a package migration", switched off by a bad merge or
     // by an editor that turned a tab into spaces.
-
-    @Test(description = "self-closing results are parsed separately from following skipped results")
-    fun selfClosingTestResultsKeepTheirOwnStatus() {
-        val parsed = parseTestCases(
-            """<testsuite>
-                |<testcase name="passes" classname="test.A" time="0.1"/>
-                |<testcase name="skips" classname="test.A" time="0.0"><skipped/></testcase>
-                |</testsuite>""".trimMargin()
-        )
-        assert(
-            parsed == listOf(
-                TestCaseResult("passes", "test.A", "PASS"),
-                TestCaseResult("skips", "test.A", "SKIP"),
-            )
-        ) { "parsed the wrong test results: $parsed" }
-    }
 
     private fun refused(vararg lines: String): String {
         try {
@@ -461,6 +681,47 @@ class VerifyTestExecutionRulesTest {
         refused("test.A#one\tPASS|SKIP 1")
     }
 
+    @Test(description = "a mixed line is read, and written back the same way")
+    fun aMixedLineIsRead() {
+        val read = readInventory(
+            "execution-inventory.txt",
+            listOf("test.A#rows\tPASS 2 SKIP 1", "test.B#rows\tPASS 1 SKIP 1 FAIL 1"),
+        )
+        assert(
+            read ==
+                mapOf(
+                    "test.A#rows" to outcome("PASS" to 2, "SKIP" to 1),
+                    "test.B#rows" to outcome("PASS" to 1, "SKIP" to 1, "FAIL" to 1),
+                )
+        ) { "read the wrong thing: $read" }
+        // Built in another order, an outcome is still written in the order PASS, SKIP, FAIL.
+        val reordered = outcome("SKIP" to 1, "PASS" to 2).toString()
+        assert(reordered == "PASS 2 SKIP 1") { "wrote the statuses out of order: $reordered" }
+    }
+
+    @Test(description = "a mixed line has each status once, in the order PASS, SKIP, FAIL")
+    fun aMixedLineInAnotherShapeIsRefused() {
+        for (text in listOf(
+            "SKIP 1 PASS 2",
+            "PASS 1 PASS 2",
+            "PASS 2 SKIP",
+            "PASS 2 SKIP 0",
+            "PASS 2 SKIP many",
+            "PASS@Windows|SKIP@!Windows 1 PASS 1",
+        )) {
+            refused("test.A#rows\t$text")
+        }
+    }
+
+    @Test(description = "the Outcome refuses no status, and a platform status beside another")
+    fun theOutcomeRefusesAnImpossibleSetOfStatuses() {
+        for (counts in listOf(emptyMap(), mapOf("PASS@Windows|SKIP@!Windows" to 1, "PASS" to 1))) {
+            assert(runCatching { Outcome(counts) }.exceptionOrNull() is IllegalArgumentException) {
+                "Outcome accepted $counts"
+            }
+        }
+    }
+
     @Test(description = "a duplicate key is refused, and the message names both lines")
     fun aDuplicateKeyIsRefused() {
         // toMap() kept the last value. A second, lower count for the same test then became the
@@ -494,12 +755,146 @@ class VerifyTestExecutionRulesTest {
         assert(written) { "a clean update did not write the baseline" }
     }
 
+    @Test(description = "a refresh does not write a partial skip that no line explains")
+    fun aRefreshDoesNotWriteANewMixedOutcome() {
+        var written = false
+        val ranNow = mapOf("test.A#rows" to outcome("PASS" to 2, "SKIP" to 1))
+        val problems = updateOrFail(Evidence(ranNow = ranNow, updatingInventory = true)) {
+            written = true
+        }
+        val reported = "test.A#rows: ran PASS 2 SKIP 1, kept by hand: nothing"
+        assert(problems.any { it.contains(reported) }) {
+            "the partial skip was not reported: $problems"
+        }
+        assert(!written) { "the refresh wrote a partial skip that nobody explained" }
+    }
+
+    @Test(description = "a refresh keeps a mixed line that the run matches")
+    fun aRefreshKeepsAMatchingMixedLine() {
+        val name = "test.A#rows"
+        val mixed = outcome("PASS" to 2, "SKIP" to 1)
+        val kept = handKept("test.B#ordinary\tPASS 1", "$name\t$mixed")
+        assert(kept == mapOf(name to mixed)) { "read the wrong kept entries: $kept" }
+        val ranNow = mapOf(name to mixed, "test.B#ordinary" to Outcome("PASS", 1))
+        var written = false
+        val evidence = Evidence(ranNow = ranNow, expected = kept, updatingInventory = true)
+        val problems = updateOrFail(evidence) { written = true }
+        assert(problems.isEmpty()) { "expected no problem, got: $problems" }
+        assert(written) { "the refresh did not write a run that matches its mixed line" }
+        val toWrite = preservePlatformDependentExpectations(ranNow, kept, "Linux")
+        assert(toWrite == ranNow) { "the mixed line changed: $toWrite" }
+    }
+
+    @Test(description = "a refresh does not change or drop a mixed line on its own")
+    fun aRefreshDoesNotChangeAMixedLine() {
+        val name = "test.A#rows"
+        val kept = mapOf(name to outcome("PASS" to 2, "SKIP" to 1))
+        for (ranNow in listOf(
+            mapOf(name to Outcome("PASS", 3)),
+            mapOf(name to outcome("PASS" to 3, "SKIP" to 1)),
+            mapOf(name to outcome("PASS" to 1, "SKIP" to 2)),
+        )) {
+            var written = false
+            val evidence = Evidence(ranNow = ranNow, expected = kept, updatingInventory = true)
+            val problems = updateOrFail(evidence) { written = true }
+            val reported = "$name: ran ${ranNow[name]}, kept by hand: PASS 2 SKIP 1"
+            assert(problems.any { it.contains(reported) }) {
+                "the changed mixed line was not reported for $ranNow: $problems"
+            }
+            assert(!written) { "the refresh replaced the mixed line with $ranNow" }
+        }
+    }
+
+    @Test(description = "a refresh asks to restore a gone mixed test or remove its line")
+    fun aRefreshDoesNotDropTheLineOfAGoneMixedTest() {
+        val name = "test.A#rows"
+        var written = false
+        val problems = updateOrFail(
+            Evidence(
+                expected = mapOf(name to outcome("PASS" to 2, "SKIP" to 1)),
+                updatingInventory = true,
+            )
+        ) { written = true }
+        // One problem, and not the one that asks for an outcome to write by hand.
+        val found = problems.singleOrNull().orEmpty()
+        for (part in listOf("no test result", name, "Restore the tests")) {
+            assert(found.contains(part)) {
+                "expected the missing result alone, got:\n${problems.joinToString("\n")}"
+            }
+        }
+        assert(!written) { "the refresh dropped the line of a gone mixed test" }
+    }
+
+    @Test(description = "a refresh refuses a partial skip of a platform-dependent test")
+    fun aRefreshRefusesAMixedPlatformResult() {
+        val name = "test.A#junction"
+        for (osName in listOf("Windows 11", "Linux")) {
+            var written = false
+            val problems = updateOrFail(
+                Evidence(
+                    ranNow = mapOf(name to outcome("PASS" to 1, "SKIP" to 1)),
+                    expected = mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 2)),
+                    updatingInventory = true,
+                    osName = osName,
+                )
+            ) { written = true }
+            assert(problems.any { it.contains("$name: ran PASS 1 SKIP 1") }) {
+                "not reported on $osName: $problems"
+            }
+            assert(!written) { "the refresh on $osName wrote a partial skip of a platform test" }
+        }
+    }
+
+    @Test(description = "a refresh refuses a damaged or conflicting mixed line rather than drop it")
+    fun aDamagedMixedLineCannotEraseTheExpectation() {
+        val name = "test.A#rows"
+        for (lines in listOf(
+            listOf("$name\tPASS 2 SKIP"),
+            listOf("$name\tSKIP 1 PASS 2"),
+            listOf("$name\tPASS 2 SKIP 0"),
+            listOf("$name PASS 2 SKIP 1"),
+            listOf("$name PASS 2 SKIP"),
+            listOf("${name}PASS 2 SKIP 1"),
+            listOf("${name}PASSSKIP 1"),
+            listOf("$name PASSSKIP 1"),
+            listOf("$name\tPASSSKIP 1"),
+            listOf("$name\tPASS 2,SKIP 1"),
+            listOf("$name\tPASS 2;SKIP 1"),
+            listOf("$name\tPASS2 SKIP1"),
+            listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 3"),
+            listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 1 SKIP 2"),
+        )) {
+            assert(runCatching { handKept(*lines.toTypedArray()) }.isFailure) {
+                "a damaged mixed line was accepted: $lines"
+            }
+        }
+    }
+
+    @Test(description = "a refresh refuses a damaged line with one status too")
+    fun aDamagedLineWithOneStatusStopsARefresh() {
+        for (line in listOf(
+            "test.A#rows\tPASS many",
+            "test.A#rows\tPASS 2,3",
+            "test.A#rows\tPASSED 2",
+            "test.A#rows\tSKIP",
+            "test.B#check_FAIL_path PASS 1",
+            "test.B#check_FAIL_pathPASS 1",
+        )) {
+            val message = refusedByARefresh("test.C#sound\tPASS 1", line)
+            for (part in listOf(":2", line, "by hand")) {
+                assert(message.contains(part)) { "expected <$part> in the refusal, got: $message" }
+            }
+        }
+        // A status word in the name of a sound line is not an outcome.
+        val kept = handKept("test.B#check_FAIL_path\tPASS 1")
+        assert(kept.isEmpty()) { "read a kept entry from a name: $kept" }
+    }
+
     // --- what counts as a count ---------------------------------------------------------------------
     //
-    // A generated count is always one or more. Each key is created with its first status, and the
-    // fork count is the greatest common divisor of every raw size, which divides each of them. So
-    // zero or less can only arrive by damage, and it is damage that switches a rule off: a baseline
-    // of 0 makes "now.invocations < was.invocations" false for every real count.
+    // A generated count is always one or more, because each status is counted from its first
+    // invocation. So zero or less can only arrive by damage, and it is damage that switches a rule
+    // off: a baseline of 0 makes "fewer than recorded" false for every real count.
 
     @Test(description = "a count of zero is refused, because it hides every later count")
     fun aZeroCountIsRefused() {
@@ -553,6 +948,34 @@ class VerifyTestExecutionRulesTest {
                 byFactory = setOf("org.testng.factory.samples.FactoryTest2"),
             )
         )
+    }
+
+    @Test(description = "a skipped data-provider row is caught from the fork records to the rules")
+    fun aSkippedRowIsCaughtFromTheForkRecords() {
+        // The same record in two forks.
+        val record = listOf(
+            "test.A#once\tPASS",
+            "test.A#rows\tPASS",
+            "test.A#rows\tSKIP",
+            "test.A#rows\tPASS",
+        )
+        val execution = executionOf(
+            mapOf(
+                "1" to readForkRecord("fork-1.txt", record),
+                "2" to readForkRecord("fork-2.txt", record.reversed()),
+            )
+        )
+        fun evidence(vararg inventory: String) = Evidence(
+            executed = execution.classes,
+            ranNow = execution.outcomes,
+            forksDisagree = execution.forksDisagree,
+            expected = readInventory("execution-inventory.txt", inventory.toList()),
+        )
+        assertProblem(
+            evidence("test.A#once\tPASS 1", "test.A#rows\tPASS 3"),
+            "test.A#rows: was PASS 3, now PASS 2 SKIP 1",
+        )
+        assertNoProblem(evidence("test.A#once\tPASS 1", "test.A#rows\tPASS 2 SKIP 1"))
     }
 
     @Test(description = "every problem is reported, not just the first")
