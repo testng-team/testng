@@ -45,6 +45,7 @@ import org.testng.annotations.IParametersAnnotation;
 import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.Test;
 import org.testng.internal.annotations.AnnotationHelper;
+import org.testng.internal.annotations.DataProviderAnnotation;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.IDataProvidable;
 import org.testng.internal.collections.ArrayIterator;
@@ -1093,7 +1094,22 @@ public class Parameters {
           ((DataProviderMethodRemovable) dataProviderMethod).setMethod(null);
           ((DataProviderMethodRemovable) dataProviderMethod).setInstance(null);
           if (testMethod instanceof TestNGMethod) {
-            ((TestNGMethod) testMethod).setDataProviderMethod(null);
+            // Keep the values of the @DataProvider annotation, without the method, the instance
+            // or the retry class, so that the dynamic class can still be unloaded. A retry reads
+            // cacheDataForTestRetries from the data provider of the test method: with no data
+            // provider at all it would cache the row, also when the annotation says not to. The
+            // name and propagateFailureAsTestFailure are read after the run in the same way. A
+            // retry that asks the data provider again finds it afresh, retry class included.
+            DataProviderAnnotation snapshot = new DataProviderAnnotation();
+            snapshot.setName(dataProviderMethod.getName());
+            snapshot.setParallel(dataProviderMethod.isParallel());
+            snapshot.setIndices(new ArrayList<>(dataProviderMethod.getIndices()));
+            if (dataProviderMethod.propagateFailureAsTestFailure()) {
+              snapshot.propagateFailureAsTestFailure();
+            }
+            snapshot.cacheDataForTestRetries(dataProviderMethod.cacheDataForTestRetries());
+            ((TestNGMethod) testMethod)
+                .setDataProviderMethod(new DataProviderMethod(null, null, snapshot));
           }
         }
 
