@@ -2,9 +2,7 @@ package org.testng.reporters;
 
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.testng.IConfigurationListener;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
@@ -23,8 +21,9 @@ import org.testng.internal.reporters.ParameterSnapshots;
  * on and {@code TestNG.setVerbose}, or the {@code -verbose} option, gives a level of 5 or more. The
  * {@code verbose} attribute of {@code <suite>} does not add it.
  *
- * <p>The messages call the {@code <test>} a suite. For example, {@code RUNNING: Suite: "T"} names
- * the {@code <test>} T, not its suite (GITHUB-3865).
+ * <p>The RUNNING message names the suite and the {@code <test>}. A message about a method quotes
+ * the {@code <test>} of its own result, and a suite configuration method quotes the suite
+ * (GITHUB-3865).
  *
  * @since 6.4
  */
@@ -32,13 +31,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
 
   /** A prefix that a caller can pass to the constructor. TestNG passes {@code "[TestNG] "}. */
   public static final String LISTENER_PREFIX = "[VerboseTestNG] ";
-
-  /**
-   * The name of the {@code <test>} that started last. {@link #onStart} sets it, and {@link
-   * #onFinish} clears it. TestNG uses one instance for all the tests of a run. So when tests run in
-   * parallel, the name can be that of another test, or null (GITHUB-3865).
-   */
-  private @Nullable String suiteName;
 
   private final String prefix;
 
@@ -105,17 +97,18 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * Prints the name of the {@code <test>} and its number of test methods. This listener prints the
-   * values of each invocation, so it always asks for the snapshots of the suite. {@link
-   * TextReporter} asks only at verbose level 2 or more.
+   * Prints the names of the suite and the {@code <test>}, and its number of test methods. This
+   * listener prints the values of each invocation, so it always asks for the snapshots of the
+   * suite. {@link TextReporter} asks only at verbose level 2 or more.
    */
   @Override
   public void onStart(ITestContext ctx) {
-    suiteName = ctx.getName();
     ParameterSnapshots.requestCaptureFor(ctx.getSuite());
     log(
         "RUNNING: Suite: \""
-            + suiteName
+            + ctx.getSuite().getName()
+            + "\" Test: \""
+            + ctx.getName()
             + "\" containing \""
             + ctx.getAllTestMethods().length
             + "\" Tests (config: "
@@ -126,7 +119,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   @Override
   public void onFinish(ITestContext context) {
     logResults(context);
-    suiteName = null;
   }
 
   private ITestNGMethod[] resultsToMethods(Collection<ITestResult> results) {
@@ -143,7 +135,7 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     //
     ITestNGMethod[] ft = resultsToMethods(context.getFailedTests().getAllResults());
     StringBuilder sb = new StringBuilder("\n===============================================\n");
-    sb.append("    ").append(suiteName).append("\n");
+    sb.append("    ").append(context.getName()).append("\n");
     sb.append("    Tests run: ").append(context.getAllTestMethods().length);
     sb.append(", Failures: ").append(ft.length);
     sb.append(", Skips: ")
@@ -201,7 +193,7 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     }
     ITestNGMethod tm = itr.getMethod();
     int identLevel = sb.length();
-    sb.append(getMethodDeclaration(tm));
+    sb.append(getMethodDeclaration(itr));
     ParameterSnapshot params = ParameterSnapshots.reportedParametersOf(itr);
     if (null != params) {
       // When the number of values differs from the number of parameters, print the two counts
@@ -270,20 +262,44 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
+   * The name a message quotes for a result. It comes from the result itself, not from the context
+   * that started last: TestNG uses one instance of this listener for all the tests of a run, so a
+   * shared field names the wrong {@code <test>} when tests run in parallel, and no {@code <test>}
+   * at all for the configuration methods of a suite, which run before the first {@code <test>}
+   * starts and after the last one finishes. Those methods belong to the suite, so they quote its
+   * name.
+   *
+   * @param result the result to describe.
+   * @return the name of the suite for a suite configuration method, the name of the {@code <test>}
+   *     for every other method, and {@code "UNKNOWN"} when the result has no context.
+   */
+  private String nameOf(ITestResult result) {
+    ITestContext context = result.getTestContext();
+    if (context == null) {
+      return "UNKNOWN";
+    }
+    ITestNGMethod method = result.getMethod();
+    if (method.isBeforeSuiteConfiguration() || method.isAfterSuiteConfiguration()) {
+      return context.getSuite().getName();
+    }
+    return context.getName();
+  }
+
+  /**
    * Describes a method for a message.
    *
-   * @param method the method to describe.
-   * @return the value of {@code suiteName} in quotes, or {@code "UNKNOWN"} when it is null. Then
-   *     the annotation of a configuration method, the qualified name of the method and its
-   *     parameter types. For example: {@code "T" - @BeforeClass
-   *     test.CheckCount.setUp(java.lang.String)}.
+   * @param result the result to describe.
+   * @return the name that {@link #nameOf} gives, in quotes. Then the annotation of a configuration
+   *     method, the qualified name of the method and its parameter types. For example: {@code "T"
+   *     - @BeforeClass test.CheckCount.setUp(java.lang.String)}.
    */
-  private String getMethodDeclaration(ITestNGMethod method) {
+  private String getMethodDeclaration(ITestResult result) {
+    ITestNGMethod method = result.getMethod();
 
     // Utils.detailedMethodName does similar work. This method could use it instead.
     StringBuilder buf = new StringBuilder();
     buf.append("\"");
-    buf.append(Optional.ofNullable(suiteName).orElse("UNKNOWN"));
+    buf.append(nameOf(result));
     buf.append("\"");
     buf.append(" - ");
     String tempName = Utils.annotationFormFor(method);
@@ -298,6 +314,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
 
   @Override
   public String toString() {
-    return "VerboseReporter{" + "suiteName=" + suiteName + '}';
+    return "VerboseReporter{" + "prefix=" + prefix + '}';
   }
 }

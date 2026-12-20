@@ -2,7 +2,15 @@ package org.testng.reporters;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.testng.ITestListener;
+import org.testng.ITestResult;
 import org.testng.TestNG;
+import org.testng.annotations.AfterSuite;
+import org.testng.annotations.BeforeSuite;
 import org.testng.annotations.Test;
 import org.testng.reporters.snapshot.ConfigurationParameterSample;
 import org.testng.reporters.snapshot.NonCloneableParameterSample;
@@ -12,6 +20,7 @@ import org.testng.reporters.snapshot.RenderingCountSample;
 import org.testng.reporters.snapshot.RenderingSample;
 import org.testng.reporters.snapshot.SkippedDataDrivenSample;
 import org.testng.reporters.snapshot.WrongArgumentCountSample;
+import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 import test.reports.GitHub447Sample;
 
@@ -120,6 +129,102 @@ public class VerboseReporterTest extends SimpleBaseTest {
     // Three printed mentions of the value: this reporter's two lines, and TextReporter's one.
     assertThat(content).contains("(value(s): counted) finished in").contains("report(counted)");
     assertThat(RenderingCountSample.renderings() - renderedBefore).isEqualTo(1);
+  }
+
+  @Test(
+      description =
+          "GITHUB-3865: the RUNNING line names the suite and the test, and a suite configuration"
+              + " method quotes the suite, not UNKNOWN")
+  public void suiteConfigurationMethodsNameTheSuite() {
+    XmlSuite suite = createXmlSuite("MySuite", "MyTest", SuiteConfigurationSample.class);
+
+    assertThat(report(create(suite)))
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"MyTest\"")
+        .contains("\"MySuite\" - @BeforeSuite ")
+        .contains("SuiteConfigurationSample.beforeSuite()")
+        .contains("\"MySuite\" - @AfterSuite ")
+        .contains("SuiteConfigurationSample.afterSuite()")
+        .contains("PASSED: \"MyTest\" - ")
+        .contains("SuiteConfigurationSample.test()")
+        .doesNotContain("UNKNOWN");
+  }
+
+  @Test(
+      description =
+          "GITHUB-3865: with parallel tests, a method quotes its own test, also after the other"
+              + " test has finished")
+  public void parallelTestsNameTheirOwnTest() {
+    quickTestFinished = new CountDownLatch(1);
+    XmlSuite suite = createXmlSuite("MySuite");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    // QuickTest first: when the two tests overlap, SlowSample waits for QuickSample; when a
+    // runner schedules them one after the other, QuickSample has already counted the latch down
+    // before SlowSample starts, so the wait cannot deadlock either way.
+    createXmlTest(suite, "QuickTest", QuickSample.class);
+    createXmlTest(suite, "SlowTest", SlowSample.class);
+    List<String> failures = new CopyOnWriteArrayList<>();
+    TestNG testng = create(suite);
+    testng.addListener(
+        new ITestListener() {
+          @Override
+          public void onTestFailure(ITestResult result) {
+            failures.add(result.getName());
+          }
+        });
+
+    String output = report(testng);
+
+    // The nested run itself must succeed: a latch timeout fails the sample instead of letting
+    // it continue without the interleaving this test reproduces.
+    assertThat(failures).isEmpty();
+    assertThat(output)
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"SlowTest\"")
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"QuickTest\"")
+        // Name and method together on the same line, including the slow completion, which is
+        // reported only after the quick test's context has finished.
+        .contains(
+            "INVOKING: \"SlowTest\" - org.testng.reporters.VerboseReporterTest$SlowSample.slow()")
+        .contains(
+            "PASSED: \"SlowTest\" - org.testng.reporters.VerboseReporterTest$SlowSample.slow()")
+        .contains(
+            "PASSED: \"QuickTest\" - org.testng.reporters.VerboseReporterTest$QuickSample.quick()")
+        .doesNotContain("UNKNOWN")
+        .doesNotContain("FAILED");
+  }
+
+  private static CountDownLatch quickTestFinished = new CountDownLatch(1);
+
+  public static class SuiteConfigurationSample {
+
+    @BeforeSuite
+    public void beforeSuite() {}
+
+    @AfterSuite
+    public void afterSuite() {}
+
+    @Test
+    public void test() {}
+  }
+
+  public static class SlowSample {
+
+    @Test
+    public void slow() throws InterruptedException {
+      // Return only after the other test has run, which is when a shared name field would
+      // have been overwritten or cleared.
+      if (!quickTestFinished.await(10, TimeUnit.SECONDS)) {
+        throw new AssertionError("QuickTest did not finish while SlowTest was running");
+      }
+    }
+  }
+
+  public static class QuickSample {
+
+    @Test
+    public void quick() {
+      quickTestFinished.countDown();
+    }
   }
 
   /** Runs the class under a {@link VerboseReporter}, and returns what it said. */
