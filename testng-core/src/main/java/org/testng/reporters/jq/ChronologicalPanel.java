@@ -8,8 +8,17 @@ import org.testng.ITestResult;
 import org.testng.internal.Utils;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The panel that lists the methods that ran in each suite, in the order that they started. It
+ * starts a new block each time the test class changes, so a class can appear more than once.
+ */
 public class ChronologicalPanel extends BaseMultiSuitePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public ChronologicalPanel(Model model) {
     super(model);
   }
@@ -55,8 +64,8 @@ public class ChronologicalPanel extends BaseMultiSuitePanel {
         xsb.pop("img");
       }
 
-      // No need to check for skipped methods since by definition, they were never
-      // invoked.
+      // Only a failed method gets an image. A skipped method can also appear here, for example
+      // one that threw SkipException. It gets no image.
 
       xsb.addRequired(S, methodName, C, "method-name");
       if (start == 0) {
@@ -65,8 +74,8 @@ public class ChronologicalPanel extends BaseMultiSuitePanel {
       xsb.addRequired(S, tr.getStartMillis() - start + " ms", C, "method-start");
       xsb.pop(D);
     }
-    // The block the last class opened has no transition left to close it, and nothing downstream
-    // closes what is still on this buffer's tag stack -- neither toXML() nor addBuffer() does.
+    // Close the block of the last class. The loop closes a block only when the class changes.
+    // Neither toXML() nor addBuffer() closes a tag that is still open.
     if (!"".equals(currentClass)) {
       xsb.pop(D);
     }

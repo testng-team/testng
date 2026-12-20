@@ -6,9 +6,17 @@ import org.testng.ITestResult;
 import org.testng.Reporter;
 import org.testng.reporters.XMLStringBuffer;
 
-/** Display the reporter output for each test result. */
+/**
+ * The panel that shows the {@link Reporter#log} output of the test results of each suite. It shows
+ * only the results that have output. {@link Model#getAllTestResults(ISuite)} gives the results.
+ */
 public class ReporterPanel extends BaseMultiSuitePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public ReporterPanel(Model model) {
     super(model);
   }

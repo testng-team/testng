@@ -11,10 +11,21 @@ import org.testng.ITestContext;
 import org.testng.ITestResult;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The navigator of the HTML report. For each suite with at least one entry in {@link
+ * ISuite#getResults()}, it shows links to the panels of the suite, the counts of the results, and
+ * the lists of failed, skipped, retried and passed methods.
+ */
 public class NavigatorPanel extends BasePanel {
 
   private List<INavigatorPanel> m_panels;
 
+  /**
+   * Creates the navigator.
+   *
+   * @param model the data of the report.
+   * @param panels the panels to link to.
+   */
   public NavigatorPanel(Model model, List<INavigatorPanel> panels) {
     super(model);
     m_panels = panels;
@@ -50,11 +61,10 @@ public class NavigatorPanel extends BasePanel {
         passed += context.getPassedTests().size();
       }
 
-      // Suite name in big font
+      // The suite name, in a large font
       header.push(D, C, "suite");
       header.push(D, C, "rounded-window");
-      // Extra div so the highlighting logic will only highlight this line and not
-      // the entire container
+      // This extra div makes the highlight cover only this line, not the whole container
       header.push(D, C, "suite-header light-rounded-window-top");
       header.push("a", "href", "#", "panel-name", suiteName, C, "navigator-link");
       header.addOptional(
@@ -73,12 +83,12 @@ public class NavigatorPanel extends BasePanel {
       header.pop("ul");
 
       header.pop(D); // suite-section-content
-      header.pop(D); // suite-header
-      header.pop(D); // suite
-
       header.pop(D); // result-section
-
       header.pop(D); // navigator-suite-content
+
+      header.pop(D); // rounded-window
+
+      header.pop(D); // suite
 
       main.addBuffer(header);
     }
@@ -96,7 +106,7 @@ public class NavigatorPanel extends BasePanel {
     header.addRequired(S, "Results");
     header.pop(D);
 
-    // Method stats
+    // The counts. The total counts the failed, skipped and passed test results.
     int total = failed + skipped + passed;
     String stats =
         String.format(
@@ -228,10 +238,10 @@ public class NavigatorPanel extends BasePanel {
 
     xsb.push("li");
 
-    // The methods themselves
+    // The title of the list
     xsb.addRequired(S, name, C, "method-list-title " + type);
 
-    // The mark up to show the (hide)/(show) links
+    // The (hide) and (show) links
     xsb.push(S, C, "show-or-hide-methods " + type);
     xsb.addRequired(
         "a",
