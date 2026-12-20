@@ -143,9 +143,9 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * Log meaningful message for passed in arguments. Message itself is of form: $status: "$name"
-   * - $methodDeclaration ($actualArguments) finished in $x ms ($run of $totalRuns), where the name
-   * is the suite for a suite configuration method and the {@code <test>} for every other method.
+   * Log meaningful message for passed in arguments. Message itself is of form: $status: "$name" -
+   * $methodDeclaration ($actualArguments) finished in $x ms ($run of $totalRuns), where the name is
+   * the suite for a suite configuration method and the {@code <test>} for every other method.
    *
    * @param st status of passed in itr
    * @param itr test result to be described
