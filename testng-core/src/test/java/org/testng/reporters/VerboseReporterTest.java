@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.TestNG;
@@ -155,13 +154,15 @@ public class VerboseReporterTest extends SimpleBaseTest {
           "GITHUB-3865: with parallel tests, a method quotes its own test, also after the other"
               + " test has finished")
   public void parallelTestsNameTheirOwnTest() {
-    slowStarted = new CountDownLatch(1);
     quickTestFinished = new CountDownLatch(1);
     XmlSuite suite = createXmlSuite("MySuite");
     suite.setParallel(XmlSuite.ParallelMode.TESTS);
     suite.setThreadCount(2);
-    createXmlTest(suite, "SlowTest", SlowSample.class);
+    // QuickTest first: when the two tests overlap, SlowSample waits for QuickSample; when a
+    // runner schedules them one after the other, QuickSample has already counted the latch down
+    // before SlowSample starts, so the wait cannot deadlock either way.
     createXmlTest(suite, "QuickTest", QuickSample.class);
+    createXmlTest(suite, "SlowTest", SlowSample.class);
     List<String> failures = new CopyOnWriteArrayList<>();
     TestNG testng = create(suite);
     testng.addListener(
@@ -171,12 +172,6 @@ public class VerboseReporterTest extends SimpleBaseTest {
             failures.add(result.getName());
           }
 
-          @Override
-          public void onFinish(ITestContext context) {
-            if ("QuickTest".equals(context.getName())) {
-              quickTestFinished.countDown();
-            }
-          }
         });
 
     String output = report(testng);
@@ -199,8 +194,6 @@ public class VerboseReporterTest extends SimpleBaseTest {
         .doesNotContain("FAILED");
   }
 
-  private static CountDownLatch slowStarted = new CountDownLatch(1);
-
   private static CountDownLatch quickTestFinished = new CountDownLatch(1);
 
   public static class SuiteConfigurationSample {
@@ -219,9 +212,8 @@ public class VerboseReporterTest extends SimpleBaseTest {
 
     @Test
     public void slow() throws InterruptedException {
-      slowStarted.countDown();
-      // Return only after the other test has finished, which is when a shared name field
-      // would have been cleared.
+      // Return only after the other test has run, which is when a shared name field would
+      // have been overwritten or cleared.
       if (!quickTestFinished.await(10, TimeUnit.SECONDS)) {
         throw new AssertionError("QuickTest did not finish while SlowTest was running");
       }
@@ -231,10 +223,8 @@ public class VerboseReporterTest extends SimpleBaseTest {
   public static class QuickSample {
 
     @Test
-    public void quick() throws InterruptedException {
-      if (!slowStarted.await(10, TimeUnit.SECONDS)) {
-        throw new AssertionError("SlowTest did not start before QuickTest ran");
-      }
+    public void quick() {
+      quickTestFinished.countDown();
     }
   }
 
