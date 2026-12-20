@@ -23,7 +23,9 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -182,10 +184,8 @@ public class TestRunner
   private final Set<ITestResult> replacedConfigurationResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   private volatile boolean resultsFrozen;
-  // The threads that run a worker of the graph, and those of them whose method ignored the end of
-  // its time-out. Guarded by resultLock.
-  private final Set<Thread> busyWorkerThreads = Collections.newSetFromMap(new IdentityHashMap<>());
-  private final Set<Thread> overdueThreads = Collections.newSetFromMap(new IdentityHashMap<>());
+  // When an invocation or a configuration method last started or ended, from System.nanoTime().
+  private volatile long lastProgressNanos = System.nanoTime();
   private volatile boolean hasInterceptedMethods;
   private volatile ITestNGMethod[] interceptedTestMethods = new ITestNGMethod[0];
 
@@ -1380,6 +1380,7 @@ public class TestRunner
    */
   void addTimeoutResultsForUnfinishedInvocations(long timeOut) {
     finalizeUnfinishedInvocations(
+        () -> true,
         (method, running) ->
             running
                 ? newUnfinishedResult(
@@ -1395,82 +1396,62 @@ public class TestRunner
                             + " of the suite ran out")));
   }
 
+  /** Records that the graph of this {@code <test>} starts, as the first sign of progress. */
+  void markProgress() {
+    lastProgressNanos = System.nanoTime();
+  }
+
   /**
-   * Records that the current thread starts to run a worker of the graph of this {@code <test>}.
-   * Call {@link #markWorkerEnded()} when it ends.
+   * Returns the longest time-out of the test methods of this {@code <test>}, or 0 when a test
+   * method has no time-out. A method that ends in time starts or ends something within this time.
    */
-  public void markWorkerStarted() {
-    synchronized (resultLock) {
-      busyWorkerThreads.add(Thread.currentThread());
+  long stallLimitMillis() {
+    long limit = 0;
+    for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
+      long timeOut = MethodHelper.calculateTimeOut(method);
+      if (timeOut <= 0) {
+        return 0;
+      }
+      limit = Math.max(limit, timeOut);
     }
-  }
-
-  /** Records that the worker on the current thread ended. */
-  public void markWorkerEnded() {
-    synchronized (resultLock) {
-      busyWorkerThreads.remove(Thread.currentThread());
-    }
+    return limit;
   }
 
   /**
-   * Records that a method on {@code thread} still runs some time after the end of its time-out,
-   * because it ignored the interruption. Call {@link #clearOverdue(Thread)} when it returns.
+   * Gives a result to each invocation with no result, and fails the run, when no invocation and no
+   * configuration method started or ended for {@code limitMillis}. A running method or
+   * configuration method fails with a {@link ThreadTimeoutException} of its own time-out. A method
+   * that did not start is skipped.
    *
-   * @param thread the thread that runs the method.
+   * @param limitMillis how long the {@code <test>} can go without progress.
+   * @return {@code true} when this call gave the results.
    */
-  public void markOverdue(Thread thread) {
-    synchronized (resultLock) {
-      overdueThreads.add(thread);
-    }
-  }
-
-  /**
-   * Records that the overdue method on {@code thread} returned.
-   *
-   * @param thread the thread that ran the method.
-   */
-  public void clearOverdue(Thread thread) {
-    synchronized (resultLock) {
-      overdueThreads.remove(thread);
-    }
-  }
-
-  /**
-   * Tells if every busy worker of the graph runs a method that ignored the end of its time-out. No
-   * worker can then make progress, so a longer wait for the graph would only wait for user code.
-   */
-  boolean everyBusyWorkerIsOverdue() {
-    synchronized (resultLock) {
-      return !busyWorkerThreads.isEmpty() && overdueThreads.containsAll(busyWorkerThreads);
-    }
-  }
-
-  /**
-   * Gives a result to each invocation with no result, when every worker of the graph runs a method
-   * that ignored the end of its time-out, and fails the run. A running method or configuration
-   * method fails with a {@link ThreadTimeoutException} of its own time-out. A method that did not
-   * start is skipped.
-   */
-  void addTimeoutResultsForOverdueWorkers() {
-    if (getExitCodeListener() instanceof ExitCodeListener) {
+  boolean addTimeoutResultsIfStalled(long limitMillis) {
+    long limitNanos = TimeUnit.MILLISECONDS.toNanos(limitMillis);
+    boolean stalled =
+        finalizeUnfinishedInvocations(
+            () -> System.nanoTime() - lastProgressNanos > limitNanos,
+            (method, running) ->
+                running
+                    ? newUnfinishedResult(
+                        method,
+                        ITestResult.FAILURE,
+                        new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
+                    : newUnfinishedResult(
+                        method,
+                        ITestResult.SKIP,
+                        new ThreadTimeoutException(
+                            "Method "
+                                + method.getQualifiedName()
+                                + "() did not start: the <test> "
+                                + getName()
+                                + " made no progress for "
+                                + limitMillis
+                                + " ms")));
+    if (stalled && getExitCodeListener() instanceof ExitCodeListener) {
       ((ExitCodeListener) getExitCodeListener()).recordAbnormalStop();
     }
-    finalizeUnfinishedInvocations(
-        (method, running) ->
-            running
-                ? newUnfinishedResult(
-                    method,
-                    ITestResult.FAILURE,
-                    new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
-                : newUnfinishedResult(
-                    method,
-                    ITestResult.SKIP,
-                    new ThreadTimeoutException(
-                        "Method "
-                            + method.getQualifiedName()
-                            + "() did not start: a method of the <test> "
-                            + getName()
-                            + " ignored the interruption at the end of its time-out")));
+    return stalled;
   }
 
   /**
@@ -1479,7 +1460,7 @@ public class TestRunner
    */
   void addSkipsForUnfinishedInvocations(Throwable cause) {
     finalizeUnfinishedInvocations(
-        (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
+        () -> true, (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
   }
 
   /**
@@ -1488,16 +1469,20 @@ public class TestRunner
    *
    * <p>A listener that throws does not stop the other results. This method throws the first
    * exception after the last result.
+   *
+   * @param due checked under the lock that guards the results: when it is {@code false}, this
+   *     method does nothing.
+   * @return {@code true} when this call froze the results.
    */
   // A configuration result is removed by identity: two results of one method can be equal.
   @SuppressWarnings("ReferenceEquality")
-  private void finalizeUnfinishedInvocations(
-      BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
+  private boolean finalizeUnfinishedInvocations(
+      BooleanSupplier due, BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
     List<ITestResult> createdConfigurations = new ArrayList<>();
     synchronized (resultLock) {
-      if (resultsFrozen) {
-        return;
+      if (resultsFrozen || !due.getAsBoolean()) {
+        return false;
       }
       for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
@@ -1555,6 +1540,7 @@ public class TestRunner
     if (listenerFailure != null) {
       throw listenerFailure;
     }
+    return true;
   }
 
   /** Returns {@code first}, with {@code next} as a suppressed exception, or {@code next}. */
@@ -1592,6 +1578,7 @@ public class TestRunner
   @SuppressWarnings("ReferenceEquality")
   public boolean admitConfigurationResult(ITestResult tr) {
     synchronized (resultLock) {
+      lastProgressNanos = System.nanoTime();
       if (replacedConfigurationResults.contains(tr)) {
         return false;
       }
@@ -1623,6 +1610,7 @@ public class TestRunner
       if (resultsFrozen) {
         return;
       }
+      lastProgressNanos = System.nanoTime();
       Integer n = inFlightInvocations.get(method);
       inFlightInvocations.put(method, n == null ? 1 : n + 1);
     }
@@ -1636,6 +1624,7 @@ public class TestRunner
    */
   public void markInvocationFinished(ITestNGMethod method) {
     synchronized (resultLock) {
+      lastProgressNanos = System.nanoTime();
       Integer n = inFlightInvocations.get(method);
       if (n == null) {
         return;
@@ -2104,6 +2093,7 @@ public class TestRunner
   private class ConfigurationListener implements IConfigurationListener {
     @Override
     public void beforeConfiguration(ITestResult tr) {
+      lastProgressNanos = System.nanoTime();
       m_configsToBeInvoked.addResult(tr);
     }
 

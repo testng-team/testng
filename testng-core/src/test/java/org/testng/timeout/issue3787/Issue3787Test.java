@@ -12,7 +12,9 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
+import org.testng.timeout.samples.issue3787.LongMethodSample;
 import org.testng.timeout.samples.issue3787.ShortMethodsSample;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.xml.XmlSuite;
@@ -89,6 +91,7 @@ public class Issue3787Test extends SimpleBaseTest {
     TestListenerAdapter tla = new TestListenerAdapter();
     XmlSuite suite = suite(mode, 1, ShortMethodsSample.class);
     suite.setTimeOut("0");
+    createXmlTest(suite, "long", LongMethodSample.class);
     TestNG testng = create(suite);
     testng.addListener((ITestNGListener) tla);
 
@@ -96,7 +99,7 @@ public class Issue3787Test extends SimpleBaseTest {
 
     assertThat(tla.getPassedTests())
         .extracting(ITestResult::getName)
-        .containsExactlyInAnyOrder("a", "b", "c");
+        .containsExactlyInAnyOrder("a", "b", "c", "slow");
     assertThat(testng.getStatus()).isZero();
   }
 
@@ -132,6 +135,57 @@ public class Issue3787Test extends SimpleBaseTest {
         .extracting(ITestResult::getName)
         .containsExactlyInAnyOrder("quick", "later");
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
+  /**
+   * A configuration method has no time-out of its own, so nothing marks it as late. The run still
+   * stops waiting once nothing starts or ends for longer than the time-out.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aHeldConfigurationMethodDoesNotHoldTheRun() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, HeldBeforeMethodSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    long start = System.nanoTime();
+    testng.run();
+    long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+    assertThat(tla.getConfigurationFailures())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("setUp");
+              assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+            });
+    assertThat(tla.getSkippedTests()).extracting(ITestResult::getName).containsExactly("test");
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED | ExitCode.SKIPPED);
+    assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
+    assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
+  }
+
+  /**
+   * The held method of the first {@code <test>} keeps the only thread of the shared pool. The
+   * second {@code <test>} cannot start its methods, and the run does not wait for them.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aSharedPoolThatAHeldMethodKeepsDoesNotHoldTheNextTest() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = suite(XmlSuite.ParallelMode.METHODS, 1, HeldSample.class);
+    suite.shouldUseGlobalThreadPool(true);
+    createXmlTest(suite, "next", ShortMethodsSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    long start = System.nanoTime();
+    testng.run();
+    long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
+    assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
   }
 
   private static XmlSuite suite(XmlSuite.ParallelMode mode, int threadCount, Class<?> sample) {

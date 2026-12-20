@@ -37,8 +37,14 @@ class TestTaskExecutor {
 
   private static final Logger LOGGER = Logger.getLogger(TestTaskExecutor.class);
 
-  /** How often the wait for the graph checks for workers that all ignored their time-out. */
-  private static final long OVERDUE_CHECK_MILLIS = 100;
+  /** How often the wait for the graph checks for progress. */
+  private static final long PROGRESS_CHECK_MILLIS = 100;
+
+  /**
+   * How long the wait for the graph adds to the longest time-out before it stops for lack of
+   * progress. A method that ends at its time-out has this time to report its result.
+   */
+  private static final long STALL_GRACE_MILLIS = 250;
 
   /**
    * Creates an executor. Call {@link #execute()} to start it.
@@ -106,6 +112,9 @@ class TestTaskExecutor {
     // Do not shut down the shared global pool (reUse) when the graph of this <test> finishes. The
     // graphs of other <test> tags can still use it. See GITHUB-3242.
     orchestrator = new GraphOrchestrator<>(service, factory, graph, comparator, !reUse);
+    if (factory instanceof TestRunner) {
+      ((TestRunner) factory).markProgress();
+    }
     orchestrator.run();
   }
 
@@ -118,34 +127,42 @@ class TestTaskExecutor {
    * ThreadTimeoutException}. A second deadline on the whole {@code <test>} ran out at the same time
    * and dropped that result. See GITHUB-3787.
    *
-   * <p>The wait stops early when every busy worker runs a method that ignored the end of its
-   * time-out. Each invocation with no result then gets one, and the run fails.
+   * <p>The wait stops early when no invocation and no configuration method starts or ends for
+   * longer than the longest time-out of the test methods. A method that ignores the interruption at
+   * the end of its time-out, or a method that waits for one, then holds the graph. Each invocation
+   * with no result gets one, and the run fails. When a test method has no time-out, the wait has no
+   * such limit.
    *
-   * <p>A pool of this {@code <test>} shuts down after the wait. The shared global pool keeps
-   * running for the other {@code <test>} tags.
+   * <p>A pool of this {@code <test>} shuts down after the wait, even when a listener throws. The
+   * shared global pool keeps running for the other {@code <test>} tags.
    */
   public void awaitCompletion() {
     Utils.log("TestTaskExecutor", 2, "Starting executor test " + xmlTest.getName() + ".");
     TestRunner runner = factory instanceof TestRunner ? (TestRunner) factory : null;
+    long limit = runner == null ? 0 : runner.stallLimitMillis();
     try {
       while (!awaitSlice()) {
-        if (runner != null && runner.everyBusyWorkerIsOverdue()) {
+        if (runner != null
+            && limit > 0
+            && runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS)) {
           LOGGER.error(
-              "Each worker of the <test> "
+              "The <test> "
                   + xmlTest.getName()
-                  + " runs a method that ignored the end of its time-out. The run fails.");
-          runner.addTimeoutResultsForOverdueWorkers();
+                  + " made no progress for "
+                  + (limit + STALL_GRACE_MILLIS)
+                  + " ms: a method ignored the end of its time-out. The run fails.");
           break;
         }
       }
     } catch (InterruptedException handled) {
       LOGGER.error(handled.getMessage(), handled);
       Thread.currentThread().interrupt();
+    } finally {
+      if (!reUse) {
+        Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();
+      }
+      reportWorkerFailures();
     }
-    if (!reUse) {
-      Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();
-    }
-    reportWorkerFailures();
   }
 
   /**
@@ -158,11 +175,11 @@ class TestTaskExecutor {
       // With the shared global pool, wait for the graph of this <test> only. Keep the pool running
       // for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of the run.
       return Objects.requireNonNull(orchestrator, "execute() has started the graph")
-          .awaitCompletion(OVERDUE_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+          .awaitCompletion(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
     }
     // The orchestrator shuts the pool down when the graph finishes.
     return Objects.requireNonNull(service, "execute() has started the pool")
-        .awaitTermination(OVERDUE_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+        .awaitTermination(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
   }
 
   /**
