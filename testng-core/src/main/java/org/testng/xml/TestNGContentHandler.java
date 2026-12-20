@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -137,6 +138,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   // A Deque, not a Stack. The two iterate in opposite orders. This code only pushes, pops and
   // peeks, so the order does not matter.
   private final Deque<Location> m_locations = new ArrayDeque<>();
+  // Every element being parsed, innermost first. Wrappers such as <listeners> push no
+  // Location, so only this stack tells a tag's direct parent (GITHUB-3880).
+  private final Deque<String> m_elements = new ArrayDeque<>();
   private boolean isSuiteFileTag = false;
 
   private @Nullable XmlClass m_currentClass;
@@ -637,8 +641,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    * Handles {@code <packages>}. The start tag starts a new list of packages. The end tag looks at
    * the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>}, {@code
    * <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the test.
-   * For {@code <suite>} or {@code <suite-file>}, it goes to the suite. For the other tags, it
-   * throws (GITHUB-3880).
+   * For {@code <suite>} or {@code <suite-file>}, it goes to the suite. Inside any other tag the
+   * parse fails, because the DTD gives {@code <include>} the content {@code ANY} and lets a
+   * misplaced {@code <packages>} through validation (GITHUB-3880).
    *
    * @param start true for the start tag, false for the end tag
    */
@@ -647,18 +652,17 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       m_currentPackages = new ArrayList<>();
     } else {
       if (null != m_currentPackages) {
-        Location location = m_locations.peek();
-        switch (location) {
-          case TEST:
-            currentTest().setXmlPackages(m_currentPackages);
-            break;
-          case SUITE:
-            currentSuite().setXmlPackages(m_currentPackages);
-            break;
-          case CLASS:
-            throw new UnsupportedOperationException("CLASS");
-          default:
-            throw new AssertionError("Unexpected value: " + location);
+        String parent = parentElement();
+        if ("test".equals(parent)) {
+          currentTest().setXmlPackages(m_currentPackages);
+        } else if ("suite".equals(parent) || "suite-file".equals(parent)) {
+          currentSuite().setXmlPackages(m_currentPackages);
+        } else if (parent == null && m_locations.peek() == Location.TEST) {
+          currentTest().setXmlPackages(m_currentPackages);
+        } else if (parent == null && m_locations.peek() == Location.SUITE) {
+          currentSuite().setXmlPackages(m_currentPackages);
+        } else {
+          throw misplacedTag("packages", parent);
         }
       }
 
@@ -668,10 +672,42 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
+   * Builds the error for a tag that only {@code <suite>} and {@code <test>} may contain, found
+   * inside another tag instead. The message names both tags, so the suite file can be fixed without
+   * reading the parser (GITHUB-3880).
+   */
+  private static TestNGException misplacedTag(String tag, @Nullable String parent) {
+    String inside =
+        parent == null ? "the document root" : "<" + parent.toLowerCase(Locale.ROOT) + ">";
+    return new TestNGException(
+        "The <"
+            + tag
+            + "> tag is not allowed inside "
+            + inside
+            + ". "
+            + "It belongs directly inside <suite> or <test>.");
+  }
+
+  /** The tag directly around the innermost element, or null outside a SAX parse. */
+  private @Nullable String parentElement() {
+    boolean innermost = true;
+    for (String element : m_elements) {
+      if (innermost) {
+        innermost = false;
+      } else {
+        return element;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Handles {@code <method-selectors>}. The start tag starts a new list of selectors. The end tag
    * looks at the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>},
-   * {@code <include>} or {@code <exclude>} tag around it. When that tag is {@code <test>}, the list
-   * goes to the test. Otherwise it goes to the suite (GITHUB-3880).
+   * {@code <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the
+   * test. For {@code <suite>} or {@code <suite-file>}, it goes to the suite. Inside any other tag
+   * the parse fails: giving the list to the suite would apply a selector written for one method of
+   * one test to every test, and the DTD lets the misplaced tag through validation (GITHUB-3880).
    *
    * @param start true for the start tag, false for the end tag
    */
@@ -681,10 +717,17 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       return;
     }
     List<XmlMethodSelector> selectors = currentSelectors();
-    if (m_locations.peek() == Location.TEST) {
+    String parent = parentElement();
+    if ("test".equals(parent)) {
       currentTest().setMethodSelectors(selectors);
-    } else {
+    } else if ("suite".equals(parent) || "suite-file".equals(parent)) {
       currentSuite().setMethodSelectors(selectors);
+    } else if (parent == null && m_locations.peek() == Location.TEST) {
+      currentTest().setMethodSelectors(selectors);
+    } else if (parent == null && m_locations.peek() == Location.SUITE) {
+      currentSuite().setMethodSelectors(selectors);
+    } else {
+      throw misplacedTag("method-selectors", parent);
     }
 
     m_currentSelectors = null;
@@ -801,6 +844,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    */
   @Override
   public void startElement(String uri, String localName, String qName, Attributes attributes) {
+    m_elements.push(qName);
     if (!m_rootInspected) {
       m_rootInspected = true;
       warnIfNoGrammarIsDeclared(attributes);
@@ -1020,6 +1064,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       xmlInclude(false, null);
     } else if ("exclude".equals(qName)) {
       xmlExclude(false, null);
+    }
+    if (!m_elements.isEmpty()) {
+      m_elements.pop();
     }
   }
 
