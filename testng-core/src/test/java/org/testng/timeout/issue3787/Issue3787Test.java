@@ -16,6 +16,7 @@ import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
 import org.testng.timeout.samples.issue3787.LongMethodSample;
 import org.testng.timeout.samples.issue3787.ShortMethodsSample;
+import org.testng.timeout.samples.issue3787.SlowBeforeMethodSample;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
@@ -163,6 +164,24 @@ public class Issue3787Test extends SimpleBaseTest {
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED | ExitCode.SKIPPED);
     assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
     assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
+  }
+
+  /** A configuration method that ends within its own time-out is not stopped as stuck. */
+  @Test(description = "GITHUB-3787")
+  public void aConfigurationMethodWithALongerTimeOutOfItsOwnEndsNormally() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = createXmlSuite("issue3787-slow-configuration");
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, "t", SlowBeforeMethodSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getConfigurationFailures()).isEmpty();
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("test");
+    assertThat(testng.getStatus()).isZero();
   }
 
   /**

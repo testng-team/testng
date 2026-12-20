@@ -1403,7 +1403,8 @@ public class TestRunner
 
   /**
    * Returns the longest time-out of the test methods of this {@code <test>}, or 0 when a test
-   * method has no time-out. A method that ends in time starts or ends something within this time.
+   * method has no time-out. A method that ends in time starts or ends something within this time. A
+   * configuration method with a longer time-out of its own raises the limit to that time-out.
    */
   long stallLimitMillis() {
     long limit = 0;
@@ -1413,6 +1414,20 @@ public class TestRunner
         return 0;
       }
       limit = Math.max(limit, timeOut);
+    }
+    for (ITestClass testClass : getTestClasses()) {
+      for (ITestNGMethod[] configurations :
+          Arrays.asList(
+              testClass.getBeforeClassMethods(),
+              testClass.getAfterClassMethods(),
+              testClass.getBeforeTestMethods(),
+              testClass.getAfterTestMethods(),
+              testClass.getBeforeGroupsMethods(),
+              testClass.getAfterGroupsMethods())) {
+        for (ITestNGMethod configuration : configurations) {
+          limit = Math.max(limit, configuration.getTimeOut());
+        }
+      }
     }
     return limit;
   }
@@ -1677,6 +1692,7 @@ public class TestRunner
    * then sees the invocation, and does not add a time-out failure for it.
    */
   private void admitFinishedResult(ITestResult tr) {
+    lastProgressNanos = System.nanoTime();
     ITestNGMethod method = tr.getMethod();
     Integer n = inFlightInvocations.get(method);
     if (n != null) {
