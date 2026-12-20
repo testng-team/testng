@@ -649,7 +649,13 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       if (configurableInstance != null) {
         willfullyIgnored =
             !MethodInvocationHelper.invokeConfigurable(
-                targetInstance, params, configurableInstance, method.requireMethod(), testResult);
+                targetInstance,
+                params,
+                configurableInstance,
+                method.requireMethod(),
+                testResult,
+                tm,
+                m_configuration);
       } else {
         MethodInvocationHelper.invokeMethodConsideringTimeout(
             tm, method, targetInstance, params, testResult, m_configuration);

@@ -523,7 +523,17 @@ public class MethodInvocationHelper {
       @Nullable IHookable hookable)
       throws InterruptedException, ThreadExecutionException {
     ExecutorService exec = ThreadUtil.createExecutor(configuration, 1, tm.getMethodName());
+    return invokeWithTimeoutWithExecutor(exec, tm, instance, parameterValues, testResult, hookable);
+  }
 
+  private static boolean invokeWithTimeoutWithExecutor(
+      ExecutorService exec,
+      ITestNGMethod tm,
+      Object instance,
+      Object[] parameterValues,
+      ITestResult testResult,
+      @Nullable IHookable hookable)
+      throws InterruptedException, ThreadExecutionException {
     InvokeMethodRunnable imr =
         new InvokeMethodRunnable(tm, instance, parameterValues, hookable, testResult);
     Future<Boolean> future = exec.submit(imr);
@@ -660,6 +670,19 @@ public class MethodInvocationHelper {
       final Method thisMethod,
       final ITestResult testResult)
       throws Throwable {
+    return invokeConfigurable(
+        instance, parameters, configurableInstance, thisMethod, testResult, null, null);
+  }
+
+  static boolean invokeConfigurable(
+      final Object instance,
+      final Object[] parameters,
+      final IConfigurable configurableInstance,
+      final Method thisMethod,
+      final ITestResult testResult,
+      final @Nullable ITestNGMethod testMethod,
+      final @Nullable IConfiguration configuration)
+      throws Throwable {
     final AtomicReference<@Nullable Throwable> error = new AtomicReference<>();
     AtomicBoolean wasCalled = new AtomicBoolean(false);
 
@@ -669,7 +692,33 @@ public class MethodInvocationHelper {
           public void runConfigurationMethod(ITestResult tr) {
             try {
               wasCalled.set(true);
-              invokeMethod(thisMethod, instance, parameters);
+              if (testMethod == null || MethodHelper.calculateTimeOut(testMethod) <= 0) {
+                invokeMethod(thisMethod, instance, parameters);
+              } else {
+                // Keep the reflection exception boundary that ConfigInvoker unwraps after the
+                // callback.
+                ExecutorService executor =
+                    ThreadUtil.createExecutor(
+                        Objects.requireNonNull(configuration), 1, testMethod.getMethodName());
+                try {
+                  invokeWithTimeoutWithExecutor(
+                      executor, testMethod, instance, parameters, tr, null);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                  throw e;
+                } catch (ThreadExecutionException e) {
+                  Throwable failure = Objects.requireNonNull(e.getCause());
+                  if (failure instanceof TestNGRuntimeException) {
+                    failure = Objects.requireNonNull(failure.getCause());
+                  }
+                  throw new InvocationTargetException(failure);
+                } finally {
+                  executor.shutdownNow();
+                }
+                if (!tr.isSuccess()) {
+                  throw new InvocationTargetException(Objects.requireNonNull(tr.getThrowable()));
+                }
+              }
               error.set(null);
               tr.setThrowable(null);
             } catch (Throwable t) {

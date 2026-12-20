@@ -1758,11 +1758,14 @@ test.hook.HookableTest#classesWithoutHooksKeepNormalInvocationAndGlobalFallback	
 test.hook.HookableTest#configurableFailure	PASS 1
 test.hook.HookableTest#configurableFailureWithStatusAltered	PASS 1
 test.hook.HookableTest#configurableSuccess	PASS 2
+test.hook.HookableTest#globalConfigurationCallbacksKeepExplicitTimeouts	PASS 14
 test.hook.HookableTest#hookFailure	PASS 1
 test.hook.HookableTest#hookFailureWithStatusAltered	PASS 1
 test.hook.HookableTest#hookSuccess	PASS 4
 test.hook.HookableTest#hookSuccessWithListener	PASS 1
+test.hook.HookableTest#inheritedConfigurationCallbacksKeepExplicitTimeouts	PASS 14
 test.hook.HookableTest#inheritedMethodsUseTheInstanceHooks	PASS 8
+test.hook.HookableTest#ordinaryConfigurationsKeepExplicitTimeouts	PASS 6
 test.hook.HookableTest#tesFailuresFromCallbackInvocationSkipsCanBeDisabledViaJVMArgs	PASS 2
 test.hook.issue2251.IssueTest#runTest	PASS 1
 test.hook.issue2257.IssueTest#ensureConfigurationsCanBeRetriedViaCallBacks	PASS 1
