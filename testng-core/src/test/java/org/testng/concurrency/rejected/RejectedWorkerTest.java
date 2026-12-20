@@ -215,7 +215,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     suite.setParallel(XmlSuite.ParallelMode.METHODS);
     suite.setThreadCount(2);
     TestNG testng = create(suite);
-    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory(false, "rejected"));
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
 
