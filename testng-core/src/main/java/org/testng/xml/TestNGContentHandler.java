@@ -1071,8 +1071,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    * schemaLocation} in the XML Schema instance namespace. Namespace awareness is on only when the
    * parser uses the bundled schema, so with validation off the attribute is found by its qualified
    * name instead: any prefix the element binds to that namespace counts, not only {@code xsi}
-   * (GITHUB-3882). The {@code xsi} names are still accepted without a binding, as before, because
-   * a non-namespace-aware parser also reads a suite that never declares the prefix.
+   * (GITHUB-3882). The {@code xsi} names are still accepted without a binding, as before, because a
+   * non-namespace-aware parser also reads a suite that never declares the prefix.
    */
   static boolean declaresASchema(Attributes attributes) {
     if (attributes.getValue(
