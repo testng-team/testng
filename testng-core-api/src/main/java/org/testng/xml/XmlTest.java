@@ -411,6 +411,10 @@ public class XmlTest implements Cloneable {
     result.setXmlPackages(getXmlPackages());
     result.setTimeOut(getTimeOut());
     result.setXmlClasses(getXmlClasses());
+    result.m_preserveOrder = m_preserveOrder;
+    result.m_groupByInstances = m_groupByInstances;
+    result.m_skipFailedInvocationCounts = m_skipFailedInvocationCounts;
+    result.m_allowReturnValues = m_allowReturnValues;
 
     Map<String, List<String>> metagroups = getMetaGroups();
     for (Map.Entry<String, List<String>> group : metagroups.entrySet()) {
