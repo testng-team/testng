@@ -51,11 +51,10 @@ import org.testng.reporters.XMLStringBuffer;
  * XmlGroups)}, {@link #asXml(XMLStringBuffer, XmlDefine)}, {@link #asXml(XMLStringBuffer, XmlRun)}
  * or {@link #asXml(XMLStringBuffer, XmlDependencies)} affects a suite-level {@code <groups>} but
  * not a test-level one. Routing it through those hooks is not a pure refactoring: group
- * dependencies parsed from a {@code <test>} are stored on {@link XmlTest} itself, not on its
- * {@link XmlGroups} -- the reader calls {@code XmlGroups.setXmlDependencies} only for a
- * suite-level {@code <groups>} -- so delegating
- * would read them from the empty side and drop them. Unifying the two is model surgery, tracked by
- * #3317 rather than done here.
+ * dependencies parsed from a {@code <test>} are stored on {@link XmlTest} itself, not on its {@link
+ * XmlGroups} -- the reader calls {@code XmlGroups.setXmlDependencies} only for a suite-level {@code
+ * <groups>} -- so delegating would read them from the empty side and drop them. Unifying the two is
+ * model surgery, tracked by #3317 rather than done here.
  *
  * @see IWeaveXml
  */
