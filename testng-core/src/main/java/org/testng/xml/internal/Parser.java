@@ -150,7 +150,12 @@ public class Parser {
           if (hasFileScheme(currentFile)) {
             File currFile = new File(currentFile);
             parentFile = currFile.getParentFile();
-            inputStream = m_inputStream != null ? m_inputStream : new FileInputStream(currFile);
+            // The caller-supplied stream holds only the root suite. Child suites
+            // referenced by <suite-files> are opened from their own path.
+            inputStream =
+                processedSuites.isEmpty() && m_inputStream != null
+                    ? m_inputStream
+                    : new FileInputStream(currFile);
           }
 
           IFileParser<XmlSuite> fileParser = getParser(currentFile);
