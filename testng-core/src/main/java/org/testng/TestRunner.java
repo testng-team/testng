@@ -185,6 +185,11 @@ public class TestRunner
   // result of one of them. Guarded by resultLock. See GITHUB-3809.
   private final Set<ITestNGMethod> takenOverInvocations =
       Collections.newSetFromMap(new IdentityHashMap<>());
+  // The pooled invocations whose current call already counted its failure against the
+  // successPercentage. A replacement of one of them does not count it again. Guarded by
+  // resultLock. See countPooledFailure.
+  private final Set<ITestNGMethod> pooledFailuresCounted =
+      Collections.newSetFromMap(new IdentityHashMap<>());
   // The methods, by object, that have a result other than the skip of an attempt that TestNG
   // retries. Guarded by resultLock. See hasResultOf.
   private final Set<ITestNGMethod> methodsWithResult =
@@ -1684,6 +1689,8 @@ public class TestRunner
         return;
       }
       lastProgressNanos = System.nanoTime();
+      // A new call of the invocation, such as the next row or a retry, has not counted a failure.
+      pooledFailuresCounted.remove(method);
       Integer n = inFlightInvocations.get(method);
       inFlightInvocations.put(method, n == null ? 1 : n + 1);
     }
@@ -1973,10 +1980,34 @@ public class TestRunner
     return running;
   }
 
-  /** Tells if the time-out of its pool already reported the pooled invocation {@code method}. */
-  public boolean isTakenOver(ITestNGMethod method) {
+  /**
+   * Counts the failure of the pooled invocation {@code method} with {@code count}, unless the
+   * time-out of its pool already reported the invocation. The check and the count are one step
+   * under {@code resultLock}, as the takeover is. So each invocation counts its failure once: in
+   * this call, or in the replacement. See GITHUB-3809.
+   *
+   * @param method the clone of the method that the invocation runs.
+   * @param count counts the failure. It must not run user code.
+   * @return {@code false} when the invocation was taken over, and nothing counted.
+   */
+  public boolean countPooledFailure(ITestNGMethod method, Runnable count) {
     synchronized (resultLock) {
-      return takenOverInvocations.contains(method);
+      if (takenOverInvocations.contains(method)) {
+        return false;
+      }
+      count.run();
+      pooledFailuresCounted.add(method);
+      return true;
+    }
+  }
+
+  /**
+   * Tells if the current call of the pooled invocation {@code method} already counted its failure.
+   * The {@code onAdmit} callback of {@link #takeOverInvocation} reads it, under the lock.
+   */
+  public boolean hasCountedPooledFailure(ITestNGMethod method) {
+    synchronized (resultLock) {
+      return pooledFailuresCounted.contains(method);
     }
   }
 

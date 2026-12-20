@@ -38,6 +38,11 @@ public class PooledHeldSample {
 
   @Test(invocationCount = 4, threadPoolSize = 2, timeOut = 300)
   public void pooled() {
+    hold();
+  }
+
+  /** Holds the current thread, and ignores the interrupt, until the test releases it. */
+  public static void hold() {
     CountDownLatch latch = release;
     workers.add(Thread.currentThread());
     long end = System.currentTimeMillis() + MAX_HOLD_MILLIS;

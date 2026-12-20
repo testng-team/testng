@@ -734,7 +734,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     Runnable countFailure =
         () -> {
           if (tr.getStatus() == ITestResult.FAILURE) {
-            handleFailure(cause, invocation, tr, new FailureContext());
+            countStoppedInvocation(cause, invocation, tr);
           }
         };
     // A started invocation keeps the date of its call, as a result of its own would.
@@ -800,7 +800,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // each wave. One time-out for the whole pool ran out during the second wave, and its
     // invocations got no result (GITHUB-3809). This is one deadline for the whole pool, estimated
     // from the number of waves. An invocation can still get less than its own time-out, when a
-    // configuration method or a retry in the pool uses part of the deadline.
+    // configuration method or a retry in the pool uses part of the deadline. The grace of each
+    // wave lets an interrupted invocation end. It does not cover configuration methods: when they
+    // use the deadline, an invocation that did not start by then is skipped.
     int waves = (workers.size() + threadPoolSize - 1) / Math.max(1, threadPoolSize);
     long poolTimeOut = maxTimeOut <= 0 ? 0 : poolTimeOut(waves, maxTimeOut);
     List<AtomicBoolean> started = new ArrayList<>();
@@ -1241,23 +1243,65 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     Map<Object, AtomicInteger> counter = failure.counter;
     int invocationCount = testMethod.getInvocationCount();
     PooledFailures pooled = m_pooledFailures.get(testMethod);
-    if (pooled != null
-        && m_testContext instanceof TestRunner
-        && ((TestRunner) m_testContext).isTakenOver(testMethod)) {
-      // The time-out of the pool already reported and counted this invocation. TestNG drops this
-      // late result, so it does not count. See GITHUB-3809.
+    if (pooled == null) {
+      if (testMethod.isDataDriven()) {
+        count =
+            counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
+      }
+      handleException(throwable, testMethod, testResult, count, invocationCount);
       return;
     }
-    if (pooled != null) {
-      count = pooled.count.incrementAndGet();
-      counter = pooled.counter;
-      invocationCount = pooled.invocationCount;
+    if (m_testContext instanceof TestRunner) {
+      // The time-out of the pool can report this invocation at the same time. TestRunner decides
+      // under its lock which of the two counts the failure, so the failure counts once. When the
+      // invocation was taken over, TestNG drops this late result, and it does not count. See
+      // GITHUB-3809.
+      ((TestRunner) m_testContext)
+          .countPooledFailure(
+              testMethod,
+              () -> countPooledFailure(throwable, testMethod, testResult, pooled, true));
+      return;
     }
-    if (testMethod.isDataDriven()) {
-      count =
-          counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
+    countPooledFailure(throwable, testMethod, testResult, pooled, true);
+  }
+
+  /**
+   * Counts the failure of an invocation of a method with a threadPoolSize, with the other
+   * invocations of the method, and checks it against the successPercentage.
+   *
+   * @param increment {@code false} when the invocation already counted its failure: the result only
+   *     gets the status of the current count.
+   */
+  private void countPooledFailure(
+      Throwable throwable,
+      ITestNGMethod testMethod,
+      ITestResult testResult,
+      PooledFailures pooled,
+      boolean increment) {
+    AtomicInteger total =
+        testMethod.isDataDriven()
+            ? pooled.counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger())
+            : pooled.count;
+    int count = increment ? total.incrementAndGet() : Math.max(1, total.get());
+    handleException(throwable, testMethod, testResult, count, pooled.invocationCount);
+  }
+
+  /**
+   * Counts the failure of the replacement of a stopped pooled invocation. When the invocation
+   * already counted the failure of its current call, the replacement only gets the status of the
+   * current count. It runs under the lock of TestRunner. See GITHUB-3809.
+   */
+  private void countStoppedInvocation(
+      Throwable throwable, ITestNGMethod invocation, ITestResult replacement) {
+    PooledFailures pooled = m_pooledFailures.get(invocation);
+    if (pooled == null) {
+      handleFailure(throwable, invocation, replacement, new FailureContext());
+      return;
     }
-    handleException(throwable, testMethod, testResult, count, invocationCount);
+    boolean counted =
+        m_testContext instanceof TestRunner
+            && ((TestRunner) m_testContext).hasCountedPooledFailure(invocation);
+    countPooledFailure(throwable, invocation, replacement, pooled, !counted);
   }
 
   /**

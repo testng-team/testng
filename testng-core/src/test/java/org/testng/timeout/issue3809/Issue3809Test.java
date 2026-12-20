@@ -21,6 +21,7 @@ import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue3809.PooledDataHeldSample;
+import org.testng.timeout.samples.issue3809.PooledFailedThenHeldSample;
 import org.testng.timeout.samples.issue3809.PooledHeldNoTimeOutSample;
 import org.testng.timeout.samples.issue3809.PooledHeldSample;
 import org.testng.timeout.samples.issue3809.PooledHeldSetUpSample;
@@ -224,6 +225,33 @@ public class Issue3809Test extends SimpleBaseTest {
     assertThat(tla.getPassedTests()).hasSize(3);
     assertThat(tla.getFailedButWithinSuccessPercentageTests()).hasSize(1);
     assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(testng.getStatus() & ExitCode.FAILED).isZero();
+  }
+
+  /**
+   * The failure of an invocation reaches the count after the time-out of the pool reported the
+   * invocation. The failure counts once, in the replacement: the late failure neither counts nor
+   * adds a result.
+   */
+  @Test(description = "GITHUB-3809")
+  public void aFailureAfterTheTakeOverCountsOnce() throws InterruptedException {
+    PooledHeldSample.arm();
+    PooledFailedThenHeldSample.calls.set(0);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledFailedThenHeldSample.class);
+    testng.addListener((ITestNGListener) tla);
+    testng.addListener(new PooledFailedThenHeldSample.HoldTheFailure());
+
+    testng.run();
+    assertThat(PooledHeldSample.releaseAndAwait(10_000)).as("the held invocation ended").isTrue();
+
+    assertThat(tla.getPassedTests()).hasSize(1);
+    assertThat(tla.getFailedButWithinSuccessPercentageTests())
+        .singleElement()
+        .satisfies(
+            result -> assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class));
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).isEmpty();
     assertThat(testng.getStatus() & ExitCode.FAILED).isZero();
   }
 
