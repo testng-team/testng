@@ -3,9 +3,9 @@ package org.testng.reporters;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -137,11 +137,10 @@ public class JUnitXMLReporter implements IResultListener2 {
     } catch (UnknownHostException e) {
       // ignore
     }
-    Set<String> packages = getPackages(context);
-    if (!packages.isEmpty()) {
-      attrs.setProperty(XMLConstants.ATTR_NAME, context.getCurrentXmlTest().getName());
-      //        attrs.setProperty(XMLConstants.ATTR_PACKAGE, packages.iterator().next());
-    }
+    // Always write the name, even for a test with no methods: generateFileName reads it back to
+    // tell this test's earlier report from another test's, and an unnamed report would look
+    // unowned and could be replaced by a later test whose name spells its file name.
+    attrs.setProperty(XMLConstants.ATTR_NAME, context.getCurrentXmlTest().getName());
 
     attrs.setProperty(XMLConstants.ATTR_TESTS, Integer.toString(m_allTests.size()));
     attrs.setProperty(XMLConstants.ATTR_TIME, Double.toString(Utils.durationOf(context) / 1000.0));
@@ -211,17 +210,6 @@ public class JUnitXMLReporter implements IResultListener2 {
     attrs.setProperty(XMLConstants.ATTR_CLASSNAME, method.getRealClass().getName());
     attrs.setProperty(XMLConstants.ATTR_TIME, Double.toString(((double) elapsedTimeMillis) / 1000));
     return attrs;
-  }
-
-  private Set<String> getPackages(ITestContext context) {
-    Set<String> result = new HashSet<>();
-    for (ITestNGMethod m : context.getAllTestMethods()) {
-      Package pkg = m.getRealClass().getPackage();
-      if (pkg != null) {
-        result.add(pkg.getName());
-      }
-    }
-    return result;
   }
 
   private void createElement(XMLStringBuffer doc, ITestResult tr) {
@@ -327,9 +315,9 @@ public class JUnitXMLReporter implements IResultListener2 {
    * collision; the directory listing can. Comparing without case on every file system gives the
    * same file names on each platform, at the cost of a number after the test name where the file
    * system would have kept both names (GITHUB-3859). A report with exactly the same file name is
-   * still replaced, so a new run overwrites its own earlier reports, unless that report belongs
-   * to a different test: the number added for {@code t} can spell the name of a later test
-   * {@code t0}, whose report must not replace the report of {@code t}.
+   * still replaced, so a new run overwrites its own earlier reports, unless that report belongs to
+   * a different test: the number added for {@code t} can spell the name of a later test {@code t0},
+   * whose report must not replace the report of {@code t}.
    *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
@@ -341,7 +329,8 @@ public class JUnitXMLReporter implements IResultListener2 {
     String fileName = ReportPathResolver.component(context.getName());
     while (given.contains(fileName)
         || hasCaseVariantFile(context.getOutputDirectory(), fileName)
-        || hasReportOfAnotherTest(context.getOutputDirectory(), fileName, context.getName())) {
+        || hasReportOfAnotherTest(
+            context.getOutputDirectory(), fileName, context.getCurrentXmlTest().getName())) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     given.add(fileName);
@@ -368,10 +357,10 @@ public class JUnitXMLReporter implements IResultListener2 {
   }
 
   /**
-   * Returns whether {@code fileName + ".xml"} already holds the report of a test other than
-   * {@code testName}, judged by the {@code name} attribute of its {@code testsuite} element. A
-   * report of the same test does not count: replacing it is how a new run overwrites its own
-   * earlier reports. A file that cannot be read or has no such attribute does not count either.
+   * Returns whether {@code fileName + ".xml"} already holds the report of a test other than {@code
+   * testName}, judged by the {@code name} attribute of its {@code testsuite} element. A report of
+   * the same test does not count: replacing it is how a new run overwrites its own earlier reports.
+   * A file that cannot be read or has no such attribute does not count either.
    */
   private static boolean hasReportOfAnotherTest(
       String directory, String fileName, String testName) {
@@ -393,6 +382,10 @@ public class JUnitXMLReporter implements IResultListener2 {
     return value
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&#039;", "'")
+        .replace("&#009;", "\t")
+        .replace("&#010;", "\n")
+        .replace("&#013;", "\r")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&amp;", "&");
