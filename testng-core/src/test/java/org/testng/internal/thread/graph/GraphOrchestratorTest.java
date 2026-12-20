@@ -594,6 +594,66 @@ public class GraphOrchestratorTest {
   }
 
   /**
+   * A worker that the executor service rejected was already reported as not started. Cancelling the
+   * graph later must not report it again. The orchestrator keeps only the tasks whose callback has
+   * not run, so it does not cancel a rejected task or a task that ended.
+   */
+  @Test(timeOut = 30_000, description = "GITHUB-3836")
+  public void cancellingAGraphDoesNotReportARejectedOrEndedWorkerAgain()
+      throws InterruptedException {
+    CountDownLatch release = new CountDownLatch(1);
+    CountDownLatch cRunning = new CountDownLatch(1);
+    PartlyRejectingExecutorService service = new PartlyRejectingExecutorService("a", 2, false);
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    for (String node : List.of("a", "b", "c")) {
+      graph.addNode(node);
+    }
+    List<String> events = new CopyOnWriteArrayList<>();
+    IThreadWorkerFactory<String> factory =
+        freeNodes -> {
+          List<IWorker<String>> workers = new ArrayList<>();
+          for (String node : freeNodes) {
+            workers.add(
+                new SampleWorker(
+                    List.of(node),
+                    () -> {
+                      if (node.equals("c")) {
+                        cRunning.countDown();
+                        try {
+                          release.await(10, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                          events.add("c interrupted");
+                        }
+                      }
+                      events.add("ran " + node);
+                    }));
+          }
+          return workers;
+        };
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) -> events.add("not started " + worker.getTasks()));
+    orchestrator.run();
+    assertThat(cRunning.await(10, TimeUnit.SECONDS)).isTrue();
+    // Wait until b ended, so that its task is no longer outstanding.
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!events.contains("ran b") && System.nanoTime() < deadline) {
+      Thread.sleep(10);
+    }
+
+    orchestrator.cancel();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(events)
+        .containsExactlyInAnyOrder("not started [a]", "ran b", "c interrupted", "ran c");
+  }
+
+  /**
    * Runs each task on a pool, except the worker of one node. It rejects that worker, or cancels its
    * task before the worker starts.
    */

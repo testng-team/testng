@@ -3,10 +3,15 @@ package org.testng.timeout.issue3836;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import org.testng.IClassListener;
+import org.testng.ITestClass;
 import org.testng.ITestNGListener;
 import org.testng.ITestResult;
 import org.testng.SkipException;
@@ -86,13 +91,22 @@ public class Issue3836Test extends SimpleBaseTest {
               .isNotEmpty()
               .allMatch(Thread::isAlive);
         }
-        for (Thread graphThread : graphThreads(run.testName)) {
+        assertThat(run.graphThreads).as("the threads that ran the graph workers").isNotEmpty();
+        Set<Thread> graphThreads = new HashSet<>(run.graphThreads);
+        graphThreads.addAll(graphThreads(run.testName));
+        for (Thread graphThread : graphThreads) {
           graphThread.join(DRAIN_MILLIS);
           assertThat(graphThread.isAlive())
               .as("the thread %s of the graph must end with the run", graphThread.getName())
               .isFalse();
         }
         outcomes.add(outcome(run));
+        assertThat(
+                run.listener.getPassedTests().size()
+                    + run.listener.getFailedTests().size()
+                    + run.listener.getSkippedTests().size())
+            .as("an invocation has at most one result")
+            .isLessThanOrEqualTo(4);
       } finally {
         if (releaser != null) {
           releaser.join(DRAIN_MILLIS);
@@ -104,6 +118,18 @@ public class Issue3836Test extends SimpleBaseTest {
     assertThat(outcomes.get(0))
         .as("time-out=\"0\" and no time-out attribute")
         .isEqualTo(outcomes.get(1));
+    if (sample == StubbornTimedSample.PooledWithInvocationTimeOut.class) {
+      // Each invocation has one result: two end within the invocationTimeOut, two do not.
+      assertThat(outcomes.get(0))
+          .isEqualTo(
+              "status=1 passed=[stubborn, stubborn]"
+                  + " failed=[stubborn:ThreadTimeoutException, stubborn:ThreadTimeoutException]"
+                  + " skipped=[]");
+    } else {
+      // No invocation ends within its timeOut, so none passes. TestNG does not report these
+      // invocations yet: that is GITHUB-3809, not this issue.
+      assertThat(outcomes.get(0)).doesNotContain("passed=[stubborn");
+    }
   }
 
   /**
@@ -232,8 +258,10 @@ public class Issue3836Test extends SimpleBaseTest {
     testng.shouldUseGlobalThreadPool(useGlobalThreadPool);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener((ITestNGListener) listener);
+    GraphThreadRecorder recorder = new GraphThreadRecorder();
+    testng.addListener(recorder);
     testng.run();
-    return new Run(testName, testng, listener);
+    return new Run(testName, testng, listener, recorder.threads());
   }
 
   private static String outcome(Run run) {
@@ -270,7 +298,11 @@ public class Issue3836Test extends SimpleBaseTest {
         new Thread(
             () -> {
               try {
-                Thread.sleep(millis);
+                // Start the delay once a method runs, so that a slow start of the nested run does
+                // not release the method before its time-out.
+                if (StubbornTimedSample.awaitEntry(DRAIN_MILLIS)) {
+                  Thread.sleep(millis);
+                }
               } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
               }
@@ -295,11 +327,31 @@ public class Issue3836Test extends SimpleBaseTest {
     private final String testName;
     private final TestNG testng;
     private final TestListenerAdapter listener;
+    private final List<Thread> graphThreads;
 
-    private Run(String testName, TestNG testng, TestListenerAdapter listener) {
+    private Run(
+        String testName, TestNG testng, TestListenerAdapter listener, List<Thread> graphThreads) {
       this.testName = testName;
       this.testng = testng;
       this.listener = listener;
+      this.graphThreads = graphThreads;
+    }
+  }
+
+  /**
+   * Records the thread of each graph worker. A worker calls {@link IClassListener#onBeforeClass} on
+   * its own thread, with a dedicated pool and with the shared pool, whatever the thread name is.
+   */
+  public static final class GraphThreadRecorder implements IClassListener {
+    private final Set<Thread> threads = ConcurrentHashMap.newKeySet();
+
+    @Override
+    public void onBeforeClass(ITestClass testClass) {
+      threads.add(Thread.currentThread());
+    }
+
+    List<Thread> threads() {
+      return List.copyOf(threads);
     }
   }
 }

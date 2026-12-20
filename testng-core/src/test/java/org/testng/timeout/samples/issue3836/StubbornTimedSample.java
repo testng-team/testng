@@ -17,6 +17,7 @@ public final class StubbornTimedSample {
   private static final long MAX_HOLD_MILLIS = 30_000L;
 
   private static volatile CountDownLatch release = new CountDownLatch(1);
+  private static volatile CountDownLatch entered = new CountDownLatch(1);
   private static final Set<Thread> threads = ConcurrentHashMap.newKeySet();
   private static final AtomicInteger running = new AtomicInteger();
   private static final AtomicInteger mostRunning = new AtomicInteger();
@@ -25,6 +26,7 @@ public final class StubbornTimedSample {
 
   public static void reset() {
     release = new CountDownLatch(1);
+    entered = new CountDownLatch(1);
     threads.clear();
     running.set(0);
     mostRunning.set(0);
@@ -33,6 +35,15 @@ public final class StubbornTimedSample {
   /** Returns the largest number of method bodies that ran at the same time. */
   public static int mostRunningAtOnce() {
     return mostRunning.get();
+  }
+
+  /**
+   * Waits until a method of this sample started.
+   *
+   * @return {@code true} when a method started before the time ran out.
+   */
+  public static boolean awaitEntry(long millis) throws InterruptedException {
+    return entered.await(millis, TimeUnit.MILLISECONDS);
   }
 
   public static void release() {
@@ -47,6 +58,7 @@ public final class StubbornTimedSample {
   static void holdIgnoringInterruption() {
     threads.add(Thread.currentThread());
     mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+    entered.countDown();
     try {
       hold();
     } finally {

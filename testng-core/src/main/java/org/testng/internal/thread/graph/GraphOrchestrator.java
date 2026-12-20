@@ -2,6 +2,7 @@ package org.testng.internal.thread.graph;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -50,8 +51,11 @@ public class GraphOrchestrator<T> {
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
   private boolean graphCompleted;
-  private boolean cancelled;
-  private final List<TestNGFutureTask<T>> submitted = new ArrayList<>();
+  // Read by the tasks of this graph, on the threads of the pool, before a worker starts.
+  private volatile boolean cancelled;
+  // The tasks that this graph submitted and whose callback has not run yet. cancel() cancels them.
+  private final IdentityHashMap<IWorker<T>, TestNGFutureTask<T>> outstanding =
+      new IdentityHashMap<>();
   // True while runNodes() runs. A task that the executor service cancels inside execute() calls
   // afterExecute() on the same thread. That call must not start runNodes() again: a long chain of
   // such tasks would then use one stack frame per node. It asks the running loop to look for free
@@ -209,11 +213,15 @@ public class GraphOrchestrator<T> {
           rejected = true;
           continue;
         }
-        TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
-        submitted.add(task);
+        // The task checks the flag again when a thread takes it, so that a worker that is still
+        // queued when cancel() runs does not start.
+        TestNGFutureTask<T> task =
+            new TestNGFutureTask<>(worker, this::afterExecute, () -> !cancelled);
+        outstanding.put(worker, task);
         try {
           service.execute(task);
         } catch (RuntimeException ex) {
+          outstanding.remove(worker);
           failures.add(ex);
           // An executor service can cancel the task before it throws. The cancellation already
           // reported the worker and finished its nodes, so do not report it a second time.
@@ -252,7 +260,7 @@ public class GraphOrchestrator<T> {
     List<TestNGFutureTask<T>> tasks;
     try (AutoCloseableLock ignore = internalLock.lock()) {
       cancelled = true;
-      tasks = new ArrayList<>(submitted);
+      tasks = new ArrayList<>(outstanding.values());
     }
     for (TestNGFutureTask<T> task : tasks) {
       task.cancel(true);
@@ -271,6 +279,8 @@ public class GraphOrchestrator<T> {
 
   private void afterExecute(IWorker<T> r, @Nullable Throwable t) {
     try (AutoCloseableLock ignore = internalLock.lock()) {
+      // The task has ended, or never runs. Keep no reference to it.
+      outstanding.remove(r);
       if (t != null) {
         failures.add(t);
       }
