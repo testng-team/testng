@@ -679,6 +679,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   /** The time that each wave of a pool gets on top of the time-out, to end on the interrupt. */
   private static final long POOL_WAVE_GRACE_MILLIS = 250;
 
+  /** Returns {@code waves} times {@code timeOut} plus the grace, or Long.MAX_VALUE on overflow. */
+  private static long poolTimeOut(int waves, long timeOut) {
+    if (timeOut > Long.MAX_VALUE - POOL_WAVE_GRACE_MILLIS) {
+      return Long.MAX_VALUE;
+    }
+    long wave = timeOut + POOL_WAVE_GRACE_MILLIS;
+    int n = Math.max(1, waves);
+    return wave > Long.MAX_VALUE / n ? Long.MAX_VALUE : n * wave;
+  }
+
   /**
    * Reports a pooled invocation that the end of the wait for its pool stopped: a failure with a
    * {@code ThreadTimeoutException} when it started, a skip when it did not. A later result of the
@@ -723,10 +733,11 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
    * Runs the workers of a method with a threadPoolSize on a thread pool, and collects their
    * results. It runs the before-groups methods before the pool, and the after-groups methods when
    * the wait for the pool ends, on the current thread. This cuts thread contention, and keeps the
-   * group methods on one thread. The wait also ends when the time-out of the pool runs out: each
-   * wave of {@code threadPoolSize} invocations gets the time-out of the method. An invocation that
-   * the end of the wait stops gets a failure when it started, and a skip when it did not. It can
-   * still run then, but its late result is dropped (GITHUB-3809).
+   * group methods on one thread. The wait also ends when the time-out of the pool runs out: one
+   * deadline for the whole pool, with one time-out of the method for each wave of {@code
+   * threadPoolSize} invocations. An invocation that the end of the wait stops gets a failure when
+   * it started, and a skip when it did not. It can still run then, but its late result is dropped
+   * (GITHUB-3809).
    */
   private List<ITestResult> runWorkers(
       ITestNGMethod testMethod,
@@ -757,11 +768,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     long maxTimeOut =
         workers.parallelStream().map(IWorker::getTimeOut).max(Long::compare).orElse(-1L);
-    // The invocations run in waves of threadPoolSize. Each wave gets the time-out of a method, so
-    // that each invocation gets its own time-out in full. One time-out for the whole pool ran out
-    // during the second wave, and its invocations got no result (GITHUB-3809).
+    // The invocations run in waves of threadPoolSize. The pool gets one time-out of the method for
+    // each wave. One time-out for the whole pool ran out during the second wave, and its
+    // invocations got no result (GITHUB-3809). This is one deadline for the whole pool, estimated
+    // from the number of waves. An invocation can still get less than its own time-out, when a
+    // configuration method or a retry in the pool uses part of the deadline.
     int waves = (workers.size() + threadPoolSize - 1) / Math.max(1, threadPoolSize);
-    long poolTimeOut = maxTimeOut <= 0 ? 0 : waves * (maxTimeOut + POOL_WAVE_GRACE_MILLIS);
+    long poolTimeOut = maxTimeOut <= 0 ? 0 : poolTimeOut(waves, maxTimeOut);
     List<AtomicBoolean> started = new ArrayList<>();
     List<Runnable> tasks = new ArrayList<>();
     for (IWorker<ITestNGMethod> worker : workers) {

@@ -21,6 +21,7 @@ import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue3809.PooledHeldSample;
+import org.testng.timeout.samples.issue3809.PooledHugeTimeOutSample;
 import org.testng.timeout.samples.issue3809.PooledRetriedHeldSample;
 import org.testng.timeout.samples.issue3809.PooledShortSample;
 import org.testng.timeout.samples.issue3809.PooledSleepSample;
@@ -180,6 +181,20 @@ public class Issue3809Test extends SimpleBaseTest {
                 assertThat(invoked.getDate())
                     .as("the date of the call, before the time-out of 300 ms")
                     .isLessThanOrEqualTo(invoked.getTestResult().getEndMillis() - 300));
+  }
+
+  /** A time-out of the pool that exceeds a long does not stop the pool at once. */
+  @Test(description = "GITHUB-3809")
+  public void aHugeTimeOutDoesNotOverflow() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledHugeTimeOutSample.class);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).hasSize(4);
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).isEmpty();
   }
 
   /**
