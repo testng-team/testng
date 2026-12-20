@@ -8,10 +8,9 @@ import org.testng.annotations.ITestAnnotation;
 import org.testng.internal.annotations.IAnnotationTransformer;
 
 /**
- * A class-level transformer that gives every sibling of the shared parent its own metadata:
- * the first sibling runs doubled on a pool of two threads and carries its own group, the
- * second keeps the defaults of the method with another group. The class of every
- * transformation is recorded.
+ * A class-level transformer that gives every sibling of the shared parent its own metadata: the
+ * first sibling runs doubled on a pool of two threads and carries its own group, the second keeps
+ * the defaults of the method with another group. The class of every transformation is recorded.
  */
 public class SiblingMetadataTransformer implements IAnnotationTransformer {
 
@@ -42,4 +41,3 @@ public class SiblingMetadataTransformer implements IAnnotationTransformer {
     }
   }
 }
-

@@ -57,7 +57,8 @@ public class JDK15AnnotationFinderTest {
   }
 
   /** Records every {@code @Test} transform call that carries a method. */
-  static final class RecordingTransformer implements org.testng.internal.annotations.IAnnotationTransformer {
+  static final class RecordingTransformer
+      implements org.testng.internal.annotations.IAnnotationTransformer {
 
     final List<TestCall> testCalls = new ArrayList<>();
     final List<ConfigurationCall> configurationCalls = new ArrayList<>();
@@ -165,7 +166,6 @@ public class JDK15AnnotationFinderTest {
     assertThat(Objects.requireNonNull(secondAnnotation).getDescription()).isEqualTo(stamp(second));
   }
 
-
   @Test(description = "GITHUB-2868")
   public void aClassLevelTestHandsTheTransformerTheMethodAsItsOnlyLocation() throws Exception {
     RecordingTransformer transformer = new RecordingTransformer();
@@ -260,7 +260,6 @@ public class JDK15AnnotationFinderTest {
 
     public void aTest() {}
   }
-
 
   /** An unannotated public method that the class-level {@code @Test} selects. */
   @Test
