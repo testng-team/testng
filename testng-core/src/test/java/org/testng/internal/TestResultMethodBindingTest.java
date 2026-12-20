@@ -116,9 +116,6 @@ public class TestResultMethodBindingTest {
     ITestNGMethod method = mock(ITestNGMethod.class);
     when(method.getMethodName()).thenReturn("testMethod");
     when(method.getTestClass()).thenReturn(testClass);
-    // A mock does not run the default method, which returns true for a method with no lazy
-    // @Factory instance.
-    when(method.isInstanceInstantiated()).thenReturn(true);
     return method;
   }
 }

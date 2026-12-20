@@ -167,7 +167,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    * usual place -- has not been asked yet.
    */
   private void warnAboutUnnamedITest() {
-    if (m_instanceUnread || !m_method.isInstanceInstantiated()) {
+    if (m_instanceUnread) {
       return;
     }
     Object instance = m_method.getInstance();
@@ -214,7 +214,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    * was bound under, or the method name qualified by how the instance renders itself.
    */
   private String computeName(ITestNGMethod method) {
-    Object instance = method.isInstanceInstantiated() ? method.getInstance() : null;
+    Object instance = method.getInstance();
 
     if (instance == null) {
       return method.getMethodName();
@@ -246,10 +246,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    */
   @Override
   public @Nullable String getTestName() {
-    Object instance =
-        m_instanceUnread || !this.m_method.isInstanceInstantiated()
-            ? null
-            : this.m_method.getInstance();
+    Object instance = m_instanceUnread ? null : this.m_method.getInstance();
     if (instance instanceof ITest) {
       return ((ITest) instance).getTestName();
     }
@@ -389,7 +386,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
 
   @Override
   public @Nullable Object getInstance() {
-    if (m_instanceUnread || !m_method.isInstanceInstantiated()) {
+    if (m_instanceUnread) {
       return null;
     }
     Object instance = m_method.getInstance();

@@ -119,11 +119,6 @@ public class ClonedMethod implements ITestNGMethod {
   }
 
   @Override
-  public boolean isInstanceInstantiated() {
-    return m_method.isInstanceInstantiated();
-  }
-
-  @Override
   public Optional<IFactoryInstance> getFactoryInstance() {
     return m_method.getFactoryInstance();
   }
