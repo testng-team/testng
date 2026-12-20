@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.text.NumberFormat;
+import java.text.ParseException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ import test.reports.issue3038.ExceptionAwareEmailableReporter;
 import test.reports.issue3038.TestCaseSample;
 import test.reports.issue3038.TestCaseWithConfigProblemSample;
 import test.reports.issue3418.FactoryOnlySample;
+import test.reports.issue3822.BoundedParallelismSample;
 
 public class EmailableReporterTest extends SimpleBaseTest {
   @Test(dataProvider = "getReporterInstances", priority = 1)
@@ -189,6 +191,27 @@ public class EmailableReporterTest extends SimpleBaseTest {
         output.getAbsolutePath());
 
     assertThat(totalTime(reporter, output)).isEqualTo(formatDuration(6_000));
+  }
+
+  @Test
+  public void emailableReportTotalDurationWithBoundedParallelismIsElapsedInterval()
+      throws IOException, ParseException {
+    File output = createDirInTempDir("emailable-parallel-bounded");
+    XmlSuite xmlSuite = createXmlSuite("bounded");
+    xmlSuite.setParallel(ParallelMode.TESTS);
+    xmlSuite.setThreadCount(2);
+    for (String name : List.of("first", "second", "third")) {
+      createXmlTest(xmlSuite, name, BoundedParallelismSample.class);
+    }
+    EmailableReporter2 reporter = new EmailableReporter2();
+    TestNG testng = create(xmlSuite);
+    testng.setOutputDirectory(output.getAbsolutePath());
+    testng.addListener(reporter);
+    testng.run();
+
+    long duration =
+        NumberFormat.getIntegerInstance().parse(totalTime(reporter, output)).longValue();
+    assertThat(duration).isBetween(5_000L, 8_500L);
   }
 
   @Test

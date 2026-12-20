@@ -178,8 +178,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   /**
    * Writes a table with one row for each test. A row shows the numbers of passed, skipped, retried
    * and failed tests, the time, and the included and excluded groups. When there is more than one
-   * test, it adds a row with the totals. The total time is the sum of the times of the tests, also
-   * when the tests run in parallel (GITHUB-3822).
+   * test, it adds a row with the totals. The total time is the sum of the times of the tests for a
+   * suite that runs its tests sequentially, and the time from the earliest test start to the latest
+   * test end for a suite that runs its tests in parallel (GITHUB-3822).
    */
   protected void writeSuiteSummary() {
     NumberFormat integerFormat = NumberFormat.getIntegerInstance();
