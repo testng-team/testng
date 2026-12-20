@@ -206,6 +206,11 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       results.add(result);
     }
     ListenerFailures failures = new ListenerFailures();
+    for (IMethodInstance testMethodInstance : m_methodInstances) {
+      ITestNGMethod testMethod = testMethodInstance.getMethod();
+      failures.run(() -> completeNotStartedGroups(testMethod, testMethodInstance));
+      failures.run(() -> retireNotStartedMethod(testMethod, testMethodInstance));
+    }
     for (ITestResult result : results) {
       failures.run(() -> notifyStart(result));
       failures.run(
@@ -214,6 +219,44 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
                   result, new InvokedMethod(start, result)));
     }
     failures.rethrow();
+  }
+
+  private void completeNotStartedGroups(
+      ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
+    if (testMethod.getGroups().length == 0) {
+      return;
+    }
+    testMethod.incrementCurrentInvocationCount();
+    GroupConfigMethodArguments args =
+        new GroupConfigMethodArguments.Builder()
+            .forTestMethod(testMethod)
+            .withGroupConfigMethods(m_groupMethods)
+            .forInstance(testMethodInstance.getInstance())
+            .withParameters(testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()))
+            .build();
+    m_configInvoker.invokeAfterGroupsConfigurations(args);
+  }
+
+  private void retireNotStartedMethod(
+      ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
+    if (m_classMethodMap == null) {
+      return;
+    }
+    Object key = IInstanceIdentity.getInstanceId(testMethod);
+    ITestClass testClass = Utils.requireTestClassOf(testMethod);
+    try (KeyAwareAutoCloseableLock.AutoReleasable ignored = lock.lockForObject(key)) {
+      if (!m_classMethodMap.removeAndCheckIfLast(testMethod, null)) {
+        return;
+      }
+      Set<Object> beforeClassInstances =
+          m_classMethodMap.getInvokedBeforeClassMethods().get(testClass);
+      if (beforeClassInstances == null || beforeClassInstances.isEmpty()) {
+        return;
+      }
+      if (beforeClassInstances.contains(testMethodInstance.getInstance())) {
+        runAfterClassMethods(testClass, testMethodInstance);
+      }
+    }
   }
 
   /** Calls {@code onTestStart} for a result that is already skipped, as for any skipped test. */
@@ -347,10 +390,14 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       return;
     }
 
+    runAfterClassMethods(testClass, mi);
+  }
+
+  private void runAfterClassMethods(ITestClass testClass, IMethodInstance mi) {
     // Record the instance for code outside TestNG. The worker does not check this map before it
     // runs the @AfterClass methods, so a change to the map cannot stop them.
     Set<Object> afterClassInstances =
-        m_classMethodMap
+        Objects.requireNonNull(m_classMethodMap)
             .getInvokedAfterClassMethods()
             .computeIfAbsent(testClass, key -> newInstanceSet());
     try {

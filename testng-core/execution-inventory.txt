@@ -195,6 +195,7 @@ org.testng.concurrency.parallelization.ThreadAffinityTest#ensureNoNPEIsThrown	PA
 org.testng.concurrency.parallelization.ThreadAffinityTest#testThreadAffinity	PASS 2
 org.testng.concurrency.parallelization.ThreadAffinityTest#testThreadAffinityAcrossTests	PASS 2
 org.testng.concurrency.parallelization.ThreadAffinityTest#testThreadAffinityInFactoryInstances	PASS 1
+org.testng.concurrency.rejected.RejectedWorkerTest#aRejectedMethodCompletesClassAndGroupBookkeeping	PASS 1
 org.testng.concurrency.rejected.RejectedWorkerTest#aRejectedMethodIsSkippedAndItsDependentDoesNotRun	PASS 4
 org.testng.concurrency.rejected.RejectedWorkerTest#aRejectedSuiteFailsTheRunAndTheOtherSuitesRun	PASS 2
 org.testng.concurrency.rejected.RejectedWorkerTest#aRunWhoseSuitesAreAllRejectedFails	PASS 1
