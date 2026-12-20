@@ -217,6 +217,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       testResults().add(result);
       results.add(result);
     }
+    @Nullable ITestResult previous = Reporter.getCurrentTestResult();
     ListenerFailures failures = new ListenerFailures();
     for (ITestResult result : results) {
       failures.run(() -> notifyStart(result));
@@ -225,6 +226,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
               m_testInvoker.invokeListenersForSkippedTestResult(
                   result, new InvokedMethod(start, result)));
     }
+    // The thread that reports the worker is not the thread of a test method. Give it back the
+    // result that it had.
+    Reporter.setCurrentTestResult(previous);
     failures.rethrow();
   }
 
@@ -249,13 +253,16 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
 
     private @Nullable Throwable first;
 
+    // The identity check is on purpose: an exception cannot suppress itself.
+    @SuppressWarnings("ReferenceEquality")
     void run(Runnable call) {
       try {
         call.run();
       } catch (RuntimeException | AssertionError failure) {
         if (first == null) {
           first = failure;
-        } else {
+        } else if (first != failure) {
+          // A listener can throw the same exception twice.
           first.addSuppressed(failure);
         }
       }
