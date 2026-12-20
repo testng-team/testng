@@ -57,7 +57,7 @@ public class JDK15AnnotationFinderTest {
   }
 
   /** Records every {@code @Test} transform call that carries a method. */
-  static final class RecordingTransformer implements IAnnotationTransformer {
+  static final class RecordingTransformer implements org.testng.internal.annotations.IAnnotationTransformer {
 
     final List<TestCall> testCalls = new ArrayList<>();
     final List<ConfigurationCall> configurationCalls = new ArrayList<>();

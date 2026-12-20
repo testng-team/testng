@@ -38,10 +38,12 @@ import test.ignore.issue2868.IgnoredSiblingOneSample;
 import test.ignore.issue2868.IgnoredSiblingTwoSample;
 import test.ignore.issue2868.InvocationDoublingTransformer;
 import test.ignore.issue2868.LazyChildSample;
+import test.ignore.issue2868.LazyOtherChildSample;
 import test.ignore.issue2868.LazyParentSample;
 import test.ignore.issue2868.RunnerSiblingOneSample;
 import test.ignore.issue2868.RunnerSiblingTwoSample;
 import test.ignore.issue2868.SharedParentSample;
+import test.ignore.issue2868.SiblingMetadataTransformer;
 
 public class IgnoreTest extends SimpleBaseTest {
 
@@ -197,6 +199,58 @@ public class IgnoreTest extends SimpleBaseTest {
     assertThat(bound.clone().runningClass()).isEqualTo(LazyChildSample.class);
   }
 
+  @Test(description = "GITHUB-2868")
+  public void clones_of_a_transformed_lazy_product_keep_the_running_class_of_their_sibling()
+      throws Exception {
+    SiblingMetadataTransformer transformer = new SiblingMetadataTransformer();
+    JDK15AnnotationFinder finder = new JDK15AnnotationFinder(transformer);
+    Method inherited = LazyParentSample.class.getMethod("inherited");
+    XmlTest xmlTest = new XmlTest(new XmlSuite());
+
+    // Binding reads the inherited method once per sibling, and the class-level transformer
+    // gives each sibling its own metadata: the first sibling runs doubled on a pool, the
+    // second keeps the defaults of the method with its own group.
+    TestNGMethod boundForFirstChild =
+        TestNGMethod.forRunningClass(
+            new ITestObjectFactory() {}, inherited, finder, xmlTest, LazyChildSample.class);
+    TestNGMethod boundForSecondChild =
+        TestNGMethod.forRunningClass(
+            new ITestObjectFactory() {}, inherited, finder, xmlTest, LazyOtherChildSample.class);
+    assertThat(transformer.getTransformedClasses())
+        .containsExactlyInAnyOrder(LazyChildSample.class, LazyOtherChildSample.class);
+    assertThat(boundForFirstChild.getInvocationCount()).isEqualTo(2);
+    assertThat(boundForFirstChild.getThreadPoolSize()).isEqualTo(2);
+    assertThat(boundForFirstChild.getGroups()).containsExactly("first-sibling");
+    assertThat(boundForSecondChild.getInvocationCount()).isEqualTo(1);
+    assertThat(boundForSecondChild.getGroups()).containsExactly("second-sibling");
+
+    // A pooled invocation runs on a copy that the copy constructor made, and the copy has no
+    // instance of its lazy @Factory product either, so the runtime class stays the one
+    // context the copy has: each copy answers for its own sibling and carries the metadata
+    // of that sibling, which does not leak from one sibling to the other.
+    TestNGMethod copyForFirstChild = (TestNGMethod) boundForFirstChild.clone();
+    TestNGMethod copyForSecondChild = (TestNGMethod) boundForSecondChild.clone();
+    assertThat(copyForFirstChild.runningClass()).isEqualTo(LazyChildSample.class);
+    assertThat(copyForSecondChild.runningClass()).isEqualTo(LazyOtherChildSample.class);
+    assertThat(copyForFirstChild.getInvocationCount()).isEqualTo(2);
+    assertThat(copyForFirstChild.getThreadPoolSize()).isEqualTo(2);
+    assertThat(copyForFirstChild.getGroups()).containsExactly("first-sibling");
+    assertThat(copyForSecondChild.getInvocationCount()).isEqualTo(1);
+    assertThat(copyForSecondChild.getGroups()).containsExactly("second-sibling");
+
+    // In the run, the doubled sibling runs its invocations on a pool of copies while the
+    // second sibling runs once: the metadata of the two siblings stays apart end to end.
+    SiblingMetadataTransformer runTransformer = new SiblingMetadataTransformer();
+    TestNG tng = create(LazyChildSample.class, LazyOtherChildSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.addListener(runTransformer);
+    tng.run();
+    assertThat(runTransformer.getTransformedClasses())
+        .containsExactlyInAnyOrder(LazyChildSample.class, LazyOtherChildSample.class);
+    assertThat(listener.getSucceedMethodNames())
+        .containsExactlyInAnyOrder("inherited", "inherited", "inherited");
+  }
   /** Applies {@code @Ignore} like the default transformer and records what it was handed. */
   static final class SiblingCountingTransformer extends IgnoreListener {
 
