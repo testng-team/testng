@@ -19,6 +19,7 @@ import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
+import org.testng.TestRunner;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IInstanceIdentity;
@@ -149,6 +150,10 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
 
     for (IMethodInstance testMethodInstance : m_methodInstances) {
+      if (m_testContext instanceof TestRunner && ((TestRunner) m_testContext).resultsFrozen()) {
+        // The time-out already reported the methods that remain as not started. See GITHUB-3787.
+        return;
+      }
       ITestNGMethod testMethod = testMethodInstance.getMethod();
       ITestClass testClassOfMethod = Utils.requireTestClassOf(testMethod);
       Object key = IInstanceIdentity.getInstanceId(testMethod);
