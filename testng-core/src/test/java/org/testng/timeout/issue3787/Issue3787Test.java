@@ -83,6 +83,23 @@ public class Issue3787Test extends SimpleBaseTest {
     assertThat(testng.getStatus()).isZero();
   }
 
+  /** A time-out of 0 means no time-out, so it stops no method. */
+  @Test(description = "GITHUB-3836", dataProvider = "modes")
+  public void aTimeOutOfZeroStopsNoMethod(XmlSuite.ParallelMode mode) {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = suite(mode, 1, ShortMethodsSample.class);
+    suite.setTimeOut("0");
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("a", "b", "c");
+    assertThat(testng.getStatus()).isZero();
+  }
+
   /** With one thread, the held method blocks the others. They are skipped, not lost. */
   @Test(description = "GITHUB-3787")
   public void theMethodsBehindAHeldMethodAreSkipped() {
