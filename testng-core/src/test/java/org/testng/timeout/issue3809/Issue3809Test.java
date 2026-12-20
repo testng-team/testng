@@ -371,8 +371,9 @@ public class Issue3809Test extends SimpleBaseTest {
     try {
       testng.run();
     } finally {
-      interrupter.join();
+      // Read and clear the status first: join() throws on a thread that is interrupted.
       interrupted = Thread.interrupted();
+      interrupter.join();
     }
 
     assertThat(interrupted).as("the interrupt status is kept").isTrue();
