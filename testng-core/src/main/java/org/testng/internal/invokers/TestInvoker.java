@@ -77,6 +77,7 @@ import org.testng.internal.thread.ExecutionOutcome;
 import org.testng.internal.thread.ThreadExecutionException;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
+import org.testng.log4testng.Logger;
 import org.testng.thread.IWorker;
 import org.testng.xml.XmlSuite;
 
@@ -679,18 +680,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   /** The time that each wave of a pool gets on top of the time-out, to end on the interrupt. */
   private static final long POOL_WAVE_GRACE_MILLIS = 250;
 
-  /** Returns {@code first} with {@code next} suppressed in it, or {@code next} when none. */
-  // A listener can throw the same exception twice, and an exception cannot suppress itself.
-  @SuppressWarnings("ReferenceEquality")
-  private static Throwable withSuppressed(@Nullable Throwable first, Throwable next) {
-    if (first == null) {
-      return next;
-    }
-    if (first != next) {
-      first.addSuppressed(next);
-    }
-    return first;
-  }
+  private static final Logger LOGGER = Logger.getLogger(TestInvoker.class);
 
   /** Returns {@code waves} times {@code timeOut} plus the grace, or Long.MAX_VALUE on overflow. */
   private static long poolTimeOut(int waves, long timeOut) {
@@ -705,16 +695,22 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   /**
    * Reports a pooled invocation that the end of the wait for its pool stopped: a failure with a
    * {@code ThreadTimeoutException} when it started, a skip when it did not. When an interrupt ended
-   * the wait, the invocation is skipped with the interrupt as its cause. A later result of the
-   * invocation is dropped.
+   * the wait, the invocation is skipped with the interrupt as its cause. TestNG drops a later
+   * result of the invocation.
    *
    * @return the result, or {@code null} when the invocation got a result of its own in between.
    */
   private @Nullable ITestResult reportUnfinishedPooledInvocation(
       ITestNGMethod invocation,
-      boolean started,
+      boolean taskStarted,
       long poolTimeOut,
       @Nullable InterruptedException interruption) {
+    // The task can start and still be in a configuration method, such as a @BeforeMethod. The
+    // invocation started only when its test method did.
+    boolean started =
+        taskStarted
+            && (!(m_testContext instanceof TestRunner)
+                || ((TestRunner) m_testContext).isInvocationRunning(invocation));
     long timeOut = MethodHelper.calculateTimeOut(invocation);
     // An interrupt of the wait is not a time-out: the invocation is skipped, with the interrupt as
     // its cause.
@@ -733,11 +729,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         TestResult.newEndTimeAwareTestResult(
             invocation, m_testContext, cause, System.currentTimeMillis());
     tr.setStatus(started && interruption == null ? ITestResult.FAILURE : ITestResult.SKIP);
+    if (tr.getStatus() == ITestResult.FAILURE) {
+      // Count the failure against the successPercentage, as for a failure of the invocation.
+      handleFailure(cause, invocation, tr, new FailureContext());
+    }
     // A started invocation keeps the date of its call, as a result of its own would.
     if (started && invocation instanceof IInvocationStatus) {
       tr.setInvokedAt(((IInvocationStatus) invocation).getInvocationTime());
     }
     if (!(m_testContext instanceof TestRunner)) {
+      invocation.incrementCurrentInvocationCount();
       reportUninvoked(invocation, tr);
       return tr;
     }
@@ -757,7 +758,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
    * group methods on one thread. The wait also ends when the time-out of the pool runs out: one
    * deadline for the whole pool, with one time-out of the method for each wave of {@code
    * threadPoolSize} invocations. An invocation that the end of the wait stops gets a failure when
-   * it started, and a skip when it did not. It can still run then, but its late result is dropped
+   * it started, and a skip when it did not. It can still run then, but TestNG drops its late result
    * (GITHUB-3809).
    */
   private List<ITestResult> runWorkers(
@@ -815,7 +816,6 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Collect the results. An invocation that the end of the wait stopped has none: it gets a
     // failure when it started, and a skip when it did not.
     List<ITestResult> result = new ArrayList<>();
-    Throwable listenerFailure = null;
     InterruptedException interruption = outcome.getInterruption();
     for (int i = 0; i < workers.size(); i++) {
       IWorker<ITestNGMethod> worker = workers.get(i);
@@ -824,10 +824,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               ? ((TestMethodWorker) worker).getTestResults()
               : Collections.emptyList();
       result.addAll(own);
-      if (own.isEmpty() && outcome.getTask(i).getState() == ExecutionOutcome.State.CANCELLED) {
+      ExecutionOutcome.Task task = outcome.getTask(i);
+      Throwable cause = task.getCause();
+      if (task.getState() == ExecutionOutcome.State.FAILED && cause != null) {
+        // A listener that throws on a pool thread ends its task. The run goes on.
+        LOGGER.error("An invocation of " + testMethod.getQualifiedName() + "() failed", cause);
+      }
+      if (own.isEmpty() && task.getState() == ExecutionOutcome.State.CANCELLED) {
         for (ITestNGMethod invocation : worker.getTasks()) {
-          // A listener that throws must not keep the other invocations without a result, nor
-          // skip the after-groups methods. The first exception is thrown after them.
+          // A listener that throws gets the same handling as on a pool thread: TestNG logs the
+          // exception, and reports the other invocations and runs the after-groups methods.
           try {
             ITestResult unfinished =
                 reportUnfinishedPooledInvocation(
@@ -836,7 +842,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
               result.add(unfinished);
             }
           } catch (RuntimeException | Error e) {
-            listenerFailure = withSuppressed(listenerFailure, e);
+            LOGGER.error(
+                "A listener failed on the result of " + invocation.getQualifiedName() + "()", e);
           }
         }
       }
@@ -859,12 +866,6 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       // A listener or an after-groups method can clear the interrupt status. Keep it for the
       // caller.
       Thread.currentThread().interrupt();
-    }
-    if (listenerFailure instanceof Error) {
-      throw (Error) listenerFailure;
-    }
-    if (listenerFailure != null) {
-      throw (RuntimeException) listenerFailure;
     }
     return result;
   }

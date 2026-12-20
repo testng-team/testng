@@ -1,9 +1,9 @@
 package org.testng.timeout.issue3809;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.testng.IInvokedMethod;
@@ -21,11 +21,17 @@ import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue3809.PooledDataHeldSample;
+import org.testng.timeout.samples.issue3809.PooledHeldNoTimeOutSample;
 import org.testng.timeout.samples.issue3809.PooledHeldSample;
+import org.testng.timeout.samples.issue3809.PooledHeldSetUpSample;
 import org.testng.timeout.samples.issue3809.PooledHugeTimeOutSample;
+import org.testng.timeout.samples.issue3809.PooledPercentageSample;
 import org.testng.timeout.samples.issue3809.PooledRetriedHeldSample;
 import org.testng.timeout.samples.issue3809.PooledShortSample;
 import org.testng.timeout.samples.issue3809.PooledSleepSample;
+import org.testng.xml.XmlClass;
+import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
 
 /**
@@ -204,6 +210,88 @@ public class Issue3809Test extends SimpleBaseTest {
             result -> assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class));
   }
 
+  /** The failure of a stopped invocation counts against the successPercentage. */
+  @Test(description = "GITHUB-3809")
+  public void aStoppedInvocationCountsAgainstTheSuccessPercentage() {
+    PooledHeldSample.arm();
+    PooledPercentageSample.calls.set(0);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledPercentageSample.class);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).hasSize(3);
+    assertThat(tla.getFailedButWithinSuccessPercentageTests()).hasSize(1);
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(testng.getStatus() & ExitCode.FAILED).isZero();
+  }
+
+  /** A @BeforeMethod that the time-out stops does not make its test method fail: it is skipped. */
+  @Test(description = "GITHUB-3809")
+  public void aStoppedBeforeMethodSkipsItsTestMethod() {
+    PooledHeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledHeldSetUpSample.class);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).hasSize(2);
+  }
+
+  /** The time-out of the suite stops the pool. Each invocation gets one result, no more. */
+  @Test(description = "GITHUB-3809")
+  public void theSuiteTimeOutGivesOneResultForEachInvocation() {
+    PooledHeldSample.arm();
+    ContextCapture capture = new ContextCapture();
+    XmlSuite suite = pooledSuite(XmlSuite.ParallelMode.TESTS, 2);
+    suite.setTimeOut("1000");
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) capture);
+
+    testng.run();
+
+    ITestContext context = capture.contexts.get(0);
+    int results =
+        context.getPassedTests().size()
+            + context.getFailedTests().size()
+            + context.getSkippedTests().size();
+    assertThat(results).isEqualTo(4);
+  }
+
+  /**
+   * The XML time-out of the {@code <test>} stops the pool in parallel mode. The running invocations
+   * fail, the others are skipped.
+   */
+  @Test(description = "GITHUB-3809")
+  public void theTestTimeOutFailsTheRunningInvocations() {
+    PooledHeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = pooledSuite(XmlSuite.ParallelMode.METHODS, 2);
+    suite.getTests().get(0).setTimeOut(300);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).hasSize(2);
+    assertThat(tla.getSkippedTests()).hasSize(2);
+  }
+
+  private static XmlSuite pooledSuite(XmlSuite.ParallelMode parallel, int threadCount) {
+    XmlSuite suite = new XmlSuite();
+    suite.setName("suite");
+    suite.setParallel(parallel);
+    suite.setThreadCount(threadCount);
+    XmlTest test = new XmlTest(suite);
+    test.setName("test");
+    test.setXmlClasses(
+        Collections.singletonList(new XmlClass(PooledHeldNoTimeOutSample.class.getName())));
+    return suite;
+  }
+
   /** A time-out of the pool that exceeds a long does not stop the pool at once. */
   @Test(description = "GITHUB-3809")
   public void aHugeTimeOutDoesNotOverflow() {
@@ -220,7 +308,7 @@ public class Issue3809Test extends SimpleBaseTest {
 
   /**
    * A listener throws on each result of a stopped invocation. Each stopped invocation still gets
-   * its result.
+   * its result, and the run ends normally.
    */
   @Test(description = "GITHUB-3809")
   public void aListenerThatThrowsLosesNoResult() {
@@ -230,8 +318,8 @@ public class Issue3809Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) capture);
     testng.addListener((ITestNGListener) new ThrowingOnFailure());
 
-    // In a run without parallel mode, the exception of a listener ends the run, as for any result.
-    assertThatThrownBy(testng::run).hasMessage("listener failure");
+    // TestNG logs the exception, as when the listener throws on a pool thread, and the run goes on.
+    testng.run();
 
     ITestContext context = capture.contexts.get(0);
     assertThat(context.getFailedTests().size()).isEqualTo(2);
@@ -250,7 +338,7 @@ public class Issue3809Test extends SimpleBaseTest {
     testng.addListener((ITestNGListener) capture);
     testng.addListener((ITestNGListener) new ThrowingOneError());
 
-    assertThatThrownBy(testng::run).isSameAs(ThrowingOneError.ERROR);
+    testng.run();
 
     ITestContext context = capture.contexts.get(0);
     assertThat(context.getFailedTests().size()).isEqualTo(2);

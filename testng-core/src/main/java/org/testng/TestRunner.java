@@ -181,9 +181,13 @@ public class TestRunner
   // the invocation counts use, for each result whose method is such a copy. Guarded by resultLock.
   private final IdentityHashMap<ITestResult, ITestNGMethod> countedMethods =
       new IdentityHashMap<>();
-  // The pooled invocations that the time-out of their pool already reported. A late result of one
-  // of them is dropped. Guarded by resultLock. See GITHUB-3809.
+  // The pooled invocations that the time-out of their pool already reported. TestNG drops a late
+  // result of one of them. Guarded by resultLock. See GITHUB-3809.
   private final Set<ITestNGMethod> takenOverInvocations =
+      Collections.newSetFromMap(new IdentityHashMap<>());
+  // The methods, by object, that have a result other than the skip of an attempt that TestNG
+  // retries. Guarded by resultLock. See hasResultOf.
+  private final Set<ITestNGMethod> methodsWithResult =
       Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<ITestResult> admittedResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
@@ -1553,7 +1557,7 @@ public class TestRunner
       }
       for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
-        int running = Math.min(missing, runningInvocationCount(method));
+        int running = Math.min(missing, runningInvocationsOf(method));
         for (int i = 0; i < missing; i++) {
           ITestResult result = factory.apply(method, i < running);
           placeClassifiedResult(result);
@@ -1770,6 +1774,9 @@ public class TestRunner
       }
       takenOverInvocations.add(method);
       admitFinishedResult(method, replacement);
+      // The clones share the count of invocations. The replacement counts as an invocation, as a
+      // result of its own would. So a later time-out of the <test> does not report it again.
+      method.incrementCurrentInvocationCount();
     }
     // A listener that throws must not keep the replacement out of the results, nor hide the
     // failure from the exit code.
@@ -1791,27 +1798,16 @@ public class TestRunner
    * data provider can have the result of one row while it runs the next one, so the caller also
    * checks that the clone runs no more.
    */
-  // Compare by identity on purpose: the clones of a pooled method are equal.
-  @SuppressWarnings("ReferenceEquality")
+  // The set compares by identity on purpose: the clones of a pooled method are equal.
   private boolean hasResultOf(ITestNGMethod method) {
-    for (IResultMap map :
-        Arrays.asList(
-            m_passedTests,
-            m_failedTests,
-            m_skippedTests,
-            m_failedButWithinSuccessPercentageTests)) {
-      for (ITestResult result : map.getAllResults()) {
-        if (countedMethodOf(result) == method && !result.wasRetried()) {
-          return true;
-        }
-      }
+    return methodsWithResult.contains(method);
+  }
+
+  /** Records that the method of {@code tr} has a result. The caller holds {@code resultLock}. */
+  private void recordResultOf(ITestResult tr) {
+    if (!tr.wasRetried()) {
+      methodsWithResult.add(countedMethodOf(tr));
     }
-    for (ITestResult result : admittedResults) {
-      if (countedMethodOf(result) == method && !result.wasRetried()) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /**
@@ -1821,6 +1817,7 @@ public class TestRunner
   private void admitFinishedResult(ITestNGMethod method, ITestResult tr) {
     lastProgressNanos = System.nanoTime();
     countAs(method, tr);
+    recordResultOf(tr);
     ITestNGMethod counted = countedMethodOf(tr);
     Integer n = inFlightInvocations.get(counted);
     if (n != null) {
@@ -1895,6 +1892,7 @@ public class TestRunner
   }
 
   private void placeClassifiedResult(ITestResult tr) {
+    recordResultOf(tr);
     m_passedTests.removeResult(tr);
     m_failedTests.removeResult(tr);
     m_skippedTests.removeResult(tr);
@@ -1942,13 +1940,40 @@ public class TestRunner
       missing = 1;
     }
     missing = Math.max(0, missing);
-    return Math.max(missing, runningInvocationCount(method));
+    return Math.max(missing, runningInvocationsOf(method));
   }
 
-  /** Returns the number of invocations of {@code method} that started and have no result yet. */
+  /**
+   * Returns the number of invocations of {@code method} itself, not of an equal clone, that started
+   * and have no result yet.
+   */
   private int runningInvocationCount(ITestNGMethod method) {
     Integer inFlight = inFlightInvocations.get(method);
     return inFlight == null ? 0 : inFlight;
+  }
+
+  /**
+   * Returns the number of invocations of {@code method} and of its equal clones that started and
+   * have no result yet. The invocations of a method with a threadPoolSize run as clones.
+   */
+  private int runningInvocationsOf(ITestNGMethod method) {
+    int running = 0;
+    for (Map.Entry<ITestNGMethod, Integer> entry : inFlightInvocations.entrySet()) {
+      if (method.equals(entry.getKey())) {
+        running += entry.getValue();
+      }
+    }
+    return running;
+  }
+
+  /**
+   * Tells if an invocation of {@code method} itself, not of an equal clone, runs: its test method
+   * started and has no result yet. A configuration method of the invocation does not count.
+   */
+  public boolean isInvocationRunning(ITestNGMethod method) {
+    synchronized (resultLock) {
+      return runningInvocationCount(method) > 0;
+    }
   }
 
   /**
@@ -2025,6 +2050,7 @@ public class TestRunner
         return;
       }
       countAs(tm, tr);
+      recordResultOf(tr);
       m_passedTests.addResult(tr);
     }
   }
@@ -2051,6 +2077,7 @@ public class TestRunner
         return;
       }
       countAs(tm, tr);
+      recordResultOf(tr);
       m_skippedTests.addResult(tr);
     }
   }
@@ -2092,6 +2119,7 @@ public class TestRunner
         return;
       }
       countAs(testMethod, tr);
+      recordResultOf(tr);
       if (withinSuccessPercentage) {
         m_failedButWithinSuccessPercentageTests.addResult(tr);
       } else {
