@@ -681,8 +681,8 @@ public class XmlTest implements Cloneable {
   }
 
   /**
-   * The dependency groups declared on this test itself, without the ones inherited from the
-   * suite. Serialization uses this so inherited entries are not copied into every test.
+   * The dependency groups declared on this test itself, without the ones inherited from the suite.
+   * Serialization uses this so inherited entries are not copied into every test.
    */
   Map<String, String> getOwnXmlDependencyGroups() {
     Map<String, String> result = new HashMap<>();
