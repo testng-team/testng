@@ -20,6 +20,16 @@ import org.testng.collections.Maps;
 import org.testng.collections.SetMultiMap;
 import org.testng.internal.reporters.ParameterSnapshots;
 
+/**
+ * The data of the HTML report. The constructor reads the passed, failed and skipped test results of
+ * the suites once. It leaves out the results that failed within the success percentage.
+ *
+ * <p>{@link #getMethodsInGroup(ISuite, String)} gives the methods of one suite in a group. The
+ * group panel of a suite reads that overload, so two suites that use the same group name do not
+ * list each other's methods (GITHUB-3866). {@link #getMethodsInGroup(String)} keeps the older
+ * behaviour: it uses only the name of the group, so it gives the union of the methods of every
+ * suite in that group.
+ */
 public class Model {
   private final ListMultiMap<ISuite, ITestResult> m_model = Maps.newListMultiMap();
   private final List<ISuite> m_suites;
@@ -29,18 +39,30 @@ public class Model {
   private final Map<ISuite, ResultsByClass> m_skippedResultsByClass = new HashMap<>();
   private final Map<ISuite, ResultsByClass> m_passedResultsByClass = new HashMap<>();
   private final List<ITestResult> m_allFailedResults = new ArrayList<>();
-  // Each suite is mapped to failed.png, skipped.png or nothing (which means passed.png)
+  // Holds "failed" or "skipped" for a suite with such a result. A suite with neither has no entry.
+  // getStatusForSuite reads that as "passed".
   private final Map<String, String> m_statusBySuiteName = new HashMap<>();
   private final SetMultiMap<String, String> m_groupsBySuiteName = Maps.newSetMultiMap();
   // Keyed by suite first: two suites may use the same group name for different methods, and
   // the group panel of a suite must list only that suite's methods.
-  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup = new HashMap<>();
+  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup =
+      new HashMap<>();
 
+  /**
+   * Reads the results of the suites.
+   *
+   * @param suites the suites of the run.
+   */
   public Model(List<ISuite> suites) {
     m_suites = suites;
     init();
   }
 
+  /**
+   * Returns the suites of the run.
+   *
+   * @return the list that the constructor got.
+   */
   public List<ISuite> getSuites() {
     return m_suites;
   }
@@ -69,8 +91,8 @@ public class Model {
         }
       }
 
-      // Process them in the order passed, skipped and failed, so that the failed
-      // icon overrides all the others and the skipped icon overrides passed.
+      // Read the passed, then the skipped, then the failed results. So "failed" replaces
+      // "skipped" as the status of the suite.
 
       // Passed
       {
@@ -116,37 +138,67 @@ public class Model {
     String[] groups = method.getGroups();
     m_groupsBySuiteName.putAll(suite.getName(), Arrays.asList(groups));
     SetMultiMap<String, String> methodsByGroup =
-        m_methodsBySuiteAndGroup.computeIfAbsent(suite, s -> Maps.newSetMultiMap());
+        m_methodsBySuiteAndGroup.computeIfAbsent(suite, s2 -> Maps.newSetMultiMap());
     for (String group : groups) {
       methodsByGroup.put(group, method.getMethodName());
     }
   }
 
+  /**
+   * Returns the failed test results of a suite, grouped by class.
+   *
+   * @param suite the suite.
+   * @return the results. For a suite that this model does not hold, an empty object.
+   */
   public ResultsByClass getFailedResultsByClass(ISuite suite) {
     return resultsByClass(m_failedResultsByClass, suite);
   }
 
+  /**
+   * Returns the skipped test results of a suite, grouped by class.
+   *
+   * @param suite the suite.
+   * @return the results. For a suite that this model does not hold, an empty object.
+   */
   public ResultsByClass getSkippedResultsByClass(ISuite suite) {
     return resultsByClass(m_skippedResultsByClass, suite);
   }
 
+  /**
+   * Returns the passed test results of a suite, grouped by class.
+   *
+   * @param suite the suite.
+   * @return the results. For a suite that this model does not hold, an empty object.
+   */
   public ResultsByClass getPassedResultsByClass(ISuite suite) {
     return resultsByClass(m_passedResultsByClass, suite);
   }
 
-  // init() files every suite in all three tables, so a suite the model never saw reads as empty
-  // rather than null -- the way an unknown suite name reads as "passed" in getStatusForSuite.
+  // init() adds each suite to all three maps. So a suite that the model does not hold gets an
+  // empty result here, not null. In the same way, getStatusForSuite gives "passed" for an unknown
+  // suite name.
   private static ResultsByClass resultsByClass(
       Map<ISuite, ResultsByClass> resultsBySuite, ISuite suite) {
     ResultsByClass results = resultsBySuite.get(suite);
     return results != null ? results : new ResultsByClass();
   }
 
-  /** @return the anchor tag of a result the model holds, or {@code null} for any other result. */
+  /**
+   * Returns the name of the anchor of a result. See {@link #getTestResultName}.
+   *
+   * @param tr the result.
+   * @return the name for a result that this model holds, or {@code null} for any other result.
+   */
   public @Nullable String getTag(ITestResult tr) {
     return m_testResultMap.get(tr);
   }
 
+  /**
+   * Returns the test results of a suite: the failed, then the skipped, then the passed.
+   *
+   * @param suite the suite.
+   * @return the stored list itself. For a suite that this model does not hold, an empty list.
+   */
   public List<ITestResult> getTestResults(ISuite suite) {
     return m_model.get(suite);
   }
@@ -159,14 +211,18 @@ public class Model {
   }
 
   /**
-   * Names an invocation by the values it ran with, as they were when it started rather than as the
-   * objects stand now. The report is built once every invocation of the run is over, so a data
-   * provider that hands the same mutable row to every invocation, or a test that changes what it
-   * was given, used to leave every one of them named after that value's final state.
+   * Returns a name for a result: the method name, followed by the values that the invocation ran
+   * with, in parentheses, when there are any. When the values are longer than 100 characters, it
+   * cuts them and adds "...". When TestNG holds a snapshot, the values are as they were when the
+   * invocation started. See {@link ParameterSnapshots#reportedParametersOf(ParameterSnapshots,
+   * ITestResult)}.
    *
-   * <p>Reached for configuration methods as well as test methods: {@code ChronologicalPanel} names
-   * every invoked method this way, {@code NavigatorPanel} and {@code ReporterPanel} name the test
-   * results, and {@code SuitePanel} uses it as an anchor.
+   * <p>The panels use it for configuration methods as well as test methods. {@code
+   * ChronologicalPanel} names each invoked method with it. {@code NavigatorPanel} and {@code
+   * ReporterPanel} name the test results with it, and {@code SuitePanel} uses it as an anchor.
+   *
+   * @param tr the result.
+   * @return the name.
    */
   public static String getTestResultName(ITestResult tr) {
     StringBuilder result = new StringBuilder(getMethodName(tr.getMethod().getMethodName()));
@@ -182,19 +238,43 @@ public class Model {
     return result.toString();
   }
 
+  /**
+   * Returns the failed test results of all suites.
+   *
+   * @return the stored list itself.
+   */
   public List<ITestResult> getAllFailedResults() {
     return m_allFailedResults;
   }
 
+  /**
+   * Returns the file name of the image for a status.
+   *
+   * @param tagClass the status, for example {@code "failed"}.
+   * @return the status followed by {@code .png}.
+   */
   public static String getImage(String tagClass) {
     return tagClass + ".png";
   }
 
+  /**
+   * Returns the status of a suite: {@code "failed"} when a test result failed, else {@code
+   * "skipped"} when one was skipped, else {@code "passed"}.
+   *
+   * @param suiteName the name of the suite.
+   * @return the status. An unknown name gives {@code "passed"}.
+   */
   public String getStatusForSuite(String suiteName) {
     String result = m_statusBySuiteName.get(suiteName);
     return result != null ? result : "passed";
   }
 
+  /**
+   * Returns the groups of the test methods that have results in a suite.
+   *
+   * @param name the name of the suite.
+   * @return a new sorted list.
+   */
   public List<String> getGroups(String name) {
     List<String> result = new ArrayList<>(m_groupsBySuiteName.get(name));
     Collections.sort(result);
@@ -202,8 +282,13 @@ public class Model {
   }
 
   /**
-   * The methods of a group in one suite. A group name is only meaningful inside its suite, so this
-   * is what a per-suite panel reads; {@link #getMethodsInGroup(String)} unions every suite.
+   * Returns the names of the test methods of a suite in a group. It holds each name once. Two
+   * methods with the same name in different classes give one entry. The group panel of a suite
+   * reads this overload, so it lists only the methods of its own suite.
+   *
+   * @param suite the suite.
+   * @param groupName the name of the group.
+   * @return a new sorted list. For a suite that this model does not hold, an empty list.
    */
   public List<String> getMethodsInGroup(ISuite suite, String groupName) {
     SetMultiMap<String, String> methodsByGroup = m_methodsBySuiteAndGroup.get(suite);
@@ -215,6 +300,15 @@ public class Model {
     return result;
   }
 
+  /**
+   * Returns the names of the test methods in a group. It collects them from the results of all
+   * suites, and holds each name once. So the list can hold methods of other suites. Two methods
+   * with the same name in different classes give one entry. For the methods of one suite, see
+   * {@link #getMethodsInGroup(ISuite, String)}.
+   *
+   * @param groupName the name of the group.
+   * @return a new sorted list.
+   */
   public List<String> getMethodsInGroup(String groupName) {
     Set<String> methods = new HashSet<>();
     for (SetMultiMap<String, String> methodsByGroup : m_methodsBySuiteAndGroup.values()) {
@@ -225,10 +319,25 @@ public class Model {
     return result;
   }
 
+  /**
+   * Returns the passed, failed and skipped test results of a suite. It reads them from the suite,
+   * not from this model.
+   *
+   * @param suite the suite.
+   * @return a new list.
+   */
   public List<ITestResult> getAllTestResults(ISuite suite) {
     return getAllTestResults(suite, true /* tests only */);
   }
 
+  /**
+   * Returns the passed, failed and skipped test results of a suite. It reads them from the suite,
+   * not from this model.
+   *
+   * @param suite the suite.
+   * @param testsOnly when {@code false}, it also adds the results of the configuration methods.
+   * @return a new list.
+   */
   public List<ITestResult> getAllTestResults(ISuite suite, boolean testsOnly) {
     List<ITestResult> result = new ArrayList<>();
     for (ISuiteResult sr : suite.getResults().values()) {

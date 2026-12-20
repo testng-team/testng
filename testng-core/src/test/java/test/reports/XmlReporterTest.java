@@ -21,6 +21,8 @@ import org.testng.annotations.Test;
 import org.testng.internal.MethodInstance;
 import org.testng.internal.WrappedTestNGMethod;
 import org.testng.reporters.RuntimeBehavior;
+import org.testng.reporters.XMLReporter;
+import org.testng.reporters.XMLReporterConfig;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import test.SimpleBaseTest;
@@ -72,6 +74,36 @@ public class XmlReporterTest extends SimpleBaseTest {
     assertThat(data)
         .as("Each stack frame should still start with the tab Throwable.printStackTrace writes")
         .contains("\n\tat test.reports.Issue1659Sample.triggerExceptions(");
+  }
+
+  @Test(description = "GITHUB-3864")
+  public void ensureEachStackTraceLevelWritesTheStackTracesItNames() throws Exception {
+    for (XMLReporterConfig.StackTraceLevels level : XMLReporterConfig.StackTraceLevels.values()) {
+      File file =
+          runTest(
+              RuntimeBehavior.FILE_NAME,
+              testng -> {
+                testng.setUseDefaultListeners(false);
+                XMLReporter reporter = new XMLReporter();
+                reporter.getConfig().setStackTraceOutput(level);
+                testng.addListener(reporter);
+              },
+              Issue1659Sample.class);
+      Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
+      XPath xPath = XPathFactory.newInstance().newXPath();
+      int shortCount = countElements(xPath, doc, "short-stacktrace");
+      int fullCount = countElements(xPath, doc, "full-stacktrace");
+      boolean wantsShort =
+          level == XMLReporterConfig.StackTraceLevels.SHORT
+              || level == XMLReporterConfig.StackTraceLevels.BOTH;
+      boolean wantsFull =
+          level == XMLReporterConfig.StackTraceLevels.FULL
+              || level == XMLReporterConfig.StackTraceLevels.BOTH;
+      assertThat(shortCount)
+          .as("short stack traces at level %s", level)
+          .isEqualTo(wantsShort ? 1 : 0);
+      assertThat(fullCount).as("full stack traces at level %s", level).isEqualTo(wantsFull ? 1 : 0);
+    }
   }
 
   @Test(description = "GITHUB-2171")
@@ -145,6 +177,11 @@ public class XmlReporterTest extends SimpleBaseTest {
     assertThat(total).isEqualTo(2);
     assertThat(passed).isEqualTo(1);
     assertThat(failed).isEqualTo(1);
+  }
+
+  private static int countElements(XPath xPath, Document doc, String tag) throws Exception {
+    return ((Number) xPath.compile("count(//" + tag + ")").evaluate(doc, XPathConstants.NUMBER))
+        .intValue();
   }
 
   private static File runTest(Class<?> clazz) {

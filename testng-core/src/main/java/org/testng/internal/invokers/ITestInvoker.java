@@ -116,9 +116,9 @@ public interface ITestInvoker {
    * Passes a result to the test listeners. A started result goes to them in the order of {@code
    * ListenerOrderDeterminer.order}. A finished result goes to them in the reversed order.
    *
-   * <p>{@code TestRunner.addTimeoutFailuresForUnfinishedInvocations} can freeze the results of the
-   * {@code <test>}. A call of {@link TestInvoker} that starts after the freeze passes nothing to
-   * the listeners.
+   * <p>{@code SuiteRunner} can freeze the results of the {@code <test>} when the {@code <test>}
+   * stops before its end. A call of {@link TestInvoker} that starts after the freeze passes nothing
+   * to the listeners.
    *
    * @param tr the result.
    */
