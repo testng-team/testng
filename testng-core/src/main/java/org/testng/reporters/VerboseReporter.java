@@ -2,9 +2,7 @@ package org.testng.reporters;
 
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.testng.IConfigurationListener;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
@@ -28,9 +26,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
 
   /** Default prefix for messages printed out by this reporter */
   public static final String LISTENER_PREFIX = "[VerboseTestNG] ";
-
-  /** Set by {@link #onStart} and cleared by {@link #onFinish}: null between suites. */
-  private @Nullable String suiteName;
 
   private final String prefix;
 
@@ -103,11 +98,12 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
    */
   @Override
   public void onStart(ITestContext ctx) {
-    suiteName = ctx.getName();
     ParameterSnapshots.requestCaptureFor(ctx.getSuite());
     log(
         "RUNNING: Suite: \""
-            + suiteName
+            + ctx.getSuite().getName()
+            + "\" Test: \""
+            + ctx.getName()
             + "\" containing \""
             + ctx.getAllTestMethods().length
             + "\" Tests (config: "
@@ -118,7 +114,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   @Override
   public void onFinish(ITestContext context) {
     logResults(context);
-    suiteName = null;
   }
 
   private ITestNGMethod[] resultsToMethods(Collection<ITestResult> results) {
@@ -132,7 +127,7 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     //
     ITestNGMethod[] ft = resultsToMethods(context.getFailedTests().getAllResults());
     StringBuilder sb = new StringBuilder("\n===============================================\n");
-    sb.append("    ").append(suiteName).append("\n");
+    sb.append("    ").append(context.getName()).append("\n");
     sb.append("    Tests run: ").append(context.getAllTestMethods().length);
     sb.append(", Failures: ").append(ft.length);
     sb.append(", Skips: ")
@@ -148,8 +143,9 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * Log meaningful message for passed in arguments. Message itself is of form: $status:
-   * "$suiteName" - $methodDeclaration ($actualArguments) finished in $x ms ($run of $totalRuns)
+   * Log meaningful message for passed in arguments. Message itself is of form: $status: "$name"
+   * - $methodDeclaration ($actualArguments) finished in $x ms ($run of $totalRuns), where the name
+   * is the suite for a suite configuration method and the {@code <test>} for every other method.
    *
    * @param st status of passed in itr
    * @param itr test result to be described
@@ -189,7 +185,7 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     }
     ITestNGMethod tm = itr.getMethod();
     int identLevel = sb.length();
-    sb.append(getMethodDeclaration(tm));
+    sb.append(getMethodDeclaration(itr));
     ParameterSnapshot params = ParameterSnapshots.reportedParametersOf(itr);
     if (null != params) {
       // The error might be a data provider parameter mismatch, so make
@@ -253,17 +249,41 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * @param method method to be described
+   * The name a message quotes for a result. It comes from the result itself, not from the context
+   * that started last: one reporter serves the whole run, so a shared field names the wrong {@code
+   * <test>} when tests run in parallel, and no {@code <test>} at all for the configuration methods
+   * of a suite, which run before the first {@code <test>} starts and after the last one finishes.
+   * Those methods belong to the suite, so they quote its name.
+   *
+   * @param result result to be described
+   * @return The name of the suite for a suite configuration method, the name of the {@code <test>}
+   *     for every other method, and {@code UNKNOWN} when the result has no context.
+   */
+  private String nameOf(ITestResult result) {
+    ITestContext context = result.getTestContext();
+    if (context == null) {
+      return "UNKNOWN";
+    }
+    ITestNGMethod method = result.getMethod();
+    if (method.isBeforeSuiteConfiguration() || method.isAfterSuiteConfiguration()) {
+      return context.getSuite().getName();
+    }
+    return context.getName();
+  }
+
+  /**
+   * @param result result to be described
    * @return FQN of a class + method declaration for a method passed in ie.
    *     test.triangle.CheckCount.testCheckCount(java.lang.String)
    */
-  private String getMethodDeclaration(ITestNGMethod method) {
+  private String getMethodDeclaration(ITestResult result) {
+    ITestNGMethod method = result.getMethod();
 
     // see Utils.detailedMethodName
     // perhaps should rather adopt the original method instead
     StringBuilder buf = new StringBuilder();
     buf.append("\"");
-    buf.append(Optional.ofNullable(suiteName).orElse("UNKNOWN"));
+    buf.append(nameOf(result));
     buf.append("\"");
     buf.append(" - ");
     String tempName = Utils.annotationFormFor(method);
@@ -278,6 +298,6 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
 
   @Override
   public String toString() {
-    return "VerboseReporter{" + "suiteName=" + suiteName + '}';
+    return "VerboseReporter{" + "prefix=" + prefix + '}';
   }
 }

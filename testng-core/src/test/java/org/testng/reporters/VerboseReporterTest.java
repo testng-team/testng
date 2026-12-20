@@ -2,7 +2,13 @@ package org.testng.reporters;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.testng.ITestContext;
+import org.testng.ITestListener;
 import org.testng.TestNG;
+import org.testng.annotations.AfterSuite;
+import org.testng.annotations.BeforeSuite;
 import org.testng.annotations.Test;
 import org.testng.reporters.snapshot.ConfigurationParameterSample;
 import org.testng.reporters.snapshot.NonCloneableParameterSample;
@@ -12,6 +18,7 @@ import org.testng.reporters.snapshot.RenderingCountSample;
 import org.testng.reporters.snapshot.RenderingSample;
 import org.testng.reporters.snapshot.SkippedDataDrivenSample;
 import org.testng.reporters.snapshot.WrongArgumentCountSample;
+import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 import test.reports.GitHub447Sample;
 
@@ -120,6 +127,93 @@ public class VerboseReporterTest extends SimpleBaseTest {
     // Three printed mentions of the value: this reporter's two lines, and TextReporter's one.
     assertThat(content).contains("(value(s): counted) finished in").contains("report(counted)");
     assertThat(RenderingCountSample.renderings() - renderedBefore).isEqualTo(1);
+  }
+
+  @Test(
+      description =
+          "GITHUB-3865: the RUNNING line names the suite and the test, and a suite configuration"
+              + " method quotes the suite, not UNKNOWN")
+  public void suiteConfigurationMethodsNameTheSuite() {
+    XmlSuite suite = createXmlSuite("MySuite", "MyTest", SuiteConfigurationSample.class);
+
+    assertThat(report(create(suite)))
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"MyTest\"")
+        .contains("\"MySuite\" - @BeforeSuite ")
+        .contains("SuiteConfigurationSample.beforeSuite()")
+        .contains("\"MySuite\" - @AfterSuite ")
+        .contains("SuiteConfigurationSample.afterSuite()")
+        .contains("PASSED: \"MyTest\" - ")
+        .contains("SuiteConfigurationSample.test()")
+        .doesNotContain("UNKNOWN");
+  }
+
+  @Test(
+      description =
+          "GITHUB-3865: with parallel tests, a method quotes its own test, also after the other"
+              + " test has finished")
+  public void parallelTestsNameTheirOwnTest() {
+    slowStarted = new CountDownLatch(1);
+    quickTestFinished = new CountDownLatch(1);
+    XmlSuite suite = createXmlSuite("MySuite");
+    suite.setParallel(XmlSuite.ParallelMode.TESTS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, "SlowTest", SlowSample.class);
+    createXmlTest(suite, "QuickTest", QuickSample.class);
+    TestNG testng = create(suite);
+    testng.addListener(
+        new ITestListener() {
+          @Override
+          public void onFinish(ITestContext context) {
+            if ("QuickTest".equals(context.getName())) {
+              quickTestFinished.countDown();
+            }
+          }
+        });
+
+    assertThat(report(testng))
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"SlowTest\"")
+        .contains("RUNNING: Suite: \"MySuite\" Test: \"QuickTest\"")
+        .contains("INVOKING: \"SlowTest\" - ")
+        .contains("PASSED: \"SlowTest\" - ")
+        .contains("SlowSample.slow()")
+        .contains("PASSED: \"QuickTest\" - ")
+        .contains("QuickSample.quick()")
+        .doesNotContain("UNKNOWN");
+  }
+
+  private static CountDownLatch slowStarted = new CountDownLatch(1);
+
+  private static CountDownLatch quickTestFinished = new CountDownLatch(1);
+
+  public static class SuiteConfigurationSample {
+
+    @BeforeSuite
+    public void beforeSuite() {}
+
+    @AfterSuite
+    public void afterSuite() {}
+
+    @Test
+    public void test() {}
+  }
+
+  public static class SlowSample {
+
+    @Test
+    public void slow() throws InterruptedException {
+      slowStarted.countDown();
+      // Return only after the other test has finished, which is when a shared name field
+      // would have been cleared.
+      quickTestFinished.await(10, TimeUnit.SECONDS);
+    }
+  }
+
+  public static class QuickSample {
+
+    @Test
+    public void quick() throws InterruptedException {
+      slowStarted.await(10, TimeUnit.SECONDS);
+    }
   }
 
   /** Runs the class under a {@link VerboseReporter}, and returns what it said. */
