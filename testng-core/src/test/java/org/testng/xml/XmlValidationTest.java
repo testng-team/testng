@@ -26,6 +26,7 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.internal.Parser;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.AttributesImpl;
 
 /**
  * Proves that DTD validation is actually wired into the parser.
@@ -424,6 +425,62 @@ public class XmlValidationTest {
 
   private static Path pathOf(String suiteFile) {
     return Paths.get(getPathToResource(suiteFile));
+  }
+
+  /**
+   * A schema declared under a prefix other than {@code xsi} is still a declared schema
+   * (GITHUB-3882). With validation off the parser is not namespace aware, so the handler sees only
+   * qualified names: {@code xmlns:s} binding {@code s} to the XML Schema instance namespace, and
+   * {@code s:noNamespaceSchemaLocation} next to it. Looking for the {@code xsi} names alone missed
+   * that suite and advised declaring the schema it had just declared. The warning itself goes
+   * through {@code Logger} with no provider on the test classpath, so the decision is asserted
+   * directly, with the attributes a non-namespace-aware parser reports.
+   */
+  @Test
+  public void aSchemaDeclaredUnderAnotherPrefixCounts() {
+    AttributesImpl attributes = new AttributesImpl();
+    attributes.addAttribute(
+        "", "", "xmlns:s", "CDATA", "http://www.w3.org/2001/XMLSchema-instance");
+    attributes.addAttribute(
+        "", "", "s:noNamespaceSchemaLocation", "CDATA", "https://testng.org/testng-1.1.xsd");
+    attributes.addAttribute("", "", "name", "CDATA", "S");
+
+    assertThat(TestNGContentHandler.declaresASchema(attributes)).isTrue();
+  }
+
+  /** The same, for {@code schemaLocation} under another prefix (GITHUB-3882). */
+  @Test
+  public void aSchemaLocationUnderAnotherPrefixCounts() {
+    AttributesImpl attributes = new AttributesImpl();
+    attributes.addAttribute(
+        "", "", "xmlns:schema", "CDATA", "http://www.w3.org/2001/XMLSchema-instance");
+    attributes.addAttribute(
+        "", "", "schema:schemaLocation", "CDATA", "urn:example https://testng.org/testng-1.1.xsd");
+
+    assertThat(TestNGContentHandler.declaresASchema(attributes)).isTrue();
+  }
+
+  /**
+   * A prefix bound to some other namespace does not declare a schema, whatever its local name
+   * (GITHUB-3882). Matching the local name alone would let any vocabulary silence the warning.
+   */
+  @Test
+  public void aSchemaNameInAnotherNamespaceDoesNotCount() {
+    AttributesImpl attributes = new AttributesImpl();
+    attributes.addAttribute("", "", "xmlns:s", "CDATA", "urn:not-the-schema-instance-namespace");
+    attributes.addAttribute(
+        "", "", "s:noNamespaceSchemaLocation", "CDATA", "https://testng.org/testng-1.1.xsd");
+
+    assertThat(TestNGContentHandler.declaresASchema(attributes)).isFalse();
+  }
+
+  /** No schema attribute at all still counts as no schema, so the warning keeps firing. */
+  @Test
+  public void noSchemaAttributeDoesNotCount() {
+    AttributesImpl attributes = new AttributesImpl();
+    attributes.addAttribute("", "", "name", "CDATA", "S");
+
+    assertThat(TestNGContentHandler.declaresASchema(attributes)).isFalse();
   }
 
   @Test
