@@ -3,8 +3,10 @@ package org.testng.internal.invokers;
 import static org.testng.ListenerComparator.sort;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -245,15 +247,38 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     failures.rethrow();
   }
 
+  /**
+   * Removes the method from its groups, whatever its invocation count, and runs the after-groups
+   * methods that are then due, as {@link IConfigInvoker#invokeAfterGroupsConfigurations} does for a
+   * method that ran. See {@link ConfigurationGroupMethods#retireNotStarted}.
+   */
   private void retireFromGroups(ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
-    if (testMethod.getGroups().length == 0) {
+    List<ITestNGMethod> due = m_groupMethods.retireNotStarted(testMethod);
+    if (due.isEmpty()) {
       return;
     }
-    m_configInvoker.invokeAfterGroupsConfigurationsOfNotStarted(
-        testMethod,
-        m_groupMethods,
-        testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()),
-        isInstanceMissing(testMethod) ? null : testMethodInstance.getInstance());
+    Set<String> groups = new HashSet<>();
+    due.forEach(method -> groups.addAll(Arrays.asList(method.getGroups())));
+    ITestNGMethod[] afterGroups =
+        due.stream()
+            .filter(m -> m.hasBeforeGroupsConfiguration() || m.hasAfterGroupsConfiguration())
+            .toArray(ITestNGMethod[]::new);
+    try {
+      // Do not pass the test class: an after-groups method can be in another class.
+      ConfigMethodArguments arguments =
+          new ConfigMethodArguments.Builder()
+              .usingConfigMethodsAs(afterGroups)
+              .forSuite(m_testContext.getSuite().getXmlSuite())
+              .usingParameters(testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()))
+              // A lazy @Factory instance that does not exist yet is not created for this.
+              .usingInstance(
+                  isInstanceMissing(testMethod) ? null : testMethodInstance.getInstance())
+              .forTestMethod(testMethod)
+              .build();
+      m_configInvoker.invokeConfigurations(arguments);
+    } finally {
+      m_groupMethods.removeAfterGroups(groups);
+    }
   }
 
   private void retireFromClass(ITestNGMethod testMethod, IMethodInstance testMethodInstance) {

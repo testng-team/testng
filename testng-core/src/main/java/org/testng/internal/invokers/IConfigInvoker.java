@@ -1,10 +1,8 @@
 package org.testng.internal.invokers;
 
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.testng.IClass;
 import org.testng.ITestNGMethod;
-import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IConfiguration;
 
 /** Runs configuration methods, and records their failures and skips. */
@@ -79,23 +77,6 @@ public interface IConfigInvoker {
    *     {@code <test>}.
    */
   void invokeAfterGroupsConfigurations(GroupConfigMethodArguments arguments);
-
-  /**
-   * Retires a test method that never runs from its groups, whatever its invocation count, and runs
-   * the after-groups methods that are then due. A group none of whose test methods started gets no
-   * after-groups method. See {@link ConfigurationGroupMethods#retireNotStarted}.
-   *
-   * @param testMethod the test method that never runs.
-   * @param groupMethods the group methods of the {@code <test>}.
-   * @param parameters the parameters of the test method.
-   * @param instance the instance of the test method, or {@code null} when it does not exist, such
-   *     as a lazy {@code @Factory} instance that was never created.
-   */
-  void invokeAfterGroupsConfigurationsOfNotStarted(
-      ITestNGMethod testMethod,
-      ConfigurationGroupMethods groupMethods,
-      Map<String, String> parameters,
-      @Nullable Object instance);
 
   /**
    * Runs the configuration methods in {@code arguments}, one after the other. A method that a
