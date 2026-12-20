@@ -32,7 +32,6 @@ class TestTaskExecutor {
   private final XmlTest xmlTest;
   private final IThreadWorkerFactory<ITestNGMethod> factory;
   private final IConfiguration configuration;
-  private final long timeOut;
 
   private @Nullable ExecutorService service;
   private @Nullable GraphOrchestrator<ITestNGMethod> orchestrator;
@@ -40,11 +39,20 @@ class TestTaskExecutor {
 
   private static final Logger LOGGER = Logger.getLogger(TestTaskExecutor.class);
 
+  /** How often the wait for the graph checks for progress. */
+  private static final long PROGRESS_CHECK_MILLIS = 100;
+
+  /**
+   * How long the wait for the graph adds to the longest time-out before it stops for lack of
+   * progress. A method that ends at its time-out has this time to report its result.
+   */
+  private static final long STALL_GRACE_MILLIS = 250;
+
   /**
    * Creates an executor. Call {@link #execute()} to start it.
    *
    * @param configuration the configuration that gives the factory for the thread pool.
-   * @param xmlTest the {@code <test>} that gives the thread count and the time-out.
+   * @param xmlTest the {@code <test>} that gives the thread count.
    * @param factory the factory that creates the workers for the test methods.
    * @param queue the queue for the tasks of the thread pool.
    * @param graph the test methods, and the order in which they can run.
@@ -63,11 +71,6 @@ class TestTaskExecutor {
     this.queue = queue;
     this.graph = graph;
     this.comparator = comparator;
-    long configured = xmlTest.getTimeOut(XmlTest.DEFAULT_TIMEOUT_MS);
-    // time-out="0" means no time-out, as in ThreadUtil and MethodHelper.calculateTimeOut. Wait as
-    // long as for a <test> with no time-out. A wait of 0 returns at once, and the shutdownNow()
-    // after it interrupts the methods that run. See GITHUB-3836.
-    this.timeOut = configured == 0 ? XmlTest.DEFAULT_TIMEOUT_MS : configured;
   }
 
   /**
@@ -116,6 +119,9 @@ class TestTaskExecutor {
     orchestrator =
         new GraphOrchestrator<>(
             service, factory, graph, comparator, !reUse, TestTaskExecutor::reportNotStarted);
+    if (factory instanceof TestRunner) {
+      ((TestRunner) factory).markProgress();
+    }
     orchestrator.run();
   }
 
@@ -126,30 +132,31 @@ class TestTaskExecutor {
   }
 
   /**
-   * Waits until every test method finishes, or until the time-out of the {@code <test>} ends. Then
-   * logs the error of each worker that ended on an exception.
+   * Waits until every test method finishes. Then logs the error of each worker that ended on an
+   * exception.
    *
-   * <p>A pool of this {@code <test>} shuts down after the wait. The shared global pool keeps
-   * running for the other {@code <test>} tags.
+   * <p>The wait has no deadline of its own. Each test method inherits the XML time-out of its
+   * {@code <test>}, and a method that runs out of it gets a failure with a {@code
+   * ThreadTimeoutException}. A second deadline on the whole {@code <test>} ran out at the same time
+   * and dropped that result. See GITHUB-3787.
+   *
+   * <p>The wait stops early when no invocation and no configuration method starts or ends for
+   * longer than the longest time-out of the test methods. A method that ignores the interruption at
+   * the end of its time-out, or a method that waits for one, then holds the graph. Each invocation
+   * with no result gets one, and the run fails. When a test method has no time-out, the wait has no
+   * such limit.
+   *
+   * <p>A pool of this {@code <test>} shuts down after the wait, even when a listener throws. The
+   * shared global pool keeps running for the other {@code <test>} tags.
    */
   public void awaitCompletion() {
-    String msg =
-        String.format(
-            "Starting executor test %s with time out: %d milliseconds.",
-            xmlTest.getName(), timeOut);
-    Utils.log("TestTaskExecutor", 2, msg);
+    Utils.log("TestTaskExecutor", 2, "Starting executor test " + xmlTest.getName() + ".");
+    TestRunner runner = factory instanceof TestRunner ? (TestRunner) factory : null;
     try {
-      if (reUse) {
-        // With the shared global pool, wait for the graph of this <test> only. Keep the pool
-        // running for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of
-        // the run.
-        boolean ignored =
-            Objects.requireNonNull(orchestrator, "execute() has started the graph")
-                .awaitCompletion(timeOut, TimeUnit.MILLISECONDS);
-      } else {
-        ExecutorService running = Objects.requireNonNull(service, "execute() has started the pool");
-        boolean ignored = running.awaitTermination(timeOut, TimeUnit.MILLISECONDS);
-        running.shutdownNow();
+      while (!awaitSlice()) {
+        if (runner != null && stopIfStalled(runner)) {
+          break;
+        }
       }
     } catch (InterruptedException handled) {
       LOGGER.error(handled.getMessage(), handled);
@@ -158,11 +165,65 @@ class TestTaskExecutor {
       // Stop its methods too. Cancel the work of this graph only: a shared global pool keeps
       // running for the other <test> tags. A pool of this <test> is shut down at once.
       Objects.requireNonNull(orchestrator, "execute() has started the graph").cancel();
+    } finally {
       if (!reUse) {
         Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();
       }
+      reportWorkerFailures();
     }
-    reportWorkerFailures();
+  }
+
+  /**
+   * Gives the missing results and returns {@code true} when the {@code <test>} made no progress for
+   * longer than its limit. The limit is read on each check, because code can raise the time-out of
+   * a method while the graph runs.
+   *
+   * <p>A listener that throws for one of the new results is logged, as on the worker threads, so
+   * that the run goes on to the next {@code <test>} and to the reports. See GITHUB-3243.
+   */
+  private boolean stopIfStalled(TestRunner runner) {
+    long limit = runner.stallLimitMillis();
+    if (limit <= 0) {
+      return false;
+    }
+    int created;
+    try {
+      created = runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS);
+    } catch (RuntimeException listenerFailure) {
+      LOGGER.error(
+          "A listener of test " + xmlTest.getName() + " threw for a time-out result",
+          listenerFailure);
+      created = 1;
+    }
+    if (created < 0) {
+      return false;
+    }
+    String cause =
+        created > 0
+            ? "a method ignored the end of its time-out"
+            : "each test method has its result, but code such as a listener still runs";
+    LOGGER.error(
+        "The <test> "
+            + xmlTest.getName()
+            + " made no progress for "
+            + (limit + STALL_GRACE_MILLIS)
+            + " ms: "
+            + cause
+            + ". The run fails.");
+    return true;
+  }
+
+  /**
+   * Waits a short time for the graph.
+   *
+   * @return {@code true} when every test method finished.
+   */
+  private boolean awaitSlice() throws InterruptedException {
+    // Wait for the graph of this <test>, not for the pool to terminate. A pool can ignore
+    // shutdown(), as ForkJoinPool.commonPool() does. With the shared global pool, the other <test>
+    // tags still use it, and ObjectBag.cleanup() shuts it down once, at the end of the run.
+    return Objects.requireNonNull(orchestrator, "execute() has started the graph")
+        .awaitCompletion(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
   }
 
   /**
