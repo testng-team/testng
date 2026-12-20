@@ -673,14 +673,18 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   /**
    * Builds the error for a tag that only {@code <suite>} and {@code <test>} may contain, found
-   * inside another tag instead. The message names both tags, so the suite file can be fixed
-   * without reading the parser (GITHUB-3880).
+   * inside another tag instead. The message names both tags, so the suite file can be fixed without
+   * reading the parser (GITHUB-3880).
    */
   private static TestNGException misplacedTag(String tag, @Nullable String parent) {
     String inside =
         parent == null ? "the document root" : "<" + parent.toLowerCase(Locale.ROOT) + ">";
     return new TestNGException(
-        "The <" + tag + "> tag is not allowed inside " + inside + ". "
+        "The <"
+            + tag
+            + "> tag is not allowed inside "
+            + inside
+            + ". "
             + "It belongs directly inside <suite> or <test>.");
   }
 
@@ -702,9 +706,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    * looks at the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>},
    * {@code <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the
    * test. For {@code <suite>} or {@code <suite-file>}, it goes to the suite. Inside any other tag
-   * the parse fails: giving the list to the suite would apply a selector written for one method
-   * of one test to every test, and the DTD lets the misplaced tag through validation
-   * (GITHUB-3880).
+   * the parse fails: giving the list to the suite would apply a selector written for one method of
+   * one test to every test, and the DTD lets the misplaced tag through validation (GITHUB-3880).
    *
    * @param start true for the start tag, false for the end tag
    */
