@@ -21,6 +21,7 @@ import org.testng.SkipException;
 import org.testng.TestNGException;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.internal.Parser;
@@ -97,6 +98,90 @@ public class XmlValidationTest {
     System.setProperty(RuntimeBehavior.XML_VALIDATION_MODE, "off");
 
     assertThat(XMLParser.isValidating()).isFalse();
+  }
+
+  @DataProvider
+  public Object[][] classTagLocations() {
+    return new Object[][] {
+      {null, false}, {null, true},
+      {"warn", false}, {"warn", true},
+      {"strict", false}, {"strict", true},
+      {"off", false}, {"off", true}
+    };
+  }
+
+  @Test(dataProvider = "classTagLocations", description = "GITHUB-3879")
+  public void aClassOutsideClassesReportsItsLocation(@Nullable String mode, boolean afterClasses) {
+    if (mode == null) {
+      System.clearProperty(RuntimeBehavior.XML_VALIDATION_MODE);
+    } else {
+      System.setProperty(RuntimeBehavior.XML_VALIDATION_MODE, mode);
+    }
+    String preceding = afterClasses ? "    <classes><class name=\"p.Previous\"/></classes>\n" : "";
+    String xml =
+        "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">\n"
+            + "<suite name=\"S\">\n"
+            + "  <test name=\"T\">\n"
+            + preceding
+            + "    <class name=\"p.A\"/>\n"
+            + "  </test>\n"
+            + "</suite>\n";
+    int line = afterClasses ? 5 : 4;
+
+    assertThatThrownBy(() -> SuiteCorpus.parseString("class-outside-classes.xml", xml))
+        .isInstanceOfSatisfying(
+            TestNGException.class,
+            failure ->
+                assertThat(failure.getCause())
+                    .isInstanceOfSatisfying(
+                        SAXParseException.class,
+                        error -> {
+                          assertThat(error.getMessage())
+                              .contains(
+                                  "<class> must be inside <classes>", "class-outside-classes.xml");
+                          assertThat(error.getLineNumber()).isEqualTo(line);
+                          assertThat(error.getColumnNumber()).isPositive();
+                          assertThat(error.toString()).contains("lineNumber: " + line);
+                        }));
+  }
+
+  @Test(dataProvider = "classTagLocations", description = "GITHUB-3879")
+  public void validClassesKeepTheirParameters(@Nullable String mode, boolean secondClass) {
+    if (mode == null) {
+      System.clearProperty(RuntimeBehavior.XML_VALIDATION_MODE);
+    } else {
+      System.setProperty(RuntimeBehavior.XML_VALIDATION_MODE, mode);
+    }
+    String additional =
+        secondClass
+            ? "<class name=\"p.Second\"><parameter name=\"scope\" value=\"second\"/></class>"
+            : "";
+    XmlSuite suite =
+        SuiteCorpus.parseString(
+            "valid-classes.xml",
+            "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">\n"
+                + "<suite name=\"S\"><test name=\"T\">"
+                + "<parameter name=\"scope\" value=\"test\"/>"
+                + "<classes><class name=\"p.First\">"
+                + "<parameter name=\"scope\" value=\"first\"/></class>"
+                + additional
+                + "</classes></test></suite>");
+
+    assertThat(suite.getTests()).hasSize(1);
+    XmlTest test = suite.getTests().get(0);
+    assertThat(test.getLocalParameters()).containsOnlyKeys("scope").containsEntry("scope", "test");
+    assertThat(test.getXmlClasses())
+        .extracting(XmlClass::getName)
+        .containsExactly(
+            secondClass ? new String[] {"p.First", "p.Second"} : new String[] {"p.First"});
+    assertThat(test.getXmlClasses().get(0).getLocalParameters())
+        .containsOnlyKeys("scope")
+        .containsEntry("scope", "first");
+    if (secondClass) {
+      assertThat(test.getXmlClasses().get(1).getLocalParameters())
+          .containsOnlyKeys("scope")
+          .containsEntry("scope", "second");
+    }
   }
 
   @Test

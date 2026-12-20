@@ -34,6 +34,7 @@ import org.testng.xml.internal.Parser;
 import org.xml.sax.Attributes;
 import org.xml.sax.EntityResolver;
 import org.xml.sax.InputSource;
+import org.xml.sax.Locator;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.ext.LexicalHandler;
@@ -152,6 +153,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   private final String m_fileName;
   private final boolean m_loadClasses;
+  private @Nullable Locator m_locator;
   private boolean m_doctypeDeclared = false;
 
   /**
@@ -185,6 +187,11 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   public TestNGContentHandler(String fileName, boolean loadClasses) {
     m_fileName = fileName;
     m_loadClasses = loadClasses;
+  }
+
+  @Override
+  public void setDocumentLocator(Locator locator) {
+    m_locator = locator;
   }
 
   /**
@@ -832,16 +839,17 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     } else if ("listener".equals(qName)) {
       xmlListener(true, attributes);
     } else if ("class".equals(qName)) {
-      // When m_currentClasses is null, the <class> tag is not inside <classes>. This code skips
-      // the start tag. The end tag then fails (GITHUB-3879).
-      if (null != m_currentClasses) {
-        XmlClass xmlClass = new XmlClass(name, m_currentClassIndex++, m_loadClasses);
-        m_currentClass = xmlClass;
-        xmlClass.setXmlTest(currentTest());
-        m_currentClassParameters = new HashMap<>();
-        m_currentClasses.add(xmlClass);
-        pushLocation(Location.CLASS);
+      if (m_currentClasses == null) {
+        throw new TestNGException(
+            new SAXParseException(
+                "<class> must be inside <classes> in suite file [" + m_fileName + "]", m_locator));
       }
+      XmlClass xmlClass = new XmlClass(name, m_currentClassIndex++, m_loadClasses);
+      m_currentClass = xmlClass;
+      xmlClass.setXmlTest(currentTest());
+      m_currentClassParameters = new HashMap<>();
+      m_currentClasses.add(xmlClass);
+      pushLocation(Location.CLASS);
     } else if ("package".equals(qName)) {
       if (null != m_currentPackages) {
         m_currentPackage = new XmlPackage();

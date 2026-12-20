@@ -1395,6 +1395,7 @@ org.testng.xml.XmlTestTest#testNameMatchesAny	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
 org.testng.xml.XmlTestTest#testXMLClassesInCloneMethod	PASS 1
+org.testng.xml.XmlValidationTest#aClassOutsideClassesReportsItsLocation	PASS 8
 org.testng.xml.XmlValidationTest#aDoctypeFoundBeforeTheParseIsEnoughToReportViolations	PASS 1
 org.testng.xml.XmlValidationTest#anExternalDoctypeIsStillDetectedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anInternalSubsetIsMissedWithoutLexicalEvents	PASS 1
@@ -1412,6 +1413,7 @@ org.testng.xml.XmlValidationTest#theModeIsParsedIndependentlyOfTheDefaultLocale	
 org.testng.xml.XmlValidationTest#theParserValidatesSuiteFilesByDefault	PASS 1
 org.testng.xml.XmlValidationTest#theSuiteParserReportsAViolationInStrictMode	PASS 1
 org.testng.xml.XmlValidationTest#theSuiteParserReportsAViolationOfADeclaredSchema	PASS 1
+org.testng.xml.XmlValidationTest#validClassesKeepTheirParameters	PASS 8
 org.testng.xml.XmlValidationTest#warnModeAcceptsASuiteThatViolatesTheDtd	PASS 1
 org.testng.xml.XsdValidationTest#everySuiteFileOfTheCorpusValidatesAgainstTheXsd	PASS 104
 org.testng.xml.XsdValidationTest#serializedSuiteIsValidAgainstTheXsd	PASS 104
