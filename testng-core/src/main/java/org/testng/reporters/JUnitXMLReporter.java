@@ -334,8 +334,7 @@ public class JUnitXMLReporter implements IResultListener2 {
     String fileName = ReportPathResolver.component(context.getName());
     while (given.contains(fileName)
         || hasCaseVariantFile(context.getOutputDirectory(), fileName)
-        || hasReportOfAnotherTest(
-            context.getOutputDirectory(), fileName, testName(context))) {
+        || hasReportOfAnotherTest(context.getOutputDirectory(), fileName, testName(context))) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     given.add(fileName);
@@ -344,8 +343,8 @@ public class JUnitXMLReporter implements IResultListener2 {
 
   /**
    * Returns the name that identifies the test in its report: the {@code <test>} name when the
-   * context has one, else the context name, which can be null for a context built without a
-   * {@code <test>} (for example a mock in a unit test).
+   * context has one, else the context name, which can be null for a context built without a {@code
+   * <test>} (for example a mock in a unit test).
    */
   private static @Nullable String testName(ITestContext context) {
     XmlTest xmlTest = context.getCurrentXmlTest();
