@@ -197,6 +197,8 @@ org.testng.concurrency.parallelization.ThreadAffinityTest#testThreadAffinityAcro
 org.testng.concurrency.parallelization.ThreadAffinityTest#testThreadAffinityInFactoryInstances	PASS 1
 org.testng.concurrency.rejected.RejectedWorkerTest#aRejectedMethodIsSkippedAndItsDependentDoesNotRun	PASS 4
 org.testng.concurrency.rejected.RejectedWorkerTest#aRejectedSuiteFailsTheRunAndTheOtherSuitesRun	PASS 2
+org.testng.concurrency.rejected.RejectedWorkerTest#aRunWhoseSuitesAreAllRejectedFails	PASS 1
+org.testng.concurrency.rejected.RejectedWorkerTest#aThrowingListenerDoesNotHideTheOtherRejectedMethods	PASS 3
 org.testng.concurrency.testng285.TestNG285Test#verifyBug	PASS 1
 org.testng.conffailure.ConfigurationFailure#afterTestWithoutAlwaysRunFollowsThePolicyAfterAFailedBeforeTest	PASS 2
 org.testng.conffailure.ConfigurationFailure#beforeTestClassFails	PASS 1
@@ -1387,6 +1389,8 @@ org.testng.xml.XmlTestTest#cloneKeepsLocalClassParameters	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenBothGroupsHaveNoRun	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenOnlyOneSideHasARun	PASS 1
 org.testng.xml.XmlTestTest#metaGroupsAreMutableWhenTheTestDeclaresNoGroups	PASS 1
+org.testng.xml.XmlTestTest#methodSelectorsWithAbsentAndEmptyScriptsHaveTheSameHashCode	PASS 1
+org.testng.xml.XmlTestTest#methodSelectorsWithMatchingScriptsHaveTheSameHashCode	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAny	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
@@ -1951,6 +1955,7 @@ test.reports.XmlReporterParametersTest#theXmlReportSharesTheRenderingWithAConsol
 test.reports.XmlReporterParametersTest#valuesKeepTheirXmlRepresentationAndOrder	PASS 1
 test.reports.XmlReporterTest#ensureConfigurationMethodsAreNotCountedAsSkippedInXmlReports	PASS 1
 test.reports.XmlReporterTest#ensureCustomisationOfReportIsSupported	PASS 1
+test.reports.XmlReporterTest#ensureEachStackTraceLevelWritesTheStackTracesItNames	PASS 1
 test.reports.XmlReporterTest#ensureReportGenerationWhenTestMethodIsWrappedWithWrappedTestNGMethod	PASS 1
 test.reports.XmlReporterTest#ensureResultsThatFailWithinSuccessPercentageAreCounted	PASS 1
 test.reports.XmlReporterTest#ensureStackTraceHasLineFeedsTest	PASS 1
