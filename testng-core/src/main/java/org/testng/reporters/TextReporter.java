@@ -18,7 +18,14 @@ import org.testng.internal.Utils;
 import org.testng.internal.reporters.ParameterSnapshot;
 import org.testng.internal.reporters.ParameterSnapshots;
 
-/** A simple reporter that collects the results and prints them on standard out. */
+/**
+ * A listener that prints the results of a {@code <test>} to standard output, when the test
+ * finishes. It prints nothing below verbose level 2.
+ *
+ * <p>TestNG adds a new instance of this listener to each {@code <test>}. With the default test
+ * runner factory, it does so only when the default listeners are on. With a test runner factory of
+ * the user's own, it always does.
+ */
 public class TextReporter implements ITestListener {
 
   private static final String LINE = "\n===============================================\n";
@@ -26,14 +33,20 @@ public class TextReporter implements ITestListener {
   private final int m_verbose;
   private final @Nullable String m_testName;
 
+  /**
+   * Creates the listener.
+   *
+   * @param testName the name to print in the summary, or {@code null}.
+   * @param verbose the verbose level. Below 2, this listener prints nothing.
+   */
   public TextReporter(@Nullable String testName, int verbose) {
     m_testName = testName;
     m_verbose = verbose;
   }
 
   /**
-   * Below verbose 2 this reporter prints nothing, so it asks for the suite's snapshots only when it
-   * will read them.
+   * Asks for the snapshots of the suite, but only at verbose level 2 or more. Below that level,
+   * this listener prints nothing.
    */
   @Override
   public void onStart(ITestContext context) {
@@ -49,7 +62,7 @@ public class TextReporter implements ITestListener {
     }
   }
 
-  /** Whether this reporter is verbose enough to print anything. */
+  /** Returns whether the verbose level is high enough for this listener to print. */
   private boolean logsResults() {
     return m_verbose >= 2;
   }
@@ -59,10 +72,11 @@ public class TextReporter implements ITestListener {
   }
 
   private void logResults(ITestContext context) {
-    // The suite's snapshots, resolved once: every result of this context reads the same store.
+    // Look up the store of the suite once. Every result of this context reads the same store.
     ParameterSnapshots snapshots = ParameterSnapshots.of(context.getSuite());
 
-    // Log Text
+    // Print the failed and skipped configuration methods, then the tests that passed, failed, were
+    // skipped or were retried, and then a summary.
     Set<ITestResult> results = context.getFailedConfigurations().getAllResults();
     for (ITestResult tr : results) {
       ITestNGMethod method = tr.getMethod();
@@ -201,8 +215,8 @@ public class TextReporter implements ITestListener {
     if (null != params) {
       msg.append("(");
 
-      // The error might be a data provider parameter mismatch, so make
-      // a special case here
+      // When the number of values differs from the number of parameters, print the two counts
+      // instead of the values.
       if (params.hasCountMismatch()) {
         msg.append(name)
             .append(": Wrong number of arguments were passed by ")
