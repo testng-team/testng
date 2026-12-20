@@ -5,7 +5,16 @@ import java.util.List;
 import org.testng.ISuite;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The panel that lists the groups of each suite, and the methods in each group. {@link
+ * Model#getGroups} and {@link Model#getMethodsInGroup} decide what it lists.
+ */
 public class GroupPanel extends BaseMultiSuitePanel {
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public GroupPanel(Model model) {
     super(model);
   }

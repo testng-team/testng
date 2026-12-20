@@ -21,9 +21,9 @@ import org.testng.xml.XmlSuite;
  * failed tests and configuration methods of the suite, and of the tests that failed within the
  * success percentage.
  *
- * <p>At a file fragmentation level of {@link XMLReporterConfig#FF_LEVEL_SUITE} or {@link
- * XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, the report holds no test results (GITHUB-3828). See
- * {@link AbstractXmlReporter}.
+ * <p>At the file fragmentation level {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, the result of
+ * each {@code <test>} goes into a file of its own, next to the report. The report then names that
+ * file in a {@code url} attribute. See {@link XMLSuiteResultWriter}.
  */
 public class PerSuiteXMLReporter extends AbstractXmlReporter {
 
