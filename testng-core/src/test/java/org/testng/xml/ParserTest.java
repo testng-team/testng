@@ -60,8 +60,7 @@ public class ParserTest {
     assertThat(suiteNames(suite)).containsExactly("Root", "X");
   }
 
-  private static void writeSuite(Path file, String name, String... suiteFiles)
-      throws IOException {
+  private static void writeSuite(Path file, String name, String... suiteFiles) throws IOException {
     StringBuilder xml = new StringBuilder();
     xml.append("<suite name=\"").append(name).append("\">\n");
     if (suiteFiles.length > 0) {
