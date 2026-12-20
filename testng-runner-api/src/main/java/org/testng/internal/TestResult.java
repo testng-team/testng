@@ -50,6 +50,10 @@ public class TestResult implements ITestResult, IInvocationStatus {
   private boolean m_wasRetried;
   private final IAttributes m_attributes = new Attributes();
   private final String id = UUID.randomUUID().toString();
+  /**
+   * {@code true} when this result must not read the instance. See {@link #newResultOfUnstarted}.
+   */
+  private final boolean m_instanceUnread;
 
   /**
    * @param method The method this result reports on.
@@ -66,7 +70,31 @@ public class TestResult implements ITestResult, IInvocationStatus {
             ? new LiteWeightTestNGMethod(method)
             : method;
     m_instanceName = m_testClass.getName();
+    m_instanceUnread = false;
     m_name = computeName(method);
+  }
+
+  private TestResult(ITestNGMethod method) {
+    m_testClass = Utils.requireTestClassOf(method);
+    m_method = method;
+    m_instanceName = m_testClass.getName();
+    m_instanceUnread = true;
+    String boundName = m_testClass.getTestName();
+    m_name = boundName != null ? boundName : method.getMethodName();
+  }
+
+  /**
+   * The result of an invocation that did not start, for a method whose lazy {@code @Factory}
+   * instance does not exist yet. The result never reads the instance: {@link #getInstance()}
+   * returns {@code null}, and the name comes from the method. Reading the instance would run the
+   * constructor, or wait for the thread that runs it.
+   */
+  public static TestResult newResultOfUnstarted(
+      ITestNGMethod method, @Nullable ITestContext ctx, Throwable t) {
+    TestResult result = new TestResult(method);
+    long time = System.currentTimeMillis();
+    result.init(ctx, t, time, time);
+    return result;
   }
 
   /**
@@ -139,6 +167,9 @@ public class TestResult implements ITestResult, IInvocationStatus {
    * usual place -- has not been asked yet.
    */
   private void warnAboutUnnamedITest() {
+    if (m_instanceUnread) {
+      return;
+    }
     Object instance = m_method.getInstance();
     if (!(instance instanceof ITest)
         || ((ITest) instance).getTestName() != null
@@ -208,7 +239,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    */
   @Override
   public @Nullable String getTestName() {
-    Object instance = this.m_method.getInstance();
+    Object instance = m_instanceUnread ? null : this.m_method.getInstance();
     if (instance instanceof ITest) {
       return ((ITest) instance).getTestName();
     }
@@ -348,6 +379,9 @@ public class TestResult implements ITestResult, IInvocationStatus {
 
   @Override
   public @Nullable Object getInstance() {
+    if (m_instanceUnread) {
+      return null;
+    }
     Object instance = m_method.getInstance();
     return instance == null ? null : IParameterInfo.embeddedInstance(instance);
   }
