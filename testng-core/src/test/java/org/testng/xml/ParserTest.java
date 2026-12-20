@@ -32,13 +32,20 @@ public class ParserTest {
           "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">\n"
               + "<suite name=\"Child\"><test name=\"T\"><classes>"
               + "<class name=\"java.lang.Object\"/></classes></test></suite>");
+      String childPath =
+          child
+              .toAbsolutePath()
+              .toString()
+              .replace("&", "&amp;")
+              .replace("<", "&lt;")
+              .replace(">", "&gt;")
+              .replace("\"", "&quot;");
       String root =
           "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">\n"
               + "<suite name=\"Root\"><suite-files><suite-file path=\""
-              + child.toAbsolutePath()
+              + childPath
               + "\"/></suite-files></suite>";
-      Parser parser =
-          new Parser(new ByteArrayInputStream(root.getBytes(StandardCharsets.UTF_8)));
+      Parser parser = new Parser(new ByteArrayInputStream(root.getBytes(StandardCharsets.UTF_8)));
       List<XmlSuite> suites = parser.parseToList();
       assertThat(suites).hasSize(1);
       assertThat(suites.get(0).getName()).isEqualTo("Root");
