@@ -9,7 +9,8 @@ import org.testng.ITestContext;
  * The exit status of a run, as a sum of bits.
  *
  * <ul>
- *   <li>{@link #FAILED}, 1, when a test or a configuration method failed.
+ *   <li>{@link #FAILED}, 1, when a test or a configuration method failed, or when a {@code <test>}
+ *       stopped before its end.
  *   <li>{@link #SKIPPED}, 2, when a test or a configuration method was skipped.
  *   <li>4 when a test failed within its success percentage.
  * </ul>
@@ -100,6 +101,11 @@ public class ExitCode {
     if (containsResults) {
       this.exitCodeBits.set(index);
     }
+  }
+
+  /** Sets the failure bit, for a run that failed without a failed test or configuration method. */
+  void recordFailure() {
+    this.exitCodeBits.set(0);
   }
 
   /** Tells if a test or a configuration method failed. */
