@@ -4,9 +4,17 @@ import org.testng.ISuite;
 import org.testng.reporters.XMLStringBuffer;
 import org.testng.xml.XmlTest;
 
-/** Display the list of &lt;test&gt; tags. */
+/**
+ * The panel that lists the {@code <test>} tags of each suite. Each entry gives the size of {@link
+ * org.testng.xml.XmlTest#getXmlClasses()}.
+ */
 public class TestPanel extends BaseMultiSuitePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public TestPanel(Model model) {
     super(model);
   }
