@@ -34,7 +34,7 @@ public class ParserTest {
   }
 
   @Test(description = "GITHUB-3883")
-  public void suiteFileNamedByTwoSuitesIsParsedOnceInEitherOrder() throws IOException {
+  public void suiteFileNamedByTwoSuitesIsParsedForEachTagInEitherOrder() throws IOException {
     Path directory = Files.createTempDirectory("testng-duplicate-suite-file-");
     writeSuite(directory.resolve("x.xml"), "X");
     writeSuite(directory.resolve("b.xml"), "B", "x.xml");
@@ -45,19 +45,35 @@ public class ParserTest {
 
     for (Path root : List.of(bFirst, xFirst)) {
       XmlSuite suite = new Parser(root.toString()).parseToList().get(0);
-      assertThat(suiteNames(suite)).containsExactlyInAnyOrder("Root", "B", "X");
+      assertThat(childNames(suite)).containsExactlyInAnyOrder("B", "X");
+      XmlSuite b = suite.getChildSuites().stream()
+          .filter(child -> "B".equals(child.getName()))
+          .findFirst()
+          .orElseThrow();
+      assertThat(childNames(b)).containsExactly("X");
     }
   }
 
   @Test(description = "GITHUB-3883")
-  public void suiteFileNamedTwiceByOneSuiteIsParsedOnce() throws IOException {
+  public void suiteFileNamedTwiceByOneSuiteIsParsedForEachTag() throws IOException {
     Path directory = Files.createTempDirectory("testng-duplicate-suite-file-");
     writeSuite(directory.resolve("x.xml"), "X");
     Path root = directory.resolve("root.xml");
     writeSuite(root, "Root", "x.xml", "x.xml");
 
     XmlSuite suite = new Parser(root.toString()).parseToList().get(0);
-    assertThat(suiteNames(suite)).containsExactly("Root", "X");
+    assertThat(childNames(suite)).containsExactly("X", "X");
+  }
+
+  @Test(description = "GITHUB-3883")
+  public void suiteFilesThatNameEachOtherDoNotLoopForEver() throws IOException {
+    Path directory = Files.createTempDirectory("testng-duplicate-suite-file-");
+    writeSuite(directory.resolve("a.xml"), "A", "b.xml");
+    writeSuite(directory.resolve("b.xml"), "B", "a.xml");
+
+    XmlSuite suite = new Parser(directory.resolve("a.xml").toString()).parseToList().get(0);
+    assertThat(childNames(suite)).containsExactly("B");
+    assertThat(suite.getChildSuites().get(0).getChildSuites()).isEmpty();
   }
 
   private static void writeSuite(Path file, String name, String... suiteFiles) throws IOException {
@@ -74,11 +90,10 @@ public class ParserTest {
     Files.writeString(file, xml.toString());
   }
 
-  private static List<String> suiteNames(XmlSuite suite) {
+  private static List<String> childNames(XmlSuite suite) {
     List<String> names = new ArrayList<>();
-    names.add(suite.getName());
     for (XmlSuite child : suite.getChildSuites()) {
-      names.addAll(suiteNames(child));
+      names.add(child.getName());
     }
     return names;
   }
