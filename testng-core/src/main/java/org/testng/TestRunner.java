@@ -1402,11 +1402,17 @@ public class TestRunner
   }
 
   /**
-   * Returns the longest time-out of the test methods of this {@code <test>}, or 0 when a test
-   * method has no time-out. A method that ends in time starts or ends something within this time. A
-   * configuration method with a longer time-out of its own raises the limit to that time-out.
+   * Returns the longest time-out of the test methods of this {@code <test>}, or 0 when the {@code
+   * <test>} has no XML time-out or a test method has no time-out. A method that ends in time starts
+   * or ends something within this time. A configuration method with a longer time-out of its own
+   * raises the limit to that time-out.
    */
   long stallLimitMillis() {
+    // Without an XML time-out, master put no deadline on the graph either. A configuration method
+    // then has no time-out, and only its own end tells that it still makes progress.
+    if (getCurrentXmlTest().getTimeOut(0) <= 0) {
+      return 0;
+    }
     long limit = 0;
     for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
       long timeOut = MethodHelper.calculateTimeOut(method);

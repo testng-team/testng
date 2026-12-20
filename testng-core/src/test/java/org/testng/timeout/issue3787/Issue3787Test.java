@@ -16,6 +16,7 @@ import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
 import org.testng.timeout.samples.issue3787.LongMethodSample;
 import org.testng.timeout.samples.issue3787.ShortMethodsSample;
+import org.testng.timeout.samples.issue3787.SlowBeforeClassSample;
 import org.testng.timeout.samples.issue3787.SlowBeforeMethodSample;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.xml.XmlSuite;
@@ -181,6 +182,29 @@ public class Issue3787Test extends SimpleBaseTest {
 
     assertThat(tla.getConfigurationFailures()).isEmpty();
     assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("test");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  /**
+   * Without an XML time-out, a configuration method has no time-out, so the run waits for it, as on
+   * master.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aSlowConfigurationMethodWithNoTimeOutEndsNormally() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = createXmlSuite("issue3787-slow-before-class");
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, "t", SlowBeforeClassSample.class);
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getConfigurationFailures()).isEmpty();
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("a", "b");
     assertThat(testng.getStatus()).isZero();
   }
 
