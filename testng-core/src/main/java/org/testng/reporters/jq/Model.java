@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.testng.IResultMap;
 import org.testng.ISuite;
@@ -30,7 +32,10 @@ public class Model {
   // Each suite is mapped to failed.png, skipped.png or nothing (which means passed.png)
   private final Map<String, String> m_statusBySuiteName = new HashMap<>();
   private final SetMultiMap<String, String> m_groupsBySuiteName = Maps.newSetMultiMap();
-  private final SetMultiMap<String, String> m_methodsByGroup = Maps.newSetMultiMap();
+  // Keyed by suite first: two suites may use the same group name for different methods, and
+  // the group panel of a suite must list only that suite's methods.
+  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup =
+      new HashMap<>();
 
   public Model(List<ISuite> suites) {
     m_suites = suites;
@@ -111,8 +116,10 @@ public class Model {
     ITestNGMethod method = tr.getMethod();
     String[] groups = method.getGroups();
     m_groupsBySuiteName.putAll(suite.getName(), Arrays.asList(groups));
+    SetMultiMap<String, String> methodsByGroup =
+        m_methodsBySuiteAndGroup.computeIfAbsent(suite, s -> Maps.newSetMultiMap());
     for (String group : groups) {
-      m_methodsByGroup.put(group, method.getMethodName());
+      methodsByGroup.put(group, method.getMethodName());
     }
   }
 
@@ -195,8 +202,26 @@ public class Model {
     return result;
   }
 
+  /**
+   * The methods of a group in one suite. A group name is only meaningful inside its suite, so
+   * this is what a per-suite panel reads; {@link #getMethodsInGroup(String)} unions every suite.
+   */
+  public List<String> getMethodsInGroup(ISuite suite, String groupName) {
+    SetMultiMap<String, String> methodsByGroup = m_methodsBySuiteAndGroup.get(suite);
+    if (methodsByGroup == null) {
+      return new ArrayList<>();
+    }
+    List<String> result = new ArrayList<>(methodsByGroup.get(groupName));
+    Collections.sort(result);
+    return result;
+  }
+
   public List<String> getMethodsInGroup(String groupName) {
-    List<String> result = new ArrayList<>(m_methodsByGroup.get(groupName));
+    Set<String> methods = new HashSet<>();
+    for (SetMultiMap<String, String> methodsByGroup : m_methodsBySuiteAndGroup.values()) {
+      methods.addAll(methodsByGroup.get(groupName));
+    }
+    List<String> result = new ArrayList<>(methods);
     Collections.sort(result);
     return result;
   }

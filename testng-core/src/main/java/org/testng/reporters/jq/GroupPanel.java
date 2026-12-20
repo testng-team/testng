@@ -28,7 +28,7 @@ public class GroupPanel extends BaseMultiSuitePanel {
       xsb.push(D, C, "test-group");
       xsb.addRequired(S, group, C, "test-group-name");
       xsb.addEmptyElement("br");
-      List<String> sortedMethods = getModel().getMethodsInGroup(group);
+      List<String> sortedMethods = getModel().getMethodsInGroup(suite, group);
       for (String method : sortedMethods) {
         xsb.push(D, C, "method-in-group");
         xsb.addRequired(S, method, C, "method-in-group-name");
