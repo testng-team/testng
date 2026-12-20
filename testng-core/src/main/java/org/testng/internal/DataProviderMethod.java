@@ -24,7 +24,8 @@ class DataProviderMethod implements IDataProviderMethod {
 
   private final IDataProviderAnnotation annotation;
 
-  DataProviderMethod(@Nullable Object instance, Method method, IDataProviderAnnotation annotation) {
+  DataProviderMethod(
+      @Nullable Object instance, @Nullable Method method, IDataProviderAnnotation annotation) {
     this.instance = instance;
     this.method = method;
     this.annotation = annotation;
