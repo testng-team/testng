@@ -80,6 +80,31 @@ public class XmlTestTest extends SimpleBaseTest {
     assertThat(test.getMetaGroups()).containsKey("mg");
   }
 
+  @Test
+  public void methodSelectorsWithAbsentAndEmptyScriptsHaveTheSameHashCode() {
+    XmlMethodSelector withoutScript = new XmlMethodSelector();
+    XmlMethodSelector withEmptyScript = new XmlMethodSelector();
+    withEmptyScript.setScript(new XmlScript());
+
+    assertThat(withoutScript).isEqualTo(withEmptyScript);
+    assertThat(withoutScript.hashCode()).isEqualTo(withEmptyScript.hashCode());
+  }
+
+  @Test
+  public void methodSelectorsWithMatchingScriptsHaveTheSameHashCode() {
+    XmlMethodSelector left = new XmlMethodSelector();
+    XmlMethodSelector right = new XmlMethodSelector();
+    for (XmlMethodSelector selector : List.of(left, right)) {
+      XmlScript script = new XmlScript();
+      script.setLanguage("beanshell");
+      script.setExpression("return true;");
+      selector.setScript(script);
+    }
+
+    assertThat(left).isEqualTo(right);
+    assertThat(left.hashCode()).isEqualTo(right.hashCode());
+  }
+
   @Test(description = "GITHUB-3385")
   public void equalsWhenBothGroupsHaveNoRun() {
     XmlTest left = createXmlTest(createXmlSuite("suite1"), "test");
