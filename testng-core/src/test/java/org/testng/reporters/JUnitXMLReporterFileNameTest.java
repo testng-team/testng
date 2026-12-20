@@ -65,9 +65,21 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     // fix, the reports were T.xml and t.xml, which are one file on a case-insensitive file
     // system, so the report of t replaced the report of T.
     assertThat(reportedTests(output.resolve("S"))).containsExactlyInAnyOrder("T", "t");
-    assertThat(output.resolve("S").resolve("T.xml")).isRegularFile();
-    assertThat(output.resolve("S").resolve("t0.xml")).isRegularFile();
-    assertThat(output.resolve("S").resolve("t.xml")).doesNotExist();
+    // Compare literal directory entry names: on a case-insensitive file system the path
+    // S/t.xml resolves to the T.xml file, so a path-existence check would fail there.
+    assertThat(entryNames(output.resolve("S"))).contains("T.xml", "t0.xml").doesNotContain("t.xml");
+  }
+
+  @Test(description = "GITHUB-3859")
+  public void aSuffixedReportIsNotReplacedByALaterTestOfThatName() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    TestNG testng = create(output, suite("S", "T", "t", "t0"));
+    testng.setUseDefaultListeners(true);
+    testng.run();
+
+    // The report of t is suffixed to t0.xml because T.xml is taken without case. The later
+    // test named t0 must not replace it, even though each test has its own reporter instance.
+    assertThat(reportedTests(output.resolve("S"))).containsExactlyInAnyOrder("T", "t", "t0");
   }
 
   public static class PassingSample {
@@ -87,6 +99,13 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
       createXmlTest(suite, testName, PassingSample.class);
     }
     return suite;
+  }
+
+  /** Returns the literal names of the entries in the directory. */
+  private static List<String> entryNames(Path directory) throws Exception {
+    try (Stream<Path> listing = Files.list(directory)) {
+      return listing.map(file -> file.getFileName().toString()).collect(Collectors.toList());
+    }
   }
 
   /** Returns the test name of each JUnit XML report in the directory. */
