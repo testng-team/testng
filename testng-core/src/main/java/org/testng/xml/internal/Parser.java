@@ -164,7 +164,7 @@ public class Parser {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
         } finally {
-          if (ownsStream) {
+          if (ownsStream && inputStream != null) {
             inputStream.close();
           }
         }
