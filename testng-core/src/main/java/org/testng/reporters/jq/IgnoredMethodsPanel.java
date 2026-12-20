@@ -7,8 +7,17 @@ import org.testng.collections.SetMultiMap;
 import org.testng.internal.Utils;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The panel that lists the methods that each suite excluded, grouped by class. {@link
+ * ISuite#getExcludedMethods()} decides which methods.
+ */
 public class IgnoredMethodsPanel extends BaseMultiSuitePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public IgnoredMethodsPanel(Model model) {
     super(model);
   }

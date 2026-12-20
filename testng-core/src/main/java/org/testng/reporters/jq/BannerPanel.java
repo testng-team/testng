@@ -2,8 +2,17 @@ package org.testng.reporters.jq;
 
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The panel at the top of the HTML report. It shows the title, a button that changes the theme, the
+ * number of suites, and the number of failed tests when there are any.
+ */
 public class BannerPanel extends BasePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public BannerPanel(Model model) {
     super(model);
   }

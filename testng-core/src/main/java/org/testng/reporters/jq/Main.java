@@ -18,14 +18,17 @@ import org.testng.reporters.XMLStringBuffer;
 import org.testng.xml.XmlSuite;
 
 /**
- * The default HTML report.
+ * A reporter that writes the default HTML report, {@code index.html}, to the output directory of
+ * the run. It also copies the scripts, style sheets and images that the report uses. With the
+ * default listeners on, TestNG adds this reporter.
  *
- * <p>It declares here that the report reads the invocation-time parameter snapshots, on behalf of
- * the {@code Model} and the panels that hold the reads and are not reporters themselves. See {@link
- * ParameterSnapshotReader} for why an {@code IReporter} has to say so rather than ask for itself --
- * it is handed a run only once every invocation of it is over. {@code ChronologicalPanel} lists the
- * configuration methods too, including the ones that passed, so the declaration is also what keeps
- * their snapshots from being dropped along the way.
+ * <p>This class implements {@link ParameterSnapshotReader} for {@link Model} and the panels. They
+ * read the parameter snapshots, but they are not reporters. A reporter cannot ask for the snapshots
+ * itself, because TestNG calls it only after all the invocations of the run end. See {@link
+ * ParameterSnapshotReader}. {@code ChronologicalPanel} also lists the configuration methods that
+ * passed. So this declaration also keeps their snapshots until the report is written.
+ *
+ * <p>When a resource of the report is missing, {@link #generateReport} throws.
  */
 public class Main implements IReporter, ParameterSnapshotReader {
   private static final String TESTNG_RESOURCE_PREFIX = "/org/testng/";
@@ -43,6 +46,9 @@ public class Main implements IReporter, ParameterSnapshotReader {
         "bullet_point.png",
         "collapseall.gif"
       };
+  /**
+   * The name of the resource that holds the start of {@code index.html}, in {@code /org/testng/}.
+   */
   public static final String REPORT_HEADER_FILE = "header";
 
   @Override
@@ -55,7 +61,7 @@ public class Main implements IReporter, ParameterSnapshotReader {
     // Generate the top banner
     new BannerPanel(m_model).generate(xsb);
 
-    // All the panels selectable from the navigator
+    // The panels that the navigator links to
     List<INavigatorPanel> panels =
         Arrays.asList(
             new TestNgXmlPanel(m_model),
@@ -66,7 +72,7 @@ public class Main implements IReporter, ParameterSnapshotReader {
             new IgnoredMethodsPanel(m_model),
             new ChronologicalPanel(m_model));
 
-    // Generate the navigator on the left hand side
+    // Generate the navigator
     new NavigatorPanel(m_model, panels).generate(xsb);
 
     xsb.push(D, C, "wrapper");

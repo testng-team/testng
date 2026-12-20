@@ -1,5 +1,6 @@
 package org.testng.xml;
 
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /** This class describes the tag <code>&lt;method-selector&gt;</code> in testng.xml. */
@@ -64,14 +65,10 @@ public class XmlMethodSelector {
     final int prime = 31;
     int result = 1;
     result = prime * result + (m_className == null ? 0 : m_className.hashCode());
-    if (getScript() != null) {
-      result =
-          prime * result
-              + (getScript().getExpression() == null ? 0 : getScript().getExpression().hashCode());
-      result =
-          prime * result
-              + (getScript().getLanguage() == null ? 0 : getScript().getLanguage().hashCode());
-    }
+    String expression = getScript() == null ? null : getScript().getExpression();
+    String language = getScript() == null ? null : getScript().getLanguage();
+    result = prime * result + Objects.hashCode(expression);
+    result = prime * result + Objects.hashCode(language);
     return prime * result + m_priority;
   }
 

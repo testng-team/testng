@@ -29,10 +29,8 @@ import org.testng.util.TimeUtils;
  * writes one report for the run, and {@link PerSuiteXMLReporter} writes one report for each suite.
  * For {@link XMLReporter}, the file fragmentation level of the configuration decides whether a
  * suite goes into the main report or into a file of its own. See {@link #writeSuite}. {@link
- * PerSuiteXMLReporter} uses the same code, but at {@link XMLReporterConfig#FF_LEVEL_SUITE} and
- * {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT} its main report replaces the file of the suite.
- * So the report holds no test results, only a {@code <suite>} element that points to the report
- * itself (GITHUB-3828).
+ * PerSuiteXMLReporter} always writes the suite into its own report, because that report is already
+ * the file of the suite.
  *
  * <p>This class implements {@link ParameterSnapshotReader}. So the run asks TestNG to store and
  * keep the parameter snapshots for both XML reporters, and for each subclass of this class. An XML
@@ -96,8 +94,8 @@ public abstract class AbstractXmlReporter
    * XMLReporterConfig#FF_LEVEL_NONE}, it writes the suite into {@code rootBuffer}. At {@link
    * XMLReporterConfig#FF_LEVEL_SUITE} and {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, it
    * writes a {@code <suite>} element with the URL of a file of its own into {@code rootBuffer}.
-   * Then it writes the suite to that file, in the directory of the suite. At any other level, it
-   * throws an {@link AssertionError} (GITHUB-3829).
+   * Then it writes the suite to that file, in the directory of the suite. {@link
+   * XMLReporterConfig#setFileFragmentationLevel} accepts no other level.
    *
    * @param rootBuffer the buffer of the main report.
    * @param suite the suite to write.
@@ -288,9 +286,9 @@ public abstract class AbstractXmlReporter
   }
 
   /**
-   * Counts the passed, failed and skipped test results of a suite. It does not count the results
-   * that failed within the success percentage (GITHUB-3830). A skipped result that TestNG retried
-   * counts as retried, not as skipped. An ignored test is an excluded method that is a test.
+   * Counts the passed, failed and skipped test results of a suite. A result that failed within the
+   * success percentage counts as failed. A skipped result that TestNG retried counts as retried,
+   * not as skipped. An ignored test is an excluded method that is a test.
    *
    * @param s the suite.
    * @return the counts.
