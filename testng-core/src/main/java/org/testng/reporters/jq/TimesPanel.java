@@ -13,9 +13,19 @@ import org.testng.internal.Utils;
 import org.testng.reporters.XMLStringBuffer;
 import org.testng.xml.XmlSuite;
 
+/**
+ * The panel that lists the test results of each suite by running time, the longest first. It also
+ * shows the total running time of the suite. See {@link #maxTime}. A script on the page builds the
+ * table with the Google Visualization API.
+ */
 public class TimesPanel extends BaseMultiSuitePanel {
   private Map<String, Long> m_totalTime = new HashMap<>();
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public TimesPanel(Model model) {
     super(model);
   }
@@ -31,12 +41,12 @@ public class TimesPanel extends BaseMultiSuitePanel {
   }
 
   /**
-   * Writes the table of one suite into {@code xsb}, a row at a time.
+   * Writes the script with the table data of one suite into {@code xsb}, one row at a time. When
+   * the suite has test results, it also stores the running time of the suite for {@link #maxTime}.
    *
-   * <p>Not as one String: this table holds four {@code data.setCell} calls per result of the whole
-   * suite, and building it whole made it the largest single object of the report generation --
-   * larger, at several tens of thousands of results, than the panel buffer that is spilled to disk
-   * around it.
+   * <p>It does not build the script as one String. The script has four {@code data.setCell} calls
+   * for each result of the suite. For a large suite, that String would be the largest object of the
+   * report.
    */
   private void js(ISuite suite, XMLStringBuffer xsb) {
     String functionName = "tableData_" + suiteToTag(suite);
@@ -60,8 +70,8 @@ public class TimesPanel extends BaseMultiSuitePanel {
             + ");\n");
 
     int index = 0;
-    // One builder, reused: a row is about 160 characters, so a fresh default-capacity one grows
-    // through four array copies before it fits.
+    // Use one builder for all rows. A row has about 160 characters. A new builder of the default
+    // size would grow four times before the row fits.
     StringBuilder row = new StringBuilder(256);
     for (ITestResult tr : allTestResults) {
       ITestNGMethod m = tr.getMethod();
@@ -91,9 +101,8 @@ public class TimesPanel extends BaseMultiSuitePanel {
       index++;
     }
     if (!allTestResults.isEmpty()) {
-      // Assigned rather than added to: getContent is public and this method used to add each
-      // duration again on every call, so a second call reported twice the suite's running time.
-      // A suite that started nothing still records nothing, which is what maxTime reads as zero.
+      // Assign the time, do not add to it. getContent is public, so this method can run more than
+      // once for a suite. A suite with no test results gets no entry, and maxTime reads that as 0.
       m_totalTime.put(suite.getName(), runningTime(allTestResults));
     }
 
@@ -146,15 +155,12 @@ public class TimesPanel extends BaseMultiSuitePanel {
   }
 
   /**
-   * The time during which at least one of the results was running. Results that overlap, as they do
-   * when a suite runs classes, methods or instances in parallel, count once. Results that run one
-   * after another never overlap, so for them this is the sum of their durations, as it always was.
-   * See GITHUB-1423.
+   * Returns the time during which at least one of the results ran. Time in which results overlap
+   * counts once. Results overlap when a suite runs classes, methods or instances in parallel. For
+   * results that run one after another, the time is the sum of their durations. See GITHUB-1423.
    *
-   * <p>This is not the elapsed wall-clock time of the suite: a gap in which no test method ran,
-   * such as time spent in configuration methods or between two {@code <test>}s, does not count. The
-   * time from the first start to the last end would count those gaps too, and so change the total
-   * that a suite running one test after another has always reported.
+   * <p>This is not the elapsed time of the suite. A gap in which no test method ran does not count,
+   * for example time in configuration methods or between two {@code <test>} tags.
    */
   private static long runningTime(List<ITestResult> results) {
     List<ITestResult> byStart = new ArrayList<>(results);
@@ -175,13 +181,14 @@ public class TimesPanel extends BaseMultiSuitePanel {
   }
 
   /**
-   * The total running time of {@code suite}: with {@code parallel="tests"}, the duration of its
-   * longest {@code <test>}, as before; otherwise {@link #runningTime(List)}.
+   * Returns the total running time of a suite. It is 0 when {@link #js} stored no time for the
+   * suite. With {@code parallel="tests"}, it is the duration of the longest {@code <test>}.
+   * Otherwise it is the time that {@link #runningTime(List)} gave.
    */
   private long maxTime(ISuite suite) {
     boolean testsInParallel = XmlSuite.ParallelMode.TESTS.equals(suite.getXmlSuite().getParallel());
     Long result = m_totalTime.get(suite.getName());
-    // there are no running tests in the suite
+    // The suite has no test results.
     if (result == null) {
       return 0L;
     }

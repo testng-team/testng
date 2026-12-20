@@ -14,17 +14,22 @@ import org.testng.internal.reporters.ParameterSnapshot;
 import org.testng.internal.reporters.ParameterSnapshots;
 
 /**
- * Reporter printing out detailed messages about what TestNG is going to run and what is the status
- * of what has been just run.
+ * A listener that prints a message when each test or configuration method starts, and when it ends.
+ * At the end of each {@code <test>}, it prints a summary.
  *
- * <p>To see messages from this reporter, either run Ant in verbose mode ('ant -v') or set verbose
- * level to 5 or higher
+ * <p>TestNG adds this listener, with the prefix {@code "[TestNG] "}, when the default listeners are
+ * on and {@code TestNG.setVerbose}, or the {@code -verbose} option, gives a level of 5 or more. The
+ * {@code verbose} attribute of {@code <suite>} does not add it.
+ *
+ * <p>The RUNNING message names the suite and the {@code <test>}. A message about a method quotes
+ * the {@code <test>} of its own result, and a suite configuration method quotes the suite
+ * (GITHUB-3865).
  *
  * @since 6.4
  */
 public class VerboseReporter implements IConfigurationListener, ITestListener {
 
-  /** Default prefix for messages printed out by this reporter */
+  /** A prefix that a caller can pass to the constructor. TestNG passes {@code "[TestNG] "}. */
   public static final String LISTENER_PREFIX = "[VerboseTestNG] ";
 
   private final String prefix;
@@ -38,9 +43,9 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * Create VerboseReporter with custom prefix
+   * Creates a listener that starts each line that it prints with {@code prefix}.
    *
-   * @param prefix prefix for messages printed out by this reporter
+   * @param prefix the text at the start of each line.
    */
   public VerboseReporter(String prefix) {
     this.prefix = prefix;
@@ -92,9 +97,9 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * This reporter prints every invocation it is told about, so it always reads the suite's
-   * snapshots and asks for them unconditionally -- where {@link TextReporter} only does so above
-   * verbose 2.
+   * Prints the names of the suite and the {@code <test>}, and its number of test methods. This
+   * listener prints the values of each invocation, so it always asks for the snapshots of the
+   * suite. {@link TextReporter} asks only at verbose level 2 or more.
    */
   @Override
   public void onStart(ITestContext ctx) {
@@ -120,7 +125,10 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     return results.stream().map(ITestResult::getMethod).toArray(ITestNGMethod[]::new);
   }
 
-  /** Print out test summary */
+  /**
+   * Prints the summary of a {@code <test>}. "Tests run" is the number of test methods, not of
+   * invocations. "Skips" lists the skipped methods, not their number.
+   */
   private void logResults(ITestContext context) {
     //
     // Log test summary
@@ -143,13 +151,13 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * Log meaningful message for passed in arguments. Message itself is of form: $status: "$name" -
-   * $methodDeclaration ($actualArguments) finished in $x ms ($run of $totalRuns), where the name is
-   * the suite for a suite configuration method and the {@code <test>} for every other method.
+   * Prints a message for a result. It starts with the status and the text that {@link
+   * #getMethodDeclaration} gives. It can then give the values, the time, the description, the
+   * invocation number, the success percentage, the stack trace and the custom attributes.
    *
-   * @param st status of passed in itr
-   * @param itr test result to be described
-   * @param isConfMethod is itr describing configuration method
+   * @param st the status to print.
+   * @param itr the result to describe.
+   * @param isConfMethod {@code true} when the result is of a configuration method.
    */
   private void logTestResult(Status st, ITestResult itr, boolean isConfMethod) {
     StringBuilder sb = new StringBuilder();
@@ -175,7 +183,7 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
         sb.append("PASSED with failures");
         break;
       default:
-        // not happen
+        // Status has no other value.
         throw new RuntimeException("Unsupported test status:" + itr.getStatus());
     }
     if (isConfMethod) {
@@ -188,8 +196,8 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     sb.append(getMethodDeclaration(itr));
     ParameterSnapshot params = ParameterSnapshots.reportedParametersOf(itr);
     if (null != params) {
-      // The error might be a data provider parameter mismatch, so make
-      // a special case here
+      // When the number of values differs from the number of parameters, print the two counts
+      // instead of the values.
       if (params.hasCountMismatch()) {
         sb.append("Wrong number of arguments were passed by the Data Provider: found ");
         sb.append(params.suppliedCount());
@@ -243,6 +251,11 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
     log(sb.toString());
   }
 
+  /**
+   * Prints a message to standard output. Each line of the message starts with the prefix.
+   *
+   * @param message the message to print.
+   */
   protected void log(String message) {
     // prefix all output lines
     System.out.println(message.replaceAll("(?m)^", prefix));
@@ -250,14 +263,15 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
 
   /**
    * The name a message quotes for a result. It comes from the result itself, not from the context
-   * that started last: one reporter serves the whole run, so a shared field names the wrong {@code
-   * <test>} when tests run in parallel, and no {@code <test>} at all for the configuration methods
-   * of a suite, which run before the first {@code <test>} starts and after the last one finishes.
-   * Those methods belong to the suite, so they quote its name.
+   * that started last: TestNG uses one instance of this listener for all the tests of a run, so a
+   * shared field names the wrong {@code <test>} when tests run in parallel, and no {@code <test>}
+   * at all for the configuration methods of a suite, which run before the first {@code <test>}
+   * starts and after the last one finishes. Those methods belong to the suite, so they quote its
+   * name.
    *
-   * @param result result to be described
-   * @return The name of the suite for a suite configuration method, the name of the {@code <test>}
-   *     for every other method, and {@code UNKNOWN} when the result has no context.
+   * @param result the result to describe.
+   * @return the name of the suite for a suite configuration method, the name of the {@code <test>}
+   *     for every other method, and {@code "UNKNOWN"} when the result has no context.
    */
   private String nameOf(ITestResult result) {
     ITestContext context = result.getTestContext();
@@ -272,15 +286,17 @@ public class VerboseReporter implements IConfigurationListener, ITestListener {
   }
 
   /**
-   * @param result result to be described
-   * @return FQN of a class + method declaration for a method passed in ie.
-   *     test.triangle.CheckCount.testCheckCount(java.lang.String)
+   * Describes a method for a message.
+   *
+   * @param result the result to describe.
+   * @return the name that {@link #nameOf} gives, in quotes. Then the annotation of a configuration
+   *     method, the qualified name of the method and its parameter types. For example: {@code "T"
+   *     - @BeforeClass test.CheckCount.setUp(java.lang.String)}.
    */
   private String getMethodDeclaration(ITestResult result) {
     ITestNGMethod method = result.getMethod();
 
-    // see Utils.detailedMethodName
-    // perhaps should rather adopt the original method instead
+    // Utils.detailedMethodName does similar work. This method could use it instead.
     StringBuilder buf = new StringBuilder();
     buf.append("\"");
     buf.append(nameOf(result));

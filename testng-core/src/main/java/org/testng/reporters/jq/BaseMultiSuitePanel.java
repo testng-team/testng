@@ -4,40 +4,59 @@ import org.jspecify.annotations.Nullable;
 import org.testng.ISuite;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * A panel of the HTML report that has one part for each suite. Each part has a header and the
+ * content that {@link #writeContent} writes.
+ */
 public abstract class BaseMultiSuitePanel extends BasePanel implements INavigatorPanel {
 
   abstract @Nullable String getHeader(ISuite suite);
 
   /**
-   * Writes the content of this panel for one suite into {@code content}, and may leave a tag open
-   * on its stack: nothing downstream closes one.
+   * Writes the content of this panel for one suite into {@code content}. It must close each tag
+   * that it opens. Neither {@link XMLStringBuffer#addBuffer} nor {@link XMLStringBuffer#toXML()}
+   * closes a tag that is still open.
    *
-   * @param content a buffer of its own, already started at the indentation of the report
+   * @param suite the suite to write.
+   * @param content a buffer of its own. It starts at the indentation that the report has reached.
    */
   abstract void writeContent(ISuite suite, XMLStringBuffer content);
 
   /**
-   * @return the content of this panel for one suite, as a String.
-   *     <p>The report itself does not go through here: this materialises the whole panel, which is
-   *     the {@link XMLStringBuffer#toXML()} of a buffer backed by a temporary file, and what
-   *     GITHUB-2334 ran out of heap doing. {@link #generate} streams the buffer instead. The seven
-   *     panels declared this method public before they had one to stream, so it stays.
-   *     <p>Final because {@link #generate} no longer calls it: an override outside this package
-   *     used to decide what the panel emitted and would now be skipped without a word. Overriding
-   *     {@link #writeContent} is what replaces it, and it is package-private, so such a subclass
-   *     has to be reported rather than left compiling against nothing.
+   * Returns the content of this panel for one suite, as a String.
+   *
+   * <p>The report does not use this method. It holds the whole panel in memory as one String, even
+   * when the buffer keeps its content in a temporary file. For a large run, that can use up the
+   * heap. See GITHUB-2334. {@link #generate} copies the buffer into the report instead. The method
+   * is public, so it stays for other callers.
+   *
+   * <p>The method is final, so a subclass that overrides it does not compile. Such an override
+   * would not change the report, because {@link #generate} does not call this method. A subclass in
+   * this package overrides {@link #writeContent} instead. That method is package-private.
+   *
+   * @param suite the suite to write.
+   * @param xsb the buffer of the report. The content starts at its current indentation.
+   * @return the content.
    */
   public final String getContent(ISuite suite, XMLStringBuffer xsb) {
     return contentOf(suite, xsb).toXML();
   }
 
-  /** Builds this panel's own buffer, at the indentation the report has reached. */
+  /**
+   * Writes the content of this panel for one suite into a new buffer. The buffer starts at the
+   * indentation that the report has reached.
+   */
   private XMLStringBuffer contentOf(ISuite suite, XMLStringBuffer main) {
     XMLStringBuffer content = new XMLStringBuffer(main.getCurrentIndent());
     writeContent(suite, content);
     return content;
   }
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public BaseMultiSuitePanel(Model model) {
     super(model);
   }
