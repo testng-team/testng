@@ -20,6 +20,7 @@ import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.timeout.samples.issue3809.PooledDataHeldSample;
 import org.testng.timeout.samples.issue3809.PooledHeldSample;
 import org.testng.timeout.samples.issue3809.PooledHugeTimeOutSample;
 import org.testng.timeout.samples.issue3809.PooledRetriedHeldSample;
@@ -183,6 +184,26 @@ public class Issue3809Test extends SimpleBaseTest {
                     .isLessThanOrEqualTo(invoked.getTestResult().getEndMillis() - 300));
   }
 
+  /**
+   * The first row of each invocation passes, and the time-out stops the second. The pass of the
+   * first row does not end the invocation: the second row fails with a time-out.
+   */
+  @Test(description = "GITHUB-3809")
+  public void aStoppedRowAfterAPassedRowFails() {
+    PooledHeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledDataHeldSample.class);
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).hasSize(2);
+    assertThat(tla.getFailedTests())
+        .hasSize(2)
+        .allSatisfy(
+            result -> assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class));
+  }
+
   /** A time-out of the pool that exceeds a long does not stop the pool at once. */
   @Test(description = "GITHUB-3809")
   public void aHugeTimeOutDoesNotOverflow() {
@@ -215,6 +236,77 @@ public class Issue3809Test extends SimpleBaseTest {
     ITestContext context = capture.contexts.get(0);
     assertThat(context.getFailedTests().size()).isEqualTo(2);
     assertThat(context.getSkippedTests().size()).isEqualTo(2);
+  }
+
+  /**
+   * A listener throws the same {@code Error} on each result of a stopped invocation. Each stopped
+   * invocation still gets its result.
+   */
+  @Test(description = "GITHUB-3809")
+  public void aListenerThatThrowsOneErrorLosesNoResult() {
+    PooledHeldSample.arm();
+    ContextCapture capture = new ContextCapture();
+    TestNG testng = create(PooledHeldSample.class);
+    testng.addListener((ITestNGListener) capture);
+    testng.addListener((ITestNGListener) new ThrowingOneError());
+
+    assertThatThrownBy(testng::run).isSameAs(ThrowingOneError.ERROR);
+
+    ITestContext context = capture.contexts.get(0);
+    assertThat(context.getFailedTests().size()).isEqualTo(2);
+    assertThat(context.getSkippedTests().size()).isEqualTo(2);
+  }
+
+  /**
+   * An interrupt of the wait for the pool is not a time-out: each stopped invocation is skipped.
+   */
+  @Test(description = "GITHUB-3809")
+  public void anInterruptOfTheWaitSkipsTheStoppedInvocations() throws InterruptedException {
+    PooledHeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(PooledHeldSample.class);
+    testng.addListener((ITestNGListener) tla);
+    Thread runner = Thread.currentThread();
+    Thread interrupter =
+        new Thread(
+            () -> {
+              try {
+                Thread.sleep(200);
+                runner.interrupt();
+              } catch (InterruptedException ignored) {
+                // The test ended first.
+              }
+            });
+
+    interrupter.start();
+    boolean interrupted;
+    try {
+      testng.run();
+    } finally {
+      interrupter.join();
+      interrupted = Thread.interrupted();
+    }
+
+    assertThat(interrupted).as("the interrupt status is kept").isTrue();
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests())
+        .hasSize(4)
+        .allSatisfy(
+            result -> assertThat(result.getThrowable()).isInstanceOf(InterruptedException.class));
+  }
+
+  public static class ThrowingOneError implements ITestListener {
+    static final AssertionError ERROR = new AssertionError("listener error");
+
+    @Override
+    public void onTestFailure(ITestResult result) {
+      throw ERROR;
+    }
+
+    @Override
+    public void onTestSkipped(ITestResult result) {
+      throw ERROR;
+    }
   }
 
   public static class ThrowingOnFailure implements ITestListener {

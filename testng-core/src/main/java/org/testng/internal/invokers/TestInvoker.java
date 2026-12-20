@@ -679,6 +679,19 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   /** The time that each wave of a pool gets on top of the time-out, to end on the interrupt. */
   private static final long POOL_WAVE_GRACE_MILLIS = 250;
 
+  /** Returns {@code first} with {@code next} suppressed in it, or {@code next} when none. */
+  // A listener can throw the same exception twice, and an exception cannot suppress itself.
+  @SuppressWarnings("ReferenceEquality")
+  private static Throwable withSuppressed(@Nullable Throwable first, Throwable next) {
+    if (first == null) {
+      return next;
+    }
+    if (first != next) {
+      first.addSuppressed(next);
+    }
+    return first;
+  }
+
   /** Returns {@code waves} times {@code timeOut} plus the grace, or Long.MAX_VALUE on overflow. */
   private static long poolTimeOut(int waves, long timeOut) {
     if (timeOut > Long.MAX_VALUE - POOL_WAVE_GRACE_MILLIS) {
@@ -691,27 +704,35 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
   /**
    * Reports a pooled invocation that the end of the wait for its pool stopped: a failure with a
-   * {@code ThreadTimeoutException} when it started, a skip when it did not. A later result of the
+   * {@code ThreadTimeoutException} when it started, a skip when it did not. When an interrupt ended
+   * the wait, the invocation is skipped with the interrupt as its cause. A later result of the
    * invocation is dropped.
    *
    * @return the result, or {@code null} when the invocation got a result of its own in between.
    */
   private @Nullable ITestResult reportUnfinishedPooledInvocation(
-      ITestNGMethod invocation, boolean started, long poolTimeOut) {
+      ITestNGMethod invocation,
+      boolean started,
+      long poolTimeOut,
+      @Nullable InterruptedException interruption) {
     long timeOut = MethodHelper.calculateTimeOut(invocation);
-    ThreadTimeoutException cause =
-        started
-            ? new ThreadTimeoutException(invocation, timeOut)
-            : new ThreadTimeoutException(
-                "Method "
-                    + invocation.getQualifiedName()
-                    + "() did not start before the time-out "
-                    + poolTimeOut
-                    + " of its thread pool ran out");
+    // An interrupt of the wait is not a time-out: the invocation is skipped, with the interrupt as
+    // its cause.
+    Throwable cause =
+        interruption != null
+            ? interruption
+            : started
+                ? new ThreadTimeoutException(invocation, timeOut)
+                : new ThreadTimeoutException(
+                    "Method "
+                        + invocation.getQualifiedName()
+                        + "() did not start before the time-out "
+                        + poolTimeOut
+                        + " of its thread pool ran out");
     TestResult tr =
         TestResult.newEndTimeAwareTestResult(
             invocation, m_testContext, cause, System.currentTimeMillis());
-    tr.setStatus(started ? ITestResult.FAILURE : ITestResult.SKIP);
+    tr.setStatus(started && interruption == null ? ITestResult.FAILURE : ITestResult.SKIP);
     // A started invocation keeps the date of its call, as a result of its own would.
     if (started && invocation instanceof IInvocationStatus) {
       tr.setInvokedAt(((IInvocationStatus) invocation).getInvocationTime());
@@ -794,7 +815,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Collect the results. An invocation that the end of the wait stopped has none: it gets a
     // failure when it started, and a skip when it did not.
     List<ITestResult> result = new ArrayList<>();
-    RuntimeException listenerFailure = null;
+    Throwable listenerFailure = null;
+    InterruptedException interruption = outcome.getInterruption();
     for (int i = 0; i < workers.size(); i++) {
       IWorker<ITestNGMethod> worker = workers.get(i);
       List<ITestResult> own =
@@ -808,16 +830,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           // skip the after-groups methods. The first exception is thrown after them.
           try {
             ITestResult unfinished =
-                reportUnfinishedPooledInvocation(invocation, started.get(i).get(), poolTimeOut);
+                reportUnfinishedPooledInvocation(
+                    invocation, started.get(i).get(), poolTimeOut, interruption);
             if (unfinished != null) {
               result.add(unfinished);
             }
-          } catch (RuntimeException e) {
-            if (listenerFailure == null) {
-              listenerFailure = e;
-            } else {
-              listenerFailure.addSuppressed(e);
-            }
+          } catch (RuntimeException | Error e) {
+            listenerFailure = withSuppressed(listenerFailure, e);
           }
         }
       }
@@ -836,8 +855,16 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       }
     }
 
+    if (interruption != null) {
+      // A listener or an after-groups method can clear the interrupt status. Keep it for the
+      // caller.
+      Thread.currentThread().interrupt();
+    }
+    if (listenerFailure instanceof Error) {
+      throw (Error) listenerFailure;
+    }
     if (listenerFailure != null) {
-      throw listenerFailure;
+      throw (RuntimeException) listenerFailure;
     }
     return result;
   }

@@ -1754,8 +1754,8 @@ public class TestRunner
    * @param replacement the result to report for it.
    * @param listeners the test listeners to call first.
    * @param extraListeners the test listeners to call after {@code listeners}.
-   * @return {@code false} when the invocation already has a result, or the results are frozen. Then
-   *     no listener ran.
+   * @return {@code false} when the invocation already has a result and runs no more, or the results
+   *     are frozen. Then no listener ran.
    */
   public boolean takeOverInvocation(
       ITestNGMethod method,
@@ -1763,7 +1763,9 @@ public class TestRunner
       List<ITestListener> listeners,
       List<ITestListener> extraListeners) {
     synchronized (resultLock) {
-      if (resultsFrozen || takenOverInvocations.contains(method) || hasResultOf(method)) {
+      if (resultsFrozen
+          || takenOverInvocations.contains(method)
+          || (hasResultOf(method) && runningInvocationCount(method) == 0)) {
         return false;
       }
       takenOverInvocations.add(method);
@@ -1785,7 +1787,9 @@ public class TestRunner
 
   /**
    * Tells if a result of {@code method} itself, not of an equal clone, exists. The skip of an
-   * attempt that TestNG retries does not count: the retry runs on the same clone.
+   * attempt that TestNG retries does not count: the retry runs on the same clone. A clone with a
+   * data provider can have the result of one row while it runs the next one, so the caller also
+   * checks that the clone runs no more.
    */
   // Compare by identity on purpose: the clones of a pooled method are equal.
   @SuppressWarnings("ReferenceEquality")
