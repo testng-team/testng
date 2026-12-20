@@ -640,7 +640,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       Reporter.setCurrentTestResult(testResult);
       ConstructorOrMethod method = tm.getConstructorOrMethod();
 
-      IConfigurable configurableInstance = computeConfigurableInstance(method, targetInstance);
+      IConfigurable configurableInstance = computeConfigurableInstance(targetInstance);
       if (RuntimeBehavior.isDryRun()) {
         testResult.setStatus(ITestResult.SUCCESS);
         return;
@@ -686,9 +686,8 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     testResult.setThrowable(ex.getCause() == null ? ex : ex.getCause());
   }
 
-  private @Nullable IConfigurable computeConfigurableInstance(
-      ConstructorOrMethod method, Object targetInstance) {
-    return IConfigurable.class.isAssignableFrom(method.getDeclaringClass())
+  private @Nullable IConfigurable computeConfigurableInstance(Object targetInstance) {
+    return targetInstance instanceof IConfigurable
         ? (IConfigurable) targetInstance
         : m_configuration.getConfigurable();
   }

@@ -20,6 +20,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
 import test.hook.samples.CallBackSample;
 import test.hook.samples.ConfigurableFailureSample;
@@ -33,6 +34,7 @@ import test.hook.samples.HookSuccessSample;
 import test.hook.samples.HookSuccessTimeoutSample;
 import test.hook.samples.HookSuccessTimeoutWithDataProviderSample;
 import test.hook.samples.HookSuccessWithListenerSample;
+import test.hook.samples.InheritedHookSample;
 
 public class HookableTest extends SimpleBaseTest {
 
@@ -242,6 +244,88 @@ public class HookableTest extends SimpleBaseTest {
   @DataProvider(name = "parallelModes")
   public Object[][] parallelModes() {
     return new Object[][] {{XmlSuite.ParallelMode.NONE}, {XmlSuite.ParallelMode.METHODS}};
+  }
+
+  @DataProvider
+  public Object[][] inheritedHookModes() {
+    List<Object[]> modes = new ArrayList<>();
+    for (XmlSuite.ParallelMode parallel :
+        new XmlSuite.ParallelMode[] {XmlSuite.ParallelMode.NONE, XmlSuite.ParallelMode.METHODS}) {
+      for (boolean timed : new boolean[] {false, true}) {
+        for (boolean global : new boolean[] {false, true}) {
+          modes.add(new Object[] {parallel, timed, global});
+        }
+      }
+    }
+    return modes.toArray(new Object[0][]);
+  }
+
+  @Test(dataProvider = "inheritedHookModes", description = "GITHUB-3893")
+  public void inheritedMethodsUseTheInstanceHooks(
+      XmlSuite.ParallelMode parallel, boolean timed, boolean global) {
+    assertInheritedHookCalls(InheritedHookSample.Hooked.class, parallel, timed, global, "instance");
+  }
+
+  @Test(dataProvider = "inheritedHookModes", description = "GITHUB-3893")
+  public void classesWithoutHooksKeepNormalInvocationAndGlobalFallback(
+      XmlSuite.ParallelMode parallel, boolean timed, boolean global) {
+    assertInheritedHookCalls(
+        InheritedHookSample.Plain.class, parallel, timed, global, global ? "global" : "");
+  }
+
+  private void assertInheritedHookCalls(
+      Class<?> sample,
+      XmlSuite.ParallelMode parallel,
+      boolean timed,
+      boolean global,
+      String source) {
+    XmlSuite suite = createXmlSuite("inherited-hooks");
+    suite.setParallel(parallel);
+    XmlTest test = createXmlTest(suite, "hooks", sample);
+    test.setTimeOut(timed ? 10000L : 0L);
+    TestNG testng = create(suite);
+    if (global) {
+      testng.addListener(new InheritedHookSample.GlobalHooks());
+    }
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests()).isEmpty();
+    assertThat(listener.getConfigurationFailures()).isEmpty();
+    assertThat(listener.getConfigurationSkips()).isEmpty();
+    assertThat(listener.getPassedTests())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactlyInAnyOrder("inheritedTest", "ownTest");
+    assertThat(listener.getTestContexts().get(0).getPassedConfigurations().getAllResults())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactlyInAnyOrder("inheritedSetUp", "ownSetUp", "inheritedSetUp", "ownSetUp");
+    InheritedHookSample.Base instance =
+        (InheritedHookSample.Base) listener.getPassedTests().get(0).getInstance();
+    assertThat(listener.getPassedTests())
+        .allSatisfy(result -> assertThat(result.getInstance()).isSameAs(instance));
+    List<String> expected =
+        new ArrayList<>(
+            List.of(
+                "body:inheritedSetUp",
+                "body:ownSetUp",
+                "body:inheritedTest",
+                "body:inheritedSetUp",
+                "body:ownSetUp",
+                "body:ownTest"));
+    if (!source.isEmpty()) {
+      for (String method : new String[] {"inheritedTest", "ownTest"}) {
+        expected.add(source + ":test:" + method);
+        expected.add(source + ":test:" + method + ":returned");
+        for (String config : new String[] {"inheritedSetUp", "ownSetUp"}) {
+          expected.add(source + ":configuration:" + config);
+          expected.add(source + ":configuration:" + config + ":returned");
+        }
+      }
+    }
+    assertThat(instance.getCalls()).containsExactlyInAnyOrderElementsOf(expected);
   }
 
   public static class TestResultsCollector implements IInvokedMethodListener {
