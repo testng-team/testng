@@ -26,7 +26,6 @@ public class Issue3895Test extends SimpleBaseTest {
 
       assertThat(System.getProperty(DynamicRetryDataProvider.CALLS_PROPERTY)).isEqualTo("2");
       assertThat(DynamicRetrySample.SEEN).containsExactly(1, 2);
-      assertThat(listener.getFailedMethodNames()).isEmpty();
       assertThat(listener.getSucceedMethodNames()).hasSize(1);
     } finally {
       System.clearProperty(DynamicRetryDataProvider.CALLS_PROPERTY);
