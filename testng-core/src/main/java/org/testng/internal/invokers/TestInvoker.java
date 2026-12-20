@@ -729,15 +729,20 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         TestResult.newEndTimeAwareTestResult(
             invocation, m_testContext, cause, System.currentTimeMillis());
     tr.setStatus(started && interruption == null ? ITestResult.FAILURE : ITestResult.SKIP);
-    if (tr.getStatus() == ITestResult.FAILURE) {
-      // Count the failure against the successPercentage, as for a failure of the invocation.
-      handleFailure(cause, invocation, tr, new FailureContext());
-    }
+    // Count the failure against the successPercentage, as for a failure of the invocation. Only a
+    // replacement that TestNG admits counts.
+    Runnable countFailure =
+        () -> {
+          if (tr.getStatus() == ITestResult.FAILURE) {
+            handleFailure(cause, invocation, tr, new FailureContext());
+          }
+        };
     // A started invocation keeps the date of its call, as a result of its own would.
     if (started && invocation instanceof IInvocationStatus) {
       tr.setInvokedAt(((IInvocationStatus) invocation).getInvocationTime());
     }
     if (!(m_testContext instanceof TestRunner)) {
+      countFailure.run();
       invocation.incrementCurrentInvocationCount();
       reportUninvoked(invocation, tr);
       return tr;
@@ -746,7 +751,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         ListenerOrderDeterminer.reversedOrder(
             m_notifier.getTestListeners(), m_configuration.getListenerComparator());
     List<ITestListener> exitCode = Collections.singletonList(m_notifier.getExitCodeListener());
-    return ((TestRunner) m_testContext).takeOverInvocation(invocation, tr, listeners, exitCode)
+    return ((TestRunner) m_testContext)
+            .takeOverInvocation(invocation, tr, countFailure, listeners, exitCode)
         ? tr
         : null;
   }
@@ -849,23 +855,25 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       }
     }
 
-    if (hasGroupConfigs) {
-      for (IObject.IdentifiableObject instance : instances) {
-        GroupConfigMethodArguments arguments =
-            new GroupConfigMethodArguments.Builder()
-                .forTestMethod(testMethod)
-                .withGroupConfigMethods(groupMethods)
-                .withParameters(parameters)
-                .forInstance(instance.getInstance())
-                .build();
-        invoker.invokeAfterGroupsConfigurations(arguments);
+    try {
+      if (hasGroupConfigs) {
+        for (IObject.IdentifiableObject instance : instances) {
+          GroupConfigMethodArguments arguments =
+              new GroupConfigMethodArguments.Builder()
+                  .forTestMethod(testMethod)
+                  .withGroupConfigMethods(groupMethods)
+                  .withParameters(parameters)
+                  .forInstance(instance.getInstance())
+                  .build();
+          invoker.invokeAfterGroupsConfigurations(arguments);
+        }
       }
-    }
-
-    if (interruption != null) {
-      // A listener or an after-groups method can clear the interrupt status. Keep it for the
-      // caller.
-      Thread.currentThread().interrupt();
+    } finally {
+      if (interruption != null) {
+        // A listener or an after-groups method can clear the interrupt status, or throw. Keep the
+        // status for the caller.
+        Thread.currentThread().interrupt();
+      }
     }
     return result;
   }
@@ -1233,6 +1241,13 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     Map<Object, AtomicInteger> counter = failure.counter;
     int invocationCount = testMethod.getInvocationCount();
     PooledFailures pooled = m_pooledFailures.get(testMethod);
+    if (pooled != null
+        && m_testContext instanceof TestRunner
+        && ((TestRunner) m_testContext).isTakenOver(testMethod)) {
+      // The time-out of the pool already reported and counted this invocation. TestNG drops this
+      // late result, so it does not count. See GITHUB-3809.
+      return;
+    }
     if (pooled != null) {
       count = pooled.count.incrementAndGet();
       counter = pooled.counter;

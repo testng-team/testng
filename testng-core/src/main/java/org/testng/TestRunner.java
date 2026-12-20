@@ -1678,7 +1678,9 @@ public class TestRunner
    */
   public void markInvocationStarted(ITestNGMethod method) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      // A pooled invocation that the time-out of its pool already reported does not run again for
+      // the counts, even when its test method starts late: its result is dropped. See GITHUB-3809.
+      if (resultsFrozen || takenOverInvocations.contains(method)) {
         return;
       }
       lastProgressNanos = System.nanoTime();
@@ -1756,6 +1758,8 @@ public class TestRunner
    *
    * @param method the clone of the method that the invocation runs.
    * @param replacement the result to report for it.
+   * @param onAdmit runs under the lock once the replacement is admitted, before the listeners. It
+   *     must not run user code.
    * @param listeners the test listeners to call first.
    * @param extraListeners the test listeners to call after {@code listeners}.
    * @return {@code false} when the invocation already has a result and runs no more, or the results
@@ -1764,6 +1768,7 @@ public class TestRunner
   public boolean takeOverInvocation(
       ITestNGMethod method,
       ITestResult replacement,
+      Runnable onAdmit,
       List<ITestListener> listeners,
       List<ITestListener> extraListeners) {
     synchronized (resultLock) {
@@ -1772,6 +1777,8 @@ public class TestRunner
           || (hasResultOf(method) && runningInvocationCount(method) == 0)) {
         return false;
       }
+      // Only TestNG code runs here, under the lock: it sets the status of the replacement.
+      onAdmit.run();
       takenOverInvocations.add(method);
       admitFinishedResult(method, replacement);
       // The clones share the count of invocations. The replacement counts as an invocation, as a
@@ -1964,6 +1971,13 @@ public class TestRunner
       }
     }
     return running;
+  }
+
+  /** Tells if the time-out of its pool already reported the pooled invocation {@code method}. */
+  public boolean isTakenOver(ITestNGMethod method) {
+    synchronized (resultLock) {
+      return takenOverInvocations.contains(method);
+    }
   }
 
   /**
