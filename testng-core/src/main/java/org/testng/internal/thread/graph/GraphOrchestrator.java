@@ -52,6 +52,12 @@ public class GraphOrchestrator<T> {
   private boolean graphCompleted;
   private boolean cancelled;
   private final List<TestNGFutureTask<T>> submitted = new ArrayList<>();
+  // True while runNodes() runs. A task that the executor service cancels inside execute() calls
+  // afterExecute() on the same thread. That call must not start runNodes() again: a long chain of
+  // such tasks would then use one stack frame per node. It asks the running loop to look for free
+  // nodes again instead.
+  private boolean scheduling;
+  private boolean rescheduleRequested;
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -171,6 +177,16 @@ public class GraphOrchestrator<T> {
   }
 
   private void runNodes(List<T> freeNodes) {
+    scheduling = true;
+    try {
+      submitFreeNodes(freeNodes);
+    } finally {
+      scheduling = false;
+    }
+    finishIfComplete();
+  }
+
+  private void submitFreeNodes(List<T> freeNodes) {
     List<T> nodes = freeNodes;
     while (!nodes.isEmpty()) {
       List<IWorker<T>> workers = factory.createWorkers(nodes);
@@ -193,29 +209,34 @@ public class GraphOrchestrator<T> {
           rejected = true;
           continue;
         }
+        TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
+        submitted.add(task);
         try {
-          TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
-          submitted.add(task);
           service.execute(task);
         } catch (RuntimeException ex) {
-          // The worker never runs. Tell the handler before the nodes are finished, so that a
-          // dependent node does not start before the handler recorded why the node did not pass.
           failures.add(ex);
-          reportNotStarted(worker, ex);
-          setStatus(worker, IDynamicGraph.Status.FINISHED);
+          // An executor service can cancel the task before it throws. The cancellation already
+          // reported the worker and finished its nodes, so do not report it a second time.
+          if (!task.isCancelled()) {
+            // The worker never runs. Tell the handler before the nodes are finished, so that a
+            // dependent node does not start before the handler recorded why the node did not
+            // pass.
+            reportNotStarted(worker, ex);
+            setStatus(worker, IDynamicGraph.Status.FINISHED);
+          }
           rejected = true;
         }
       }
-      if (!rejected) {
+      if (!rejected && !rescheduleRequested) {
         break;
       }
+      rescheduleRequested = false;
       nodes = graph.getFreeNodes();
       if (comparator != null) {
         nodes.sort(comparator);
       }
       handleThreadAffinity(nodes);
     }
-    finishIfComplete();
   }
 
   /**
@@ -262,6 +283,12 @@ public class GraphOrchestrator<T> {
         // too. Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
         setStatus(r, computeStatus(r));
       }
+      if (scheduling) {
+        // A task was cancelled inside execute(), on the thread that runs runNodes(). Let that
+        // loop submit the free nodes.
+        rescheduleRequested = true;
+        return;
+      }
       List<T> freeNodes = graph.getFreeNodes();
       if (comparator != null) {
         freeNodes.sort(comparator);
@@ -274,9 +301,11 @@ public class GraphOrchestrator<T> {
   private void reportNotStarted(IWorker<T> worker, Throwable cause) {
     try {
       notStartedHandler.accept(worker, cause);
-    } catch (RuntimeException handlerFailure) {
-      // A handler that throws must not stop the graph from finishing. Keep its exception with the
-      // others, so that the caller can report it.
+    } catch (VirtualMachineError fatal) {
+      throw fatal;
+    } catch (Throwable handlerFailure) {
+      // A handler that throws must not stop the graph from finishing. A listener can throw an
+      // AssertionError too. Keep the exception with the others, so that the caller can report it.
       failures.add(handlerFailure);
     }
   }
@@ -287,10 +316,14 @@ public class GraphOrchestrator<T> {
     }
     if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
       graphCompleted = true;
-      if (shutdownExecutorOnFinish) {
-        service.shutdown();
+      try {
+        if (shutdownExecutorOnFinish) {
+          service.shutdown();
+        }
+      } finally {
+        // Release the waiting thread even when shutdown() throws. No later call does it.
+        completed.countDown();
       }
-      completed.countDown();
     }
   }
 

@@ -210,7 +210,8 @@ public class TestNG {
       new org.testng.internal.ExitCodeListener();
   private @Nullable ExitCode exitCode;
   private boolean runFailed;
-  // A suite that never ran, because the executor service rejected its worker. It has no result,
+  // A suite that never ran, because the executor service rejected its worker or cancelled it
+  // before it started. It has no result,
   // so only this flag makes the run fail.
   private boolean suiteNeverRan;
   private boolean childSuiteParsingFailed;
@@ -273,14 +274,15 @@ public class TestNG {
    *
    * <p>Otherwise, the status is 8 when the run has no test results, not even skipped ones. This
    * method checks that before the values below, so 8 hides all of them. When a suite never ran,
-   * because the executor service rejected its worker, the status is 1 in place of 8.
+   * because the executor service rejected its worker or cancelled it before it started, the status
+   * is 1 in place of 8.
    *
-   * <p>Otherwise, the status is the sum of these values:
+   * <p>Otherwise, the status combines these bits with a bitwise OR:
    *
    * <ul>
-   *   <li>1 when a test or a configuration method failed.
+   *   <li>1 when a test or a configuration method failed, or when a suite never ran because the
+   *       executor service rejected its worker or cancelled it before it started.
    *   <li>2 when a test or a configuration method was skipped.
-   *   <li>1 when a suite never ran, because the executor service rejected its worker.
    *   <li>4 when a test failed within its success percentage.
    * </ul>
    *
@@ -1774,6 +1776,8 @@ public class TestNG {
     //
     // Run the suites
     //
+    // Maven 2 calls this method without run(), so clear the flag here too.
+    suiteNeverRan = false;
     if (m_suiteThreadPoolSize == 1 && !m_randomizeSuites) {
       // With one thread and no random order, run the suites in order
       for (XmlSuite xmlSuite : m_suites) {
@@ -2649,8 +2653,9 @@ public class TestNG {
   }
 
   /**
-   * Tells if a test or a configuration method failed, or if {@link #run()} threw a {@link
-   * TestNGException}. Call it after {@link #run()}.
+   * Tells if a test or a configuration method failed, if a suite never ran because the executor
+   * service rejected its worker or cancelled it before it started, or if {@link #run()} threw a
+   * {@link TestNGException}. Call it after {@link #run()}.
    *
    * <p>This method does not check whether the run has test results, as {@link #getStatus()} does.
    *
@@ -2658,7 +2663,7 @@ public class TestNG {
    * @throws NullPointerException when the run has not produced a result yet.
    */
   public boolean hasFailure() {
-    return requireExitCode().hasFailure();
+    return suiteNeverRan || requireExitCode().hasFailure();
   }
 
   /**

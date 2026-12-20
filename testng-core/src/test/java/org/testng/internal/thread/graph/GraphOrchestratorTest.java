@@ -16,7 +16,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.testng.IDynamicGraph;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -238,9 +240,10 @@ public class GraphOrchestratorTest {
    * dependent node does not start while its upstream worker still runs, and the graph completes
    * once. See GITHUB-3842.
    */
-  @Test(timeOut = 30_000, description = "GITHUB-3842")
-  public void aTaskCancelledWhileItRunsReleasesItsDependentOnlyWhenItReturns()
-      throws InterruptedException {
+  @Test(timeOut = 30_000, description = "GITHUB-3842", dataProvider = "mayInterrupt")
+  public void aTaskCancelledWhileItRunsReleasesItsDependentOnlyWhenItReturns(
+      boolean mayInterruptIfRunning) throws InterruptedException {
+    AtomicBoolean interrupted = new AtomicBoolean();
     CountDownLatch started = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
     List<String> events = new CopyOnWriteArrayList<>();
@@ -295,11 +298,16 @@ public class GraphOrchestratorTest {
                     () -> {
                       if (node.equals("a")) {
                         started.countDown();
-                        try {
-                          // Ignore the cancellation, as a test method that does not check for it.
-                          assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException e) {
-                          Thread.currentThread().interrupt();
+                        // Ignore the cancellation and the interruption, as a test method that
+                        // does not check for them.
+                        boolean released = false;
+                        while (!released) {
+                          try {
+                            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                            released = true;
+                          } catch (InterruptedException e) {
+                            interrupted.set(true);
+                          }
                         }
                         events.add("a returned");
                       } else {
@@ -320,7 +328,7 @@ public class GraphOrchestratorTest {
     orchestrator.run();
     assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
 
-    assertThat(tasks.get(0).cancel(false)).isTrue();
+    assertThat(tasks.get(0).cancel(mayInterruptIfRunning)).isTrue();
     assertThat(orchestrator.awaitCompletion(200, TimeUnit.MILLISECONDS))
         .withFailMessage("the graph must not complete while the cancelled worker still runs")
         .isFalse();
@@ -337,6 +345,155 @@ public class GraphOrchestratorTest {
         .isInstanceOf(CancellationException.class)
         .isNotInstanceOf(TestNGFutureTask.CancelledBeforeStartException.class);
     assertThat(shutdowns.get()).isEqualTo(1);
+    assertThat(interrupted.get()).isEqualTo(mayInterruptIfRunning);
+  }
+
+  @DataProvider
+  public Object[][] mayInterrupt() {
+    return new Object[][] {{false}, {true}};
+  }
+
+  /**
+   * An executor service can cancel each task inside {@code execute()}. Each cancellation calls back
+   * the orchestrator on the same thread, and frees the next node of a chain. The orchestrator must
+   * not submit that node from inside the callback, or a long chain uses one group of stack frames
+   * per node and ends with a {@link StackOverflowError}.
+   */
+  @Test(timeOut = 60_000)
+  public void aLongChainOfTasksCancelledInsideExecuteDoesNotRecurse() throws Exception {
+    int length = 2_000;
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    for (int i = 0; i < length; i++) {
+      graph.addNode("n" + i);
+      if (i > 0) {
+        graph.addEdge(0, "n" + i, "n" + (i - 1));
+      }
+    }
+    AtomicInteger executions = new AtomicInteger();
+    ExecutorService service =
+        new AbstractExecutorService() {
+          private volatile boolean shutdown;
+
+          @Override
+          public void execute(Runnable command) {
+            executions.incrementAndGet();
+            ((Future<?>) command).cancel(false);
+          }
+
+          @Override
+          public void shutdown() {
+            shutdown = true;
+          }
+
+          @Override
+          public List<Runnable> shutdownNow() {
+            shutdown = true;
+            return List.of();
+          }
+
+          @Override
+          public boolean isShutdown() {
+            return shutdown;
+          }
+
+          @Override
+          public boolean isTerminated() {
+            return shutdown;
+          }
+
+          @Override
+          public boolean awaitTermination(long timeout, TimeUnit unit) {
+            return shutdown;
+          }
+        };
+    List<String> notStarted = new CopyOnWriteArrayList<>();
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            freeNodes -> List.of(new SampleWorker(freeNodes, () -> {})),
+            graph,
+            null,
+            true,
+            (worker, cause) -> notStarted.addAll(worker.getTasks()));
+    AtomicReference<Throwable> thrown = new AtomicReference<>();
+    // A small stack makes the recursion fail at once, whatever the default stack size is.
+    Thread scheduler =
+        new Thread(
+            null,
+            () -> {
+              try {
+                orchestrator.run();
+              } catch (Throwable t) {
+                thrown.set(t);
+              }
+            },
+            "chain-scheduler",
+            256 * 1024);
+    scheduler.start();
+    scheduler.join(TimeUnit.SECONDS.toMillis(50));
+
+    assertThat(thrown.get()).isNull();
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(executions.get()).isEqualTo(length);
+    assertThat(notStarted).hasSize(length).doesNotHaveDuplicates();
+    assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)).isEqualTo(length);
+  }
+
+  /**
+   * An executor service can cancel a task and then throw {@link RejectedExecutionException}. The
+   * cancellation already reported the worker, so the rejection must not report it again.
+   */
+  @Test(timeOut = 30_000)
+  public void aTaskCancelledThenRejectedIsReportedOnce() throws InterruptedException {
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("b");
+    graph.addEdge(0, "b", "a");
+    ExecutorService service =
+        new AbstractExecutorService() {
+          @Override
+          public void execute(Runnable command) {
+            ((Future<?>) command).cancel(false);
+            throw new RejectedExecutionException("cancelled, then rejected");
+          }
+
+          @Override
+          public void shutdown() {}
+
+          @Override
+          public List<Runnable> shutdownNow() {
+            return List.of();
+          }
+
+          @Override
+          public boolean isShutdown() {
+            return false;
+          }
+
+          @Override
+          public boolean isTerminated() {
+            return false;
+          }
+
+          @Override
+          public boolean awaitTermination(long timeout, TimeUnit unit) {
+            return false;
+          }
+        };
+    List<String> notStarted = new CopyOnWriteArrayList<>();
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            freeNodes -> List.of(new SampleWorker(freeNodes, () -> {})),
+            graph,
+            null,
+            true,
+            (worker, cause) -> notStarted.addAll(worker.getTasks()));
+    orchestrator.run();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(notStarted).containsExactly("a", "b");
+    assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)).isEqualTo(2);
   }
 
   /**

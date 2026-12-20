@@ -7,9 +7,11 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.thread.IWorker;
 
@@ -71,40 +73,56 @@ public class TestNGFutureTaskTest {
         .isZero();
   }
 
-  @Test(description = "GITHUB-3842", timeOut = 10_000)
-  public void ensureCancellingTheTaskWhileItRunsReportsTheWorkerWhenItReturns()
-      throws InterruptedException {
+  @Test(description = "GITHUB-3842", timeOut = 10_000, dataProvider = "mayInterrupt")
+  public void ensureCancellingTheTaskWhileItRunsReportsTheWorkerWhenItReturns(
+      boolean mayInterruptIfRunning) throws InterruptedException {
     CountDownLatch started = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
+    AtomicBoolean interrupted = new AtomicBoolean();
     IWorker<String> worker =
         new SampleWorker(
             () -> {
               started.countDown();
-              try {
-                release.await();
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+              // Ignore the interruption, as a test method that does not check for it.
+              boolean released = false;
+              while (!released) {
+                try {
+                  release.await();
+                  released = true;
+                } catch (InterruptedException e) {
+                  interrupted.set(true);
+                }
               }
             });
     RecordingCallback callback = new RecordingCallback();
     TestNGFutureTask<String> task = new TestNGFutureTask<>(worker, callback);
     Thread runner = new Thread(task);
     runner.start();
-    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+    try {
+      assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 
-    assertThat(task.cancel(false)).isTrue();
-    assertThat(callback.calls.get())
-        .withFailMessage("the worker still runs, so its nodes must not be finished yet")
-        .isZero();
+      assertThat(task.cancel(mayInterruptIfRunning)).isTrue();
+      assertThat(callback.calls.get())
+          .withFailMessage("the worker still runs, so its nodes must not be finished yet")
+          .isZero();
+    } finally {
+      // Release the runner even when an assertion above fails, so that it does not stay blocked.
+      release.countDown();
+      runner.join(5_000);
+    }
 
-    release.countDown();
-    runner.join(5_000);
-
+    assertThat(runner.isAlive()).isFalse();
     assertThat(callback.calls.get()).isEqualTo(1);
     assertThat(callback.reported).isSameAs(worker);
     assertThat(callback.error)
         .isInstanceOf(CancellationException.class)
         .isNotInstanceOf(TestNGFutureTask.CancelledBeforeStartException.class);
+    assertThat(interrupted.get()).isEqualTo(mayInterruptIfRunning);
+  }
+
+  @DataProvider
+  public Object[][] mayInterrupt() {
+    return new Object[][] {{false}, {true}};
   }
 
   @Test(description = "GITHUB-3842")

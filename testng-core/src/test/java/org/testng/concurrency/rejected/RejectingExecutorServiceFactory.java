@@ -1,6 +1,7 @@
 package org.testng.concurrency.rejected;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -16,18 +17,18 @@ import org.testng.ITestNGMethod;
 import org.testng.thread.IWorker;
 
 /**
- * Creates pools that reject the worker of each test method with a given name, or that cancel its
- * task before the worker starts. The pools run every other task, such as the workers of the other
- * test methods.
+ * Creates pools that reject the worker of each test method or suite with one of the given names, or
+ * that cancel its task before the worker starts. The pools run every other task, such as the
+ * workers of the other test methods.
  */
 class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
-  private final String rejectedName;
+  private final Set<String> rejectedNames;
   private final boolean cancelInsteadOfReject;
   private final AtomicInteger rejections = new AtomicInteger();
 
-  RejectingExecutorServiceFactory(String rejectedName, boolean cancelInsteadOfReject) {
-    this.rejectedName = rejectedName;
+  RejectingExecutorServiceFactory(boolean cancelInsteadOfReject, String... rejectedNames) {
+    this.rejectedNames = Set.of(rejectedNames);
     this.cancelInsteadOfReject = cancelInsteadOfReject;
   }
 
@@ -71,7 +72,7 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
           ((Future<?>) command).cancel(false);
           return;
         }
-        throw new RejectedExecutionException("rejected on purpose: " + rejectedName);
+        throw new RejectedExecutionException("rejected on purpose: " + rejectedNames);
       }
       delegate.execute(command);
     }
@@ -81,9 +82,9 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
           .anyMatch(
               task ->
                   (task instanceof ITestNGMethod
-                          && ((ITestNGMethod) task).getMethodName().equals(rejectedName))
+                          && rejectedNames.contains(((ITestNGMethod) task).getMethodName()))
                       || (task instanceof ISuite
-                          && ((ISuite) task).getName().equals(rejectedName)));
+                          && rejectedNames.contains(((ISuite) task).getName())));
     }
 
     @Override
