@@ -321,19 +321,17 @@ public class XMLSuiteResultWriter {
       }
 
       XMLReporterConfig.StackTraceLevels level = calculateStackTraceLevels(testResult);
-      switch (level) {
-        case SHORT:
-          xmlBuffer.push(XMLReporterConfig.TAG_SHORT_STACKTRACE);
-          xmlBuffer.addCDATA(Utils.shortStackTrace(exception, false));
-          xmlBuffer.pop();
-          break;
-        case FULL:
-          xmlBuffer.push(XMLReporterConfig.TAG_FULL_STACKTRACE);
-          xmlBuffer.addCDATA(Utils.longStackTrace(exception, false));
-          xmlBuffer.pop();
-          break;
-        default:
-          // NONE and BOTH write no stack trace.
+      if (level == XMLReporterConfig.StackTraceLevels.SHORT
+          || level == XMLReporterConfig.StackTraceLevels.BOTH) {
+        xmlBuffer.push(XMLReporterConfig.TAG_SHORT_STACKTRACE);
+        xmlBuffer.addCDATA(Utils.shortStackTrace(exception, false));
+        xmlBuffer.pop();
+      }
+      if (level == XMLReporterConfig.StackTraceLevels.FULL
+          || level == XMLReporterConfig.StackTraceLevels.BOTH) {
+        xmlBuffer.push(XMLReporterConfig.TAG_FULL_STACKTRACE);
+        xmlBuffer.addCDATA(Utils.longStackTrace(exception, false));
+        xmlBuffer.pop();
       }
 
       xmlBuffer.pop();
