@@ -209,6 +209,15 @@ public class Configuration implements IConfiguration {
         : IConfiguration.super.isScriptSelectionEnabled();
   }
 
+  /**
+   * Records the script selection setting at the start of a run. The value comes from {@link
+   * #setScriptSelectionEnabled}, or else from the {@code testng.script.selection.enabled} system
+   * property. Until {@link #endScriptSelection()}, {@link #isScriptSelectionEnabled()} returns the
+   * recorded value. So a change during the run takes effect at the next run.
+   *
+   * @return true when this call recorded the value. False when an earlier call has recorded it
+   *     already. Only the caller that got true calls {@link #endScriptSelection()}.
+   */
   public boolean beginScriptSelection() {
     if (executionScriptSelectionEnabled != null) {
       return false;
@@ -220,6 +229,10 @@ public class Configuration implements IConfiguration {
     return true;
   }
 
+  /**
+   * Clears the value that {@link #beginScriptSelection()} recorded. {@link
+   * #isScriptSelectionEnabled()} then reads the setting again at each call.
+   */
   public void endScriptSelection() {
     executionScriptSelectionEnabled = null;
   }
