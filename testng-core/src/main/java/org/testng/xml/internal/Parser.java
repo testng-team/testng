@@ -9,10 +9,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.testng.xml.IFileParser;
 import org.testng.xml.IPostProcessor;
@@ -119,6 +121,11 @@ public class Parser {
     // path to make sure we don't add a same file twice
     // (e.g. "testng.xml" and "./testng.xml")
     List<String> processedSuites = new ArrayList<>();
+    // Every suite file queued for parsing, by canonical path. A file is queued
+    // at most once, so a suite file named by two suites (or twice by one suite)
+    // is parsed once whatever order the <suite-file> tags appear in. Checking
+    // only processedSuites would miss a file that is queued but not yet read.
+    Set<String> queuedSuites = new HashSet<>();
     XmlSuite resultSuite = null;
 
     List<String> toBeParsed = new ArrayList<>();
@@ -135,6 +142,7 @@ public class Parser {
     } else {
       toBeParsed.add(uri.toString());
     }
+    queuedSuites.addAll(toBeParsed);
 
     /*
      * Keeps a track of parent XmlSuite for each child suite
@@ -191,7 +199,7 @@ public class Parser {
               lastParseFailedInChildSuite = true;
               throw e;
             }
-            if (!processedSuites.contains(canonicalPath)) {
+            if (queuedSuites.add(canonicalPath)) {
               toBeAdded.add(canonicalPath);
               if (childToParentMap.containsKey(canonicalPath)) {
                 childToParentMap.get(canonicalPath).add(currentXmlSuite);

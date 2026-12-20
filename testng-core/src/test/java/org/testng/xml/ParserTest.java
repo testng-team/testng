@@ -3,6 +3,10 @@ package org.testng.xml;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -27,5 +31,56 @@ public class ParserTest {
       {"https://localhost:4444/testng.xml"},
       {"https://localhost:4444/testng.xml"}
     };
+  }
+
+  @Test(description = "GITHUB-3883")
+  public void suiteFileNamedByTwoSuitesIsParsedOnceInEitherOrder() throws IOException {
+    Path directory = Files.createTempDirectory("testng-duplicate-suite-file-");
+    writeSuite(directory.resolve("x.xml"), "X");
+    writeSuite(directory.resolve("b.xml"), "B", "x.xml");
+    Path bFirst = directory.resolve("b-first.xml");
+    Path xFirst = directory.resolve("x-first.xml");
+    writeSuite(bFirst, "Root", "b.xml", "x.xml");
+    writeSuite(xFirst, "Root", "x.xml", "b.xml");
+
+    for (Path root : List.of(bFirst, xFirst)) {
+      XmlSuite suite = new Parser(root.toString()).parseToList().get(0);
+      assertThat(suiteNames(suite)).containsExactlyInAnyOrder("Root", "B", "X");
+    }
+  }
+
+  @Test(description = "GITHUB-3883")
+  public void suiteFileNamedTwiceByOneSuiteIsParsedOnce() throws IOException {
+    Path directory = Files.createTempDirectory("testng-duplicate-suite-file-");
+    writeSuite(directory.resolve("x.xml"), "X");
+    Path root = directory.resolve("root.xml");
+    writeSuite(root, "Root", "x.xml", "x.xml");
+
+    XmlSuite suite = new Parser(root.toString()).parseToList().get(0);
+    assertThat(suiteNames(suite)).containsExactly("Root", "X");
+  }
+
+  private static void writeSuite(Path file, String name, String... suiteFiles)
+      throws IOException {
+    StringBuilder xml = new StringBuilder();
+    xml.append("<suite name=\"").append(name).append("\">\n");
+    if (suiteFiles.length > 0) {
+      xml.append("  <suite-files>\n");
+      for (String suiteFile : suiteFiles) {
+        xml.append("    <suite-file path=\"").append(suiteFile).append("\"/>\n");
+      }
+      xml.append("  </suite-files>\n");
+    }
+    xml.append("</suite>\n");
+    Files.writeString(file, xml.toString());
+  }
+
+  private static List<String> suiteNames(XmlSuite suite) {
+    List<String> names = new ArrayList<>();
+    names.add(suite.getName());
+    for (XmlSuite child : suite.getChildSuites()) {
+      names.addAll(suiteNames(child));
+    }
+    return names;
   }
 }
