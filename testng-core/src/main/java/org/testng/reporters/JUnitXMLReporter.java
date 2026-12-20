@@ -24,6 +24,7 @@ import org.testng.internal.IResultListener2;
 import org.testng.internal.Utils;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
+import org.testng.xml.XmlTest;
 
 /**
  * A listener that writes a JUnit XML report for each {@code <test>}, when the test finishes. It
@@ -139,8 +140,12 @@ public class JUnitXMLReporter implements IResultListener2 {
     }
     // Always write the name, even for a test with no methods: generateFileName reads it back to
     // tell this test's earlier report from another test's, and an unnamed report would look
-    // unowned and could be replaced by a later test whose name spells its file name.
-    attrs.setProperty(XMLConstants.ATTR_NAME, context.getCurrentXmlTest().getName());
+    // unowned and could be replaced by a later test whose name spells its file name. A context
+    // with no name at all keeps the legacy unnamed report instead of failing.
+    String testName = testName(context);
+    if (testName != null) {
+      attrs.setProperty(XMLConstants.ATTR_NAME, testName);
+    }
 
     attrs.setProperty(XMLConstants.ATTR_TESTS, Integer.toString(m_allTests.size()));
     attrs.setProperty(XMLConstants.ATTR_TIME, Double.toString(Utils.durationOf(context) / 1000.0));
@@ -330,11 +335,24 @@ public class JUnitXMLReporter implements IResultListener2 {
     while (given.contains(fileName)
         || hasCaseVariantFile(context.getOutputDirectory(), fileName)
         || hasReportOfAnotherTest(
-            context.getOutputDirectory(), fileName, context.getCurrentXmlTest().getName())) {
+            context.getOutputDirectory(), fileName, testName(context))) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     given.add(fileName);
     return fileName;
+  }
+
+  /**
+   * Returns the name that identifies the test in its report: the {@code <test>} name when the
+   * context has one, else the context name, which can be null for a context built without a
+   * {@code <test>} (for example a mock in a unit test).
+   */
+  private static @Nullable String testName(ITestContext context) {
+    XmlTest xmlTest = context.getCurrentXmlTest();
+    if (xmlTest != null && xmlTest.getName() != null) {
+      return xmlTest.getName();
+    }
+    return context.getName();
   }
 
   /**
@@ -363,7 +381,10 @@ public class JUnitXMLReporter implements IResultListener2 {
    * A file that cannot be read or has no such attribute does not count either.
    */
   private static boolean hasReportOfAnotherTest(
-      String directory, String fileName, String testName) {
+      String directory, String fileName, @Nullable String testName) {
+    if (testName == null) {
+      return false;
+    }
     File file = new File(directory, fileName + ".xml");
     if (!file.isFile()) {
       return false;
