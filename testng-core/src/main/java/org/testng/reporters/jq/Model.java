@@ -45,8 +45,7 @@ public class Model {
   private final SetMultiMap<String, String> m_groupsBySuiteName = Maps.newSetMultiMap();
   // Keyed by suite first: two suites may use the same group name for different methods, and
   // the group panel of a suite must list only that suite's methods.
-  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup =
-      new HashMap<>();
+  private final Map<ISuite, SetMultiMap<String, String>> m_methodsBySuiteAndGroup = new HashMap<>();
 
   /**
    * Reads the results of the suites.
