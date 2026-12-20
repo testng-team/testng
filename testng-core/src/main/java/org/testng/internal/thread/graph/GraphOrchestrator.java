@@ -228,9 +228,11 @@ public class GraphOrchestrator<T> {
   private void reportNotStarted(IWorker<T> worker, Throwable cause) {
     try {
       notStartedHandler.accept(worker, cause);
-    } catch (RuntimeException handlerFailure) {
-      // A handler that throws must not stop the graph from finishing. Keep its exception with the
-      // others, so that the caller can report it.
+    } catch (VirtualMachineError fatal) {
+      throw fatal;
+    } catch (Throwable handlerFailure) {
+      // A handler that throws must not stop the graph from finishing. A listener can throw an
+      // AssertionError too. Keep the exception with the others, so that the caller can report it.
       failures.add(handlerFailure);
     }
   }
@@ -241,10 +243,14 @@ public class GraphOrchestrator<T> {
     }
     if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
       graphCompleted = true;
-      if (shutdownExecutorOnFinish) {
-        service.shutdown();
+      try {
+        if (shutdownExecutorOnFinish) {
+          service.shutdown();
+        }
+      } finally {
+        // Release the waiting thread even when shutdown() throws. No later call does it.
+        completed.countDown();
       }
-      completed.countDown();
     }
   }
 
