@@ -554,3 +554,6 @@ cssClass
 failedConfs
 skippedConfs
 percentageTests
+tagClass
+groupName
+testsOnly
