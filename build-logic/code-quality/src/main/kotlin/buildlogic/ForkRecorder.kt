@@ -20,9 +20,12 @@ internal const val FORK_RECORDS = "forks"
  *
  * Each test task has it as an input. Gradle does not see a listener as an input, so without it the
  * build cache could restore the results of a run that wrote no fork records. Change it when the
- * format changes.
+ * format changes, or when the set of records that a run writes changes.
+ *
+ * Version 2 writes a record for a fork that runs no test. Version 1 wrote none for such a fork, so
+ * the comparison left that fork out. A version 1 result must not be restored as a version 2 one.
  */
-internal const val FORK_RECORDS_FORMAT = 1
+internal const val FORK_RECORDS_FORMAT = 2
 
 /**
  * Writes the fork records of a test task, so [VerifyTestExecution] knows which fork ran each

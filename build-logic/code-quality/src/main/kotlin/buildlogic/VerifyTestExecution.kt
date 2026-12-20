@@ -102,7 +102,7 @@ abstract class VerifyTestExecution : DefaultTask() {
         val updating = update.getOrElse(false)
         val previousInventory =
             if (updating) {
-                readHandKeptExpectations(baseline.readLines())
+                readHandKeptExpectations(baseline.name, baseline.readLines())
             } else {
                 readInventory(baseline.name, baseline.readLines())
             }
@@ -406,54 +406,17 @@ internal fun preservePlatformDependentExpectations(
  * Reads the entries that a person keeps by hand, for a refresh of the inventory: the
  * platform-dependent ones and the mixed ones.
  *
- * Any other line that does not parse is dropped, so a damaged file can still be rebuilt. A line
- * that looks like a kept entry is refused instead, because dropping it erases the expectation.
+ * A refresh reads the inventory as strictly as a verification does, so a line that does not parse
+ * stops it. A refresh cannot tell which damaged line held an outcome that a person wrote. Dropping
+ * that line would erase the expectation, so a person repairs the line instead.
  */
-internal fun readHandKeptExpectations(lines: List<String>): Map<String, VerifyTestExecution.Outcome> {
-    val entries = linkedMapOf<String, MutableList<VerifyTestExecution.Outcome>>()
-    lines.forEachIndexed { index, line ->
-        val separator = line.indexOf('\t')
-        val outcome = if (separator > 0) VerifyTestExecution.Outcome.parse(line.substring(separator + 1)) else null
-        if (line.contains(WINDOWS_PASS_OTHER_SKIP)) {
-            check(outcome?.isPlatformDependent() == true) {
-                "Malformed platform-dependent entry at line ${index + 1}: $line"
-            }
-        }
-        // After the tab there is only the outcome, so each status word there counts, also one
-        // that punctuation or a letter joins to another: PASS 2,SKIP 1 or PASSSKIP 1. A line with
-        // no tab is damaged, and its name can run into the outcome: test.A#rowsPASS 2 SKIP 1.
-        // There a status word counts unless more of a Java name follows it, so check_FAIL_path
-        // holds none. The platform status is not counted.
-        val statuses = if (separator >= 0) {
-            val outcomeText = line.substring(separator + 1)
-            OUTCOME_STATUS.findAll(outcomeText.replace(WINDOWS_PASS_OTHER_SKIP, ""))
-        } else {
-            STATUS_OUTSIDE_A_NAME.findAll(line.replace(WINDOWS_PASS_OTHER_SKIP, ""))
-        }
-        if (statuses.count() > 1) {
-            check(outcome?.isMixed() == true) {
-                "Malformed mixed entry at line ${index + 1}: $line"
-            }
-        }
-        if (separator <= 0 || outcome == null) return@forEachIndexed
-        entries.getOrPut(line.substring(0, separator)) { mutableListOf() } += outcome
-    }
-    return entries.mapNotNull { (name, outcomes) ->
-        val kept = outcomes.firstOrNull { it.isPlatformDependent() || it.isMixed() }
-            ?: return@mapNotNull null
-        check(outcomes.all { it == kept }) { "Conflicting hand-kept entries for $name" }
-        name to kept
-    }.toMap()
-}
+internal fun readHandKeptExpectations(
+    name: String,
+    lines: List<String>,
+): Map<String, VerifyTestExecution.Outcome> =
+    readInventory(name, lines).filterValues { it.isPlatformDependent() || it.isMixed() }
 
 private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
-
-/** A status anywhere: `PASS 2,SKIP 1` and `PASSSKIP 1` hold two each. */
-private val OUTCOME_STATUS = Regex(VerifyTestExecution.Outcome.STATUSES.joinToString("|"))
-
-/** A status that no more of a Java name follows: `rowsPASS 2` holds one, `check_FAIL_path` none. */
-private val STATUS_OUTSIDE_A_NAME =
-    Regex(VerifyTestExecution.Outcome.STATUSES.joinToString("|", "(?:", ")(?![A-Za-z_$])"))
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then one or more pairs
@@ -474,7 +437,9 @@ internal fun readInventory(name: String, lines: List<String>): Map<String, Verif
                     "  org.testng.memory.MemoryLeakTestNg#testMemoryLeak\tPASS 1\n" +
                     "  A mixed outcome has one pair per status, in the order PASS, SKIP, FAIL:\n" +
                     "  class#method\tPASS 2 SKIP 1\n" +
-                    "  Rebuild the file with -PupdateExecutionInventory if it was damaged."
+                    "  Repair the line by hand, or delete it. A refresh (-PupdateExecutionInventory)\n" +
+                    "  then writes it again from the run, but it cannot restore a mixed or a\n" +
+                    "  platform-dependent outcome. A person writes those."
             )
         line.substringBefore('\t') to (index + 1 to outcome)
     }.let { entries ->
@@ -486,7 +451,7 @@ internal fun readInventory(name: String, lines: List<String>): Map<String, Verif
             firstLine.putIfAbsent(key, lineNumber)?.let { earlier ->
                 throw GradleException(
                     "Duplicate entry for $key at $name:$earlier and $name:$lineNumber.\n" +
-                        "  Each test appears once. Rebuild the file with -PupdateExecutionInventory."
+                        "  Each test appears once. Keep the correct line, and delete the other by hand."
                 )
             }
             key to outcome

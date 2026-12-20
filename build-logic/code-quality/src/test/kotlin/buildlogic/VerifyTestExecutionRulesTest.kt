@@ -241,34 +241,50 @@ class VerifyTestExecutionRulesTest {
         }
     }
 
-    @Test(description = "regeneration retains platform expectations despite unrelated malformed lines")
-    fun platformExpectationsCanBeReadFromAnInventoryBeingRepaired() {
+    // A refresh reads the inventory as strictly as a verification does. It cannot tell which damaged
+    // line held an outcome that a person wrote, so it refuses every damaged line, and a person
+    // repairs it.
+
+    private fun handKept(vararg lines: String) =
+        readHandKeptExpectations("execution-inventory.txt", lines.toList())
+
+    private fun refusedByARefresh(vararg lines: String): String {
+        try {
+            handKept(*lines)
+        } catch (e: Exception) {
+            return e.message ?: ""
+        }
+        throw AssertionError("expected a refresh to refuse ${lines.toList()}")
+    }
+
+    @Test(description = "regeneration reads the platform expectations of a sound inventory")
+    fun platformExpectationsAreReadForARegeneration() {
         val name = "test.A#junction"
-        val expected = readHandKeptExpectations(
-            listOf(
-                "malformed inventory line",
-                "test.B#ordinary\tPASS 1",
-                "$name\tPASS@Windows|SKIP@!Windows 1",
-            )
-        )
+        val expected = handKept("test.B#ordinary\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1")
         assert(expected == mapOf(name to Outcome("PASS@Windows|SKIP@!Windows", 1))) {
             "read unexpected platform expectations: $expected"
         }
     }
 
-    @Test(description = "regeneration coalesces identical platform expectations")
-    fun duplicatePlatformExpectationsCanBeRepaired() {
-        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
-        val expectations = readHandKeptExpectations(listOf(line, line))
-        assert(expectations == mapOf("test.A#junction" to Outcome("PASS@Windows|SKIP@!Windows", 1)))
-        assertProblem(
-            Evidence(
-                expected = expectations,
-                ranNow = mapOf("test.A#junction" to Outcome("SKIP", 1)),
-                osName = "Windows",
-            ),
-            "test.A#junction",
+    @Test(description = "regeneration refuses a malformed line, also one that no kept entry is near")
+    fun anUnrelatedMalformedLineStopsARegeneration() {
+        val message = refusedByARefresh(
+            "test.B#ordinary\tPASS 1",
+            "malformed inventory line",
+            "test.A#junction\tPASS@Windows|SKIP@!Windows 1",
         )
+        for (part in listOf(":2", "malformed inventory line", "by hand")) {
+            assert(message.contains(part)) { "expected <$part> in the refusal, got: $message" }
+        }
+    }
+
+    @Test(description = "regeneration refuses a duplicate line, also an identical one")
+    fun aDuplicatePlatformLineStopsARegeneration() {
+        val line = "test.A#junction\tPASS@Windows|SKIP@!Windows 1"
+        val message = refusedByARefresh(line, line)
+        assert(message.contains("Duplicate entry for test.A#junction")) {
+            "expected the duplicate to be named, got: $message"
+        }
     }
 
     @Test(description = "regeneration refuses conflicting platform expectations")
@@ -279,7 +295,7 @@ class VerifyTestExecutionRulesTest {
             listOf("$name\tPASS 1", "$name\tPASS@Windows|SKIP@!Windows 1"),
             listOf("$name\tPASS@Windows|SKIP@!Windows 1", "$name\tSKIP 1"),
         )) {
-            assert(runCatching { readHandKeptExpectations(lines) }.isFailure) {
+            assert(runCatching { handKept(*lines.toTypedArray()) }.isFailure) {
                 "conflicting expectations were accepted: $lines"
             }
         }
@@ -289,7 +305,7 @@ class VerifyTestExecutionRulesTest {
     fun malformedPlatformCountCannotEraseTheExpectation() {
         for (count in listOf("0", "no-count", "")) {
             val line = "test.A#junction\tPASS@Windows|SKIP@!Windows $count"
-            assert(runCatching { readHandKeptExpectations(listOf(line)) }.isFailure) {
+            assert(runCatching { handKept(line) }.isFailure) {
                 "malformed platform expectation was accepted: $line"
             }
         }
@@ -757,7 +773,7 @@ class VerifyTestExecutionRulesTest {
     fun aRefreshKeepsAMatchingMixedLine() {
         val name = "test.A#rows"
         val mixed = outcome("PASS" to 2, "SKIP" to 1)
-        val kept = readHandKeptExpectations(listOf("test.B#ordinary\tPASS 1", "$name\t$mixed"))
+        val kept = handKept("test.B#ordinary\tPASS 1", "$name\t$mixed")
         assert(kept == mapOf(name to mixed)) { "read the wrong kept entries: $kept" }
         val ranNow = mapOf(name to mixed, "test.B#ordinary" to Outcome("PASS", 1))
         var written = false
@@ -839,6 +855,8 @@ class VerifyTestExecutionRulesTest {
             listOf("$name PASS 2 SKIP 1"),
             listOf("$name PASS 2 SKIP"),
             listOf("${name}PASS 2 SKIP 1"),
+            listOf("${name}PASSSKIP 1"),
+            listOf("$name PASSSKIP 1"),
             listOf("$name\tPASSSKIP 1"),
             listOf("$name\tPASS 2,SKIP 1"),
             listOf("$name\tPASS 2;SKIP 1"),
@@ -846,26 +864,30 @@ class VerifyTestExecutionRulesTest {
             listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 3"),
             listOf("$name\tPASS 2 SKIP 1", "$name\tPASS 1 SKIP 2"),
         )) {
-            assert(runCatching { readHandKeptExpectations(lines) }.isFailure) {
+            assert(runCatching { handKept(*lines.toTypedArray()) }.isFailure) {
                 "a damaged mixed line was accepted: $lines"
             }
         }
     }
 
-    @Test(description = "a refresh drops a damaged line with one status, so it can rebuild it")
-    fun aDamagedLineWithOneStatusCanBeRebuilt() {
-        // The second line is sound, and its name holds a status word, which is not an outcome.
-        for (text in listOf("PASS many", "PASS 2,3", "PASSED 2", "SKIP")) {
-            val lines = listOf("test.A#rows\t$text", "test.B#check_FAIL_path\tPASS 1")
-            val kept = readHandKeptExpectations(lines)
-            assert(kept.isEmpty()) { "read a kept entry from $lines: $kept" }
+    @Test(description = "a refresh refuses a damaged line with one status too")
+    fun aDamagedLineWithOneStatusStopsARefresh() {
+        for (line in listOf(
+            "test.A#rows\tPASS many",
+            "test.A#rows\tPASS 2,3",
+            "test.A#rows\tPASSED 2",
+            "test.A#rows\tSKIP",
+            "test.B#check_FAIL_path PASS 1",
+            "test.B#check_FAIL_pathPASS 1",
+        )) {
+            val message = refusedByARefresh("test.C#sound\tPASS 1", line)
+            for (part in listOf(":2", line, "by hand")) {
+                assert(message.contains(part)) { "expected <$part> in the refusal, got: $message" }
+            }
         }
-        // With no tab, the name can run into the outcome, but a status word inside a name still
-        // does not count.
-        for (line in listOf("test.B#check_FAIL_path PASS 1", "test.B#check_FAIL_pathPASS 1")) {
-            val kept = readHandKeptExpectations(listOf(line))
-            assert(kept.isEmpty()) { "read a kept entry from $line: $kept" }
-        }
+        // A status word in the name of a sound line is not an outcome.
+        val kept = handKept("test.B#check_FAIL_path\tPASS 1")
+        assert(kept.isEmpty()) { "read a kept entry from a name: $kept" }
     }
 
     // --- what counts as a count ---------------------------------------------------------------------
