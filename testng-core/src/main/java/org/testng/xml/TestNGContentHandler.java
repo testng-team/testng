@@ -1068,19 +1068,34 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   /**
    * Tells whether the element declares a schema, with {@code noNamespaceSchemaLocation} or {@code
-   * schemaLocation}. It checks the attribute by namespace, and by the names {@code
-   * xsi:noNamespaceSchemaLocation} and {@code xsi:schemaLocation}. Namespace awareness is on only
-   * when the parser uses the bundled schema. Otherwise only the {@code xsi} prefix is found
-   * (GITHUB-3882).
+   * schemaLocation} in the XML Schema instance namespace. Namespace awareness is on only when the
+   * parser uses the bundled schema, so with validation off the attribute is found by its qualified
+   * name instead: any prefix the element binds to that namespace counts, not only {@code xsi}
+   * (GITHUB-3882). The {@code xsi} names are still accepted without a binding, as before, because
+   * a non-namespace-aware parser also reads a suite that never declares the prefix.
    */
-  private static boolean declaresASchema(Attributes attributes) {
-    return attributes.getValue(
+  static boolean declaresASchema(Attributes attributes) {
+    if (attributes.getValue(
                 XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI, "noNamespaceSchemaLocation")
             != null
         || attributes.getValue(XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI, "schemaLocation")
             != null
         || attributes.getValue("xsi:noNamespaceSchemaLocation") != null
-        || attributes.getValue("xsi:schemaLocation") != null;
+        || attributes.getValue("xsi:schemaLocation") != null) {
+      return true;
+    }
+    for (int i = 0; i < attributes.getLength(); i++) {
+      String qName = attributes.getQName(i);
+      if (qName.startsWith("xmlns:")
+          && XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI.equals(attributes.getValue(i))) {
+        String prefix = qName.substring("xmlns:".length());
+        if (attributes.getValue(prefix + ":noNamespaceSchemaLocation") != null
+            || attributes.getValue(prefix + ":schemaLocation") != null) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   @Override
