@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.IReporter;
 import org.testng.ISuite;
 import org.testng.ISuiteResult;
+import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
@@ -33,16 +34,18 @@ import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.xml.XmlSuite;
 
 /**
- * Writes a JUnit XML report for each test class that has a passed, failed or skipped test, or a
- * failed configuration method. It leaves out the results that failed within the success percentage
- * (GITHUB-3824). It writes the reports to the {@code junitreports} directory of the output
- * directory. The file name is {@code TEST-}, then the class name, then {@code .xml}. The report of
- * a class holds those results from all the suites of the run.
+ * Writes a JUnit XML report for each test class that has a passed, failed or skipped test, a failed
+ * configuration method, or a test method that the run leaves out. It leaves out the results that
+ * failed within the success percentage (GITHUB-3824). It writes the reports to the {@code
+ * junitreports} directory of the output directory. The file name is {@code TEST-}, then the class
+ * name, then {@code .xml}. The report of a class holds those results from all the suites of the
+ * run.
  *
- * <p>A failed configuration method shows as a test case. A disabled method that the suite excludes
- * shows as a skipped test case, when its class has a report (GITHUB-3824). The time of a test can
- * include the time of the before and after method configuration methods of its instance. See {@code
- * getNextConfiguration}.
+ * <p>A failed configuration method shows as a test case. A test method that the run leaves out
+ * shows as a skipped test case in the report of the test class that has it, such as a disabled test
+ * method, a test method of an excluded group, or one that the {@code <include>} or {@code
+ * <exclude>} tags leave out (GITHUB-1830). The time of a test can include the time of the before
+ * and after method configuration methods of its instance. See {@code getNextConfiguration}.
  */
 public class JUnitReportReporter implements IReporter {
 
@@ -84,8 +87,10 @@ public class JUnitReportReporter implements IReporter {
 
     final String hostname = getHostName();
 
-    for (Map.Entry<Class<?>, Set<ITestResult>> entry : results.entrySet()) {
-      Class<?> cls = entry.getKey();
+    // A test class whose test methods were all left out has no result, but it has a report.
+    Set<Class<?>> classes = new HashSet<>(results.keySet());
+    classes.addAll(mapping.keySet());
+    for (Class<?> cls : classes) {
       Properties p1 = new Properties();
       p1.setProperty(XMLConstants.ATTR_NAME, cls.getName());
       p1.setProperty(XMLConstants.ATTR_TIMESTAMP, JUnitXMLReporter.formattedTime());
@@ -97,7 +102,7 @@ public class JUnitReportReporter implements IReporter {
       int testCount = 0;
       float totalTime = 0;
 
-      Collection<ITestResult> iTestResults = sort(entry.getValue());
+      Collection<ITestResult> iTestResults = sort(results.getOrDefault(cls, Set.of()));
 
       for (ITestResult tr : iTestResults) {
 
@@ -128,10 +133,10 @@ public class JUnitReportReporter implements IReporter {
         testTag.properties.setProperty(XMLConstants.ATTR_TIME, "" + formatTime(time));
         testCases.add(testTag);
       }
-      int ignored = getDisabledTestCount(mapping.get(entry.getKey()));
+      int ignored = mapping.get(cls).size();
 
-      for (ITestNGMethod eachMethod : mapping.get(entry.getKey())) {
-        testCases.add(createIgnoredTestTagFor(eachMethod));
+      for (ITestNGMethod eachMethod : mapping.get(cls)) {
+        testCases.add(createIgnoredTestTagFor(eachMethod, cls));
       }
 
       p1.setProperty(XMLConstants.ATTR_FAILURES, Integer.toString(failures));
@@ -205,18 +210,8 @@ public class JUnitReportReporter implements IReporter {
     }
   }
 
-  private static int getDisabledTestCount(Set<ITestNGMethod> methods) {
-    int count = 0;
-    for (ITestNGMethod method : methods) {
-      if (!method.getEnabled()) {
-        count = count + 1;
-      }
-    }
-    return count;
-  }
-
-  private TestTag createIgnoredTestTagFor(ITestNGMethod method) {
-    TestTag testTag = new TestTag(method.getRealClass().getName(), method.getMethodName());
+  private TestTag createIgnoredTestTagFor(ITestNGMethod method, Class<?> cls) {
+    TestTag testTag = new TestTag(cls.getName(), method.getMethodName());
     testTag.childTag = XMLConstants.SKIPPED;
     return testTag;
   }
@@ -349,9 +344,19 @@ public class JUnitReportReporter implements IReporter {
   private void addMapping(
       SetMultiMap<Class<?>, ITestNGMethod> mapping, Collection<ITestNGMethod> methods) {
     for (ITestNGMethod method : methods) {
-      if (!method.getEnabled()) {
-        mapping.put(method.getRealClass(), method);
+      // A test method that the run left out did not run, whether a group, the suite file or
+      // enabled = false left it out. The excluded methods also hold configuration methods, which
+      // are not test cases (GITHUB-1265).
+      if (method.isTest()) {
+        mapping.put(testClassOf(method), method);
       }
     }
+  }
+
+  // The results of a test method go under the test class that ran it, so an inherited method goes
+  // under each class that has it. getRealClass() is the class that declares the method.
+  private static Class<?> testClassOf(ITestNGMethod method) {
+    ITestClass testClass = method.getTestClass();
+    return testClass == null ? method.getRealClass() : testClass.getRealClass();
   }
 }
