@@ -24,6 +24,8 @@ import test.SimpleBaseTest;
 import test.hook.samples.CallBackSample;
 import test.hook.samples.ConfigurableFailureSample;
 import test.hook.samples.ConfigurableFailureWithStatusAlteredSample;
+import test.hook.samples.ConfigurableStatusFailureSample;
+import test.hook.samples.ConfigurableStatusSkipSample;
 import test.hook.samples.ConfigurableSuccessSample;
 import test.hook.samples.ConfigurableSuccessWithListenerSample;
 import test.hook.samples.HookFailureSample;
@@ -199,6 +201,30 @@ public class HookableTest extends SimpleBaseTest {
               assertions.assertThat(each.getAttribute(HOOK_METHOD_INVOKED_ATTRIBUTE)).isNull();
             });
     assertions.assertAll();
+  }
+
+  @Test(description = "GITHUB-3894")
+  public void configurableStatusSkipIsKept() {
+    TestNG tng = create(ConfigurableStatusSkipSample.class);
+    TestResultsCollector listener = new TestResultsCollector();
+    tng.addListener(listener);
+    tng.run();
+    assertThat(listener.getPassedConfigNames()).isEmpty();
+    assertThat(listener.getFailedConfigs()).isEmpty();
+    assertThat(listener.getSkippedConfigs()).hasSize(4);
+    assertThat(listener.getPassedMethodNames()).isEmpty();
+  }
+
+  @Test(description = "GITHUB-3894")
+  public void configurableStatusFailureIsKept() {
+    TestNG tng = create(ConfigurableStatusFailureSample.class);
+    TestResultsCollector listener = new TestResultsCollector();
+    tng.addListener(listener);
+    tng.run();
+    assertThat(listener.getPassedConfigNames()).isEmpty();
+    assertThat(listener.getFailedConfigs()).hasSize(1);
+    assertThat(listener.getSkippedConfigs()).hasSize(3);
+    assertThat(listener.getPassedMethodNames()).isEmpty();
   }
 
   @Test(description = "GITHUB-2818", dataProvider = "callback")

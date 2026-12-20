@@ -186,6 +186,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- [GITHUB-3894](https://github.com/testng-team/testng/issues/3894): An `IConfigurable` that does not run a configuration method and marks its result as `SKIP` or `FAILURE` is now reported with that status, and the test methods that need the configuration method are skipped. TestNG used to overwrite the status with `SUCCESS`, report the configuration method as passed and run the test methods (wangentong)
 - XmlTest.clone() now copies the `preserve-order`, `group-by-instances`, `skipfailedinvocationcounts` and `allow-return-values` attributes of a test. The copy used to fall back to defaults or suite settings even when the test specified its own values (Vu Tien Trinh)
 - [GITHUB-3863](https://github.com/testng-team/testng/issues/3863): The HTML report for each `<test>` now leaves the Attribute(s) cell empty for methods without custom attributes. This keeps the exception, time and instance under their own headings. The table title spans all five columns (Vu Tien Trinh)
 - [GITHUB-3836](https://github.com/testng-team/testng/issues/3836): Under parallel="methods", "classes" and "instances", time-out="0" now means no time-out, as everywhere else. TestTaskExecutor took it as a deadline of 0 ms for the whole `<test>` and interrupted the methods at once. The fix for GITHUB-3787 removes that deadline (Julien Herr)

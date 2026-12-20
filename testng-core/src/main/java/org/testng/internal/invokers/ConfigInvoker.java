@@ -556,13 +556,29 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         Object newInstance = computeInstance(arguments.getInstance(), inst, tm);
         invokeConfigurationMethod(newInstance, tm, parameters, testResult);
         copyAttributesFromNativelyInjectedTestResult(parameters, arguments.getTestMethodResult());
-        runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
-        if (testResult.getStatus() == ITestResult.SKIP) {
-          Throwable t = testResult.getThrowable();
-          if (t != null) {
-            throw t;
-          }
+        int status = testResult.getStatus();
+        if (status == ITestResult.SKIP && testResult.getThrowable() != null) {
+          runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
+          throw testResult.getThrowable();
         }
+        if (status == ITestResult.SKIP || status == ITestResult.FAILURE) {
+          // An IConfigurable that does not run the method can mark the result as skipped or
+          // failed (GITHUB-3894). Record it as a configuration method that threw would be
+          // recorded, so the test methods that need it are skipped too.
+          recordConfigurationInvocationFailed(
+              tm,
+              testClass,
+              Objects.requireNonNull(
+                  configurationAnnotation,
+                  "a configuration method always carries a @Before/@After annotation"),
+              arguments.getTestMethod(),
+              arguments.getInstance(),
+              arguments.getSuite(),
+              /* failed= */ status == ITestResult.FAILURE,
+              arguments.getParametersIndex(),
+              arguments.getInvocationCount());
+        }
+        runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
       } catch (Throwable ex) {
         handleConfigurationFailure(
             ex,
@@ -662,7 +678,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
           && testStatusRemainedUnchanged) {
         throw new ConfigurationNotInvokedException(tm);
       }
-      testResult.setStatus(ITestResult.SUCCESS);
+      // GITHUB-3894. When the IConfigurable does not run the method and sets a final status
+      // itself, keep that status. Only a method that ran, or a tolerated skip that set no
+      // status, is a success.
+      if (!willfullyIgnored || testStatusRemainedUnchanged) {
+        testResult.setStatus(ITestResult.SUCCESS);
+      }
     } catch (ConfigurationNotInvokedException
         | InvocationTargetException
         | IllegalAccessException ex) {
