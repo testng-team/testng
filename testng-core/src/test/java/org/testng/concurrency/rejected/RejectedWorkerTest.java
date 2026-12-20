@@ -204,6 +204,31 @@ public class RejectedWorkerTest extends SimpleBaseTest {
         .toArray(Object[][]::new);
   }
 
+  /**
+   * A worker that is rejected still retires its methods from class completion and group
+   * bookkeeping, so the class teardown and after-groups configuration of the other method run.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectedMethodCompletesClassAndGroupBookkeeping() {
+    RejectedLifecycleSample.reset();
+    XmlSuite suite = createXmlSuite("suite", "test", RejectedLifecycleSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(listener.getPassedTests())
+        .singleElement()
+        .satisfies(result -> assertThat(result.getName()).isEqualTo("accepted"));
+    assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
+    assertThat(RejectedLifecycleSample.afterClassRan()).isTrue();
+    assertThat(RejectedLifecycleSample.afterGroupsRan()).isTrue();
+  }
+
   private static Element reportedMethod(File outputDirectory, String name) {
     try {
       Document report =
