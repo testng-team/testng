@@ -51,8 +51,9 @@ import org.testng.reporters.XMLStringBuffer;
  * XmlGroups)}, {@link #asXml(XMLStringBuffer, XmlDefine)}, {@link #asXml(XMLStringBuffer, XmlRun)}
  * or {@link #asXml(XMLStringBuffer, XmlDependencies)} affects a suite-level {@code <groups>} but
  * not a test-level one. Routing it through those hooks is not a pure refactoring: group
- * dependencies parsed from a suite file are stored on {@link XmlTest} itself, not on its {@link
- * XmlGroups} -- {@code XmlGroups.setXmlDependencies} is never called by the reader -- so delegating
+ * dependencies parsed from a {@code <test>} are stored on {@link XmlTest} itself, not on its
+ * {@link XmlGroups} -- the reader calls {@code XmlGroups.setXmlDependencies} only for a
+ * suite-level {@code <groups>} -- so delegating
  * would read them from the empty side and drop them. Unifying the two is model surgery, tracked by
  * #3317 rather than done here.
  *
@@ -315,7 +316,7 @@ public class DefaultXmlWeaver implements IWeaveXml {
                 || (xmlTest.getXmlGroups().getRun() != null
                     && (!xmlTest.getXmlGroups().getRun().getIncludes().isEmpty()
                         || !xmlTest.getXmlGroups().getRun().getExcludes().isEmpty()))))
-        || !xmlTest.getXmlDependencyGroups().isEmpty()) {
+        || !xmlTest.getOwnXmlDependencyGroups().isEmpty()) {
       xsb.push("groups");
 
       // define
@@ -363,9 +364,11 @@ public class DefaultXmlWeaver implements IWeaveXml {
 
       // group dependencies
 
-      if (xmlTest.getXmlDependencyGroups() != null && !xmlTest.getXmlDependencyGroups().isEmpty()) {
+      // Only the test's own entries: suite-level ones round-trip through the suite <groups>,
+      // and copying them here would freeze them as test-level overrides.
+      if (!xmlTest.getOwnXmlDependencyGroups().isEmpty()) {
         xsb.push("dependencies");
-        for (Map.Entry<String, String> entry : xmlTest.getXmlDependencyGroups().entrySet()) {
+        for (Map.Entry<String, String> entry : xmlTest.getOwnXmlDependencyGroups().entrySet()) {
           xsb.addEmptyElement("group", "name", entry.getKey(), "depends-on", entry.getValue());
         }
         xsb.pop("dependencies");

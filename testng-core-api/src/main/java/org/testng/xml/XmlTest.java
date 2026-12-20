@@ -672,6 +672,16 @@ public class XmlTest implements Cloneable {
         result.putAll(d.getDependencies());
       }
     }
+    result.putAll(getOwnXmlDependencyGroups());
+    return result;
+  }
+
+  /**
+   * The dependency groups declared on this test itself, without the ones inherited from the
+   * suite. Serialization uses this so inherited entries are not copied into every test.
+   */
+  Map<String, String> getOwnXmlDependencyGroups() {
+    Map<String, String> result = new HashMap<>();
     if (m_xmlGroups != null) {
       for (XmlDependencies d : m_xmlGroups.getDependencies()) {
         result.putAll(d.getDependencies());

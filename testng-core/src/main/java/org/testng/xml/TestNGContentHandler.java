@@ -713,9 +713,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
                 + ", use a space-separated list of groups in the \"depends-on\" attribute");
       }
     }
-    XmlDependencies dependencies = new XmlDependencies();
-    dependencies.onGroup(name, dependsOn);
-    groups.setXmlDependencies(dependencies);
+    // One container for all suite entries: the schema allows a single <dependencies>
+    // element, so one container per <group> would serialize to invalid XML.
+    if (groups.getDependencies().isEmpty()) {
+      groups.setXmlDependencies(new XmlDependencies());
+    }
+    groups.getDependencies().get(0).onGroup(name, dependsOn);
   }
 
   public void xmlGroups(boolean start) {
