@@ -2221,13 +2221,15 @@ public class TestNG {
   }
 
   /**
-   * Enables or disables script-based method selection for this TestNG instance.
+   * Sets whether this object runs the {@code <script>} method selectors of its suites.
    *
-   * <p>This setting overrides the {@code testng.script.selection.enabled} system property. TestNG
-   * captures the effective setting at the start of each execution. Changes made after an execution
-   * starts take effect on the next execution.
+   * <p>This setting wins over the {@code testng.script.selection.enabled} system property. Without
+   * this call, the property decides, and when it is not set, script selection is off. TestNG reads
+   * the setting at the start of each run. So a change during a run takes effect at the next run. A
+   * test runner that gets a configuration of its own, for example from a custom {@link
+   * ITestRunnerFactory}, does not see this setting.
    *
-   * @param enabled whether script-based method selection is enabled.
+   * @param enabled true to run script selectors
    */
   public void setScriptSelectionEnabled(boolean enabled) {
     m_configuration.setScriptSelectionEnabled(enabled);
