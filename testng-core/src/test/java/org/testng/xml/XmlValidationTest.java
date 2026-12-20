@@ -25,8 +25,8 @@ import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.internal.Parser;
 import org.xml.sax.InputSource;
-import org.xml.sax.helpers.AttributesImpl;
 import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.AttributesImpl;
 
 /**
  * Proves that DTD validation is actually wired into the parser.
