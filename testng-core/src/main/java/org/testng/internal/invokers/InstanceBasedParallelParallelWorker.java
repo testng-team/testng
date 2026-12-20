@@ -13,9 +13,9 @@ import org.testng.thread.IWorker;
 
 /**
  * The worker factory for {@code parallel="instances"} with {@code group-by-instances}. It makes one
- * worker for each test instance, for the methods of that instance in the list. Each worker gets the
- * parameters of the {@code <test>}, not those of the {@code <class>}. So the before-class and
- * after-class methods do not get the {@code <class>} parameters (GITHUB-3736).
+ * worker for each test instance, for the methods of that instance in the list. Each worker gives
+ * its before-class and after-class methods the parameters of the {@code <class>} tag of its first
+ * method, with those of the {@code <test>} and the suite. See GITHUB-3736.
  */
 class InstanceBasedParallelParallelWorker extends AbstractParallelWorker {
   @Override

@@ -484,8 +484,8 @@ public class MethodInvocationHelper {
       wasInvoked = imr.run();
       notTimedout = System.currentTimeMillis() <= startTime + realTimeOut;
       if (notTimedout) {
-        // A hookable that did not call the method leaves the status alone, so that the caller
-        // fails the test with a TestNotInvokedException (GITHUB-3788).
+        // A hookable that did not call the method leaves the status alone, so that the caller can
+        // fail the test with a TestNotInvokedException. See GITHUB-3788.
         if (wasInvoked) {
           testResult.setStatus(ITestResult.SUCCESS);
         }
@@ -590,8 +590,8 @@ public class MethodInvocationHelper {
       boolean flag = future.get();
       if (flag) {
         // No exception, so the method passed. A hookable that did not call the method leaves the
-        // status alone, so that the caller fails the test with a TestNotInvokedException
-        // (GITHUB-3788).
+        // status alone, so that the caller can fail the test with a TestNotInvokedException.
+        // See GITHUB-3788.
         testResult.setStatus(ITestResult.SUCCESS);
       }
       return flag;

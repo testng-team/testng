@@ -896,7 +896,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
           onAnotherInstance ? skippedAttempts : keepSameInstances(testMethod, skippedAttempts);
       // TestNG records a retried attempt as skipped and marks it with ITestResult.wasRetried(). So
       // only a skipped result that was not retried means that the method did not pass. A skipped
-      // data provider row does not count as a retry because another row passed (GITHUB-3805). A
+      // data provider row does not count as a retry because another row passed. See GITHUB-3805. A
       // failure is never a retried attempt. With data provider rows, a row that failed or was
       // skipped for good must not hide behind a row that passed.
       boolean skippedForGood = skippedResults.stream().anyMatch(result -> !result.wasRetried());
@@ -1437,8 +1437,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       if (arguments.getTestMethod() instanceof IInvocationStatus) {
         ((IInvocationStatus) arguments.getTestMethod()).setInvokedAt(invokedMethod.getDate());
       }
-      // The result keeps the date of this call. The method keeps the date of its last call only
-      // (GITHUB-3785).
+      // The result keeps the date of this call. The method keeps the date of its last call only.
+      // See GITHUB-3785.
       testResult.setInvokedAt(invokedMethod.getDate());
 
       Method thisMethod = arguments.getTestMethod().getConstructorOrMethod().requireMethod();

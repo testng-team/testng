@@ -961,8 +961,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     if (method.getTestMethod() instanceof IInvocationStatus) {
       ((IInvocationStatus) method.getTestMethod()).setInvokedAt(method.getDate());
     }
-    // The result keeps the date of this call. The method keeps the date of its last call only
-    // (GITHUB-3785).
+    // The result keeps the date of this call. The method keeps the date of its last call only.
+    // See GITHUB-3785.
     if (method.getTestResult() instanceof IInvocationStatus) {
       ((IInvocationStatus) method.getTestResult()).setInvokedAt(method.getDate());
     }
@@ -998,7 +998,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * Returns the date of the call that a result reports on. That is the date that the invoked-method
    * listeners got for the call. A result with no date of its own gets its start time. An example is
    * a test that TestNG skipped when no invoked-method listener was registered. The date of the
-   * method is not used, because it is the date of the last call of the method (GITHUB-3785).
+   * method is not used, because it is the date of the last call of the method. See GITHUB-3785.
    */
   private static long invocationTimeOf(ITestResult result) {
     long date =
