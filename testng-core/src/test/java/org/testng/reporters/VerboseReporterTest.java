@@ -2,10 +2,13 @@ package org.testng.reporters;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
+import org.testng.ITestResult;
 import org.testng.TestNG;
 import org.testng.annotations.AfterSuite;
 import org.testng.annotations.BeforeSuite;
@@ -159,9 +162,15 @@ public class VerboseReporterTest extends SimpleBaseTest {
     suite.setThreadCount(2);
     createXmlTest(suite, "SlowTest", SlowSample.class);
     createXmlTest(suite, "QuickTest", QuickSample.class);
+    List<String> failures = new CopyOnWriteArrayList<>();
     TestNG testng = create(suite);
     testng.addListener(
         new ITestListener() {
+          @Override
+          public void onTestFailure(ITestResult result) {
+            failures.add(result.getName());
+          }
+
           @Override
           public void onFinish(ITestContext context) {
             if ("QuickTest".equals(context.getName())) {
@@ -170,15 +179,24 @@ public class VerboseReporterTest extends SimpleBaseTest {
           }
         });
 
-    assertThat(report(testng))
+    String output = report(testng);
+
+    // The nested run itself must succeed: a latch timeout fails the sample instead of letting
+    // it continue without the interleaving this test reproduces.
+    assertThat(failures).isEmpty();
+    assertThat(output)
         .contains("RUNNING: Suite: \"MySuite\" Test: \"SlowTest\"")
         .contains("RUNNING: Suite: \"MySuite\" Test: \"QuickTest\"")
-        .contains("INVOKING: \"SlowTest\" - ")
-        .contains("PASSED: \"SlowTest\" - ")
-        .contains("SlowSample.slow()")
-        .contains("PASSED: \"QuickTest\" - ")
-        .contains("QuickSample.quick()")
-        .doesNotContain("UNKNOWN");
+        // Name and method together on the same line, including the slow completion, which is
+        // reported only after the quick test's context has finished.
+        .contains(
+            "INVOKING: \"SlowTest\" - org.testng.reporters.VerboseReporterTest$SlowSample.slow()")
+        .contains(
+            "PASSED: \"SlowTest\" - org.testng.reporters.VerboseReporterTest$SlowSample.slow()")
+        .contains(
+            "PASSED: \"QuickTest\" - org.testng.reporters.VerboseReporterTest$QuickSample.quick()")
+        .doesNotContain("UNKNOWN")
+        .doesNotContain("FAILED");
   }
 
   private static CountDownLatch slowStarted = new CountDownLatch(1);
@@ -204,7 +222,9 @@ public class VerboseReporterTest extends SimpleBaseTest {
       slowStarted.countDown();
       // Return only after the other test has finished, which is when a shared name field
       // would have been cleared.
-      quickTestFinished.await(10, TimeUnit.SECONDS);
+      if (!quickTestFinished.await(10, TimeUnit.SECONDS)) {
+        throw new AssertionError("QuickTest did not finish while SlowTest was running");
+      }
     }
   }
 
@@ -212,7 +232,9 @@ public class VerboseReporterTest extends SimpleBaseTest {
 
     @Test
     public void quick() throws InterruptedException {
-      slowStarted.await(10, TimeUnit.SECONDS);
+      if (!slowStarted.await(10, TimeUnit.SECONDS)) {
+        throw new AssertionError("SlowTest did not start before QuickTest ran");
+      }
     }
   }
 
