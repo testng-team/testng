@@ -257,8 +257,10 @@ public class FailedReporter implements IReporter {
   }
 
   /**
-   * Adds a test to the failed suite, with the given methods and some settings of the old test
-   * (GITHUB-3826).
+   * Adds a test to the failed suite, with the given methods. The test copies these settings of the
+   * old test: the script, the groups, the dependencies, the parallel mode, the thread count, the
+   * preserve-order and verbose settings, the instance grouping and the local parameters. It also
+   * copies the time-out, when it differs from the time-out of the suite.
    */
   private void createXmlTest(
       ITestContext context, List<ITestNGMethod> methods, XmlTest srcXmlTest) {
@@ -273,8 +275,7 @@ public class FailedReporter implements IReporter {
     // runs in any order, also when those methods fail.
     xmlTest.setXmlDependencyGroups(new HashMap<>(srcXmlTest.getXmlDependencyGroups()));
     xmlTest.setParallel(srcXmlTest.getParallel());
-    // Without these, the <test> falls back to the settings of the suite, so the failed methods
-    // would
+    // Without these, the <test> falls back to the settings of the suite. Then the failed methods
     // run again with another thread count, order, verbosity or instance grouping.
     xmlTest.setThreadCount(srcXmlTest.getThreadCount());
     xmlTest.setPreserveOrder(srcXmlTest.getPreserveOrder());

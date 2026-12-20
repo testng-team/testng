@@ -545,3 +545,15 @@ yaml
 parameterResolvers
 resolvedParameters
 jvmArgs
+hostname
+customizer
+failedConfigurations
+skippedConfigurations
+pw
+cssClass
+failedConfs
+skippedConfs
+percentageTests
+tagClass
+groupName
+testsOnly

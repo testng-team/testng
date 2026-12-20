@@ -1,4 +1,7 @@
-/** The default HTML report: a model built from the suites, and the panels that render it. */
+/**
+ * The default HTML report, {@code index.html}. {@link org.testng.reporters.jq.Main} writes it. Each
+ * panel writes one part of the page.
+ */
 @NullMarked
 package org.testng.reporters.jq;
 

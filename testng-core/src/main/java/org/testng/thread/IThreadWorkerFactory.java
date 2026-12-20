@@ -2,15 +2,19 @@ package org.testng.thread;
 
 import java.util.List;
 
-/** A factory that creates workers used by {@code GraphThreadPoolExecutor} */
+/**
+ * A factory that creates the workers for the free nodes of a graph. For example, {@code
+ * GraphOrchestrator} calls it, and then gives the workers to its executor.
+ *
+ * @param <T> the type of the nodes.
+ */
 public interface IThreadWorkerFactory<T> {
 
   /**
-   * Creates {@code IWorker} for specified set of tasks. It is not necessary that number of workers
-   * returned be same as number of tasks entered.
+   * Creates the workers for some nodes. The number of workers can differ from the number of nodes.
    *
-   * @param freeNodes tasks that need to be executed
-   * @return list of workers
+   * @param freeNodes the nodes to run.
+   * @return the workers.
    */
   List<IWorker<T>> createWorkers(List<T> freeNodes);
 }

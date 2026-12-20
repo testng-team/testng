@@ -5,8 +5,19 @@ import org.testng.ISuite;
 import org.testng.internal.Utils;
 import org.testng.reporters.XMLStringBuffer;
 
+/**
+ * The panel that shows the XML of each suite, as {@link org.testng.xml.XmlSuite#toXml()} writes it.
+ * The header is the file name of the suite. The navigator link shows the part of the file name
+ * after the last "/". For a suite without a file name, the header is empty and the link shows
+ * "[unset file name]".
+ */
 public class TestNgXmlPanel extends BaseMultiSuitePanel {
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public TestNgXmlPanel(Model model) {
     super(model);
   }

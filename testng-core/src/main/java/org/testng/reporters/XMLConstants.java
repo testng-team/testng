@@ -1,73 +1,85 @@
 package org.testng.reporters;
 
 /**
- * interface groups the XML constants tries to emulate what's in
- * org.apache.tools.ant.taskdefs.optional.junit.XMLConstants to be compatible with junitreport
+ * The names of the elements and attributes of a JUnit XML report. They follow {@code
+ * org.apache.tools.ant.taskdefs.optional.junit.XMLConstants}, so that the Ant junitreport task can
+ * read the reports of TestNG.
  */
 public interface XMLConstants {
-  /** the testsuites element for the aggregate document */
+  /**
+   * The name of the testsuites element, which holds the testsuite elements of a combined report.
+   */
   String TESTSUITES = "testsuites";
 
-  /** the testsuite element */
+  /** The name of the testsuite element. */
   String TESTSUITE = "testsuite";
 
-  /** the testcase element */
+  /** The name of the testcase element. */
   String TESTCASE = "testcase";
 
-  /** the error element */
+  /** The name of the error element. */
   String ERROR = "error";
 
-  /** the failure element */
+  /** The name of the failure element. */
   String FAILURE = "failure";
 
+  /**
+   * The name of the skipped element of a testcase. {@link JUnitReportReporter} also uses it as an
+   * attribute of a testsuite element.
+   */
   String SKIPPED = "skipped";
 
-  /** the system-err element */
+  /** The name of the system-err element. */
   String SYSTEM_ERR = "system-err";
 
-  /** the system-out element */
+  /** The name of the system-out element. */
   String SYSTEM_OUT = "system-out";
 
-  /** package attribute for the aggregate document */
+  /** The name of the package attribute of a combined report. */
   String ATTR_PACKAGE = "package";
 
-  /** name attribute for property, testcase and testsuite elements */
+  /** The name of the name attribute of the property, testcase and testsuite elements. */
   String ATTR_NAME = "name";
 
-  /** time attribute for testcase and testsuite elements */
+  /** The name of the time attribute of the testcase and testsuite elements. */
   String ATTR_TIME = "time";
 
-  /** errors attribute for testsuite elements */
+  /** The name of the errors attribute of a testsuite element. */
   String ATTR_ERRORS = "errors";
 
-  /** failures attribute for testsuite elements */
+  /** The name of the failures attribute of a testsuite element. */
   String ATTR_FAILURES = "failures";
 
-  /** ignored attribute for testsuite elements */
+  /**
+   * The name of the ignored attribute of a testsuite element. {@link JUnitXMLReporter} also uses it
+   * as the name of an empty element in a testcase.
+   */
   String ATTR_IGNORED = "ignored";
 
-  /** tests attribute for testsuite elements */
+  /** The name of the tests attribute of a testsuite element. */
   String ATTR_TESTS = "tests";
 
-  /** type attribute for failure and error elements */
+  /** The name of the type attribute of the failure and error elements. */
   String ATTR_TYPE = "type";
 
-  /** message attribute for failure elements */
+  /** The name of the message attribute of the failure and error elements. */
   String ATTR_MESSAGE = "message";
 
-  /** the properties element */
+  /** The name of the properties element. */
   String PROPERTIES = "properties";
 
-  /** the property element */
+  /** The name of the property element. */
   String PROPERTY = "property";
 
-  /** value attribute for property elements */
+  /** The name of the value attribute of a property element. */
   String ATTR_VALUE = "value";
 
-  /** classname attribute for testcase elements */
+  /** The name of the classname attribute of a testcase element. */
   String ATTR_CLASSNAME = "classname";
 
+  /** The name of the hostname attribute of a testsuite element. */
   String ATTR_HOSTNAME = "hostname";
 
+  /** The name of the timestamp attribute of a testsuite element. */
   String ATTR_TIMESTAMP = "timestamp";
 }
