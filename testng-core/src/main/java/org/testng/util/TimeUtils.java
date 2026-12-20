@@ -8,15 +8,18 @@ import java.util.function.Supplier;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.Utils;
 
-/** A Utility class that deals with time. */
+/** Helpers that format a time and measure how long a task takes. */
 public final class TimeUtils {
   private TimeUtils() {}
 
   /**
-   * @param timeInMilliSeconds - The time in milliseconds
-   * @param format - A format that can be used by {@link SimpleDateFormat}
-   * @return - A formatted string representation of the time in the timezone as obtained via {@link
-   *     RuntimeBehavior#getTimeZone()}
+   * Formats a time in the time zone of {@link RuntimeBehavior#getTimeZone()}. That is the zone that
+   * the {@code testng.timezone} system property names, or the default zone of the JVM. For a name
+   * that {@link TimeZone} does not know, the zone is GMT.
+   *
+   * @param timeInMilliSeconds the time in milliseconds since the epoch
+   * @param format a pattern for {@link SimpleDateFormat}
+   * @return the formatted time
    */
   public static String formatTimeInLocalOrSpecifiedTimeZone(
       long timeInMilliSeconds, String format) {
@@ -26,19 +29,19 @@ public final class TimeUtils {
     return sdf.format(timeInMilliSeconds);
   }
 
-  /** A sample task to be executed. */
+  /** A task that returns nothing, for {@link #computeAndShowTime(String, Task)}. */
   @FunctionalInterface
   public interface Task {
 
-    /** The actual work to be executed. */
+    /** Runs the task. */
     void execute();
   }
 
   /**
-   * Helper method that can be used to compute the time.
+   * Runs a task and logs how long it took. See {@link #computeAndShowTime(String, Supplier)}.
    *
-   * @param msg - A user friendly message to be shown in the logs.
-   * @param task - A {@link Task} that represents the task to be executed.
+   * @param msg the text at the start of the message, after the {@code [Utils]} prefix
+   * @param task the task to run
    */
   public static void computeAndShowTime(String msg, Task task) {
     computeAndShowTime(
@@ -50,12 +53,17 @@ public final class TimeUtils {
   }
 
   /**
-   * Helper method that can be used to compute the time a task that answers something takes.
+   * Runs a task, logs how long it took, and returns its value.
    *
-   * @param msg - A user friendly message to be shown in the logs.
-   * @param task - The task to be executed.
-   * @param <T> - What the task answers.
-   * @return - Whatever the task answered.
+   * <p>The log line is "{@code [Utils] <msg> took <n> ms.}". When the task takes more than 20
+   * seconds, a second line warns about a slow call. Both lines go through {@link
+   * Utils#log(String)}, so they show only at verbose level 2 or more. The lines are also logged
+   * when the task throws.
+   *
+   * @param msg the text at the start of the message, after the {@code [Utils]} prefix
+   * @param task the task to run
+   * @param <T> the type of the value that the task returns
+   * @return the value that the task returns
    */
   public static <T> T computeAndShowTime(String msg, Supplier<T> task) {
     Instant start = Instant.now();

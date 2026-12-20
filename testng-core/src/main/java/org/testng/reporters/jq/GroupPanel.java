@@ -7,7 +7,8 @@ import org.testng.reporters.XMLStringBuffer;
 
 /**
  * The panel that lists the groups of each suite, and the methods in each group. {@link
- * Model#getGroups} and {@link Model#getMethodsInGroup} decide what it lists.
+ * Model#getGroups(String)} and {@link Model#getMethodsInGroup(ISuite, String)} decide what it
+ * lists, so a suite lists only its own methods.
  */
 public class GroupPanel extends BaseMultiSuitePanel {
   /**
@@ -37,7 +38,7 @@ public class GroupPanel extends BaseMultiSuitePanel {
       xsb.push(D, C, "test-group");
       xsb.addRequired(S, group, C, "test-group-name");
       xsb.addEmptyElement("br");
-      List<String> sortedMethods = getModel().getMethodsInGroup(group);
+      List<String> sortedMethods = getModel().getMethodsInGroup(suite, group);
       for (String method : sortedMethods) {
         xsb.push(D, C, "method-in-group");
         xsb.addRequired(S, method, C, "method-in-group-name");

@@ -1,4 +1,6 @@
-/** Reads suite files into XmlSuite, and the checks that run over the result. */
+/**
+ * Reads suite files into XmlSuite objects. Also helpers that check, rename and filter the suites.
+ */
 @NullMarked
 package org.testng.xml.internal;
 

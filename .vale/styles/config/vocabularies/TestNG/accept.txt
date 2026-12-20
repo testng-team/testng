@@ -557,3 +557,7 @@ percentageTests
 tagClass
 groupName
 testsOnly
+startAttributes
+dh
+SAXException
+XMLParser

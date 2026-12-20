@@ -9,18 +9,19 @@ import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
-/** A utility class to work with {@link XmlSuite} */
+/** Helpers that check, rename and build {@link XmlSuite} objects. */
 public final class XmlSuiteUtils {
 
   private XmlSuiteUtils() {
-    // Utility class. Defeat instantiation.
+    // No instances.
   }
 
   /**
-   * A validator that runs through the list of suites and checks if each of the suites contains any
-   * {@link XmlTest} with the same name. If found, then a {@link TestNGException} is raised.
+   * Checks that no suite has two tests with the same name. It checks each suite and its child
+   * suites. Two tests in different suites can have the same name.
    *
-   * @param suites - The list of {@link XmlSuite} to validate.
+   * @param suites the suites to check
+   * @throws TestNGException when a suite has two tests with the same name
    */
   public static void validateIfSuitesContainDuplicateTests(List<XmlSuite> suites) {
     for (XmlSuite suite : suites) {
@@ -30,15 +31,23 @@ public final class XmlSuiteUtils {
   }
 
   /**
-   * Ensure that two XmlSuite don't have the same name
+   * Renames suites so that no two have the same name. It covers each suite and its child suites, in
+   * that order. A suite whose name is taken gets the first free name of {@code "<name> (0)"},
+   * {@code "<name> (1)"}, and so on.
    *
-   * @param suites - The List of {@link XmlSuite} that are to be tested and names updated if
-   *     duplicate names found.
+   * @param suites the suites to rename
    */
   public static void adjustSuiteNamesToEnsureUniqueness(List<XmlSuite> suites) {
     adjustSuiteNamesToEnsureUniqueness(suites, new HashSet<>());
   }
 
+  /**
+   * Creates a suite named "Jar suite", with verbose level 0 and one test that holds the given
+   * classes.
+   *
+   * @param classes the names of the classes
+   * @return the new suite
+   */
   public static XmlSuite newXmlSuiteUsing(List<String> classes) {
     XmlSuite xmlSuite = new XmlSuite();
     xmlSuite.setVerbose(0);
@@ -49,10 +58,10 @@ public final class XmlSuiteUtils {
   }
 
   /**
-   * Ensures that the current suite doesn't contain any duplicate {@link XmlTest} instances. If
-   * duplicates are found, then a {@link TestNGException} is raised.
+   * Checks that the suite has no two tests with the same name. It does not check child suites.
    *
-   * @param xmlSuite - The {@link XmlSuite} to work with.
+   * @param xmlSuite the suite to check
+   * @throws TestNGException when the suite has two tests with the same name
    */
   static void ensureNoDuplicateTestsArePresent(XmlSuite xmlSuite) {
     Set<String> testNames = new HashSet<>();

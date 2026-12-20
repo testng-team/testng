@@ -35,9 +35,7 @@ public class IssueTest extends SimpleBaseTest {
     assertThat(output)
         .as("the executor log line%s", tail(output))
         .contains(
-            "[TestTaskExecutor] Starting executor test "
-                + ParallelLogLauncher.TEST_NAME
-                + " with time out: ");
+            "[TestTaskExecutor] Starting executor test " + ParallelLogLauncher.TEST_NAME + ".");
   }
 
   private static int run(File outputDirectory, File log) throws IOException, InterruptedException {
