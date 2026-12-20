@@ -136,6 +136,46 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
     }
   }
 
+  @Test(description = "GITHUB-3878")
+  public void suiteLevelGroupDependenciesApplyToEveryTest() throws Exception {
+    String xml =
+        """
+        <!DOCTYPE suite SYSTEM "https://testng.org/testng-1.1.dtd">
+        <suite name="S">
+          <groups>
+            <dependencies>
+              <group name="a" depends-on="b"/>
+            </dependencies>
+          </groups>
+          <test name="T1">
+            <classes>
+              <class name="test.xml.TestNGContentHandlerTest$LocalTestClass"/>
+            </classes>
+          </test>
+          <test name="T2">
+            <groups>
+              <dependencies>
+                <group name="a" depends-on="c"/>
+              </dependencies>
+            </groups>
+            <classes>
+              <class name="test.xml.TestNGContentHandlerTest$LocalTestClass"/>
+            </classes>
+          </test>
+        </suite>
+        """;
+    SuiteXmlParser parser = new SuiteXmlParser();
+    TestNGContentHandler handler = new TestNGContentHandler("suite-level-dependencies.xml", false);
+    parser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), handler);
+
+    assertThat(handler.getSuite().getTests()).hasSize(2);
+    assertThat(handler.getSuite().getTests().get(0).getXmlDependencyGroups())
+        .containsEntry("a", "b");
+    // A test-level dependency for the same group wins over the suite-level one.
+    assertThat(handler.getSuite().getTests().get(1).getXmlDependencyGroups())
+        .containsEntry("a", "c");
+  }
+
   public static class LocalTestClass {
     @Test
     public void helloWorld() {}

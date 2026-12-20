@@ -664,13 +664,20 @@ public class XmlTest implements Cloneable {
   }
 
   public Map<String, String> getXmlDependencyGroups() {
-    Map<String, String> result = m_xmlDependencyGroups;
-    if (m_xmlGroups != null) {
-      List<XmlDependencies> deps = m_xmlGroups.getDependencies();
-      for (XmlDependencies d : deps) {
+    Map<String, String> result = new HashMap<>();
+    // Suite-level <dependencies> apply to every test; a test-level entry for the
+    // same group wins over the suite-level one.
+    if (m_suite != null && m_suite.getGroups() != null) {
+      for (XmlDependencies d : m_suite.getGroups().getDependencies()) {
         result.putAll(d.getDependencies());
       }
     }
+    if (m_xmlGroups != null) {
+      for (XmlDependencies d : m_xmlGroups.getDependencies()) {
+        result.putAll(d.getDependencies());
+      }
+    }
+    result.putAll(m_xmlDependencyGroups);
     return result;
   }
 

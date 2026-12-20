@@ -692,10 +692,30 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   public void xmlGroup(boolean start, Attributes attributes) {
-    if (start) {
-      currentTest()
-          .addXmlDependencyGroup(attributes.getValue("name"), attributes.getValue("depends-on"));
+    if (!start) {
+      return;
     }
+    String name = attributes.getValue("name");
+    String dependsOn = attributes.getValue("depends-on");
+    if (m_currentTest != null) {
+      currentTest().addXmlDependencyGroup(name, dependsOn);
+      return;
+    }
+    // A <dependencies> in the <groups> of the <suite> applies to every <test> of the
+    // suite. Keep it on the suite groups; XmlTest merges it into its dependency groups.
+    XmlGroups groups = currentGroups();
+    for (XmlDependencies dependencies : groups.getDependencies()) {
+      if (dependencies.getDependencies().containsKey(name)) {
+        throw new TestNGException(
+            "Duplicate group dependency found for group \""
+                + name
+                + "\""
+                + ", use a space-separated list of groups in the \"depends-on\" attribute");
+      }
+    }
+    XmlDependencies dependencies = new XmlDependencies();
+    dependencies.onGroup(name, dependsOn);
+    groups.setXmlDependencies(dependencies);
   }
 
   public void xmlGroups(boolean start) {
