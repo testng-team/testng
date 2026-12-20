@@ -169,6 +169,34 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
   }
 
   @Test(description = "GITHUB-3880")
+  public void methodSelectorsInsideListenersFailTheParse() {
+    String xml =
+        "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">"
+            + "<suite name=\"S\"><listeners>"
+            + "<method-selectors><method-selector>"
+            + "<selector-class name=\"p.NoneSelector\"/>"
+            + "</method-selector></method-selectors>"
+            + "</listeners></suite>";
+
+    assertThatThrownBy(() -> parse(xml))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("The <method-selectors> tag is not allowed inside <listeners>");
+  }
+
+  @Test(description = "GITHUB-3880")
+  public void packagesInsideListenersFailTheParse() {
+    String xml =
+        "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">"
+            + "<suite name=\"S\"><listeners>"
+            + "<packages><package name=\"p\"/></packages>"
+            + "</listeners></suite>";
+
+    assertThatThrownBy(() -> parse(xml))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("The <packages> tag is not allowed inside <listeners>");
+  }
+
+  @Test(description = "GITHUB-3880")
   public void methodSelectorsAndPackagesStillParseAtSuiteAndTestLevel() throws Exception {
     String xml =
         "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">"
