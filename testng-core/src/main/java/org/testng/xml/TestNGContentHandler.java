@@ -637,8 +637,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    * Handles {@code <packages>}. The start tag starts a new list of packages. The end tag looks at
    * the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>}, {@code
    * <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the test.
-   * For {@code <suite>} or {@code <suite-file>}, it goes to the suite. For the other tags, it
-   * throws (GITHUB-3880).
+   * For {@code <suite>} or {@code <suite-file>}, it goes to the suite. Inside any other tag the
+   * parse fails, because the DTD gives {@code <include>} the content {@code ANY} and lets a
+   * misplaced {@code <packages>} through validation (GITHUB-3880).
    *
    * @param start true for the start tag, false for the end tag
    */
@@ -648,17 +649,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     } else {
       if (null != m_currentPackages) {
         Location location = m_locations.peek();
-        switch (location) {
-          case TEST:
-            currentTest().setXmlPackages(m_currentPackages);
-            break;
-          case SUITE:
-            currentSuite().setXmlPackages(m_currentPackages);
-            break;
-          case CLASS:
-            throw new UnsupportedOperationException("CLASS");
-          default:
-            throw new AssertionError("Unexpected value: " + location);
+        if (location == Location.TEST) {
+          currentTest().setXmlPackages(m_currentPackages);
+        } else if (location == Location.SUITE) {
+          currentSuite().setXmlPackages(m_currentPackages);
+        } else {
+          throw misplacedTag("packages", location);
         }
       }
 
@@ -668,10 +664,26 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
+   * Builds the error for a tag that only {@code <suite>} and {@code <test>} may contain, found
+   * inside another tag instead. The message names both tags, so the suite file can be fixed
+   * without reading the parser (GITHUB-3880).
+   */
+  private static TestNGException misplacedTag(String tag, @Nullable Location location) {
+    String inside =
+        location == null ? "the document root" : "<" + location.name().toLowerCase() + ">";
+    return new TestNGException(
+        "The <" + tag + "> tag is not allowed inside " + inside + ". "
+            + "It belongs directly inside <suite> or <test>.");
+  }
+
+  /**
    * Handles {@code <method-selectors>}. The start tag starts a new list of selectors. The end tag
    * looks at the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>},
-   * {@code <include>} or {@code <exclude>} tag around it. When that tag is {@code <test>}, the list
-   * goes to the test. Otherwise it goes to the suite (GITHUB-3880).
+   * {@code <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the
+   * test. For {@code <suite>} or {@code <suite-file>}, it goes to the suite. Inside any other tag
+   * the parse fails: giving the list to the suite would apply a selector written for one method
+   * of one test to every test, and the DTD lets the misplaced tag through validation
+   * (GITHUB-3880).
    *
    * @param start true for the start tag, false for the end tag
    */
@@ -681,10 +693,13 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       return;
     }
     List<XmlMethodSelector> selectors = currentSelectors();
-    if (m_locations.peek() == Location.TEST) {
+    Location location = m_locations.peek();
+    if (location == Location.TEST) {
       currentTest().setMethodSelectors(selectors);
-    } else {
+    } else if (location == Location.SUITE) {
       currentSuite().setMethodSelectors(selectors);
+    } else {
+      throw misplacedTag("method-selectors", location);
     }
 
     m_currentSelectors = null;
