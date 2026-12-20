@@ -6,7 +6,9 @@ import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.Utils;
 
 /**
- * Functionality to allow tools to analyse and subdivide stack traces.
+ * Finds the frame of a test method in a stack trace, and the frames below it. A frame matches the
+ * name of the test class or the name of the class that declares the method, so a test method that
+ * the test class inherits is found as well (GITHUB-3868).
  *
  * @author Paul Mendelson
  * @since 5.3
@@ -14,14 +16,19 @@ import org.testng.internal.Utils;
  */
 public final class StackTraceTools {
   private StackTraceTools() {
-    // defeat instantiation.
+    // No instances.
   }
 
   /**
-   * @param stack The stack trace
-   * @param method The test method
-   * @return topmost position of the test method in the stack, or top of stack if <code>method
-   *     </code> is not in it.
+   * Finds the frame of a test method. A frame matches when it has the name of the test class, or
+   * the name of the class that declares the method, and the name of the method. When more than one
+   * frame matches, it takes the one with the highest index, which is the frame nearest the bottom
+   * of the stack.
+   *
+   * @param stack the stack trace. Index 0 is the top of the stack.
+   * @param method the test method.
+   * @return the index of the frame. When no frame matches, the index of the last frame, which is -1
+   *     for an empty stack. When {@code stack} or {@code method} is {@code null}, -1.
    */
   public static int getTestRoot(
       StackTraceElement @Nullable [] stack, @Nullable ITestNGMethod method) {
@@ -45,10 +52,15 @@ public final class StackTraceTools {
   }
 
   /**
-   * @param stack The stacktrace
-   * @param method The test method
-   * @return topmost position of the test method in the stack, or top of stack if <code>method
-   *     </code> is not in it.
+   * Returns the frame of a test method and the frames below it. Those are the frames of the code
+   * that called the test method. {@link #getTestRoot} decides which frame is the frame of the
+   * method.
+   *
+   * @param stack the stack trace.
+   * @param method the test method.
+   * @return a new array with the frames, from the frame of the method to the end of the stack. When
+   *     no frame matches, only the last frame. When {@code stack} or {@code method} is {@code
+   *     null}, or the stack is empty, an empty array.
    */
   public static StackTraceElement[] getTestNGInfrastructure(
       StackTraceElement @Nullable [] stack, @Nullable ITestNGMethod method) {
