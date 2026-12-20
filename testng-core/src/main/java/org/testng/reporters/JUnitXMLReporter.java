@@ -2,6 +2,8 @@ package org.testng.reporters;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Collection;
@@ -44,6 +46,8 @@ public class JUnitXMLReporter implements IResultListener2 {
   private static final Pattern GREATER = Pattern.compile(">");
   private static final Pattern SINGLE_QUOTE = Pattern.compile("'");
   private static final Pattern QUOTE = Pattern.compile("\"");
+  private static final Pattern TESTSUITE_NAME =
+      Pattern.compile("<testsuite\\b[^>]*\\bname=\"([^\"]*)\"");
   private static final Map<String, Pattern> ATTR_ESCAPES = new HashMap<>();
 
   static {
@@ -316,14 +320,16 @@ public class JUnitXMLReporter implements IResultListener2 {
    * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
    * share this instance can finish in parallel.
    *
-   * <p>A name is also taken when the directory already holds a report whose file name differs
-   * only in case, such as {@code T.xml} for a test named {@code t}. On a case-insensitive file
-   * system the two names are one file, so the second report would replace the first. With the
-   * default listeners each test gets its own instance, so the names this instance gave cannot
-   * see that collision; the directory listing can. Comparing without case on every file system
-   * gives the same file names on each platform, at the cost of a number after the test name
-   * where the file system would have kept both names (GITHUB-3859). A report with exactly the
-   * same file name is still replaced, so a new run overwrites its own earlier reports.
+   * <p>A name is also taken when the directory already holds a report whose file name differs only
+   * in case, such as {@code T.xml} for a test named {@code t}. On a case-insensitive file system
+   * the two names are one file, so the second report would replace the first. With the default
+   * listeners each test gets its own instance, so the names this instance gave cannot see that
+   * collision; the directory listing can. Comparing without case on every file system gives the
+   * same file names on each platform, at the cost of a number after the test name where the file
+   * system would have kept both names (GITHUB-3859). A report with exactly the same file name is
+   * still replaced, so a new run overwrites its own earlier reports, unless that report belongs
+   * to a different test: the number added for {@code t} can spell the name of a later test
+   * {@code t0}, whose report must not replace the report of {@code t}.
    *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
@@ -333,9 +339,12 @@ public class JUnitXMLReporter implements IResultListener2 {
         m_fileNames.computeIfAbsent(
             canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
     String fileName = ReportPathResolver.component(context.getName());
-    while (!given.add(fileName) || hasCaseVariantFile(context.getOutputDirectory(), fileName)) {
+    while (given.contains(fileName)
+        || hasCaseVariantFile(context.getOutputDirectory(), fileName)
+        || hasReportOfAnotherTest(context.getOutputDirectory(), fileName, context.getName())) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
+    given.add(fileName);
     return fileName;
   }
 
@@ -356,6 +365,37 @@ public class JUnitXMLReporter implements IResultListener2 {
       }
     }
     return false;
+  }
+
+  /**
+   * Returns whether {@code fileName + ".xml"} already holds the report of a test other than
+   * {@code testName}, judged by the {@code name} attribute of its {@code testsuite} element. A
+   * report of the same test does not count: replacing it is how a new run overwrites its own
+   * earlier reports. A file that cannot be read or has no such attribute does not count either.
+   */
+  private static boolean hasReportOfAnotherTest(
+      String directory, String fileName, String testName) {
+    File file = new File(directory, fileName + ".xml");
+    if (!file.isFile()) {
+      return false;
+    }
+    String head;
+    try (InputStream in = java.nio.file.Files.newInputStream(file.toPath())) {
+      head = new String(in.readNBytes(8192), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return false;
+    }
+    java.util.regex.Matcher matcher = TESTSUITE_NAME.matcher(head);
+    return matcher.find() && !unescapeAttr(matcher.group(1)).equals(testName);
+  }
+
+  private static String unescapeAttr(String value) {
+    return value
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
   }
 
   private static String canonicalPath(String directory) {
