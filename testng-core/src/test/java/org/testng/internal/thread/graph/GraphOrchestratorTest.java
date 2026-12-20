@@ -198,6 +198,7 @@ public class GraphOrchestratorTest {
             (worker, cause) -> {
               events.add("not started " + worker.getTasks());
               rejectionSeen.countDown();
+              return null;
             });
     orchestrator.run();
 
@@ -215,6 +216,104 @@ public class GraphOrchestratorTest {
         .isInstanceOf(RejectedExecutionException.class);
     assertThat(service.shutdowns()).isEqualTo(1);
     assertThat(graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)).isEqualTo(5);
+  }
+
+  /**
+   * The follow-up task of a rejected worker runs without the lock of the orchestrator. So it can
+   * wait for a worker that is submitted after the rejection. The graph finishes only after the
+   * follow-up task ends.
+   */
+  @Test(timeOut = 30_000)
+  public void aFollowUpCanWaitForALaterWorkerAndTheGraphWaitsForIt() throws InterruptedException {
+    CountDownLatch laterRan = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    List<String> events = new CopyOnWriteArrayList<>();
+    PartlyRejectingExecutorService service = new PartlyRejectingExecutorService("a", 2);
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("b");
+    IThreadWorkerFactory<String> factory =
+        freeNodes -> {
+          List<IWorker<String>> workers = new ArrayList<>();
+          for (String node : freeNodes) {
+            workers.add(
+                new SampleWorker(
+                    List.of(node),
+                    () -> {
+                      events.add("ran " + node);
+                      laterRan.countDown();
+                    }));
+          }
+          return workers;
+        };
+
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) ->
+                () -> {
+                  try {
+                    if (laterRan.await(10, TimeUnit.SECONDS)) {
+                      events.add("follow-up saw b");
+                    }
+                    if (release.await(10, TimeUnit.SECONDS)) {
+                      events.add("follow-up done");
+                    }
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                });
+    orchestrator.run();
+
+    assertThat(laterRan.await(10, TimeUnit.SECONDS))
+        .withFailMessage("the worker submitted after the rejection must run")
+        .isTrue();
+    assertThat(orchestrator.awaitCompletion(200, TimeUnit.MILLISECONDS))
+        .withFailMessage("the graph must wait for the follow-up task")
+        .isFalse();
+    release.countDown();
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(events).containsExactly("ran b", "follow-up saw b", "follow-up done");
+    assertThat(orchestrator.getFailures())
+        .singleElement()
+        .isInstanceOf(RejectedExecutionException.class);
+    assertThat(service.shutdowns()).isEqualTo(1);
+  }
+
+  /** A follow-up task that throws does not stop the graph, and its exception is kept. */
+  @Test(timeOut = 30_000)
+  public void aFollowUpThatThrowsIsKeptAndTheGraphFinishes() throws InterruptedException {
+    AssertionError thrown = new AssertionError("Failed on purpose");
+    PartlyRejectingExecutorService service = new PartlyRejectingExecutorService("a", 1);
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("b");
+
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            freeNodes -> {
+              List<IWorker<String>> workers = new ArrayList<>();
+              for (String node : freeNodes) {
+                workers.add(new SampleWorker(List.of(node), () -> {}));
+              }
+              return workers;
+            },
+            graph,
+            null,
+            true,
+            (worker, cause) ->
+                () -> {
+                  throw thrown;
+                });
+    orchestrator.run();
+
+    assertThat(orchestrator.awaitCompletion(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(orchestrator.getFailures()).hasSize(2).contains(thrown);
   }
 
   /** Runs each task on a pool, except the worker of one node, which it rejects. */

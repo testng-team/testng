@@ -131,6 +131,41 @@ public class ConfigurationGroupMethods {
     }
   }
 
+  /**
+   * Removes a test method that never runs from each of its groups, whatever its invocation count,
+   * and returns the {@code @AfterGroups} methods that are then due.
+   *
+   * <p>A group is due when no method of it is left, and when one of its test methods started, so
+   * that its {@code @BeforeGroups} methods had their turn. A group whose test methods all never ran
+   * gets no {@code @AfterGroups} method: nothing set it up. As in {@link #getAfterGroupMethods}, a
+   * group gets its methods once.
+   *
+   * @param testMethod the test method that never runs, for example because the executor service
+   *     rejected its worker.
+   * @return the methods to run now, maybe none.
+   */
+  public List<ITestNGMethod> retireNotStarted(ITestNGMethod testMethod) {
+    if (testMethod.getGroups().length == 0) {
+      return Collections.emptyList();
+    }
+
+    Set<String> methodGroups = new HashSet<>(Arrays.asList(testMethod.getGroups()));
+    try (AutoCloseableLock ignore = afterGroups.lock()) {
+      // Remove the method from each of its groups, entered or not, before choosing the due ones.
+      List<String> exhausted =
+          methodGroups.stream()
+              .filter(t -> isLastMethodForGroup(t, testMethod))
+              .collect(Collectors.toList());
+      return exhausted.stream()
+          // getBeforeGroupMethodsForGroup marks a group as soon as one of its methods starts.
+          .filter(beforeGroupsThatHaveAlreadyRun::containsKey)
+          .map(t -> retrieve(afterGroupsThatHaveAlreadyRun, m_afterGroupsMethods, t))
+          .flatMap(Collection::stream)
+          .filter(t -> isAfterGroupAllowedToRunAfterTestMethod(t, methodGroups))
+          .collect(Collectors.toList());
+    }
+  }
+
   private boolean isAfterGroupAllowedToRunAfterTestMethod(
       ITestNGMethod afterGroupMethod, Set<String> testMethodGroups) {
     String[] afterGroupMethodGroups = afterGroupMethod.getAfterGroups();

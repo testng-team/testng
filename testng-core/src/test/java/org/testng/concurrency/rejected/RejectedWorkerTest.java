@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.testng.ITestResult;
@@ -209,7 +210,117 @@ public class RejectedWorkerTest extends SimpleBaseTest {
         .satisfies(result -> assertThat(result.getName()).isEqualTo("accepted"));
     assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
     assertThat(RejectedLifecycleSample.afterClassRan()).isTrue();
-    assertThat(RejectedLifecycleSample.afterGroupsRan()).isTrue();
+    // No method of the group started, so nothing set it up and its teardown does not run.
+    assertThat(RejectedLifecycleSample.afterGroupsRan()).isFalse();
+  }
+
+  /**
+   * The before-class method of an instance holds the lock of the instance, and waits for a method
+   * of another class. The pool rejects a method of the same instance in between. The skipped result
+   * of that method is recorded at once, but its class teardown waits for the lock without stopping
+   * the scheduler. So the pool still gets the worker of the other class, and the run goes on.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectionBehindAHeldInstanceLockDoesNotStopTheScheduler() {
+    LockedBeforeClassSample.reset();
+    XmlSuite suite =
+        createXmlSuite("suite", "test", LockedBeforeClassSample.class, ReleasingSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(3);
+    TestNG testng = create(suite);
+    AtomicBoolean heldWhenRejected = new AtomicBoolean();
+    testng.setExecutorServiceFactory(
+        new RejectingExecutorServiceFactory(
+            () -> heldWhenRejected.set(LockedBeforeClassSample.awaitBeforeClassEntered()),
+            "rejectedBehindTheLock"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(heldWhenRejected)
+        .as("the before-class method held the lock when the pool rejected the method")
+        .isTrue();
+    assertThat(listener.getConfigurationFailures()).isEmpty();
+    assertThat(names(listener.getPassedTests())).containsExactlyInAnyOrder("holder", "release");
+    assertThat(names(listener.getSkippedTests())).containsExactly("rejectedBehindTheLock");
+    assertThat(LockedBeforeClassSample.afterClassRuns()).isEqualTo(1);
+  }
+
+  /**
+   * A rejected method leaves its group however many invocations it has. The teardown of the group
+   * runs once, whether the rejected method or the accepted one is the last of the group.
+   */
+  @Test(dataProvider = "repeatedRejections", timeOut = 30_000)
+  public void aRejectedMethodWithSeveralInvocationsLeavesItsGroup(
+      Class<?> sample, GroupCounters counters) {
+    counters.reset();
+    XmlSuite suite = createXmlSuite("suite", "test", sample);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(names(listener.getPassedTests())).containsExactly("accepted");
+    assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
+    assertThat(counters.beforeGroups).hasValue(1);
+    assertThat(counters.afterGroups).as("teardown of the group").hasValue(1);
+  }
+
+  @DataProvider
+  public Object[][] repeatedRejections() {
+    return new Object[][] {
+      {RejectedRepeatedLastSample.class, RejectedRepeatedLastSample.COUNTERS},
+      {RejectedRepeatedFirstSample.class, RejectedRepeatedFirstSample.COUNTERS},
+    };
+  }
+
+  /**
+   * A group whose methods were all rejected never started: neither its setup nor its teardown runs.
+   */
+  @Test(timeOut = 30_000)
+  public void aGroupWhoseMethodsAreAllRejectedGetsNoTeardown() {
+    RejectedOnlyGroupSample.COUNTERS.reset();
+    XmlSuite suite = createXmlSuite("suite", "test", RejectedOnlyGroupSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(names(listener.getPassedTests())).containsExactly("accepted");
+    assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
+    assertThat(RejectedOnlyGroupSample.COUNTERS.beforeGroups).hasValue(0);
+    assertThat(RejectedOnlyGroupSample.COUNTERS.afterGroups).hasValue(0);
+  }
+
+  /**
+   * TestNG does not create a lazy {@code @Factory} instance for a grouped method that never runs.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectedGroupedMethodDoesNotCreateItsLazyInstance() {
+    LazyGroupedFactorySample.CONSTRUCTED.clear();
+    XmlSuite suite = createXmlSuite("suite", "test", LazyGroupedFactorySample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("rejected");
+    testng.setExecutorServiceFactory(factory);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(factory.rejections()).isEqualTo(2);
+    assertThat(names(listener.getSkippedTests())).containsExactly("rejected", "rejected");
+    assertThat(LazyGroupedFactorySample.CONSTRUCTED).isEmpty();
   }
 
   private static Element reportedMethod(File outputDirectory, String name) {

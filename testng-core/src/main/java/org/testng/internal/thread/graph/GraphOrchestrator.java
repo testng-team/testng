@@ -7,9 +7,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.testng.IDynamicGraph;
 import org.testng.internal.AutoCloseableLock;
@@ -26,7 +27,9 @@ import org.testng.thread.IWorker;
  *
  * <p>When the executor service rejects a worker, the orchestrator keeps the exception in {@link
  * #getFailures()}, tells the handler for workers that never start, and marks the nodes of the
- * worker finished. Then it runs the nodes that are free.
+ * worker finished. Then it runs the nodes that are free. The handler can return a follow-up task.
+ * The orchestrator runs it on a thread of its own, without its lock, and the graph finishes only
+ * after the task ends.
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
@@ -44,10 +47,14 @@ public class GraphOrchestrator<T> {
   private final @Nullable Comparator<T> comparator;
   private final IThreadWorkerFactory<T> factory;
   private final boolean shutdownExecutorOnFinish;
-  private final BiConsumer<IWorker<T>, Throwable> notStartedHandler;
+  private final BiFunction<IWorker<T>, Throwable, @Nullable Runnable> notStartedHandler;
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
   private boolean graphCompleted;
+  // The follow-up tasks of rejected workers that have not ended. The graph does not finish before.
+  private int pendingFollowUps;
+  // Runs the follow-up tasks one after the other. Created at the first one.
+  private @Nullable ExecutorService followUps;
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -87,7 +94,7 @@ public class GraphOrchestrator<T> {
       IDynamicGraph<T> graph,
       @Nullable Comparator<T> comparator,
       boolean shutdownExecutorOnFinish) {
-    this(service, factory, graph, comparator, shutdownExecutorOnFinish, (worker, cause) -> {});
+    this(service, factory, graph, comparator, shutdownExecutorOnFinish, (worker, cause) -> null);
   }
 
   /**
@@ -102,9 +109,14 @@ public class GraphOrchestrator<T> {
    *     finishes. See {@link #GraphOrchestrator(ExecutorService, IThreadWorkerFactory,
    *     IDynamicGraph, Comparator, boolean)}.
    * @param notStartedHandler gets each worker that the executor service rejects, with the exception
-   *     of the rejection. The orchestrator calls it before it marks the nodes of the worker
-   *     finished, and so before a dependent node can start. The handler can record a result for the
-   *     nodes, so that a dependent node sees that its upstream node did not pass.
+   *     of the rejection. The orchestrator calls it with its lock held, before it marks the nodes
+   *     of the worker finished, and so before a dependent node can start. The handler can record a
+   *     result for the nodes, so that a dependent node sees that its upstream node did not pass. It
+   *     must not wait for anything: the other workers cannot be scheduled meanwhile. It returns the
+   *     rest of its work as a follow-up task, or {@code null}. The orchestrator runs the follow-up
+   *     tasks one after the other, on a thread of its own and without its lock, so that a task can
+   *     wait for a worker that is still to be submitted. The graph finishes after the last one
+   *     ends. A follow-up task that throws is kept in {@link #getFailures()}.
    */
   public GraphOrchestrator(
       ExecutorService service,
@@ -112,7 +124,7 @@ public class GraphOrchestrator<T> {
       IDynamicGraph<T> graph,
       @Nullable Comparator<T> comparator,
       boolean shutdownExecutorOnFinish,
-      BiConsumer<IWorker<T>, Throwable> notStartedHandler) {
+      BiFunction<IWorker<T>, Throwable, @Nullable Runnable> notStartedHandler) {
     this.service = service;
     this.graph = graph;
     this.comparator = comparator;
@@ -226,24 +238,81 @@ public class GraphOrchestrator<T> {
   }
 
   private void reportNotStarted(IWorker<T> worker, Throwable cause) {
+    @Nullable Runnable followUp;
     try {
-      notStartedHandler.accept(worker, cause);
+      followUp = notStartedHandler.apply(worker, cause);
     } catch (VirtualMachineError fatal) {
       throw fatal;
     } catch (Throwable handlerFailure) {
-      // A handler that throws must not stop the graph from finishing. A listener can throw an
-      // AssertionError too. Keep the exception with the others, so that the caller can report it.
+      // A handler that throws must not stop the graph from finishing. Keep the exception with the
+      // others, so that the caller can report it.
       failures.add(handlerFailure);
+      return;
+    }
+    if (followUp == null) {
+      return;
+    }
+    pendingFollowUps++;
+    try {
+      followUpExecutor().execute(() -> runFollowUp(followUp));
+    } catch (RuntimeException notQueued) {
+      pendingFollowUps--;
+      failures.add(notQueued);
+    }
+  }
+
+  private ExecutorService followUpExecutor() {
+    ExecutorService executor = followUps;
+    if (executor == null) {
+      // One daemon thread at most, which ends when it has nothing to run.
+      executor =
+          new ThreadPoolExecutor(
+              0,
+              1,
+              1,
+              TimeUnit.SECONDS,
+              new LinkedBlockingQueue<>(),
+              task -> {
+                Thread thread = new Thread(task, "TestNG-not-started-workers");
+                thread.setDaemon(true);
+                return thread;
+              });
+      followUps = executor;
+    }
+    return executor;
+  }
+
+  private void runFollowUp(Runnable followUp) {
+    Throwable failure = null;
+    try {
+      followUp.run();
+    } catch (VirtualMachineError fatal) {
+      throw fatal;
+    } catch (Throwable thrown) {
+      // A listener can throw an AssertionError too.
+      failure = thrown;
+    } finally {
+      try (AutoCloseableLock ignore = internalLock.lock()) {
+        if (failure != null) {
+          failures.add(failure);
+        }
+        pendingFollowUps--;
+        finishIfComplete();
+      }
     }
   }
 
   private void finishIfComplete() {
-    if (graphCompleted || graph.getNodeCount() == 0) {
+    if (graphCompleted || graph.getNodeCount() == 0 || pendingFollowUps > 0) {
       return;
     }
     if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
       graphCompleted = true;
       try {
+        ExecutorService executor = followUps;
+        if (executor != null) {
+          executor.shutdown();
+        }
         if (shutdownExecutorOnFinish) {
           service.shutdown();
         }

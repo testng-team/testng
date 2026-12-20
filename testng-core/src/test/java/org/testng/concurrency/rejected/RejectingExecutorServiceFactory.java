@@ -22,10 +22,20 @@ import org.testng.thread.IWorker;
 class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
   private final Set<String> rejectedNames;
+  private final Runnable beforeRejection;
   private final AtomicInteger rejections = new AtomicInteger();
 
   RejectingExecutorServiceFactory(String... rejectedNames) {
+    this(() -> {}, rejectedNames);
+  }
+
+  /**
+   * @param beforeRejection runs on the submitting thread before each rejection, for example to wait
+   *     until a worker that was accepted before is in a given state.
+   */
+  RejectingExecutorServiceFactory(Runnable beforeRejection, String... rejectedNames) {
     this.rejectedNames = Set.of(rejectedNames);
+    this.beforeRejection = beforeRejection;
   }
 
   int rejections() {
@@ -63,6 +73,7 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
     public void execute(Runnable command) {
       if (command instanceof IWorker && runsTheRejectedMethod((IWorker<?>) command)) {
         rejections.incrementAndGet();
+        beforeRejection.run();
         throw new RejectedExecutionException("rejected on purpose: " + rejectedNames);
       }
       delegate.execute(command);

@@ -8,6 +8,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,6 +35,7 @@ import org.testng.TestNGException;
 import org.testng.TestRunner;
 import org.testng.annotations.IConfigurationAnnotation;
 import org.testng.internal.ClassHelper;
+import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.ConfigurationMethod;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.IConfiguration;
@@ -393,10 +395,34 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       return;
     }
 
-    // Get the @AfterGroups methods that are due. Collect their groups, to remove them below.
+    runAfterGroups(
+        arguments.getGroupMethods().getAfterGroupMethods(arguments.getTestMethod()),
+        arguments.getTestMethod(),
+        arguments.getGroupMethods(),
+        arguments.getParameters(),
+        arguments.getInstance());
+  }
+
+  @Override
+  public void invokeAfterGroupsConfigurationsOfNotStarted(
+      ITestNGMethod testMethod,
+      ConfigurationGroupMethods groupMethods,
+      Map<String, String> parameters,
+      @Nullable Object instance) {
+    runAfterGroups(
+        groupMethods.retireNotStarted(testMethod), testMethod, groupMethods, parameters, instance);
+  }
+
+  private void runAfterGroups(
+      List<ITestNGMethod> due,
+      ITestNGMethod testMethod,
+      ConfigurationGroupMethods groupMethods,
+      Map<String, String> parameters,
+      @Nullable Object instance) {
+    // Collect the groups of the methods that are due, to remove them below.
     Set<String> filteredGroups = new HashSet<>();
     ITestNGMethod[] filteredConfigurations =
-        arguments.getGroupMethods().getAfterGroupMethods(arguments.getTestMethod()).stream()
+        due.stream()
             .peek(t -> filteredGroups.addAll(Arrays.asList(t.getGroups())))
             .filter(ConfigInvoker::isGroupLevelConfigurationMethod)
             .toArray(ITestNGMethod[]::new);
@@ -406,17 +432,21 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       ConfigMethodArguments configMethodArguments =
           new ConfigMethodArguments.Builder()
               .usingConfigMethodsAs(filteredConfigurations)
-              .forSuite(arguments.getSuite())
-              .usingParameters(arguments.getParameters())
-              .usingInstance(arguments.getInstance())
-              .forTestMethod(arguments.getTestMethod())
+              .forSuite(
+                  Objects.requireNonNull(
+                          testMethod.getXmlTest(),
+                          "a grouped configuration method belongs to a <test>")
+                      .getSuite())
+              .usingParameters(parameters)
+              .usingInstance(instance)
+              .forTestMethod(testMethod)
               .build();
 
       invokeConfigurations(configMethodArguments);
     }
 
     // Remove the groups, so that their methods do not run again.
-    arguments.getGroupMethods().removeAfterGroups(filteredGroups);
+    groupMethods.removeAfterGroups(filteredGroups);
   }
 
   @Override

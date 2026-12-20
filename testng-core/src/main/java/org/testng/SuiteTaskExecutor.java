@@ -80,7 +80,10 @@ class SuiteTaskExecutor {
             graph,
             null,
             true,
-            (worker, cause) -> notStarted.addAll(worker.getTasks()));
+            (worker, cause) -> {
+              notStarted.addAll(worker.getTasks());
+              return null;
+            });
     orchestrator.run();
   }
 
