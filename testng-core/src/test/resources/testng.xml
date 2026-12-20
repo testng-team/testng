@@ -681,6 +681,7 @@
       <class name="test.dataprovider.IndicesTest" />
       <class name="test.dataprovider.DataProviderTest"/>
       <class name="org.testng.dataprovider.EmptyDataProviderTest"/>
+      <class name="org.testng.dataprovider.Issue3895Test"/>
       <class name="test.dataprovider.InterceptorTest"/>
       <class name="test.dataprovider.issue3237.CacheTest"/>
     </classes>
