@@ -82,6 +82,24 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     assertThat(reportedTests(output.resolve("S"))).containsExactlyInAnyOrder("T", "t", "t0");
   }
 
+  @Test(description = "GITHUB-3859")
+  public void aRepeatRunReplacesItsOwnReportWhenTheTestNameHasWhitespace() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    String name = "T\tX\nY\rZ";
+
+    for (int run = 0; run < 2; run++) {
+      TestNG testng = create(output, suite("S", name));
+      testng.setUseDefaultListeners(true);
+      testng.run();
+    }
+
+    // The writer stores the name with tab, line feed and carriage return as &#9;, &#10; and
+    // &#13;. Before the fix the ownership check decoded &#009;, &#010; and &#013; instead, so it
+    // read its own earlier report as another test's and the second run added a numbered report
+    // instead of replacing the first.
+    assertThat(reportedTests(output.resolve("S"))).containsExactly(name);
+  }
+
   public static class PassingSample {
     @Test
     public void ok() {}

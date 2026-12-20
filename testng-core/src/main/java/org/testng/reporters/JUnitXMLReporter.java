@@ -395,20 +395,10 @@ public class JUnitXMLReporter implements IResultListener2 {
       return false;
     }
     java.util.regex.Matcher matcher = TESTSUITE_NAME.matcher(head);
-    return matcher.find() && !unescapeAttr(matcher.group(1)).equals(testName);
-  }
-
-  private static String unescapeAttr(String value) {
-    return value
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#039;", "'")
-        .replace("&#009;", "\t")
-        .replace("&#010;", "\n")
-        .replace("&#013;", "\r")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
+    // Compare against the exact form the writer stored: XMLUtils.escape writes tab, line feed
+    // and carriage return as &#9;, &#10; and &#13;, so decoding the attribute here would have to
+    // mirror the writer exactly. Escaping the expected name cannot drift from it.
+    return matcher.find() && !matcher.group(1).equals(XMLUtils.escape(testName));
   }
 
   private static String canonicalPath(String directory) {
