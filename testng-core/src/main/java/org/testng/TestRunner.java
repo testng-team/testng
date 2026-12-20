@@ -1413,10 +1413,12 @@ public class TestRunner
   long stallLimitMillis() {
     // Without an XML time-out, master put no deadline on the graph either. A configuration method
     // then has no time-out, and only its own end tells that it still makes progress.
-    if (getCurrentXmlTest().getTimeOut(0) <= 0) {
+    long xmlTimeOut = getCurrentXmlTest().getTimeOut(0);
+    if (xmlTimeOut <= 0) {
       return 0;
     }
-    long limit = 0;
+    // Never shorter than the XML time-out, which master applied to the whole graph.
+    long limit = xmlTimeOut;
     for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
       long timeOut = MethodHelper.calculateTimeOut(method);
       if (timeOut <= 0) {
