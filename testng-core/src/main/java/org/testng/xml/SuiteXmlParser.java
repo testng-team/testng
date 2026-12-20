@@ -8,6 +8,11 @@ import org.testng.TestNGException;
 import org.testng.xml.internal.Parser;
 import org.xml.sax.SAXException;
 
+/**
+ * Reads a TestNG suite XML file into an {@link XmlSuite}. It accepts a path that ends in {@code
+ * .xml} and has the {@code file:} scheme or no scheme. It also accepts such a path that {@link
+ * java.net.URI} cannot read.
+ */
 public class SuiteXmlParser extends XMLParser<XmlSuite> implements ISuiteParser {
 
   @Override
@@ -16,9 +21,9 @@ public class SuiteXmlParser extends XMLParser<XmlSuite> implements ISuiteParser 
     TestNGContentHandler contentHandler = new TestNGContentHandler(currentFile, loadClasses);
 
     try {
-      // Nullable on the interface for the parsers that read a source of their own. This one is
-      // reached either through accept(), which requires a file: scheme and so a stream, or as
-      // Parser's fallback for a scheme nothing claims -- which has never been readable here.
+      // The interface allows null for the parsers that read a source of their own. Parser uses
+      // this parser when no registered parser accepts a file. For a path that is not a file, the
+      // stream is null and this call throws.
       parse(
           Objects.requireNonNull(inputStream, "a file: suite is read from an open stream"),
           contentHandler);
@@ -30,7 +35,7 @@ public class SuiteXmlParser extends XMLParser<XmlSuite> implements ISuiteParser 
     }
   }
 
-  /** This is the parser that reads suites, so this is the one the suite schema applies to. */
+  /** Returns true, because this parser reads suite files, and the suite schema is for them. */
   @Override
   protected boolean validatesAgainstSuiteSchema() {
     return true;
