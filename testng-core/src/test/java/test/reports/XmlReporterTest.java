@@ -102,9 +102,7 @@ public class XmlReporterTest extends SimpleBaseTest {
       assertThat(shortCount)
           .as("short stack traces at level %s", level)
           .isEqualTo(wantsShort ? 1 : 0);
-      assertThat(fullCount)
-          .as("full stack traces at level %s", level)
-          .isEqualTo(wantsFull ? 1 : 0);
+      assertThat(fullCount).as("full stack traces at level %s", level).isEqualTo(wantsFull ? 1 : 0);
     }
   }
 
