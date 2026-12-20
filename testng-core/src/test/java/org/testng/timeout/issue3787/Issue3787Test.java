@@ -13,8 +13,11 @@ import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.timeout.samples.issue3787.CommonPoolFactory;
 import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
+import org.testng.timeout.samples.issue3787.HeldGroupSetUpSample;
 import org.testng.timeout.samples.issue3787.HeldLazyFactorySample;
+import org.testng.timeout.samples.issue3787.HeldThenCountedSample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
 import org.testng.timeout.samples.issue3787.InvocationTimeOutSample;
 import org.testng.timeout.samples.issue3787.LongMethodSample;
@@ -271,6 +274,9 @@ public class Issue3787Test extends SimpleBaseTest {
     long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
     assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("a", "b", "c");
     assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
     assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
   }
@@ -380,6 +386,68 @@ public class Issue3787Test extends SimpleBaseTest {
         .allSatisfy(result -> assertThat(result.getInstance()).isNull());
     assertThat(HeldSample.returned.getCount()).as("the constructor still runs").isEqualTo(1);
     assertThat(millis).as("the run did not wait for the constructor").isLessThan(10_000);
+  }
+
+  /** The wait ends with the graph, also with a pool that ignores {@code shutdown()}. */
+  @Test(description = "GITHUB-3787", timeOut = 20_000)
+  public void aPoolThatNeverTerminatesDoesNotHoldTheRun() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = createXmlSuite("issue3787-common-pool");
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    createXmlTest(suite, "t", QuickSample.class);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(new CommonPoolFactory());
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("quick");
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  /** A held method with no time-out of its own fails with the limit of the wait, not with 0. */
+  @Test(description = "GITHUB-3787")
+  public void aHeldGroupConfigurationMethodNamesTheLimit() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, HeldGroupSetUpSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getConfigurationFailures())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("setUpGroup");
+              assertThat(result.getThrowable())
+                  .isInstanceOf(ThreadTimeoutException.class)
+                  .hasMessageContaining("made no progress for 1250 ms");
+            });
+    assertThat(tla.getSkippedTests()).extracting(ITestResult::getName).containsExactly("a");
+  }
+
+  /**
+   * Under {@code parallel="classes"}, one worker runs the methods of the class in turn. The methods
+   * reported as not started do not run when the held method returns.
+   */
+  @Test(description = "GITHUB-3787")
+  public void theMethodsReportedAsNotStartedNeverRun() throws InterruptedException {
+    HeldSample.arm();
+    HeldThenCountedSample.RUNS.set(0);
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.CLASSES, 2, HeldThenCountedSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+    HeldSample.release.countDown();
+    assertThat(HeldSample.awaitWorkerEnd(10_000)).as("the held worker ended").isTrue();
+
+    assertThat(tla.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("quick", "later");
+    assertThat(HeldThenCountedSample.RUNS).as("runs after the time-out").hasValue(0);
   }
 
   private static XmlSuite suite(XmlSuite.ParallelMode mode, int threadCount, Class<?> sample) {

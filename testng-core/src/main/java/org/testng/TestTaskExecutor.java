@@ -202,15 +202,11 @@ class TestTaskExecutor {
    * @return {@code true} when every test method finished.
    */
   private boolean awaitSlice() throws InterruptedException {
-    if (reUse) {
-      // With the shared global pool, wait for the graph of this <test> only. Keep the pool running
-      // for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of the run.
-      return Objects.requireNonNull(orchestrator, "execute() has started the graph")
-          .awaitCompletion(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
-    }
-    // The orchestrator shuts the pool down when the graph finishes.
-    return Objects.requireNonNull(service, "execute() has started the pool")
-        .awaitTermination(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+    // Wait for the graph of this <test>, not for the pool to terminate. A pool can ignore
+    // shutdown(), as ForkJoinPool.commonPool() does. With the shared global pool, the other <test>
+    // tags still use it, and ObjectBag.cleanup() shuts it down once, at the end of the run.
+    return Objects.requireNonNull(orchestrator, "execute() has started the graph")
+        .awaitCompletion(PROGRESS_CHECK_MILLIS, TimeUnit.MILLISECONDS);
   }
 
   /**

@@ -1469,9 +1469,7 @@ public class TestRunner
               (method, running) ->
                   running
                       ? newUnfinishedResult(
-                          method,
-                          ITestResult.FAILURE,
-                          new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
+                          method, ITestResult.FAILURE, runningTimeOutCause(method, limitMillis))
                       : newUnfinishedResult(
                           method,
                           ITestResult.SKIP,
@@ -1492,6 +1490,25 @@ public class TestRunner
       recordAbnormalStop();
     }
     return created;
+  }
+
+  /**
+   * Returns the cause of the failure of a method that still ran when the {@code <test>} stopped. A
+   * method with no time-out of its own, such as a {@code @BeforeGroups} method, names the limit.
+   */
+  private ThreadTimeoutException runningTimeOutCause(ITestNGMethod method, long limitMillis) {
+    long timeOut = MethodHelper.calculateTimeOut(method);
+    if (timeOut > 0) {
+      return new ThreadTimeoutException(method, timeOut);
+    }
+    return new ThreadTimeoutException(
+        "Method "
+            + method.getQualifiedName()
+            + "() did not finish: the <test> "
+            + getName()
+            + " made no progress for "
+            + limitMillis
+            + " ms");
   }
 
   private void recordAbnormalStop() {
