@@ -12,12 +12,23 @@ import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.reporters.XMLStringBuffer;
 import org.testng.util.Strings;
 
+/**
+ * The panel that shows the test results of each suite, grouped by class. It shows the classes of
+ * the failed results first, then of the skipped, then of the passed. Each result shows the method
+ * name, the values, the custom attributes and the description. A result that did not pass and has
+ * an exception also shows its short stack trace.
+ */
 public class SuitePanel extends BasePanel {
 
   private static final String PASSED = "passed";
   private static final String SKIPPED = "skipped";
   private static final String FAILED = "failed";
 
+  /**
+   * Creates the panel.
+   *
+   * @param model the data of the report.
+   */
   public SuitePanel(Model model) {
     super(model);
   }
@@ -54,7 +65,7 @@ public class SuitePanel extends BasePanel {
     xsb.push(D, C, "suite-" + suiteToTag(suite) + "-class-" + status);
     xsb.push(D, C, "main-panel-header rounded-window-top");
 
-    // Passed/failed icon
+    // The icon of the status
     xsb.addEmptyElement("img", "src", Model.getImage(status));
     xsb.addOptional(S, c.getName(), C, "class-name");
     xsb.pop(D);
@@ -76,8 +87,8 @@ public class SuitePanel extends BasePanel {
     ITestNGMethod method = tr.getMethod();
     xsb.addOptional(S, method.getMethodName(), C, "method-name");
 
-    // Parameters? As they were when the invocation started, not as the objects stand now: this
-    // panel is built once every invocation of the run is over.
+    // Parameters? When TestNG holds a snapshot, they are the values as they were when the
+    // invocation started. See ParameterSnapshots#reportedParametersOf.
     List<String> values = ParameterSnapshots.reportedPlainValuesOf(tr);
     if (!values.isEmpty()) {
       xsb.addOptional(S, "(" + String.join(",", values) + ")", C, "parameters");

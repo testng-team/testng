@@ -1,4 +1,7 @@
-/** The worker and thread-pool contracts the graph executors are written against. */
+/**
+ * The interfaces of the workers that TestNG runs, and of the factories that create workers for a
+ * graph of nodes. Also a deprecated interface of a thread pool.
+ */
 @NullMarked
 package org.testng.thread;
 
