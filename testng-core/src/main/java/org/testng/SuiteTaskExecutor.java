@@ -117,13 +117,15 @@ class SuiteTaskExecutor {
     }
     for (ISuite suite : notStarted) {
       LOGGER.error(
-          "The suite " + suite.getName() + " did not run: the executor rejected its worker");
+          "The suite "
+              + suite.getName()
+              + " did not run: its worker was rejected or cancelled before it started");
     }
   }
 
   /**
-   * Tells whether a suite never ran, because the executor service rejected its worker. Call it
-   * after {@link #awaitCompletion()}.
+   * Tells whether a suite never ran, because the executor service rejected its worker or cancelled
+   * it before it started. Call it after {@link #awaitCompletion()}.
    *
    * @return {@code true} when at least one suite never ran.
    */

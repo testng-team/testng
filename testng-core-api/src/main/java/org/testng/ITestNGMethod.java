@@ -53,6 +53,17 @@ public interface ITestNGMethod extends Cloneable {
   Object getInstance();
 
   /**
+   * Tells if the test instance of this method exists without creating a lazy {@code @Factory}
+   * instance.
+   *
+   * @return {@code false} when this method has a lazy {@code @Factory} instance that does not exist
+   *     yet, otherwise {@code true}.
+   */
+  default boolean isInstanceInstantiated() {
+    return true;
+  }
+
+  /**
    * Needed for serialization.
    *
    * @return The hashcode of instances

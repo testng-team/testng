@@ -139,6 +139,9 @@ public class TestResult implements ITestResult, IInvocationStatus {
    * usual place -- has not been asked yet.
    */
   private void warnAboutUnnamedITest() {
+    if (!m_method.isInstanceInstantiated()) {
+      return;
+    }
     Object instance = m_method.getInstance();
     if (!(instance instanceof ITest)
         || ((ITest) instance).getTestName() != null
@@ -176,7 +179,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    * was bound under, or the method name qualified by how the instance renders itself.
    */
   private String computeName(ITestNGMethod method) {
-    Object instance = method.getInstance();
+    Object instance = method.isInstanceInstantiated() ? method.getInstance() : null;
 
     if (instance == null) {
       return method.getMethodName();
@@ -208,7 +211,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
    */
   @Override
   public @Nullable String getTestName() {
-    Object instance = this.m_method.getInstance();
+    Object instance = this.m_method.isInstanceInstantiated() ? this.m_method.getInstance() : null;
     if (instance instanceof ITest) {
       return ((ITest) instance).getTestName();
     }
@@ -348,7 +351,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
 
   @Override
   public @Nullable Object getInstance() {
-    Object instance = m_method.getInstance();
+    Object instance = m_method.isInstanceInstantiated() ? m_method.getInstance() : null;
     return instance == null ? null : IParameterInfo.embeddedInstance(instance);
   }
 
