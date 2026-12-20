@@ -19,6 +19,8 @@ import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
+import org.testng.Reporter;
+import org.testng.SkipException;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IInstanceIdentity;
@@ -28,6 +30,7 @@ import org.testng.internal.KeyAwareAutoCloseableLock;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestMethodComparator;
 import org.testng.internal.TestMethodContainer;
+import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.thread.IWorker;
 
@@ -189,8 +192,70 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
    * @param cause the reason why the worker never runs.
    */
   public void reportNotStarted(Throwable cause) {
+    long start = System.currentTimeMillis();
+    // First record a skipped result for each method, and only then tell the listeners. A listener
+    // that throws must not leave a method with no result: its dependent would then run.
+    List<ITestResult> results = new ArrayList<>();
     for (IMethodInstance testMethodInstance : m_methodInstances) {
-      reportSkipped(testMethodInstance.getMethod(), cause);
+      ITestNGMethod testMethod = testMethodInstance.getMethod();
+      ITestResult result =
+          TestResult.newEndTimeAwareTestResult(testMethod, m_testContext, cause, start);
+      result.setStatus(ITestResult.SKIP);
+      m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
+      testResults().add(result);
+      results.add(result);
+    }
+    ListenerFailures failures = new ListenerFailures();
+    for (ITestResult result : results) {
+      failures.run(() -> notifyStart(result));
+      failures.run(
+          () ->
+              m_testInvoker.invokeListenersForSkippedTestResult(
+                  result, new InvokedMethod(start, result)));
+    }
+    failures.rethrow();
+  }
+
+  /** Calls {@code onTestStart} for a result that is already skipped, as for any skipped test. */
+  private void notifyStart(ITestResult result) {
+    result.setStatus(ITestResult.STARTED);
+    try {
+      m_testInvoker.runTestResultListener(result);
+    } catch (SkipException skippedByListener) {
+      // The method does not run in any case. See TestInvoker.registerSkippedTestResult.
+    } finally {
+      result.setStatus(ITestResult.SKIP);
+      Reporter.setCurrentTestResult(result);
+    }
+  }
+
+  /**
+   * Keeps the first exception of a listener and adds the others to it as suppressed exceptions, so
+   * that each call runs. {@link #rethrow()} then throws the first exception.
+   */
+  private static final class ListenerFailures {
+
+    private @Nullable Throwable first;
+
+    void run(Runnable call) {
+      try {
+        call.run();
+      } catch (RuntimeException | AssertionError failure) {
+        if (first == null) {
+          first = failure;
+        } else {
+          first.addSuppressed(failure);
+        }
+      }
+    }
+
+    void rethrow() {
+      if (first instanceof RuntimeException) {
+        throw (RuntimeException) first;
+      }
+      if (first instanceof AssertionError) {
+        throw (AssertionError) first;
+      }
     }
   }
 
