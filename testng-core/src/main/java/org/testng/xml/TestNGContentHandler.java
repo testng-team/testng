@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -137,6 +138,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   // A Deque, not a Stack. The two iterate in opposite orders. This code only pushes, pops and
   // peeks, so the order does not matter.
   private final Deque<Location> m_locations = new ArrayDeque<>();
+  // Every element being parsed, innermost first. Wrappers such as <listeners> push no
+  // Location, so only this stack tells a tag's direct parent (GITHUB-3880).
+  private final Deque<String> m_elements = new ArrayDeque<>();
   private boolean isSuiteFileTag = false;
 
   private @Nullable XmlClass m_currentClass;
@@ -648,13 +652,17 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       m_currentPackages = new ArrayList<>();
     } else {
       if (null != m_currentPackages) {
-        Location location = m_locations.peek();
-        if (location == Location.TEST) {
+        String parent = parentElement();
+        if ("test".equals(parent)) {
           currentTest().setXmlPackages(m_currentPackages);
-        } else if (location == Location.SUITE) {
+        } else if ("suite".equals(parent) || "suite-file".equals(parent)) {
+          currentSuite().setXmlPackages(m_currentPackages);
+        } else if (parent == null && m_locations.peek() == Location.TEST) {
+          currentTest().setXmlPackages(m_currentPackages);
+        } else if (parent == null && m_locations.peek() == Location.SUITE) {
           currentSuite().setXmlPackages(m_currentPackages);
         } else {
-          throw misplacedTag("packages", location);
+          throw misplacedTag("packages", parent);
         }
       }
 
@@ -668,12 +676,25 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    * inside another tag instead. The message names both tags, so the suite file can be fixed
    * without reading the parser (GITHUB-3880).
    */
-  private static TestNGException misplacedTag(String tag, @Nullable Location location) {
+  private static TestNGException misplacedTag(String tag, @Nullable String parent) {
     String inside =
-        location == null ? "the document root" : "<" + location.name().toLowerCase() + ">";
+        parent == null ? "the document root" : "<" + parent.toLowerCase(Locale.ROOT) + ">";
     return new TestNGException(
         "The <" + tag + "> tag is not allowed inside " + inside + ". "
             + "It belongs directly inside <suite> or <test>.");
+  }
+
+  /** The tag directly around the innermost element, or null outside a SAX parse. */
+  private @Nullable String parentElement() {
+    boolean innermost = true;
+    for (String element : m_elements) {
+      if (innermost) {
+        innermost = false;
+      } else {
+        return element;
+      }
+    }
+    return null;
   }
 
   /**
@@ -693,13 +714,17 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       return;
     }
     List<XmlMethodSelector> selectors = currentSelectors();
-    Location location = m_locations.peek();
-    if (location == Location.TEST) {
+    String parent = parentElement();
+    if ("test".equals(parent)) {
       currentTest().setMethodSelectors(selectors);
-    } else if (location == Location.SUITE) {
+    } else if ("suite".equals(parent) || "suite-file".equals(parent)) {
+      currentSuite().setMethodSelectors(selectors);
+    } else if (parent == null && m_locations.peek() == Location.TEST) {
+      currentTest().setMethodSelectors(selectors);
+    } else if (parent == null && m_locations.peek() == Location.SUITE) {
       currentSuite().setMethodSelectors(selectors);
     } else {
-      throw misplacedTag("method-selectors", location);
+      throw misplacedTag("method-selectors", parent);
     }
 
     m_currentSelectors = null;
@@ -816,6 +841,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
    */
   @Override
   public void startElement(String uri, String localName, String qName, Attributes attributes) {
+    m_elements.push(qName);
     if (!m_rootInspected) {
       m_rootInspected = true;
       warnIfNoGrammarIsDeclared(attributes);
@@ -1035,6 +1061,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       xmlInclude(false, null);
     } else if ("exclude".equals(qName)) {
       xmlExclude(false, null);
+    }
+    if (!m_elements.isEmpty()) {
+      m_elements.pop();
     }
   }
 
