@@ -23,6 +23,8 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
   private final Set<String> rejectedNames;
   private final Runnable beforeRejection;
+  private final int acceptedFirst;
+  private final AtomicInteger matches = new AtomicInteger();
   private final AtomicInteger rejections = new AtomicInteger();
 
   RejectingExecutorServiceFactory(String... rejectedNames) {
@@ -34,8 +36,22 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
    *     until a worker that was accepted before is in a given state.
    */
   RejectingExecutorServiceFactory(Runnable beforeRejection, String... rejectedNames) {
+    this(0, beforeRejection, rejectedNames);
+  }
+
+  private RejectingExecutorServiceFactory(
+      int acceptedFirst, Runnable beforeRejection, String... rejectedNames) {
     this.rejectedNames = Set.of(rejectedNames);
     this.beforeRejection = beforeRejection;
+    this.acceptedFirst = acceptedFirst;
+  }
+
+  /**
+   * Accepts the first worker of a method with one of the names, for example the worker of one
+   * {@code @Factory} instance, and rejects the next ones.
+   */
+  static RejectingExecutorServiceFactory afterTheFirst(String... rejectedNames) {
+    return new RejectingExecutorServiceFactory(1, () -> {}, rejectedNames);
   }
 
   int rejections() {
@@ -71,7 +87,9 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
     @Override
     public void execute(Runnable command) {
-      if (command instanceof IWorker && runsTheRejectedMethod((IWorker<?>) command)) {
+      if (command instanceof IWorker
+          && runsTheRejectedMethod((IWorker<?>) command)
+          && matches.incrementAndGet() > acceptedFirst) {
         rejections.incrementAndGet();
         beforeRejection.run();
         throw new RejectedExecutionException("rejected on purpose: " + rejectedNames);

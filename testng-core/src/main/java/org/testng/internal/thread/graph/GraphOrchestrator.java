@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
@@ -53,7 +53,7 @@ public class GraphOrchestrator<T> {
   private boolean graphCompleted;
   // The follow-up tasks of rejected workers that have not ended. The graph does not finish before.
   private int pendingFollowUps;
-  // Runs the follow-up tasks one after the other. Created at the first one.
+  // Runs each follow-up task on a thread of its own. Created at the first one.
   private @Nullable ExecutorService followUps;
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
@@ -113,10 +113,12 @@ public class GraphOrchestrator<T> {
    *     of the worker finished, and so before a dependent node can start. The handler can record a
    *     result for the nodes, so that a dependent node sees that its upstream node did not pass. It
    *     must not wait for anything: the other workers cannot be scheduled meanwhile. It returns the
-   *     rest of its work as a follow-up task, or {@code null}. The orchestrator runs the follow-up
-   *     tasks one after the other, on a thread of its own and without its lock, so that a task can
-   *     wait for a worker that is still to be submitted. The graph finishes after the last one
-   *     ends. A follow-up task that throws is kept in {@link #getFailures()}.
+   *     rest of its work as a follow-up task, or {@code null}. The orchestrator runs each follow-up
+   *     task on a daemon thread of its own, named {@code TestNG-not-started-worker}, and without
+   *     its lock. So a task can wait for a worker that is still to be submitted, or for another
+   *     task. It is not a thread of the executor service: a thread-local value of the pool threads
+   *     is not there. The graph finishes after the last one ends. A follow-up task that throws is
+   *     kept in {@link #getFailures()}.
    */
   public GraphOrchestrator(
       ExecutorService service,
@@ -264,16 +266,17 @@ public class GraphOrchestrator<T> {
   private ExecutorService followUpExecutor() {
     ExecutorService executor = followUps;
     if (executor == null) {
-      // One daemon thread at most, which ends when it has nothing to run.
+      // A thread for each task that runs, so that a task that waits, for example for the lock of
+      // its instance, does not hold up the others. A thread ends when it has nothing to run.
       executor =
           new ThreadPoolExecutor(
               0,
-              1,
+              Integer.MAX_VALUE,
               1,
               TimeUnit.SECONDS,
-              new LinkedBlockingQueue<>(),
+              new SynchronousQueue<>(),
               task -> {
-                Thread thread = new Thread(task, "TestNG-not-started-workers");
+                Thread thread = new Thread(task, "TestNG-not-started-worker");
                 thread.setDaemon(true);
                 return thread;
               });

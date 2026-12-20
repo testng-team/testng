@@ -323,6 +323,64 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     assertThat(LazyGroupedFactorySample.CONSTRUCTED).isEmpty();
   }
 
+  /**
+   * One lazy {@code @Factory} instance opens the group, and the pool rejects the method of the
+   * other instance. The group setup and teardown run once each. The rejection does not create the
+   * other instance: with the group methods in another class, nothing creates it.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectedLazyInstanceInAGroupThatAnotherInstanceOpenedRunsTheTeardownOnce() {
+    LazyMixedGroupFactorySample.EVENTS.clear();
+    XmlSuite suite =
+        createXmlSuite(
+            "suite", "test", LazyMixedGroupMembersSample.class, MixedGroupTeardownSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    RejectingExecutorServiceFactory factory =
+        RejectingExecutorServiceFactory.afterTheFirst("member");
+    testng.setExecutorServiceFactory(factory);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(factory.rejections()).isEqualTo(1);
+    assertThat(names(listener.getPassedTests())).containsExactly("member");
+    assertThat(names(listener.getSkippedTests())).containsExactly("member");
+    assertThat(LazyMixedGroupFactorySample.EVENTS)
+        .hasSize(3)
+        .containsSubsequence("shared before-groups", "shared after-groups")
+        .filteredOn(event -> event.startsWith("member "))
+        .as("only the instance that ran is created")
+        .hasSize(1);
+  }
+
+  /**
+   * The same, with the group methods in the lazy class itself. Each instance has its own group
+   * methods, and only the instance that opened the group runs them.
+   */
+  @Test(timeOut = 30_000)
+  public void aRejectedLazyInstanceDoesNotRunItsOwnGroupTeardown() {
+    LazyMixedGroupFactorySample.EVENTS.clear();
+    XmlSuite suite = createXmlSuite("suite", "test", LazyMixedGroupFactorySample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(RejectingExecutorServiceFactory.afterTheFirst("t"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(listener.getPassedTests()).hasSize(1);
+    assertThat(names(listener.getSkippedTests())).containsExactly("t");
+    String ran = String.valueOf(listener.getPassedTests().get(0).getInstance());
+    assertThat(LazyMixedGroupFactorySample.EVENTS)
+        .filteredOn(event -> event.contains("-groups"))
+        .containsExactly("before-groups " + ran, "after-groups " + ran);
+  }
+
   private static Element reportedMethod(File outputDirectory, String name) {
     try {
       Document report =

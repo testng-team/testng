@@ -284,6 +284,54 @@ public class GraphOrchestratorTest {
     assertThat(service.shutdowns()).isEqualTo(1);
   }
 
+  /**
+   * The follow-up tasks of two rejected workers run at the same time. So the task of the first
+   * worker can wait for the task of the second, as when it waits for the lock of its instance.
+   */
+  @Test(timeOut = 30_000)
+  public void theFollowUpsOfTwoRejectedWorkersDoNotWaitForEachOther() throws InterruptedException {
+    CountDownLatch secondRan = new CountDownLatch(1);
+    List<String> events = new CopyOnWriteArrayList<>();
+    RejectingExecutorService service = new RejectingExecutorService();
+    DynamicGraph<String> graph = new DynamicGraph<>();
+    graph.addNode("a");
+    graph.addNode("b");
+    IThreadWorkerFactory<String> factory =
+        freeNodes -> {
+          List<IWorker<String>> workers = new ArrayList<>();
+          for (String node : freeNodes) {
+            workers.add(new SampleWorker(List.of(node), () -> {}));
+          }
+          return workers;
+        };
+
+    GraphOrchestrator<String> orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) ->
+                () -> {
+                  String node = worker.getTasks().get(0);
+                  if ("b".equals(node)) {
+                    events.add("b");
+                    secondRan.countDown();
+                    return;
+                  }
+                  try {
+                    events.add(secondRan.await(10, TimeUnit.SECONDS) ? "a saw b" : "a waited");
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                });
+    orchestrator.run();
+
+    assertThat(orchestrator.awaitCompletion(20, TimeUnit.SECONDS)).isTrue();
+    assertThat(events).containsExactly("b", "a saw b");
+  }
+
   /** A follow-up task that throws does not stop the graph, and its exception is kept. */
   @Test(timeOut = 30_000)
   public void aFollowUpThatThrowsIsKeptAndTheGraphFinishes() throws InterruptedException {
