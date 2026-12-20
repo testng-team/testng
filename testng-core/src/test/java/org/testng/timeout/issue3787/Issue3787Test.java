@@ -11,15 +11,21 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
+import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
+import org.testng.timeout.samples.issue3787.HeldLazyFactorySample;
 import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
+import org.testng.timeout.samples.issue3787.InvocationTimeOutSample;
 import org.testng.timeout.samples.issue3787.LongMethodSample;
 import org.testng.timeout.samples.issue3787.QuickSample;
 import org.testng.timeout.samples.issue3787.RaisedTimeOutSample;
+import org.testng.timeout.samples.issue3787.SharedSetUpSample;
 import org.testng.timeout.samples.issue3787.ShortMethodsSample;
 import org.testng.timeout.samples.issue3787.SlowBeforeClassSample;
 import org.testng.timeout.samples.issue3787.SlowBeforeMethodSample;
+import org.testng.timeout.samples.issue3787.SlowStepsSample;
+import org.testng.timeout.samples.issue3787.SlowSuccessListener;
 import org.testng.timeout.samples.issue3787.ThrowingFailureListener;
 import org.testng.timeout.samples.issue3789.HeldSample;
 import org.testng.xml.XmlSuite;
@@ -267,6 +273,113 @@ public class Issue3787Test extends SimpleBaseTest {
     assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
     assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
     assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
+  }
+
+  /**
+   * A data provider and a listener can take longer than the time-out of the method. The {@code
+   * <test>} still has its XML time-out, as on master, so the run does not stop them.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aSlowDataProviderOrListenerWithinTheXmlTimeOutEndsNormally() {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    XmlSuite suite = suite(XmlSuite.ParallelMode.METHODS, 1, SlowStepsSample.class);
+    suite.setTimeOut("3000");
+    TestNG testng = create(suite);
+    testng.addListener((ITestNGListener) new SlowSuccessListener());
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("a", "a");
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).isEmpty();
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  /** In memory-friendly mode, a result holds a copy of its method. It still counts for it. */
+  @Test(description = "GITHUB-3787")
+  public void inMemoryFriendlyModeTheMethodsThatPassedGetNoTimeOutResult() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, HeldThenOthersSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    System.setProperty(RuntimeBehavior.MEMORY_FRIENDLY_MODE, "true");
+    try {
+      testng.run();
+    } finally {
+      System.clearProperty(RuntimeBehavior.MEMORY_FRIENDLY_MODE);
+    }
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("quick", "later");
+    assertThat(tla.getSkippedTests()).isEmpty();
+  }
+
+  /** With an {@code invocationTimeOut}, one result stands for all the invocations. */
+  @Test(description = "GITHUB-3787")
+  public void aMethodWithAnInvocationTimeOutGetsNoExtraSkip() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, InvocationTimeOutSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getPassedTests()).extracting(ITestResult::getName).containsExactly("repeat");
+    assertThat(tla.getSkippedTests()).isEmpty();
+  }
+
+  /**
+   * Two runs of one {@code @BeforeMethod} overlap. The end of the first one does not hide the
+   * second one, which still runs: it fails with a time-out.
+   */
+  @Test(description = "GITHUB-3787")
+  public void theEndOfOneRunOfAConfigurationMethodDoesNotHideAnotherRun() {
+    HeldSample.arm();
+    SharedSetUpSample.reset();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, SharedSetUpSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getConfigurationFailures())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("setUp");
+              assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+            });
+    assertThat(tla.getPassedTests()).hasSize(1);
+    assertThat(tla.getSkippedTests()).hasSize(1);
+  }
+
+  /**
+   * The constructor of a lazy {@code @Factory} instance ignores the interruption. The skips of the
+   * instances do not wait for it, and do not create the instances that did not start.
+   */
+  @Test(description = "GITHUB-3787")
+  public void aHeldLazyFactoryConstructorDoesNotHoldTheRun() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.INSTANCES, 1, HeldLazyFactorySample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    long start = System.nanoTime();
+    testng.run();
+    long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+    assertThat(tla.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .containsExactly("t", "t", "t");
+    assertThat(tla.getSkippedTests())
+        .allSatisfy(result -> assertThat(result.getInstance()).isNull());
+    assertThat(HeldSample.returned.getCount()).as("the constructor still runs").isEqualTo(1);
+    assertThat(millis).as("the run did not wait for the constructor").isLessThan(10_000);
   }
 
   private static XmlSuite suite(XmlSuite.ParallelMode mode, int threadCount, Class<?> sample) {

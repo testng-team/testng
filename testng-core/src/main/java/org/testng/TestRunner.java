@@ -177,6 +177,10 @@ public class TestRunner
   private final Object resultLock = new Object();
   private final IdentityHashMap<ITestNGMethod, Integer> inFlightInvocations =
       new IdentityHashMap<>();
+  // In memory-friendly mode, a result holds a copy of its method. This map gives the method that
+  // the invocation counts use, for each result whose method is such a copy. Guarded by resultLock.
+  private final IdentityHashMap<ITestResult, ITestNGMethod> countedMethods =
+      new IdentityHashMap<>();
   private final Set<ITestResult> admittedResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   // The results of the configuration methods that were running when the results froze. Each one
@@ -1452,13 +1456,14 @@ public class TestRunner
    * that did not start is skipped.
    *
    * @param limitMillis how long the {@code <test>} can go without progress.
-   * @return {@code true} when this call gave the results.
+   * @return the number of results this call gave, or -1 when the {@code <test>} made progress in
+   *     time. 0 means that every invocation had its result: code such as a listener still ran.
    */
-  boolean addTimeoutResultsIfStalled(long limitMillis) {
+  int addTimeoutResultsIfStalled(long limitMillis) {
     long limitNanos = TimeUnit.MILLISECONDS.toNanos(limitMillis);
-    boolean stalled;
+    int created;
     try {
-      stalled =
+      created =
           finalizeUnfinishedInvocations(
               () -> System.nanoTime() - lastProgressNanos > limitNanos,
               (method, running) ->
@@ -1483,10 +1488,10 @@ public class TestRunner
       recordAbnormalStop();
       throw listenerFailure;
     }
-    if (stalled) {
+    if (created >= 0) {
       recordAbnormalStop();
     }
-    return stalled;
+    return created;
   }
 
   private void recordAbnormalStop() {
@@ -1513,17 +1518,17 @@ public class TestRunner
    *
    * @param due checked under the lock that guards the results: when it is {@code false}, this
    *     method does nothing.
-   * @return {@code true} when this call froze the results.
+   * @return the number of results this call gave, or -1 when it did not freeze the results.
    */
   // A configuration result is removed by identity: two results of one method can be equal.
   @SuppressWarnings("ReferenceEquality")
-  private boolean finalizeUnfinishedInvocations(
+  private int finalizeUnfinishedInvocations(
       BooleanSupplier due, BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
     List<ITestResult> createdConfigurations = new ArrayList<>();
     synchronized (resultLock) {
       if (resultsFrozen || !due.getAsBoolean()) {
-        return false;
+        return -1;
       }
       for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
@@ -1581,7 +1586,7 @@ public class TestRunner
     if (listenerFailure != null) {
       throw listenerFailure;
     }
-    return true;
+    return created.size() + createdConfigurations.size();
   }
 
   /** Returns {@code first}, with {@code next} as a suppressed exception, or {@code next}. */
@@ -1695,14 +1700,17 @@ public class TestRunner
    * @return {@code false} when the results are frozen and no listener ran.
    */
   public boolean notifyTestListenersIfNotFrozen(
-      ITestResult tr, List<ITestListener> listeners, List<ITestListener> extraListeners) {
+      ITestNGMethod method,
+      ITestResult tr,
+      List<ITestListener> listeners,
+      List<ITestListener> extraListeners) {
     boolean finished = tr.getStatus() != ITestResult.STARTED;
     synchronized (resultLock) {
       if (resultsFrozen) {
         return false;
       }
       if (finished) {
-        admitFinishedResult(tr);
+        admitFinishedResult(method, tr);
       }
     }
     TestListenerHelper.runTestListeners(tr, listeners);
@@ -1717,15 +1725,16 @@ public class TestRunner
    * Marks a finished invocation as admitted. The caller holds {@code resultLock}. A later time-out
    * then sees the invocation, and does not add a time-out failure for it.
    */
-  private void admitFinishedResult(ITestResult tr) {
+  private void admitFinishedResult(ITestNGMethod method, ITestResult tr) {
     lastProgressNanos = System.nanoTime();
-    ITestNGMethod method = tr.getMethod();
-    Integer n = inFlightInvocations.get(method);
+    countAs(method, tr);
+    ITestNGMethod counted = countedMethodOf(tr);
+    Integer n = inFlightInvocations.get(counted);
     if (n != null) {
       if (n <= 1) {
-        inFlightInvocations.remove(method);
+        inFlightInvocations.remove(counted);
       } else {
-        inFlightInvocations.put(method, n - 1);
+        inFlightInvocations.put(counted, n - 1);
       }
     }
     admittedResults.add(tr);
@@ -1824,7 +1833,13 @@ public class TestRunner
 
   private static int expectedInvocationCount(ITestNGMethod method) {
     int perRow = Math.max(1, method.getParameterInvocationCount());
-    return Math.max(1, method.getInvocationCount() * perRow);
+    // With an invocationTimeOut and no pool, one timed call runs all the invocations of a row, and
+    // gives one result. See TestInvoker.invokeTestMethods.
+    boolean oneCallPerRow =
+        method.getInvocationTimeOut() > 0
+            && !(method.getInvocationCount() > 1 && method.getThreadPoolSize() > 1);
+    int perCall = oneCallPerRow ? 1 : method.getInvocationCount();
+    return Math.max(1, perCall * perRow);
   }
 
   private int unfinishedInvocationCount(ITestNGMethod method) {
@@ -1848,7 +1863,14 @@ public class TestRunner
    * puts it into the map of its status.
    */
   private ITestResult newUnfinishedResult(ITestNGMethod method, int status, Throwable cause) {
-    TestResult result = TestResult.newTestResultWithCauseAs(method, this, cause);
+    // A lazy @Factory instance that does not exist yet is not read: that would run its constructor
+    // or wait, under resultLock, for the thread that runs it.
+    boolean instanceMissing =
+        method instanceof BaseTestMethod && !((BaseTestMethod) method).isInstanceInstantiated();
+    TestResult result =
+        instanceMissing
+            ? TestResult.newResultOfUnstarted(method, this, cause)
+            : TestResult.newTestResultWithCauseAs(method, this, cause);
     result.setStatus(status);
     // The result stands for a call of the method, so it keeps the date of the last call of the
     // method. ISuite.getAllInvokedMethods gave it that date before GITHUB-3785.
@@ -1859,10 +1881,35 @@ public class TestRunner
   }
 
   private int recordedResultCount(ITestNGMethod method) {
-    return getPassedTests(method).size()
-        + getFailedTests(method).size()
-        + getSkippedTests(method).size()
-        + m_failedButWithinSuccessPercentageTests.getResults(method).size();
+    int recorded = 0;
+    for (IResultMap map :
+        Arrays.asList(
+            m_passedTests,
+            m_failedTests,
+            m_skippedTests,
+            m_failedButWithinSuccessPercentageTests)) {
+      for (ITestResult result : map.getAllResults()) {
+        if (method.equals(countedMethodOf(result))) {
+          recorded++;
+        }
+      }
+    }
+    return recorded;
+  }
+
+  /** Counts {@code tr} as a result of {@code method}. The caller holds {@code resultLock}. */
+  // The method of tr can be a copy of method. See countedMethods.
+  @SuppressWarnings("ReferenceEquality")
+  private void countAs(ITestNGMethod method, ITestResult tr) {
+    if (tr.getMethod() != method) {
+      countedMethods.put(tr, method);
+    }
+  }
+
+  /** Returns the method that the invocation counts use for {@code result}. */
+  private ITestNGMethod countedMethodOf(ITestResult result) {
+    ITestNGMethod method = countedMethods.get(result);
+    return method == null ? result.getMethod() : method;
   }
 
   // Compare by identity on purpose. The count of running invocations keys each method by its
@@ -1871,7 +1918,7 @@ public class TestRunner
   private int pendingAdmittedCount(ITestNGMethod method) {
     int pending = 0;
     for (ITestResult result : admittedResults) {
-      if (result.getMethod() == method) {
+      if (countedMethodOf(result) == method) {
         pending++;
       }
     }
@@ -1884,6 +1931,7 @@ public class TestRunner
       if (resultsFrozen) {
         return;
       }
+      countAs(tm, tr);
       m_passedTests.addResult(tr);
     }
   }
@@ -1909,18 +1957,25 @@ public class TestRunner
       if (resultsFrozen) {
         return;
       }
+      countAs(tm, tr);
       m_skippedTests.addResult(tr);
     }
   }
 
   @Override
   public void addFailedTest(ITestNGMethod testMethod, ITestResult result) {
+    synchronized (resultLock) {
+      countAs(testMethod, result);
+    }
     logFailedTest(result, false /* withinSuccessPercentage */);
   }
 
   @Override
   public void addFailedButWithinSuccessPercentageTest(
       ITestNGMethod testMethod, ITestResult result) {
+    synchronized (resultLock) {
+      countAs(testMethod, result);
+    }
     logFailedTest(result, true /* withinSuccessPercentage */);
   }
 
@@ -2160,12 +2215,10 @@ public class TestRunner
       removeConfigurationResultAfterExecution(itr);
     }
 
+    // Remove this run only: two runs of one @BeforeMethod can overlap under parallel="methods".
+    @SuppressWarnings("ReferenceEquality")
     private void removeConfigurationResultAfterExecution(ITestResult itr) {
-      // Remove each scheduled result of the same method. ResultMap.removeResult(ITestResult) would
-      // remove only a result that equals this result object.
-      m_configsToBeInvoked
-          .getAllResults()
-          .removeIf(tr -> Objects.equals(tr.getMethod(), itr.getMethod()));
+      m_configsToBeInvoked.getAllResults().removeIf(tr -> tr == itr);
     }
   }
 

@@ -169,24 +169,31 @@ class TestTaskExecutor {
     if (limit <= 0) {
       return false;
     }
-    boolean stalled;
+    int created;
     try {
-      stalled = runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS);
+      created = runner.addTimeoutResultsIfStalled(limit + STALL_GRACE_MILLIS);
     } catch (RuntimeException listenerFailure) {
       LOGGER.error(
           "A listener of test " + xmlTest.getName() + " threw for a time-out result",
           listenerFailure);
-      stalled = true;
+      created = 1;
     }
-    if (stalled) {
-      LOGGER.error(
-          "The <test> "
-              + xmlTest.getName()
-              + " made no progress for "
-              + (limit + STALL_GRACE_MILLIS)
-              + " ms: a method ignored the end of its time-out. The run fails.");
+    if (created < 0) {
+      return false;
     }
-    return stalled;
+    String cause =
+        created > 0
+            ? "a method ignored the end of its time-out"
+            : "each test method has its result, but code such as a listener still runs";
+    LOGGER.error(
+        "The <test> "
+            + xmlTest.getName()
+            + " made no progress for "
+            + (limit + STALL_GRACE_MILLIS)
+            + " ms: "
+            + cause
+            + ". The run fails.");
+    return true;
   }
 
   /**

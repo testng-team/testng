@@ -546,11 +546,19 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     } else {
       m_notifier.addSkippedTest(testMethod, tr);
     }
-    runTestResultListener(tr);
+    runTestResultListener(testMethod, tr);
   }
 
   @Override
   public void runTestResultListener(ITestResult tr) {
+    runTestResultListener(tr.getMethod(), tr);
+  }
+
+  /**
+   * Runs the test listeners for {@code tr}. {@code testMethod} is the method that ran: in
+   * memory-friendly mode, {@code tr} holds a copy of it.
+   */
+  private void runTestResultListener(ITestNGMethod testMethod, ITestResult tr) {
     // onTestStart calls the listeners in their order. The calls for a finished test, such as
     // onTestSuccess, onTestFailure and onTestSkipped, use the reverse order.
     boolean isFinished = tr.getStatus() != ITestResult.STARTED;
@@ -562,7 +570,8 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
                 m_notifier.getTestListeners(), m_configuration.getListenerComparator());
     List<ITestListener> exitCode = Collections.singletonList(m_notifier.getExitCodeListener());
     if (m_testContext instanceof TestRunner) {
-      ((TestRunner) m_testContext).notifyTestListenersIfNotFrozen(tr, listeners, exitCode);
+      ((TestRunner) m_testContext)
+          .notifyTestListenersIfNotFrozen(testMethod, tr, listeners, exitCode);
       return;
     }
     TestListenerHelper.runTestListeners(tr, listeners);
@@ -978,7 +987,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     result.setParameters(new Object[0]);
     result.setHost(context.getHost());
     m_notifier.addSkippedTest(testMethod, result);
-    runTestResultListener(result);
+    runTestResultListener(testMethod, result);
     return result;
   }
 
@@ -1223,7 +1232,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       // Fix from ansgarkonermann. The finally block uses invokedMethod, and it runs when a test
       // listener throws. So invokedMethod must have a value before this point.
       if (!m_suiteState.isFailed()) {
-        runTestResultListener(testResult);
+        runTestResultListener(arguments.getTestMethod(), testResult);
       }
 
       log(3, "Invoking " + arguments.getTestMethod().getQualifiedName());
@@ -1354,7 +1363,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       // Count the invocations that this call stands for.
       countInvocations(arguments.getTestMethod());
 
-      runTestResultListener(testResult);
+      runTestResultListener(arguments.getTestMethod(), testResult);
 
       collectResults(arguments.getTestMethod(), testResult);
 
@@ -1488,7 +1497,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     result.setParameters(parameterValues);
     result.setStatus(ITestResult.STARTED);
     try {
-      runTestResultListener(result);
+      runTestResultListener(testMethod, result);
     } catch (SkipException skippedByListener) {
       // The invocation does not run in any case. A listener can skip a test from onTestStart. Here
       // the test stays skipped, for the reason it already has. If the exception left this method,
@@ -1670,7 +1679,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         // When a listener threw, it can throw again. Then TestNG would not record the failure, and
         // the exit status would miss it. See GITHUB-3238.
         m_notifier.addFailedTest(arguments.getTestMethod(), r);
-        runTestResultListener(r);
+        runTestResultListener(arguments.getTestMethod(), r);
       } finally {
         // MethodRunner reads the rows on this thread, and runInParallel waits for each invocation
         // to finish. So no code reads the data provider any more, and it is safe to close it.
