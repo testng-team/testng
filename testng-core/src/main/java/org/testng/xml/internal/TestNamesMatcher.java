@@ -11,10 +11,14 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 /**
- * The class to work with "-testnames", "-ignoreMissedTestNames", and VM argument
- * "-Dtestng.ignore.missed.testnames". If both "-ignoreMissedTestNames" and VM argument
- * "-Dtestng.ignore.missed.testnames" are set, then either of them has "true" value will enable the
- * feature to ingore partially missed test names and run those existing test names.
+ * Keeps the tests of a suite whose names match the names that {@code -testnames} gives. A name
+ * between slashes, such as {@code /smoke.*}{@code /}, is a regular expression.
+ *
+ * <p>It searches the suite and its child suites. For each suite with a matching test, it keeps a
+ * clone that holds only the matching tests. The clone shares its list of tests with the original
+ * suite, so the original suite also keeps only the matching tests. With {@code
+ * -ignoreMissedTestNames}, a name that matches no test gives a warning instead of an error, as long
+ * as some other name matches.
  */
 public final class TestNamesMatcher {
 
@@ -26,10 +30,27 @@ public final class TestNamesMatcher {
   private final List<String> testNames;
   private final boolean ignoreMissedTestNames;
 
+  /**
+   * Finds the matching tests. {@link #validateMissMatchedTestNames()} then treats a name that
+   * matches no test as an error.
+   *
+   * @param xmlSuite the suite to search, with its child suites
+   * @param testNames the names to match
+   * @throws TestNGException when the list is empty or holds only blank names
+   */
   public TestNamesMatcher(XmlSuite xmlSuite, List<String> testNames) {
     this(xmlSuite, testNames, false);
   }
 
+  /**
+   * Finds the matching tests.
+   *
+   * @param xmlSuite the suite to search, with its child suites
+   * @param testNames the names to match
+   * @param ignoreMissedTestNames true to give a warning, not an error, for a name that matches no
+   *     test, as long as some other name matches
+   * @throws TestNGException when the list is empty or holds only blank names
+   */
   public TestNamesMatcher(
       XmlSuite xmlSuite, List<String> testNames, boolean ignoreMissedTestNames) {
     this.testNames = testNames;
@@ -38,41 +59,45 @@ public final class TestNamesMatcher {
   }
 
   /**
-   * Recursive search the given testNames from the current {@link XmlSuite} and its child suites.
+   * Searches a suite and its child suites for tests with the given names.
    *
-   * @param xmlSuite The {@link XmlSuite} to work with.
-   * @param testNames The list of testnames to iterate through
+   * @param xmlSuite the suite to search
+   * @param testNames the names to match
    */
   private void cloneIfContainsTestsWithNamesMatchingAny(XmlSuite xmlSuite, List<String> testNames) {
     if (Strings.isBlankStringList(testNames)) {
       throw new TestNGException("Please provide a valid list of names to check.");
     }
 
-    // Start searching in the current suite.
+    // Search the suite itself first.
     addIfNotNull(cloneIfSuiteContainTestsWithNamesMatchingAny(xmlSuite));
 
-    // Search through all the child suites.
+    // Then search each child suite.
     for (XmlSuite suite : xmlSuite.getChildSuites()) {
       cloneIfContainsTestsWithNamesMatchingAny(suite, testNames);
     }
   }
 
+  /**
+   * Returns the clones of the suites that have a matching test.
+   *
+   * @return a clone of each suite with at least one matching test. Each clone holds only the
+   *     matching tests of its suite. See the class javadoc about the original suite.
+   */
   public List<XmlSuite> getSuitesMatchingTestNames() {
     return cloneSuites;
   }
 
   /**
-   * Do validation for testNames and notify users if any testNames are missed in suite. This method
-   * is also used to decide how to run test suite when test names are given. In legacy logic, if
-   * test names are given and exist in suite, then run them; if any of them do not exist in suite,
-   * then throw exception and exit. After ignoreMissedTestNames is introduced, if
-   * ignoreMissedTestNames is enabled, then any of the given test names exist in suite will be run,
-   * and print warning message to tell those test names do not exist in suite.
+   * Checks that each given name matches a test.
    *
-   * @return boolean if ignoreMissedTestNames disabled, then return true if no missed test names in
-   *     suite, otherwise throw TestNGException; if ignoreMissedTestNames enabled, then return true
-   *     if any test names exist in suite, otehrwise (all given test names are missed) throw
-   *     TestNGException.
+   * <p>When a name matches no test, this method throws. With {@code ignoreMissedTestNames}, it logs
+   * a warning instead, as long as some other name matches a test.
+   *
+   * @return true when every name matches, or when the missed names are ignored. False when no name
+   *     is missed and no test matched.
+   * @throws TestNGException when a name matches no test, unless the missed names are ignored and
+   *     some other name matches a test
    */
   public boolean validateMissMatchedTestNames() {
     final List<String> missedTestNames = getMissedTestNames();
@@ -88,6 +113,11 @@ public final class TestNamesMatcher {
     return missedTestNames.isEmpty() && !matchedTestNames.isEmpty();
   }
 
+  /**
+   * Returns the given names that match no test.
+   *
+   * @return a new list with each given name that matches no test
+   */
   public List<String> getMissedTestNames() {
     List<String> missedTestNames = new ArrayList<>();
     missedTestNames.addAll(testNames);
@@ -106,6 +136,11 @@ public final class TestNamesMatcher {
     return missedTestNames;
   }
 
+  /**
+   * Returns the tests whose names match.
+   *
+   * @return the matching tests of the suite and its child suites
+   */
   public List<XmlTest> getMatchedTests() {
     return matchedTests;
   }

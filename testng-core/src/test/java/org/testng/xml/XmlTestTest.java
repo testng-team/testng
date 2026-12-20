@@ -54,6 +54,22 @@ public class XmlTestTest extends SimpleBaseTest {
   }
 
   @Test
+  public void cloneKeepsTestAttributes() {
+    XmlSuite suite = new XmlSuite();
+    XmlTest original = new XmlTest(suite);
+    original.setPreserveOrder(false);
+    original.setGroupByInstances(true);
+    original.setSkipFailedInvocationCounts(true);
+    original.setAllowReturnValues(true);
+
+    XmlTest copy = (XmlTest) original.clone();
+    assertThat(copy.getPreserveOrder()).isFalse();
+    assertThat(copy.getGroupByInstances()).isTrue();
+    assertThat(copy.skipFailedInvocationCounts()).isTrue();
+    assertThat(copy.getAllowReturnValues()).isTrue();
+  }
+
+  @Test
   public void cloneKeepsLocalClassParameters() {
     XmlClass source = new XmlClass("Example", false);
     source.setParameters(Map.of("id", "1"));

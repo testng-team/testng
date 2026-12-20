@@ -497,9 +497,8 @@ public abstract class BaseTestMethod
    * mode. With {@code parallel="methods"}, it stops a method. With {@code parallel="tests"}, it
    * stops a whole {@code <test>}. Only {@code SuiteRunner.runInParallelTestMode()} stops a whole
    * {@code <test>}. It gives each {@code <test>} worker the time-out of the <em>suite</em>. The
-   * parallel mode of the suite selects that code. {@code TestTaskExecutor} would apply the time-out
-   * of the {@code <test>} itself, but that mode does not use it, because {@code ParallelMode.TESTS}
-   * is not parallel inside a {@code <test>}.
+   * parallel mode of the suite selects that code. {@code TestTaskExecutor} applies no time-out to
+   * the whole {@code <test>}: its methods keep the time-out they inherit. See GITHUB-3787.
    *
    * <p>So the method does not get the time-out when both of these are true:
    *
