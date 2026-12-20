@@ -46,10 +46,11 @@ public class ParserTest {
     for (Path root : List.of(bFirst, xFirst)) {
       XmlSuite suite = new Parser(root.toString()).parseToList().get(0);
       assertThat(childNames(suite)).containsExactlyInAnyOrder("B", "X");
-      XmlSuite b = suite.getChildSuites().stream()
-          .filter(child -> "B".equals(child.getName()))
-          .findFirst()
-          .orElseThrow();
+      XmlSuite b =
+          suite.getChildSuites().stream()
+              .filter(child -> "B".equals(child.getName()))
+              .findFirst()
+              .orElseThrow();
       assertThat(childNames(b)).containsExactly("X");
     }
   }
