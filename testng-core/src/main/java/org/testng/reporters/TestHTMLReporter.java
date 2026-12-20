@@ -132,9 +132,9 @@ public class TestHTMLReporter implements ITestListener {
   /**
    * Writes an HTML table with one row for each result.
    *
-   * <p>The header row has five columns. A row has a cell for the custom attributes only when the
-   * method has some. So in a row without one, each later cell shows under the header to its left.
-   * The time column shows whole seconds, rounded down.
+   * <p>The table has five columns. A row for a method without custom attributes has an empty
+   * Attribute(s) cell, so each cell stays under its own header. The time column shows whole
+   * seconds, rounded down.
    *
    * @param pw the writer of the page.
    * @param title the title of the table.
@@ -154,7 +154,7 @@ public class TestHTMLReporter implements ITestListener {
     pw.append("<table width='100%' border='1' class='invocation-")
         .append(cssClass)
         .append("'>\n")
-        .append("<tr><td colspan='4' align='center'><b>")
+        .append("<tr><td colspan='5' align='center'><b>")
         .append(title)
         .append("</b></td></tr>\n")
         .append("<tr>")
@@ -273,6 +273,8 @@ public class TestHTMLReporter implements ITestListener {
                 });
         pw.append("</div>");
         pw.append("</td>");
+      } else {
+        pw.append("<td></td>");
       }
 
       // Exception
