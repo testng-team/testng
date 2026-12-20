@@ -1728,6 +1728,9 @@ public class TestRunner
     boolean finished = tr.getStatus() != ITestResult.STARTED;
     synchronized (resultLock) {
       if (resultsFrozen || takenOverInvocations.contains(method)) {
+        // In memory-friendly mode, tr holds a copy of method. Count tr as a result of method, so
+        // that classifyIfNeeded drops it too.
+        countAs(method, tr);
         return false;
       }
       if (finished) {
@@ -1766,13 +1769,24 @@ public class TestRunner
       takenOverInvocations.add(method);
       admitFinishedResult(method, replacement);
     }
-    TestListenerHelper.runTestListeners(replacement, listeners);
-    TestListenerHelper.runTestListeners(replacement, extraListeners);
-    classifyAdmittedResult(replacement);
+    // A listener that throws must not keep the replacement out of the results, nor hide the
+    // failure from the exit code.
+    try {
+      TestListenerHelper.runTestListeners(replacement, listeners);
+    } finally {
+      try {
+        TestListenerHelper.runTestListeners(replacement, extraListeners);
+      } finally {
+        classifyAdmittedResult(replacement);
+      }
+    }
     return true;
   }
 
-  /** Tells if a result of {@code method} itself, not of an equal clone, exists. */
+  /**
+   * Tells if a result of {@code method} itself, not of an equal clone, exists. The skip of an
+   * attempt that TestNG retries does not count: the retry runs on the same clone.
+   */
   // Compare by identity on purpose: the clones of a pooled method are equal.
   @SuppressWarnings("ReferenceEquality")
   private boolean hasResultOf(ITestNGMethod method) {
@@ -1783,13 +1797,13 @@ public class TestRunner
             m_skippedTests,
             m_failedButWithinSuccessPercentageTests)) {
       for (ITestResult result : map.getAllResults()) {
-        if (countedMethodOf(result) == method) {
+        if (countedMethodOf(result) == method && !result.wasRetried()) {
           return true;
         }
       }
     }
     for (ITestResult result : admittedResults) {
-      if (countedMethodOf(result) == method) {
+      if (countedMethodOf(result) == method && !result.wasRetried()) {
         return true;
       }
     }

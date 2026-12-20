@@ -702,6 +702,10 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
         TestResult.newEndTimeAwareTestResult(
             invocation, m_testContext, cause, System.currentTimeMillis());
     tr.setStatus(started ? ITestResult.FAILURE : ITestResult.SKIP);
+    // A started invocation keeps the date of its call, as a result of its own would.
+    if (started && invocation instanceof IInvocationStatus) {
+      tr.setInvokedAt(((IInvocationStatus) invocation).getInvocationTime());
+    }
     if (!(m_testContext instanceof TestRunner)) {
       reportUninvoked(invocation, tr);
       return tr;
@@ -777,6 +781,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     // Collect the results. An invocation that the end of the wait stopped has none: it gets a
     // failure when it started, and a skip when it did not.
     List<ITestResult> result = new ArrayList<>();
+    RuntimeException listenerFailure = null;
     for (int i = 0; i < workers.size(); i++) {
       IWorker<ITestNGMethod> worker = workers.get(i);
       List<ITestResult> own =
@@ -786,10 +791,20 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       result.addAll(own);
       if (own.isEmpty() && outcome.getTask(i).getState() == ExecutionOutcome.State.CANCELLED) {
         for (ITestNGMethod invocation : worker.getTasks()) {
-          ITestResult unfinished =
-              reportUnfinishedPooledInvocation(invocation, started.get(i).get(), poolTimeOut);
-          if (unfinished != null) {
-            result.add(unfinished);
+          // A listener that throws must not keep the other invocations without a result, nor
+          // skip the after-groups methods. The first exception is thrown after them.
+          try {
+            ITestResult unfinished =
+                reportUnfinishedPooledInvocation(invocation, started.get(i).get(), poolTimeOut);
+            if (unfinished != null) {
+              result.add(unfinished);
+            }
+          } catch (RuntimeException e) {
+            if (listenerFailure == null) {
+              listenerFailure = e;
+            } else {
+              listenerFailure.addSuppressed(e);
+            }
           }
         }
       }
@@ -808,6 +823,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       }
     }
 
+    if (listenerFailure != null) {
+      throw listenerFailure;
+    }
     return result;
   }
 
