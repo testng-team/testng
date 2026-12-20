@@ -3,6 +3,7 @@ package org.testng.xml;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.PackageUtils;
 import org.testng.internal.Utils;
@@ -30,6 +31,9 @@ public class XmlPackage {
 
   /** @param exclude the exclude to set */
   public void setExclude(List<String> exclude) {
+    if (!Objects.equals(m_exclude, exclude)) {
+      m_xmlClasses = null;
+    }
     m_exclude = exclude;
   }
 
@@ -40,6 +44,9 @@ public class XmlPackage {
 
   /** @param include the include to set */
   public void setInclude(List<String> include) {
+    if (!Objects.equals(m_include, include)) {
+      m_xmlClasses = null;
+    }
     m_include = include;
   }
 
@@ -50,6 +57,9 @@ public class XmlPackage {
 
   /** @param name the name to set */
   public void setName(@Nullable String name) {
+    if (!Objects.equals(m_name, name)) {
+      m_xmlClasses = null;
+    }
     m_name = name;
   }
 

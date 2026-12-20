@@ -186,6 +186,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- XmlPackage.getXmlClasses() now scans the package again when setName(), setInclude() or setExclude() changes the name or filters. Previously, it kept the first result, even an empty list from a scan before the package had a name (Vu Tien Trinh)
 - XmlTest.clone() now copies the `preserve-order`, `group-by-instances`, `skipfailedinvocationcounts` and `allow-return-values` attributes of a test. The copy used to fall back to defaults or suite settings even when the test specified its own values (Vu Tien Trinh)
 - [GITHUB-3863](https://github.com/testng-team/testng/issues/3863): The HTML report for each `<test>` now leaves the Attribute(s) cell empty for methods without custom attributes. This keeps the exception, time and instance under their own headings. The table title spans all five columns (Vu Tien Trinh)
 - [GITHUB-3836](https://github.com/testng-team/testng/issues/3836): Under parallel="methods", "classes" and "instances", time-out="0" now means no time-out, as everywhere else. TestTaskExecutor took it as a deadline of 0 ms for the whole `<test>` and interrupted the methods at once. The fix for GITHUB-3787 removes that deadline (Julien Herr)
