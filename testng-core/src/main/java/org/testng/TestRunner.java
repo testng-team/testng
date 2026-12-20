@@ -1415,14 +1415,9 @@ public class TestRunner
       }
       limit = Math.max(limit, timeOut);
     }
-    Set<Class<?>> classesThatRun = new HashSet<>();
-    for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
-      classesThatRun.add(method.getRealClass());
-    }
+    // Every class counts: a class can run group configuration methods without a test method of its
+    // own, and a subclass can inherit all its test methods. A limit too long only delays the stop.
     for (ITestClass testClass : getTestClasses()) {
-      if (!classesThatRun.contains(testClass.getRealClass())) {
-        continue;
-      }
       for (ITestNGMethod[] configurations :
           Arrays.asList(
               testClass.getBeforeClassMethods(),
