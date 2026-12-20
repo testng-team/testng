@@ -1295,6 +1295,18 @@ org.testng.timeout.issue3513.Issue3513Test#interceptorDroppedMethodsAreNotReport
 org.testng.timeout.issue3513.Issue3513Test#threadUtilExecuteKeepsVoidReturnType	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#unfinishedDataProviderRowsAreReportedWhenParallelTestsTimesOut	PASS 1
 org.testng.timeout.issue3513.Issue3513Test#unfinishedInvocationsAreReportedWhenParallelTestsTimesOut	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aConfigurationMethodThatTheTimeOutStopsFailsAsIfItThrew	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aFailedTestWithNoResultExitsAsFailedNotAsHasNoTest	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aListenerThatChangesTheStatusOfASkipMovesTheResult	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aListenerThatThrowsOnASkipDoesNotStopTheOtherResults	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aSubmissionThatFailsCancelsTheTasksAlreadyAccepted	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aTestThatFailsToStartIsSkippedWithItsCauseWhenNoTimeOutIsSet	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aTestThatFailsToStartIsSkippedWithItsCauseWhenTheTimeOutDoesNotRunOut	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aTimeOutAfterTheLastTestMethodStillFailsTheRun	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aTimeOutWithNoFailedMethodIsLogged	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#aWorkerThatEndsSoonAfterTheTimeOutKeepsItsResults	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#anInterruptAfterEveryWorkerEndedStillFailsTheRun	PASS 1
+org.testng.timeout.issue3789.Issue3789Test#anInterruptedWaitSkipsTheUnfinishedMethodsWithoutATimeOut	PASS 1
 org.testng.util.StringsTest#testEscapeHtml	PASS 1
 org.testng.util.StringsTest#testValueOf	PASS 1
 org.testng.xml.DeprecatedToXmlShimTest#emptyXmlDependenciesSerializesToNothing	PASS 1
@@ -1370,6 +1382,8 @@ org.testng.xml.XmlTestTest#cloneKeepsLocalClassParameters	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenBothGroupsHaveNoRun	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenOnlyOneSideHasARun	PASS 1
 org.testng.xml.XmlTestTest#metaGroupsAreMutableWhenTheTestDeclaresNoGroups	PASS 1
+org.testng.xml.XmlTestTest#methodSelectorsWithAbsentAndEmptyScriptsHaveTheSameHashCode	PASS 1
+org.testng.xml.XmlTestTest#methodSelectorsWithMatchingScriptsHaveTheSameHashCode	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAny	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
@@ -1934,6 +1948,7 @@ test.reports.XmlReporterParametersTest#theXmlReportSharesTheRenderingWithAConsol
 test.reports.XmlReporterParametersTest#valuesKeepTheirXmlRepresentationAndOrder	PASS 1
 test.reports.XmlReporterTest#ensureConfigurationMethodsAreNotCountedAsSkippedInXmlReports	PASS 1
 test.reports.XmlReporterTest#ensureCustomisationOfReportIsSupported	PASS 1
+test.reports.XmlReporterTest#ensureEachStackTraceLevelWritesTheStackTracesItNames	PASS 1
 test.reports.XmlReporterTest#ensureReportGenerationWhenTestMethodIsWrappedWithWrappedTestNGMethod	PASS 1
 test.reports.XmlReporterTest#ensureResultsThatFailWithinSuccessPercentageAreCounted	PASS 1
 test.reports.XmlReporterTest#ensureStackTraceHasLineFeedsTest	PASS 1
