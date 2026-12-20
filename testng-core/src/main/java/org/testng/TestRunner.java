@@ -1415,7 +1415,14 @@ public class TestRunner
       }
       limit = Math.max(limit, timeOut);
     }
+    Set<Class<?>> classesThatRun = new HashSet<>();
+    for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
+      classesThatRun.add(method.getRealClass());
+    }
     for (ITestClass testClass : getTestClasses()) {
+      if (!classesThatRun.contains(testClass.getRealClass())) {
+        continue;
+      }
       for (ITestNGMethod[] configurations :
           Arrays.asList(
               testClass.getBeforeClassMethods(),
@@ -1443,30 +1450,43 @@ public class TestRunner
    */
   boolean addTimeoutResultsIfStalled(long limitMillis) {
     long limitNanos = TimeUnit.MILLISECONDS.toNanos(limitMillis);
-    boolean stalled =
-        finalizeUnfinishedInvocations(
-            () -> System.nanoTime() - lastProgressNanos > limitNanos,
-            (method, running) ->
-                running
-                    ? newUnfinishedResult(
-                        method,
-                        ITestResult.FAILURE,
-                        new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
-                    : newUnfinishedResult(
-                        method,
-                        ITestResult.SKIP,
-                        new ThreadTimeoutException(
-                            "Method "
-                                + method.getQualifiedName()
-                                + "() did not start: the <test> "
-                                + getName()
-                                + " made no progress for "
-                                + limitMillis
-                                + " ms")));
-    if (stalled && getExitCodeListener() instanceof ExitCodeListener) {
-      ((ExitCodeListener) getExitCodeListener()).recordAbnormalStop();
+    boolean stalled;
+    try {
+      stalled =
+          finalizeUnfinishedInvocations(
+              () -> System.nanoTime() - lastProgressNanos > limitNanos,
+              (method, running) ->
+                  running
+                      ? newUnfinishedResult(
+                          method,
+                          ITestResult.FAILURE,
+                          new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
+                      : newUnfinishedResult(
+                          method,
+                          ITestResult.SKIP,
+                          new ThreadTimeoutException(
+                              "Method "
+                                  + method.getQualifiedName()
+                                  + "() did not start: the <test> "
+                                  + getName()
+                                  + " made no progress for "
+                                  + limitMillis
+                                  + " ms")));
+    } catch (RuntimeException listenerFailure) {
+      // finalizeUnfinishedInvocations throws only after it froze the results.
+      recordAbnormalStop();
+      throw listenerFailure;
+    }
+    if (stalled) {
+      recordAbnormalStop();
     }
     return stalled;
+  }
+
+  private void recordAbnormalStop() {
+    if (getExitCodeListener() instanceof ExitCodeListener) {
+      ((ExitCodeListener) getExitCodeListener()).recordAbnormalStop();
+    }
   }
 
   /**
@@ -2109,8 +2129,11 @@ public class TestRunner
   private class ConfigurationListener implements IConfigurationListener {
     @Override
     public void beforeConfiguration(ITestResult tr) {
-      lastProgressNanos = System.nanoTime();
-      m_configsToBeInvoked.addResult(tr);
+      // Under the lock, so that a freeze sees the start of this configuration method or not at all.
+      synchronized (resultLock) {
+        lastProgressNanos = System.nanoTime();
+        m_configsToBeInvoked.addResult(tr);
+      }
     }
 
     @Override
