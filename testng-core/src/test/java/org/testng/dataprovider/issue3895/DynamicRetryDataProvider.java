@@ -4,8 +4,8 @@ import org.testng.annotations.DataProvider;
 
 /**
  * The data provider of {@link DynamicRetrySample}, named with {@code dataProviderDynamicClass}, so
- * TestNG loads this class in a loader of its own. Each call hands out the next number, counted in
- * a system property: a static field would start again at zero for every loader, and the test could
+ * TestNG loads this class in a loader of its own. Each call hands out the next number, counted in a
+ * system property: a static field would start again at zero for every loader, and the test could
  * not tell a second call from a cached row.
  */
 public class DynamicRetryDataProvider {
