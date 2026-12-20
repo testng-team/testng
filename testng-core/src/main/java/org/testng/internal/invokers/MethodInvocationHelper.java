@@ -30,6 +30,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.TestNGException;
 import org.testng.TestNotInvokedException;
+import org.testng.TestRunner;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.MethodHelper;
@@ -60,6 +61,12 @@ public class MethodInvocationHelper {
    * limit is the larger of this value and the time-out.
    */
   private static final long TIMEOUT_STARTUP_GRACE_MILLIS = 10_000;
+
+  /**
+   * How long a method that runs on the thread of its worker can go on after the interruption at the
+   * end of its time-out, before its thread counts as overdue.
+   */
+  private static final long OVERDUE_GRACE_MILLIS = 250;
 
   /**
    * How often, in milliseconds, TestNG checks whether the worker thread started the method. The
@@ -462,6 +469,14 @@ public class MethodInvocationHelper {
     boolean notTimedout = true;
     AtomicBoolean finished = new AtomicBoolean(false);
     AtomicBoolean interruptByMonitor = new AtomicBoolean(false);
+    // Set while the method ignores the end of its time-out. Guarded by overdueLock, so that the
+    // runner never keeps a thread marked as overdue after the method returned.
+    AtomicBoolean overdue = new AtomicBoolean(false);
+    Object overdueLock = new Object();
+    TestRunner runner =
+        testResult.getTestContext() instanceof TestRunner
+            ? (TestRunner) testResult.getTestContext()
+            : null;
     Thread monitorThread = null;
     boolean wasInvoked = false;
     try {
@@ -478,6 +493,9 @@ public class MethodInvocationHelper {
                   interruptByMonitor.set(true);
                   imr.stop();
                   currentThread.interrupt();
+                  if (runner != null) {
+                    markOverdueAfterGrace(runner, currentThread, finished, overdue, overdueLock);
+                  }
                 }
               });
       monitorThread.start();
@@ -509,8 +527,38 @@ public class MethodInvocationHelper {
       failureMarker.accept(e);
       return wasInvoked;
     } finally {
-      finished.set(true);
+      synchronized (overdueLock) {
+        finished.set(true);
+        if (runner != null && overdue.get()) {
+          runner.clearOverdue(Thread.currentThread());
+        }
+      }
       Optional.ofNullable(monitorThread).filter(Thread::isAlive).ifPresent(Thread::interrupt);
+    }
+  }
+
+  /**
+   * Waits {@link #OVERDUE_GRACE_MILLIS} after the interruption, then marks the thread of the method
+   * as overdue if the method still runs. The graph of the {@code <test>} stops waiting when every
+   * busy worker is overdue. See GITHUB-3787.
+   */
+  private static void markOverdueAfterGrace(
+      TestRunner runner,
+      Thread methodThread,
+      AtomicBoolean finished,
+      AtomicBoolean overdue,
+      Object overdueLock) {
+    try {
+      // The method returning interrupts this wait.
+      TimeUnit.MILLISECONDS.sleep(OVERDUE_GRACE_MILLIS);
+    } catch (InterruptedException returned) {
+      return;
+    }
+    synchronized (overdueLock) {
+      if (!finished.get()) {
+        overdue.set(true);
+        runner.markOverdue(methodThread);
+      }
     }
   }
 

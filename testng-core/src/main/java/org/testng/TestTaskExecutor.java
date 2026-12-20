@@ -30,7 +30,6 @@ class TestTaskExecutor {
   private final XmlTest xmlTest;
   private final IThreadWorkerFactory<ITestNGMethod> factory;
   private final IConfiguration configuration;
-  private final long timeOut;
 
   private @Nullable ExecutorService service;
   private @Nullable GraphOrchestrator<ITestNGMethod> orchestrator;
@@ -38,11 +37,14 @@ class TestTaskExecutor {
 
   private static final Logger LOGGER = Logger.getLogger(TestTaskExecutor.class);
 
+  /** How often the wait for the graph checks for workers that all ignored their time-out. */
+  private static final long OVERDUE_CHECK_MILLIS = 100;
+
   /**
    * Creates an executor. Call {@link #execute()} to start it.
    *
    * @param configuration the configuration that gives the factory for the thread pool.
-   * @param xmlTest the {@code <test>} that gives the thread count and the time-out.
+   * @param xmlTest the {@code <test>} that gives the thread count.
    * @param factory the factory that creates the workers for the test methods.
    * @param queue the queue for the tasks of the thread pool.
    * @param graph the test methods, and the order in which they can run.
@@ -61,7 +63,6 @@ class TestTaskExecutor {
     this.queue = queue;
     this.graph = graph;
     this.comparator = comparator;
-    this.timeOut = xmlTest.getTimeOut(XmlTest.DEFAULT_TIMEOUT_MS);
   }
 
   /**
@@ -109,36 +110,59 @@ class TestTaskExecutor {
   }
 
   /**
-   * Waits until every test method finishes, or until the time-out of the {@code <test>} ends. Then
-   * logs the error of each worker that ended on an exception.
+   * Waits until every test method finishes. Then logs the error of each worker that ended on an
+   * exception.
+   *
+   * <p>The wait has no deadline of its own. Each test method inherits the XML time-out of its
+   * {@code <test>}, and a method that runs out of it gets a failure with a {@code
+   * ThreadTimeoutException}. A second deadline on the whole {@code <test>} ran out at the same time
+   * and dropped that result. See GITHUB-3787.
+   *
+   * <p>The wait stops early when every busy worker runs a method that ignored the end of its
+   * time-out. Each invocation with no result then gets one, and the run fails.
    *
    * <p>A pool of this {@code <test>} shuts down after the wait. The shared global pool keeps
    * running for the other {@code <test>} tags.
    */
   public void awaitCompletion() {
-    String msg =
-        String.format(
-            "Starting executor test %s with time out: %d milliseconds.",
-            xmlTest.getName(), timeOut);
-    Utils.log("TestTaskExecutor", 2, msg);
+    Utils.log("TestTaskExecutor", 2, "Starting executor test " + xmlTest.getName() + ".");
+    TestRunner runner = factory instanceof TestRunner ? (TestRunner) factory : null;
     try {
-      if (reUse) {
-        // With the shared global pool, wait for the graph of this <test> only. Keep the pool
-        // running for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of
-        // the run.
-        boolean ignored =
-            Objects.requireNonNull(orchestrator, "execute() has started the graph")
-                .awaitCompletion(timeOut, TimeUnit.MILLISECONDS);
-      } else {
-        ExecutorService running = Objects.requireNonNull(service, "execute() has started the pool");
-        boolean ignored = running.awaitTermination(timeOut, TimeUnit.MILLISECONDS);
-        running.shutdownNow();
+      while (!awaitSlice()) {
+        if (runner != null && runner.everyBusyWorkerIsOverdue()) {
+          LOGGER.error(
+              "Each worker of the <test> "
+                  + xmlTest.getName()
+                  + " runs a method that ignored the end of its time-out. The run fails.");
+          runner.addTimeoutResultsForOverdueWorkers();
+          break;
+        }
       }
     } catch (InterruptedException handled) {
       LOGGER.error(handled.getMessage(), handled);
       Thread.currentThread().interrupt();
     }
+    if (!reUse) {
+      Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();
+    }
     reportWorkerFailures();
+  }
+
+  /**
+   * Waits a short time for the graph.
+   *
+   * @return {@code true} when every test method finished.
+   */
+  private boolean awaitSlice() throws InterruptedException {
+    if (reUse) {
+      // With the shared global pool, wait for the graph of this <test> only. Keep the pool running
+      // for the other <test> tags. ObjectBag.cleanup() shuts it down once, at the end of the run.
+      return Objects.requireNonNull(orchestrator, "execute() has started the graph")
+          .awaitCompletion(OVERDUE_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+    }
+    // The orchestrator shuts the pool down when the graph finishes.
+    return Objects.requireNonNull(service, "execute() has started the pool")
+        .awaitTermination(OVERDUE_CHECK_MILLIS, TimeUnit.MILLISECONDS);
   }
 
   /**

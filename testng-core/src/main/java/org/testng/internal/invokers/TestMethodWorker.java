@@ -19,6 +19,7 @@ import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
+import org.testng.TestRunner;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IInstanceIdentity;
@@ -140,6 +141,20 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
    */
   @Override
   public void run() {
+    TestRunner runner = m_testContext instanceof TestRunner ? (TestRunner) m_testContext : null;
+    if (runner != null) {
+      runner.markWorkerStarted();
+    }
+    try {
+      runMethods();
+    } finally {
+      if (runner != null) {
+        runner.markWorkerEnded();
+      }
+    }
+  }
+
+  private void runMethods() {
     this.currentThreadId = Thread.currentThread().getId();
     if (RuntimeBehavior.enforceThreadAffinity()
         && doesTaskHavePreRequisites()

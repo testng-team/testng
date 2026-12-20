@@ -1,0 +1,128 @@
+package org.testng.timeout.issue3787;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.concurrent.TimeUnit;
+import org.testng.ITestNGListener;
+import org.testng.ITestResult;
+import org.testng.TestListenerAdapter;
+import org.testng.TestNG;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+import org.testng.internal.ExitCode;
+import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.timeout.samples.issue3787.HeldThenOthersSample;
+import org.testng.timeout.samples.issue3787.ShortMethodsSample;
+import org.testng.timeout.samples.issue3789.HeldSample;
+import org.testng.xml.XmlSuite;
+import test.SimpleBaseTest;
+
+/**
+ * Under {@code parallel="methods"}, {@code classes} and {@code instances}, the XML time-out limits
+ * each method, not the whole {@code <test>}. A method that ignores the interruption is still
+ * reported, and the run does not wait for it.
+ */
+public class Issue3787Test extends SimpleBaseTest {
+
+  @AfterMethod(alwaysRun = true)
+  public void releaseHold() throws InterruptedException {
+    HeldSample.release.countDown();
+    if (HeldSample.entered.getCount() == 0) {
+      assertThat(HeldSample.awaitWorkerEnd(10_000)).as("the held method returned").isTrue();
+    }
+  }
+
+  @DataProvider
+  public static Object[][] modes() {
+    return new Object[][] {
+      {XmlSuite.ParallelMode.METHODS},
+      {XmlSuite.ParallelMode.CLASSES},
+      {XmlSuite.ParallelMode.INSTANCES}
+    };
+  }
+
+  @Test(description = "GITHUB-3787", dataProvider = "modes")
+  public void aMethodThatIgnoresTheInterruptionFailsAndTheRunDoesNotWaitForIt(
+      XmlSuite.ParallelMode mode) {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(mode, 2, HeldSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    long start = System.nanoTime();
+    testng.run();
+    long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+    assertThat(tla.getFailedTests())
+        .singleElement()
+        .satisfies(
+            result -> {
+              assertThat(result.getName()).isEqualTo("held");
+              assertThat(result.getThrowable()).isInstanceOf(ThreadTimeoutException.class);
+            });
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+    assertThat(HeldSample.returned.getCount()).as("the held method still runs").isEqualTo(1);
+    assertThat(millis).as("the run did not wait for the held method").isLessThan(10_000);
+  }
+
+  /** Each method ends within the time-out, so each one passes, whatever the thread count. */
+  @Test(description = "GITHUB-3787", dataProvider = "modes")
+  public void methodsThatEachEndInTimeAllPass(XmlSuite.ParallelMode mode) {
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(mode, 1, ShortMethodsSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("a", "b", "c");
+    assertThat(tla.getFailedTests()).isEmpty();
+    assertThat(tla.getSkippedTests()).isEmpty();
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  /** With one thread, the held method blocks the others. They are skipped, not lost. */
+  @Test(description = "GITHUB-3787")
+  public void theMethodsBehindAHeldMethodAreSkipped() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 1, HeldThenOthersSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getSkippedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("quick", "later");
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED | ExitCode.SKIPPED);
+  }
+
+  /** With two threads, the other methods run on the free thread and pass. */
+  @Test(description = "GITHUB-3787")
+  public void aFreeThreadStillRunsTheOtherMethods() {
+    HeldSample.arm();
+    TestListenerAdapter tla = new TestListenerAdapter();
+    TestNG testng = create(suite(XmlSuite.ParallelMode.METHODS, 2, HeldThenOthersSample.class));
+    testng.addListener((ITestNGListener) tla);
+
+    testng.run();
+
+    assertThat(tla.getFailedTests()).extracting(ITestResult::getName).containsExactly("held");
+    assertThat(tla.getPassedTests())
+        .extracting(ITestResult::getName)
+        .containsExactlyInAnyOrder("quick", "later");
+    assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
+  }
+
+  private static XmlSuite suite(XmlSuite.ParallelMode mode, int threadCount, Class<?> sample) {
+    XmlSuite suite = createXmlSuite("issue3787-" + mode);
+    suite.setParallel(mode);
+    suite.setThreadCount(threadCount);
+    suite.setTimeOut("1000");
+    createXmlTest(suite, "t", sample);
+    return suite;
+  }
+}

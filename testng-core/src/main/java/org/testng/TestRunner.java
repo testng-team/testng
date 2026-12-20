@@ -35,6 +35,7 @@ import org.testng.internal.ClassInfoMap;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.DefaultListenerFactory;
 import org.testng.internal.DynamicGraphHelper;
+import org.testng.internal.ExitCodeListener;
 import org.testng.internal.GroupsHelper;
 import org.testng.internal.IConfigEavesdropper;
 import org.testng.internal.IConfiguration;
@@ -181,6 +182,10 @@ public class TestRunner
   private final Set<ITestResult> replacedConfigurationResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   private volatile boolean resultsFrozen;
+  // The threads that run a worker of the graph, and those of them whose method ignored the end of
+  // its time-out. Guarded by resultLock.
+  private final Set<Thread> busyWorkerThreads = Collections.newSetFromMap(new IdentityHashMap<>());
+  private final Set<Thread> overdueThreads = Collections.newSetFromMap(new IdentityHashMap<>());
   private volatile boolean hasInterceptedMethods;
   private volatile ITestNGMethod[] interceptedTestMethods = new ITestNGMethod[0];
 
@@ -1388,6 +1393,84 @@ public class TestRunner
                             + "() did not start before the time-out "
                             + timeOut
                             + " of the suite ran out")));
+  }
+
+  /**
+   * Records that the current thread starts to run a worker of the graph of this {@code <test>}.
+   * Call {@link #markWorkerEnded()} when it ends.
+   */
+  public void markWorkerStarted() {
+    synchronized (resultLock) {
+      busyWorkerThreads.add(Thread.currentThread());
+    }
+  }
+
+  /** Records that the worker on the current thread ended. */
+  public void markWorkerEnded() {
+    synchronized (resultLock) {
+      busyWorkerThreads.remove(Thread.currentThread());
+    }
+  }
+
+  /**
+   * Records that a method on {@code thread} still runs some time after the end of its time-out,
+   * because it ignored the interruption. Call {@link #clearOverdue(Thread)} when it returns.
+   *
+   * @param thread the thread that runs the method.
+   */
+  public void markOverdue(Thread thread) {
+    synchronized (resultLock) {
+      overdueThreads.add(thread);
+    }
+  }
+
+  /**
+   * Records that the overdue method on {@code thread} returned.
+   *
+   * @param thread the thread that ran the method.
+   */
+  public void clearOverdue(Thread thread) {
+    synchronized (resultLock) {
+      overdueThreads.remove(thread);
+    }
+  }
+
+  /**
+   * Tells if every busy worker of the graph runs a method that ignored the end of its time-out. No
+   * worker can then make progress, so a longer wait for the graph would only wait for user code.
+   */
+  boolean everyBusyWorkerIsOverdue() {
+    synchronized (resultLock) {
+      return !busyWorkerThreads.isEmpty() && overdueThreads.containsAll(busyWorkerThreads);
+    }
+  }
+
+  /**
+   * Gives a result to each invocation with no result, when every worker of the graph runs a method
+   * that ignored the end of its time-out, and fails the run. A running method or configuration
+   * method fails with a {@link ThreadTimeoutException} of its own time-out. A method that did not
+   * start is skipped.
+   */
+  void addTimeoutResultsForOverdueWorkers() {
+    if (getExitCodeListener() instanceof ExitCodeListener) {
+      ((ExitCodeListener) getExitCodeListener()).recordAbnormalStop();
+    }
+    finalizeUnfinishedInvocations(
+        (method, running) ->
+            running
+                ? newUnfinishedResult(
+                    method,
+                    ITestResult.FAILURE,
+                    new ThreadTimeoutException(method, MethodHelper.calculateTimeOut(method)))
+                : newUnfinishedResult(
+                    method,
+                    ITestResult.SKIP,
+                    new ThreadTimeoutException(
+                        "Method "
+                            + method.getQualifiedName()
+                            + "() did not start: a method of the <test> "
+                            + getName()
+                            + " ignored the interruption at the end of its time-out")));
   }
 
   /**
