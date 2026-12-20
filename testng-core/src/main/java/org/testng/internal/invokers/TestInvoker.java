@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -72,7 +73,9 @@ import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
+import org.testng.internal.thread.ExecutionOutcome;
 import org.testng.internal.thread.ThreadExecutionException;
+import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.thread.IWorker;
 import org.testng.xml.XmlSuite;
@@ -673,12 +676,53 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return String.valueOf(method.getInstance());
   }
 
+  /** The time that each wave of a pool gets on top of the time-out, to end on the interrupt. */
+  private static final long POOL_WAVE_GRACE_MILLIS = 250;
+
+  /**
+   * Reports a pooled invocation that the end of the wait for its pool stopped: a failure with a
+   * {@code ThreadTimeoutException} when it started, a skip when it did not. A later result of the
+   * invocation is dropped.
+   *
+   * @return the result, or {@code null} when the invocation got a result of its own in between.
+   */
+  private @Nullable ITestResult reportUnfinishedPooledInvocation(
+      ITestNGMethod invocation, boolean started, long poolTimeOut) {
+    long timeOut = MethodHelper.calculateTimeOut(invocation);
+    ThreadTimeoutException cause =
+        started
+            ? new ThreadTimeoutException(invocation, timeOut)
+            : new ThreadTimeoutException(
+                "Method "
+                    + invocation.getQualifiedName()
+                    + "() did not start before the time-out "
+                    + poolTimeOut
+                    + " of its thread pool ran out");
+    TestResult tr =
+        TestResult.newEndTimeAwareTestResult(
+            invocation, m_testContext, cause, System.currentTimeMillis());
+    tr.setStatus(started ? ITestResult.FAILURE : ITestResult.SKIP);
+    if (!(m_testContext instanceof TestRunner)) {
+      reportUninvoked(invocation, tr);
+      return tr;
+    }
+    List<ITestListener> listeners =
+        ListenerOrderDeterminer.reversedOrder(
+            m_notifier.getTestListeners(), m_configuration.getListenerComparator());
+    List<ITestListener> exitCode = Collections.singletonList(m_notifier.getExitCodeListener());
+    return ((TestRunner) m_testContext).takeOverInvocation(invocation, tr, listeners, exitCode)
+        ? tr
+        : null;
+  }
+
   /**
    * Runs the workers of a method with a threadPoolSize on a thread pool, and collects their
    * results. It runs the before-groups methods before the pool, and the after-groups methods when
    * the wait for the pool ends, on the current thread. This cuts thread contention, and keeps the
-   * group methods on one thread. The wait also ends when the time-out of the pool runs out, and an
-   * invocation can still run then (GITHUB-3809).
+   * group methods on one thread. The wait also ends when the time-out of the pool runs out: each
+   * wave of {@code threadPoolSize} invocations gets the time-out of the method. An invocation that
+   * the end of the wait stops gets a failure when it started, and a skip when it did not. It can
+   * still run then, but its late result is dropped (GITHUB-3809).
    */
   private List<ITestResult> runWorkers(
       ITestNGMethod testMethod,
@@ -709,16 +753,47 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     long maxTimeOut =
         workers.parallelStream().map(IWorker::getTimeOut).max(Long::compare).orElse(-1L);
+    // The invocations run in waves of threadPoolSize. Each wave gets the time-out of a method, so
+    // that each invocation gets its own time-out in full. One time-out for the whole pool ran out
+    // during the second wave, and its invocations got no result (GITHUB-3809).
+    int waves = (workers.size() + threadPoolSize - 1) / Math.max(1, threadPoolSize);
+    long poolTimeOut = maxTimeOut <= 0 ? 0 : waves * (maxTimeOut + POOL_WAVE_GRACE_MILLIS);
+    List<AtomicBoolean> started = new ArrayList<>();
+    List<Runnable> tasks = new ArrayList<>();
+    for (IWorker<ITestNGMethod> worker : workers) {
+      AtomicBoolean began = new AtomicBoolean();
+      started.add(began);
+      tasks.add(
+          () -> {
+            began.set(true);
+            worker.run();
+          });
+    }
 
-    ThreadUtil.execute(m_configuration, "methods", workers, threadPoolSize, maxTimeOut);
+    ExecutionOutcome outcome =
+        ThreadUtil.executeAndWaitForOutcome(
+            m_configuration, "methods", tasks, threadPoolSize, poolTimeOut);
 
-    // Collect the results.
-    List<ITestResult> result =
-        workers
-            .parallelStream()
-            .filter(tmw -> tmw instanceof TestMethodWorker)
-            .flatMap(tmw -> ((TestMethodWorker) tmw).getTestResults().stream())
-            .collect(Collectors.toList());
+    // Collect the results. An invocation that the end of the wait stopped has none: it gets a
+    // failure when it started, and a skip when it did not.
+    List<ITestResult> result = new ArrayList<>();
+    for (int i = 0; i < workers.size(); i++) {
+      IWorker<ITestNGMethod> worker = workers.get(i);
+      List<ITestResult> own =
+          worker instanceof TestMethodWorker
+              ? ((TestMethodWorker) worker).getTestResults()
+              : Collections.emptyList();
+      result.addAll(own);
+      if (own.isEmpty() && outcome.getTask(i).getState() == ExecutionOutcome.State.CANCELLED) {
+        for (ITestNGMethod invocation : worker.getTasks()) {
+          ITestResult unfinished =
+              reportUnfinishedPooledInvocation(invocation, started.get(i).get(), poolTimeOut);
+          if (unfinished != null) {
+            result.add(unfinished);
+          }
+        }
+      }
+    }
 
     if (hasGroupConfigs) {
       for (IObject.IdentifiableObject instance : instances) {

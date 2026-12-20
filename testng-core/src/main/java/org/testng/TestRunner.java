@@ -181,6 +181,10 @@ public class TestRunner
   // the invocation counts use, for each result whose method is such a copy. Guarded by resultLock.
   private final IdentityHashMap<ITestResult, ITestNGMethod> countedMethods =
       new IdentityHashMap<>();
+  // The pooled invocations that the time-out of their pool already reported. A late result of one
+  // of them is dropped. Guarded by resultLock. See GITHUB-3809.
+  private final Set<ITestNGMethod> takenOverInvocations =
+      Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<ITestResult> admittedResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   // The results of the configuration methods that were running when the results froze. Each one
@@ -1723,7 +1727,7 @@ public class TestRunner
       List<ITestListener> extraListeners) {
     boolean finished = tr.getStatus() != ITestResult.STARTED;
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(method)) {
         return false;
       }
       if (finished) {
@@ -1736,6 +1740,60 @@ public class TestRunner
       classifyAdmittedResult(tr);
     }
     return true;
+  }
+
+  /**
+   * Reports {@code replacement} for a pooled invocation that the time-out of its pool stopped, and
+   * drops any later result of that invocation. The listeners run after this method releases the
+   * lock, as in {@link #notifyTestListenersIfNotFrozen}. See GITHUB-3809.
+   *
+   * @param method the clone of the method that the invocation runs.
+   * @param replacement the result to report for it.
+   * @param listeners the test listeners to call first.
+   * @param extraListeners the test listeners to call after {@code listeners}.
+   * @return {@code false} when the invocation already has a result, or the results are frozen. Then
+   *     no listener ran.
+   */
+  public boolean takeOverInvocation(
+      ITestNGMethod method,
+      ITestResult replacement,
+      List<ITestListener> listeners,
+      List<ITestListener> extraListeners) {
+    synchronized (resultLock) {
+      if (resultsFrozen || takenOverInvocations.contains(method) || hasResultOf(method)) {
+        return false;
+      }
+      takenOverInvocations.add(method);
+      admitFinishedResult(method, replacement);
+    }
+    TestListenerHelper.runTestListeners(replacement, listeners);
+    TestListenerHelper.runTestListeners(replacement, extraListeners);
+    classifyAdmittedResult(replacement);
+    return true;
+  }
+
+  /** Tells if a result of {@code method} itself, not of an equal clone, exists. */
+  // Compare by identity on purpose: the clones of a pooled method are equal.
+  @SuppressWarnings("ReferenceEquality")
+  private boolean hasResultOf(ITestNGMethod method) {
+    for (IResultMap map :
+        Arrays.asList(
+            m_passedTests,
+            m_failedTests,
+            m_skippedTests,
+            m_failedButWithinSuccessPercentageTests)) {
+      for (ITestResult result : map.getAllResults()) {
+        if (countedMethodOf(result) == method) {
+          return true;
+        }
+      }
+    }
+    for (ITestResult result : admittedResults) {
+      if (countedMethodOf(result) == method) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1792,7 +1850,7 @@ public class TestRunner
    */
   public void classifyIfNeeded(ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(countedMethodOf(tr))) {
         return;
       }
       if (recordedContains(tr)) {
@@ -1945,7 +2003,7 @@ public class TestRunner
   @Override
   public void addPassedTest(ITestNGMethod tm, ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(tm)) {
         return;
       }
       countAs(tm, tr);
@@ -1971,7 +2029,7 @@ public class TestRunner
   @Override
   public void addSkippedTest(ITestNGMethod tm, ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(tm)) {
         return;
       }
       countAs(tm, tr);
@@ -1981,19 +2039,13 @@ public class TestRunner
 
   @Override
   public void addFailedTest(ITestNGMethod testMethod, ITestResult result) {
-    synchronized (resultLock) {
-      countAs(testMethod, result);
-    }
-    logFailedTest(result, false /* withinSuccessPercentage */);
+    logFailedTest(testMethod, result, false /* withinSuccessPercentage */);
   }
 
   @Override
   public void addFailedButWithinSuccessPercentageTest(
       ITestNGMethod testMethod, ITestResult result) {
-    synchronized (resultLock) {
-      countAs(testMethod, result);
-    }
-    logFailedTest(result, true /* withinSuccessPercentage */);
+    logFailedTest(testMethod, result, true /* withinSuccessPercentage */);
   }
 
   @Override
@@ -2015,11 +2067,13 @@ public class TestRunner
         .collect(Collectors.toUnmodifiableList());
   }
 
-  private void logFailedTest(ITestResult tr, boolean withinSuccessPercentage) {
+  private void logFailedTest(
+      ITestNGMethod testMethod, ITestResult tr, boolean withinSuccessPercentage) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(testMethod)) {
         return;
       }
+      countAs(testMethod, tr);
       if (withinSuccessPercentage) {
         m_failedButWithinSuccessPercentageTests.addResult(tr);
       } else {
