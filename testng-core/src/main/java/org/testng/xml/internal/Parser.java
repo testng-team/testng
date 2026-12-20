@@ -22,24 +22,32 @@ import org.testng.xml.ISuiteParser;
 import org.testng.xml.SuiteXmlParser;
 import org.testng.xml.XmlSuite;
 
-/** <code>Parser</code> is a parser for a TestNG XML test suite file. */
+/**
+ * Reads a TestNG suite file into an {@link XmlSuite}, together with the suite files that its {@code
+ * <suite-files>} tag names. For each file, it uses the first {@link ISuiteParser} from {@link
+ * ServiceLoader} that accepts the file. When none accepts it, it uses {@link SuiteXmlParser}.
+ */
 @SuppressWarnings("unused")
 public class Parser {
 
-  /** The name of the TestNG DTD. */
+  /** The file name of the TestNG DTD. */
   public static final String TESTNG_DTD = "testng-1.1.dtd";
 
-  /** The URL to the deprecated TestNG DTD. */
-  // It has to be public because its being used by TestNG eclipse plugin
+  /** The old URL of the TestNG DTD, on beust.com. */
+  // Public because the TestNG Eclipse plugin uses it.
   public static final String OLD_TESTNG_DTD_URL = "https://beust.com/testng/" + TESTNG_DTD;
 
-  /** The URL to the TestNG DTD. */
-  // It has to be public because its being used by TestNG eclipse plugin
+  /** The URL of the TestNG DTD. */
+  // Public because the TestNG Eclipse plugin uses it.
   public static final String TESTNG_DTD_URL = "https://testng.org/" + TESTNG_DTD;
 
+  /**
+   * The URL of the TestNG DTD. {@code TestNGContentHandler} fetches the DTD from here when it is
+   * not on the classpath. The value is the same as {@link #TESTNG_DTD_URL}.
+   */
   public static final String HTTPS_TESTNG_DTD_URL = "https://testng.org/" + TESTNG_DTD;
 
-  /** The default file name for the TestNG test suite if none is specified (testng.xml). */
+  /** The file name of the suite when none is given: {@code testng.xml}. */
   public static final String DEFAULT_FILENAME = "testng.xml";
 
   private static final ISuiteParser DEFAULT_FILE_PARSER = new SuiteXmlParser();
@@ -53,8 +61,8 @@ public class Parser {
   }
 
   /**
-   * The file name of the xml suite being parsed, or {@link #DEFAULT_FILENAME} when the Parser was
-   * not given one.
+   * The file name of the suite to parse, or {@link #DEFAULT_FILENAME} when the parser was not given
+   * one.
    */
   private String m_fileName;
 
@@ -65,20 +73,27 @@ public class Parser {
   private boolean lastParseFailedInChildSuite;
 
   /**
-   * Constructs a <code>Parser</code> to use the inputStream as the source of the xml test suite to
-   * parse.
+   * Creates a parser for the suite file at a path.
    *
-   * @param fileName the filename corresponding to the inputStream or null if unknown.
+   * @param fileName the path or URI of the suite file, or {@code null} for {@link
+   *     #DEFAULT_FILENAME} in the current folder
    */
   public Parser(@Nullable String fileName) {
     init(fileName, null);
   }
 
-  /** Creates a parser that will try to find the DEFAULT_FILENAME from the jar. */
+  /** Creates a parser for {@link #DEFAULT_FILENAME} in the current folder. */
   public Parser() {
     init(null, null);
   }
 
+  /**
+   * Creates a parser that reads the root suite from a stream. The parser uses {@link
+   * #DEFAULT_FILENAME} in the current folder as the name of the file. Each child suite that is a
+   * local file also gets this stream, so reading that child fails (GITHUB-3881).
+   *
+   * @param is the contents of the root suite
+   */
   public Parser(InputStream is) {
     init(null, is);
   }
@@ -88,11 +103,20 @@ public class Parser {
     m_inputStream = is;
   }
 
+  /**
+   * Sets the processor that changes the suites before {@link #parse()} returns them.
+   *
+   * @param processor the processor, or {@code null} for none
+   */
   public void setPostProcessor(@Nullable IPostProcessor processor) {
     m_postProcessor = processor;
   }
 
-  /** @param loadClasses If false, don't try to load the classes during the parsing. */
+  /**
+   * Sets whether the parse loads the classes that the suite files name.
+   *
+   * @param loadClasses false to read the suite files without loading their classes
+   */
   public void setLoadClasses(boolean loadClasses) {
     m_loadClasses = loadClasses;
   }
@@ -108,18 +132,19 @@ public class Parser {
   }
 
   /**
-   * Parses the TestNG test suite and returns the corresponding XmlSuite, and possibly, other
-   * XmlSuite that are pointed to by <code>&lt;suite-files&gt;</code> tags.
+   * Reads the suite file, and each suite file that a {@code <suite-files>} tag names.
    *
-   * @return the parsed TestNG test suite.
-   * @throws IOException if an I/O error occurs while parsing the test suite file or if the default
-   *     testng.xml file is not found.
+   * @return a list with the root suite. Each other suite is in the {@link
+   *     XmlSuite#getChildSuites()} of a suite that names it. With a post processor, the list that
+   *     the processor returns.
+   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
+   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
+   *     file as a {@code TestNGException}.
    */
   public Collection<XmlSuite> parse() throws IOException {
     lastParseFailedInChildSuite = false;
-    // Each suite found is put in this list, using their canonical
-    // path to make sure we don't add a same file twice
-    // (e.g. "testng.xml" and "./testng.xml")
+    // Each suite that is read goes in this list, by its canonical path. A path that is already in
+    // this list is not queued again.
     List<String> processedSuites = new ArrayList<>();
     // Every suite file queued for parsing, by canonical path. A file is queued
     // at most once, so a suite file named by two suites (or twice by one suite)
@@ -144,9 +169,7 @@ public class Parser {
     }
     queuedSuites.addAll(toBeParsed);
 
-    /*
-     * Keeps a track of parent XmlSuite for each child suite
-     */
+    // The parent suites of each child suite, by the path of the child.
     Map<String, Queue<XmlSuite>> childToParentMap = new HashMap<>();
     while (!toBeParsed.isEmpty()) {
 
@@ -173,9 +196,9 @@ public class Parser {
 
         if (childToParentMap.containsKey(currentFile)) {
           XmlSuite parentSuite = childToParentMap.get(currentFile).remove();
-          // Set parent
+          // Set the parent of the child.
           currentXmlSuite.setParentSuite(parentSuite);
-          // append children
+          // Add the child to the parent.
           parentSuite.getChildSuites().add(currentXmlSuite);
         }
 
@@ -213,9 +236,7 @@ public class Parser {
         }
       }
 
-      //
-      // Add and remove files from toBeParsed before we loop
-      //
+      // Update the files to read before the next pass of the loop.
       toBeParsed.removeAll(toBeRemoved);
       toBeRemoved = new ArrayList<>();
 
@@ -223,7 +244,8 @@ public class Parser {
       toBeAdded = new ArrayList<>();
     }
 
-    // returning a list of single suite to keep changes minimum
+    // The list holds only the root suite. Each other suite is a child suite of a suite that names
+    // it.
     List<XmlSuite> resultList = new ArrayList<>();
     resultList.add(resultSuite);
 
@@ -235,45 +257,80 @@ public class Parser {
   }
 
   /**
-   * Whether the last parse failed while reading a suite referenced by a {@code <suite-file>} tag.
+   * Tells whether the last parse failed in a suite that a {@code <suite-file>} tag names.
    *
-   * @return true when parsing failed after the input suite had been read.
+   * @return true when the last parse failed after it had read the root suite
    */
   public boolean lastParseFailedInChildSuite() {
     return lastParseFailedInChildSuite;
   }
 
   /**
-   * @param uri - The uri to be verified.
-   * @return - <code>true</code> if the uri has "file:" as its scheme.
+   * Tells whether a path has the {@code file:} scheme or no scheme.
+   *
+   * @param uri the path or URI to check
+   * @return true when it has the {@code file:} scheme or no scheme. Also true when {@link
+   *     URI#create(String)} cannot read it.
    */
   public static boolean hasFileScheme(String uri) {
     URI constructedURI = constructURI(uri);
     if (constructedURI == null) {
-      // There were difficulties in constructing the URI. Falling back to considering the URI as a
-      // file.
+      // The text is not a valid URI, so this code treats it as a file.
       return true;
     }
     String scheme = constructedURI.getScheme();
-    // A URI is regarded as having a file scheme if it either has its scheme as "file"
-    // (or) if the scheme is null (which is true when uri's represent local file system path.)
+    // A URI with the "file" scheme is a file. A URI with no scheme is a local path.
     return scheme == null || "file".equalsIgnoreCase(scheme);
   }
 
+  /**
+   * Same as {@link #parse()}, but returns a {@link List}.
+   *
+   * @return a new list with what {@link #parse()} returns
+   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
+   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
+   *     file as a {@code TestNGException}.
+   */
   public List<XmlSuite> parseToList() throws IOException {
     return new ArrayList<>(parse());
   }
 
+  /**
+   * Reads a suite file and the suite files that it names. See {@link #parse()}.
+   *
+   * @param suite the path or URI of the suite file, or {@code null} for {@link #DEFAULT_FILENAME}
+   * @param processor the processor that changes the suites before they are returned
+   * @return what {@link #parse()} returns
+   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
+   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
+   *     file as a {@code TestNGException}.
+   */
   public static Collection<XmlSuite> parse(@Nullable String suite, IPostProcessor processor)
       throws IOException {
     return newParser(suite, processor).parse();
   }
 
+  /**
+   * Reads a suite from a stream. See {@link #Parser(InputStream)}.
+   *
+   * @param is the contents of the root suite
+   * @param processor the processor that changes the suites before they are returned
+   * @return what {@link #parse()} returns
+   * @throws IOException when the canonical path of a suite file cannot be built. This method opens
+   *     no file, so a failure to read a suite comes as a {@code TestNGException}.
+   */
   public static Collection<XmlSuite> parse(InputStream is, IPostProcessor processor)
       throws IOException {
     return newParser(is, processor).parse();
   }
 
+  /**
+   * Tells whether a parser accepts the file: an {@link ISuiteParser} from {@link ServiceLoader}, or
+   * {@link SuiteXmlParser}.
+   *
+   * @param fileName the path or URI of the suite file
+   * @return true when a parser accepts the file
+   */
   public static boolean canParse(String fileName) {
     for (ISuiteParser parser : PARSERS) {
       if (parser.accept(fileName)) {

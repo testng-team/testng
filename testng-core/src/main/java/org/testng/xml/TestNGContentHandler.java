@@ -40,7 +40,12 @@ import org.xml.sax.ext.LexicalHandler;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
- * Suite definition parser utility.
+ * The SAX handler that builds an {@link XmlSuite} from a suite XML file. {@link SuiteXmlParser}
+ * creates one handler for each file.
+ *
+ * <p>The handler also resolves the TestNG DTD, from the classpath when it can. It reports
+ * validation errors as the {@code testng.xml.validation} system property asks. When the file
+ * declares no grammar, it logs a warning that advises one.
  *
  * @author Cedric Beust
  * @author <a href='mailto:the_mindstorm@evolva.ro'>Alexandru Popescu</a>
@@ -49,7 +54,7 @@ import org.xml.sax.helpers.DefaultHandler;
 public class TestNGContentHandler extends DefaultHandler implements LexicalHandler {
   private static final int DTD_CONNECTION_TIMEOUT_MILLIS = 10_000;
 
-  /** Only the end tag half of the {@code xml*} methods below is called without attributes. */
+  /** The {@code xml*} methods below get no attributes only for an end tag. */
   private static final String START_TAG_ATTRIBUTES = "a start tag carries its attributes";
 
   private @Nullable XmlSuite m_currentSuite;
@@ -69,7 +74,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   private @Nullable Map<String, String> m_currentClassParameters;
   private @Nullable Include m_currentInclude;
 
-  // Borrowed this implementation from this SO post : https://stackoverflow.com/a/29751441/679824
+  // This resolver follows the answer at https://stackoverflow.com/a/29751441/679824
   private final EntityResolver m_redirectionAwareResolver =
       (publicId, systemId) -> {
         URL url = new URL(systemId);
@@ -129,8 +134,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     EXCLUDE
   }
 
-  // Deque, not Stack: every use is a push, a pop or a peek, so the one thing the two disagree on --
-  // Stack iterates bottom to top, a Deque used as a stack iterates top to bottom -- never comes up.
+  // A Deque, not a Stack. The two iterate in opposite orders. This code only pushes, pops and
+  // peeks, so the order does not matter.
   private final Deque<Location> m_locations = new ArrayDeque<>();
   private boolean isSuiteFileTag = false;
 
@@ -150,45 +155,49 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   private boolean m_doctypeDeclared = false;
 
   /**
-   * Whether the parser was given the bundled schema, which {@code XMLParser} decides before the
-   * parse starts and only for a suite that declares no doctype.
+   * Whether the parser has the bundled schema. {@code XMLParser} decides this before the parse
+   * starts, and only for a suite that declares no doctype.
    *
-   * <p>Reporting is gated on having a grammar: without one a validating parser only ever complains
-   * that none was found, which would turn the "declare a schema" hint into a hard failure.
+   * <p>The handler reports errors only when there is a grammar. Without one, a validating parser
+   * only reports that it found no grammar. That would turn the advice to declare a schema into a
+   * failure.
    */
   private boolean m_schemaValidated = false;
 
   /**
-   * Whether the root element has been looked at yet. The hint below is decided there and nowhere
-   * else: a schema declaration deeper in the document is not one, and re-reading it on every
-   * element would let a nested element decide whether the file declared a grammar.
+   * Whether the handler has read the root element. The advice to declare a grammar is decided on
+   * the root element only. A schema declaration on a nested element does not count.
    */
   private boolean m_rootInspected = false;
 
   /**
-   * Resolved once per parse rather than per violation, so a malformed suite cannot re-read the
-   * system property -- and re-log the "unknown value" warning -- for every error it produces.
+   * Read once for each handler, not for each error. So a suite with many errors does not read the
+   * system property again, and log the "unknown value" warning again, for each error.
    */
   private final XmlValidationMode m_validationMode = XmlValidationMode.current();
 
+  /**
+   * Creates a handler for one suite file.
+   *
+   * @param fileName the name of the suite file. The suite and the log messages use it.
+   * @param loadClasses whether to load the classes that the file names
+   */
   public TestNGContentHandler(String fileName, boolean loadClasses) {
     m_fileName = fileName;
     m_loadClasses = loadClasses;
   }
 
   /**
-   * Records that the document declares a doctype, whoever ends up providing the grammar.
+   * Records that the document declares a doctype, from any source of grammar.
    *
-   * <p>{@link #resolveEntity} cannot be the only signal: it fires solely for an <em>external</em>
-   * subset, so a suite declaring {@code <!DOCTYPE suite [ <!ENTITY ...> ]>} never reaches it and
-   * used to be treated as having no doctype at all -- advised to add the one it had just written,
-   * and with its validity errors discarded. {@code startDTD} covers both kinds, and always fires
-   * before any content, so it is the exact signal. A document with no doctype does not trigger it,
-   * which is what keeps "no grammar found" errors suppressed for those files.
+   * <p>{@link #resolveEntity} is not enough. The parser calls it for an <em>external</em> subset,
+   * and for an external entity when the document uses it. A suite whose doctype has only an
+   * internal subset, such as {@code <!DOCTYPE suite [ <!ENTITY ...> ]>}, may never reach it. {@code
+   * startDTD} covers both kinds of doctype, and the parser calls it before any content. A document
+   * with no doctype does not reach it, so its "no grammar found" errors stay hidden.
    *
-   * <p>The two overlap deliberately. The lexical handler is optional in SAX, so on a parser that
-   * refuses it {@code resolveEntity} still catches the external case rather than losing detection
-   * altogether.
+   * <p>The two methods overlap on purpose. SAX does not require the lexical handler. On a parser
+   * that refuses it, {@code resolveEntity} still finds the external case.
    */
   @Override
   public void startDTD(String name, String publicId, String systemId) {
@@ -217,9 +226,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   public InputSource resolveEntity(String publicId, String systemId)
       throws SAXException, IOException {
 
-    // Being asked to resolve the external subset is itself proof that a doctype was declared.
-    // Redundant with startDTD when the lexical handler could be registered, and the only signal
-    // left when it could not -- see XMLParser#registerLexicalHandler.
+    // A request to resolve an entity proves that the document declares a doctype. startDTD
+    // reports the same when the lexical handler is registered. XMLParser also reports it before
+    // the parse, when it reads a suite with validation on. See XMLParser#registerLexicalHandler.
     m_doctypeDeclared = true;
 
     if (skipConsideringSystemId(systemId)) {
@@ -230,7 +239,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
           return new InputSource(new ByteArrayInputStream(input.readAllBytes()));
         }
       }
-      // If the classpath loading of DTD fails, then we try to load it from "https" TestNG site.
+      // The DTD is not on the classpath, so this code fetches it from the TestNG site over https.
       System.out.println(
           "WARNING: couldn't find in classpath "
               + systemId
@@ -239,7 +248,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
               + Parser.HTTPS_TESTNG_DTD_URL);
       return m_redirectionAwareResolver.resolveEntity(publicId, Parser.HTTPS_TESTNG_DTD_URL);
     }
-    // If we are here, then we don't know the host from which user is trying to load the dtd
+    // The system id is not empty, not a TestNG URL, and not a missing local file. It can be a DTD
+    // on another host, or a local entity file.
     if (RuntimeBehavior.useSecuredUrlForDtd() && isUnsecuredUrl(systemId)) {
       throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
     }
@@ -275,7 +285,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     } catch (URISyntaxException e) {
       throw new RuntimeException(e);
     }
-    // scheme is null for local uri
+    // The scheme is null for a local path.
     return "http".equals(uri.getScheme());
   }
 
@@ -287,10 +297,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     return Thread.currentThread().getContextClassLoader().getResourceAsStream(Parser.TESTNG_DTD);
   }
 
-  // Every m_currentXxx field declared above is set when its element's start tag is seen and cleared
-  // at the matching end tag, so it is non-null for the whole of that element's body. A null means
-  // the document is not well formed, which SAX reports separately. The accessors below assert it so
-  // the failure names the element instead of arriving as a bare NullPointerException.
+  // Each m_currentXxx field is set at the start tag of its element, so it is not null inside that
+  // element. A null means that a tag is outside the element it belongs in. The accessors below
+  // throw with a message that names the element, instead of a bare NullPointerException.
   private XmlSuite currentSuite() {
     return Objects.requireNonNull(m_currentSuite, "no <suite> is being parsed");
   }
@@ -331,7 +340,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     return Objects.requireNonNull(m_currentClassParameters, "no <class> is being parsed");
   }
 
-  /** Parse <suite-file> */
+  /** Handles the start and the end tag of {@code <suite-file>}. */
   private void xmlSuiteFile(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       String path = Objects.requireNonNull(startAttributes, START_TAG_ATTRIBUTES).getValue("path");
@@ -345,7 +354,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
-  /** Parse <suite> */
+  /** Handles the start and the end tag of {@code <suite>}. */
   private void xmlSuite(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       pushLocation(Location.SUITE);
@@ -460,7 +469,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
-  /** Parse <define> */
+  /** Handles the start and the end tag of {@code <define>}. */
   private void xmlDefine(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       String name = Objects.requireNonNull(startAttributes, START_TAG_ATTRIBUTES).getValue("name");
@@ -468,14 +477,14 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       define.setName(name);
       m_currentDefine = define;
     } else {
-      // define is only defined within the context of XmlGroups
+      // This code expects a <define> tag inside <groups>.
       currentGroups()
           .addDefine(Objects.requireNonNull(m_currentDefine, "no <define> is being parsed"));
       m_currentDefine = null;
     }
   }
 
-  /** Parse <script> */
+  /** Handles the start and the end tag of {@code <script>}. */
   private void xmlScript(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       m_currentLanguage =
@@ -495,7 +504,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
-  /** Parse &lt;test&gt; */
+  /** Handles the start and the end tag of {@code <test>}. */
   private void xmlTest(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       XmlTest test = new XmlTest(currentSuite(), m_currentTestIndex++);
@@ -576,6 +585,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <classes>}. The start tag starts a new list of classes. The end tag gives the
+   * list to the current {@code <test>}.
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlClasses(boolean start) {
     if (start) {
       m_currentClasses = new ArrayList<>();
@@ -587,6 +602,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <listeners>}. The start tag starts a new list of listeners. The end tag gives
+   * the list to the current {@code <suite>}.
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlListeners(boolean start) {
     if (start) {
       m_listeners = new ArrayList<>();
@@ -598,6 +619,13 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <listener>}. The start tag adds its {@code class-name} to the current list of
+   * listeners. The end tag does nothing.
+   *
+   * @param start true for the start tag, false for the end tag
+   * @param attributes the attributes of the tag
+   */
   public void xmlListener(boolean start, Attributes attributes) {
     if (start) {
       String listener = attributes.getValue("class-name");
@@ -605,6 +633,15 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <packages>}. The start tag starts a new list of packages. The end tag looks at
+   * the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>}, {@code
+   * <include>} or {@code <exclude>} tag around it. For {@code <test>}, the list goes to the test.
+   * For {@code <suite>} or {@code <suite-file>}, it goes to the suite. For the other tags, it
+   * throws (GITHUB-3880).
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlPackages(boolean start) {
     if (start) {
       m_currentPackages = new ArrayList<>();
@@ -630,6 +667,14 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <method-selectors>}. The start tag starts a new list of selectors. The end tag
+   * looks at the innermost {@code <suite>}, {@code <suite-file>}, {@code <test>}, {@code <class>},
+   * {@code <include>} or {@code <exclude>} tag around it. When that tag is {@code <test>}, the list
+   * goes to the test. Otherwise it goes to the suite (GITHUB-3880).
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlMethodSelectors(boolean start) {
     if (start) {
       m_currentSelectors = new ArrayList<>();
@@ -645,6 +690,14 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     m_currentSelectors = null;
   }
 
+  /**
+   * Handles {@code <selector-class>}. The start tag sets the name and the priority of the current
+   * method selector. Without a {@code priority} attribute, the priority is {@link
+   * XmlMethodSelector#DEFAULT_PRIORITY}. The end tag does nothing.
+   *
+   * @param start true for the start tag, false for the end tag
+   * @param startAttributes the attributes of the start tag, or {@code null} for the end tag
+   */
   public void xmlSelectorClass(boolean start, @Nullable Attributes startAttributes) {
     if (start) {
       Attributes attributes = Objects.requireNonNull(startAttributes, START_TAG_ATTRIBUTES);
@@ -656,6 +709,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <method-selector>}. The start tag creates a new selector. The end tag adds it to
+   * the current list of selectors.
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlMethodSelector(boolean start) {
     if (start) {
       m_currentSelector = new XmlMethodSelector();
@@ -681,16 +740,31 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <run>}. The start tag creates a new run. The end tag gives it to the current
+   * {@code <groups>}.
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlRun(boolean start) {
     if (start) {
       m_currentRun = new XmlRun();
     } else {
-      // Xml run is only defined in the context of groups
+      // This code expects a <run> tag inside <groups>.
       currentGroups().setRun(Objects.requireNonNull(m_currentRun, "no <run> is being parsed"));
       m_currentRun = null;
     }
   }
 
+  /**
+   * Handles {@code <group>} inside {@code <dependencies>}. The start tag adds the group and its
+   * {@code depends-on} value to the current {@code <test>}. The end tag does nothing. Inside the
+   * {@code <groups>} of a {@code <suite>}, there is no current test, and the parse fails
+   * (GITHUB-3878).
+   *
+   * @param start true for the start tag, false for the end tag
+   * @param attributes the attributes of the tag
+   */
   public void xmlGroup(boolean start, Attributes attributes) {
     if (start) {
       currentTest()
@@ -698,6 +772,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Handles {@code <groups>}. The start tag creates new groups. The end tag gives them to the
+   * current {@code <test>}, or to the {@code <suite>} when the tag is not inside a test.
+   *
+   * @param start true for the start tag, false for the end tag
+   */
   public void xmlGroups(boolean start) {
     if (start) {
       m_currentGroups = new XmlGroups();
@@ -714,9 +794,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
-   * NOTE: I only invoke xml*methods (e.g. xmlSuite()) if I am acting on both the start and the end
-   * of the tag. This way I can keep the treatment of this tag in one place. If I am only doing
-   * something when the tag opens, the code is inlined below in the startElement() method.
+   * Handles a start tag. Most tags go to an {@code xml*} method, such as {@code xmlSuite()}, that
+   * handles both the start and the end tag. This method handles {@code <class>}, {@code <package>}
+   * and {@code <parameter>} itself. On the first element, it also advises declaring a grammar when
+   * the file has none.
    */
   @Override
   public void startElement(String uri, String localName, String qName, Attributes attributes) {
@@ -751,9 +832,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     } else if ("listener".equals(qName)) {
       xmlListener(true, attributes);
     } else if ("class".equals(qName)) {
-      // If m_currentClasses is null, the XML is invalid and SAX
-      // will complain, but in the meantime, dodge the NPE so SAX
-      // can finish parsing the file.
+      // When m_currentClasses is null, the <class> tag is not inside <classes>. This code skips
+      // the start tag. The end tag then fails (GITHUB-3879).
       if (null != m_currentClasses) {
         XmlClass xmlClass = new XmlClass(name, m_currentClassIndex++, m_loadClasses);
         m_currentClass = xmlClass;
@@ -784,7 +864,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       xmlExclude(true, attributes);
     } else if ("parameter".equals(qName)) {
       if (isSuiteFileTag) {
-        // do-not process a <parameter> tag when it is specified inside <suite-files>
+        // A <parameter> tag inside a <suite-file> tag is ignored.
         Logger.getLogger(getClass())
             .warn(
                 "Ignoring the <parameter> tag because it is specified inside a <suite-file> tag.");
@@ -944,31 +1024,33 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
-   * Told by {@code XMLParser} whether it attached the bundled schema, which is the only thing that
-   * gives a doctype-less suite a grammar to be judged against.
+   * Tells the handler whether {@code XMLParser} gave the parser the bundled schema. A suite without
+   * a doctype has a grammar only when this is true.
    */
   void setSchemaValidated(boolean schemaValidated) {
     m_schemaValidated = schemaValidated;
   }
 
   /**
-   * Records the doctype {@code XMLParser} saw in the prologue, before the parse began.
+   * Records the doctype that {@code XMLParser} found in the prologue, before the parse began.
    *
-   * <p>A second, independent source for what {@link #startDTD} reports. The lexical handler is
-   * optional in SAX, and on a parser that refuses it a doctype with only an internal subset is
-   * reported by nothing -- {@link #resolveEntity} fires solely for an external subset. Such a suite
-   * was then advised to declare the grammar it had just declared, and had its violations discarded
-   * even under strict. The prologue is read whatever the parser supports, so it closes that gap.
+   * <p>This is a second source for what {@link #startDTD} reports. SAX does not require the lexical
+   * handler. On a parser that refuses it, startDTD does not report a doctype with only an internal
+   * subset. {@link #resolveEntity} reports it only for an external entity. Without this call, such
+   * a suite can get the advice to declare a grammar, and its validity errors can be dropped. {@code
+   * XMLParser} reads the prologue with a reader of its own, whatever the SAX parser supports. It
+   * does so only for a suite read with validation on.
    */
   void doctypeDeclared() {
     m_doctypeDeclared = true;
   }
 
   /**
-   * Advises declaring a grammar when the document has none, once, on the root element.
+   * Logs a warning that advises declaring a grammar, when the document has none. It runs once, on
+   * the root element.
    *
-   * <p>The schema comes first: it is what TestNG writes and what it recommends. The doctype is
-   * still offered, because it is what every existing suite file carries and it stays supported.
+   * <p>The warning names the schema first, because TestNG recommends it. It also names the doctype,
+   * which most existing suite files use and which TestNG still supports.
    */
   private void warnIfNoGrammarIsDeclared(Attributes attributes) {
     if (m_doctypeDeclared || declaresASchema(attributes)) {
@@ -985,9 +1067,11 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
-   * Whether the element declares a schema, in either spelling and whether or not the parser was
-   * namespace aware -- the DTD path leaves namespace awareness off, so the attribute arrives only
-   * under its qualified name there.
+   * Tells whether the element declares a schema, with {@code noNamespaceSchemaLocation} or {@code
+   * schemaLocation}. It checks the attribute by namespace, and by the names {@code
+   * xsi:noNamespaceSchemaLocation} and {@code xsi:schemaLocation}. Namespace awareness is on only
+   * when the parser uses the bundled schema. Otherwise only the {@code xsi} prefix is found
+   * (GITHUB-3882).
    */
   private static boolean declaresASchema(Attributes attributes) {
     return attributes.getValue(
@@ -1002,8 +1086,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   @Override
   public void error(SAXParseException e) throws SAXException {
     if (!m_doctypeDeclared && !m_schemaValidated) {
-      // With no grammar a validating parser only ever complains that none was found, which would
-      // turn the "declare a schema" hint into a hard failure.
+      // With no grammar, a validating parser only reports that it found no grammar. That would
+      // turn the advice to declare a schema into a failure.
       return;
     }
     switch (m_validationMode) {
@@ -1045,6 +1129,11 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
   }
 
+  /**
+   * Returns the suite that the parse built.
+   *
+   * @return the suite, or {@code null} when the document has no {@code <suite>} element
+   */
   public @Nullable XmlSuite getSuite() {
     return m_currentSuite;
   }
@@ -1089,7 +1178,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
         "Ability to run JUnit tests via TestNG was deprecated in v7.7.0 and is NOW being removed permanently."
             + " If you would like to run a mixture of TestNG and JUnit tests then please take a look at "
             + " https://github.com/junit-team/testng-engine which is now maintained by the JUnit team";
-    // Intentionally logging this to the error console so that it's visible to the user.
+    // This message goes to the error console on purpose, so that the user sees it.
     System.err.println(msg);
   }
 }

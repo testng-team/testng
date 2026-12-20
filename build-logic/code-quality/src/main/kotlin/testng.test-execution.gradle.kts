@@ -1,8 +1,18 @@
+import buildlogic.FORK_RECORDS_FORMAT
+import buildlogic.ForkRecorder
 import buildlogic.VerifyTestExecution
 import buildlogic.testTaskExcluded
 
 plugins {
     `java-library`
+}
+
+// A VerifyTestExecution compares the forks of its test task, and the result files do not tell which
+// fork ran a test. So each test task writes a fork record for each fork. See ForkRecorder.
+tasks.withType<Test>().configureEach {
+    val resultFiles = reports.junitXml.outputLocation
+    addTestListener(ForkRecorder { resultFiles.get().asFile })
+    inputs.property("forkRecordsFormat", FORK_RECORDS_FORMAT)
 }
 
 // Wired into check, so `./gradlew build` -- what CI runs -- proves the suite executed what it says

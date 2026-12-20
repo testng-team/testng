@@ -127,12 +127,20 @@ public interface IConfiguration {
    */
   void setOverrideIncludedMethods(boolean overrideIncludedMethods);
 
-  /** Returns whether script-based method selection is enabled. */
+  /**
+   * Tells whether TestNG runs {@code <script>} method selectors. This default reads the {@code
+   * testng.script.selection.enabled} system property.
+   */
   default boolean isScriptSelectionEnabled() {
     return RuntimeBehavior.isScriptSelectionEnabled();
   }
 
-  /** Sets whether script-based method selection is enabled. */
+  /**
+   * Sets whether TestNG runs {@code <script>} method selectors.
+   *
+   * @param enabled true to run script selectors
+   * @throws UnsupportedOperationException always, in this default
+   */
   default void setScriptSelectionEnabled(boolean enabled) {
     throw new UnsupportedOperationException();
   }

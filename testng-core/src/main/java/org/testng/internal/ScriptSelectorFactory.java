@@ -27,19 +27,30 @@ public final class ScriptSelectorFactory {
    *
    * @param script the {@code <script>} tag.
    * @return the selector.
-   * @throws IllegalArgumentException when {@code script} or its language is {@code null}.
-   * @throws TestNGException when no script engine is found for the language.
+   * @throws IllegalArgumentException when {@link RuntimeBehavior#isScriptSelectionEnabled()}
+   *     returns true and {@code script} or its language is {@code null}.
+   * @throws TestNGException when {@link RuntimeBehavior#isScriptSelectionEnabled()} returns false,
+   *     or when no script engine is found for the language.
+   * @throws NullPointerException when {@link RuntimeBehavior#isScriptSelectionEnabled()} returns
+   *     true, an engine is found for the language, and the script has no expression.
    */
   public static ScriptMethodSelector getScriptSelector(XmlScript script) {
     return getScriptSelector(script, RuntimeBehavior.isScriptSelectionEnabled());
   }
 
   /**
-   * Returns a selector after checking the runner's script selection setting.
+   * Same as {@link #getScriptSelector(XmlScript)}, but the caller gives the script selection
+   * setting. The system property does not count.
    *
-   * @param script the script to run.
-   * @param enabled whether the runner enabled script selection.
-   * @return the selector.
+   * @param script the {@code <script>} tag
+   * @param enabled whether script selection is on
+   * @return the selector
+   * @throws IllegalArgumentException when {@code enabled} is true and {@code script} or its
+   *     language is {@code null}
+   * @throws TestNGException when {@code enabled} is false, or when no script engine is found for
+   *     the language
+   * @throws NullPointerException when {@code enabled} is true, an engine is found for the language,
+   *     and the script has no expression
    */
   public static ScriptMethodSelector getScriptSelector(XmlScript script, boolean enabled) {
     checkEnabled(enabled);
@@ -72,7 +83,12 @@ public final class ScriptSelectorFactory {
         Objects.requireNonNull(script.getExpression(), "the <script> tag carries no expression"));
   }
 
-  /** Checks whether the runner enabled script-based method selection. */
+  /**
+   * Throws when script selection is off. The message tells how to turn it on.
+   *
+   * @param enabled whether script selection is on
+   * @throws TestNGException when {@code enabled} is false
+   */
   public static void checkEnabled(boolean enabled) {
     if (!enabled) {
       throw new TestNGException(

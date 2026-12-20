@@ -6,22 +6,17 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.log4testng.Logger;
 
 /**
- * How strictly a suite file is checked against the TestNG DTD, selected with the {@code
- * testng.xml.validation} system property.
+ * How strictly TestNG checks a suite file against its grammar: the DTD that its doctype names, or
+ * the TestNG schema. The {@code testng.xml.validation} system property selects the mode.
  *
- * <p>Validation used to be silently disabled: {@code XMLParser} probed the SAX validation feature
- * under an {@code https} identifier, which no parser recognizes, so {@code setValidating(true)} was
- * never reached and DTD violations went unreported. Turning it back on means suite files that have
- * been accepted for years can suddenly be rejected -- the DTD constrains the order of the children
- * of {@code <suite>}, for instance -- so {@link #WARN} is the default for now and reports
- * violations without failing the run.
+ * <p>{@link #WARN} is the default. It reports violations and does not fail the run. Strict
+ * validation can reject suite files that TestNG otherwise runs. For example, the DTD requires
+ * {@code <groups>} to come first among the children of {@code <suite>}.
  *
- * <p>The property is read once per parse, never in the middle of one. {@code XMLParser} rebuilds
- * its shared parser when the mode has changed since the last parse, which decides <em>whether</em>
- * violations are raised at all, and {@code TestNGContentHandler} captures the mode when it is
- * constructed, which decides <em>how</em> they are reported. Changing the property therefore takes
- * effect from the next parse onwards, including when moving away from {@link #OFF}; changing it
- * while a parse is in flight has no effect on that parse.
+ * <p>TestNG reads the property before each parse, not during one. {@code XMLParser} reads it to
+ * decide <em>whether</em> the parser validates. {@code TestNGContentHandler} reads it when it is
+ * created, to decide <em>how</em> it reports violations. So a change to the property takes effect
+ * from the next parse. It has no effect on a parse that has already started.
  */
 public enum XmlValidationMode {
 
@@ -36,13 +31,21 @@ public enum XmlValidationMode {
 
   private static final XmlValidationMode DEFAULT = WARN;
 
+  /**
+   * Tells whether this mode validates.
+   *
+   * @return false for {@link #OFF}, true otherwise
+   */
   public boolean isValidating() {
     return this != OFF;
   }
 
   /**
-   * The mode requested by the {@code testng.xml.validation} system property, falling back to {@link
-   * #WARN} when the property is absent or holds an unknown value.
+   * Returns the mode that the {@code testng.xml.validation} system property names. The name can be
+   * in any case, and spaces around it are ignored.
+   *
+   * @return the named mode, or {@link #WARN} when the property is not set or is blank. For an
+   *     unknown name, it also returns {@link #WARN}, and logs a warning.
    */
   public static XmlValidationMode current() {
     String requested = RuntimeBehavior.getXmlValidationMode();
