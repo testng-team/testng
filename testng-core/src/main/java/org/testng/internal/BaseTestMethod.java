@@ -284,6 +284,7 @@ public abstract class BaseTestMethod
    * @return {@code false} when this method has a lazy {@code @Factory} instance that does not exist
    *     yet, otherwise {@code true}.
    */
+  @Override
   public boolean isInstanceInstantiated() {
     IParameterInfo info = getFactoryParameterInfo();
     return info == null || info.isInstanceInstantiated();

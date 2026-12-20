@@ -94,6 +94,11 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
   }
 
   @Override
+  public boolean isInstanceInstantiated() {
+    return testNGMethod.isInstanceInstantiated();
+  }
+
+  @Override
   public Optional<IFactoryInstance> getFactoryInstance() {
     return testNGMethod.getFactoryInstance();
   }
