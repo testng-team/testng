@@ -9,6 +9,8 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.Test;
+import org.testng.listeners.issue1195lazy.samples.LazyDormantOuterSample;
+import org.testng.listeners.issue1195lazy.samples.LazyInfoOuterSample;
 import org.testng.listeners.samples.issue1195.factory.MixedListenerFactory;
 import org.testng.listeners.samples.issue1195.inherited.InheritedFactoryChild;
 import org.testng.listeners.samples.issue1195.nested.NestedFactoryHolderSample;
@@ -211,7 +213,11 @@ public class IssueTest extends SimpleBaseTest {
       expectedExceptions = TestNGException.class,
       expectedExceptionsMessageRegExp =
           "\\nFound a default constructor and also a Factory method when working with "
-              + ".*DirectMiddleSample.*")
+              + "org\\.testng\\.listeners\\.samples\\.issue1195\\.transitive\\."
+              + "DirectMiddleSample\\. Root cause: Mismatch between instance/method classes:"
+              + "\\[org\\.testng\\.internal\\.ParameterInfo\\] "
+              + "\\[org\\.testng\\.listeners\\.samples\\.issue1195\\.transitive\\."
+              + "DirectMiddleSample\\]")
   public void aFactoryChainThroughADirectResultRunsIntoTheRecordedMismatch() {
     XmlSuite suite = createXmlSuite("GITHUB-1195-direct-transitive-factory");
     XmlTest test = createXmlTest(suite, "Factory");
@@ -225,6 +231,50 @@ public class IssueTest extends SimpleBaseTest {
     // the IInstanceInfo return form carries is covered above; a chain that the direct return
     // form carries reaches the listener selection only when that recorded check moves, which
     // is a decision about GITHUB-553 and not about the provenance.
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void listenersOfAClassThatALazyTransitiveIInstanceInfoFactoryKeepsInTheRunAreAdded() {
+    CountingInterceptor.reset();
+    MixedListenerFactory.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-lazy-transitive-instance-info");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(LazyInfoOuterSample.class)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // The factory of the class returned its product in the IInstanceInfo form, and the lazy
+    // constructor factory of that product created the instances whose test ran, although they
+    // did not exist at discovery. The provenance of the class reaches the lazy factory of its
+    // product as well, so the listener of the class is registered once, and the listener
+    // factory that its annotation declares stays the factory of the run.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isEqualTo(1);
+    assertThat(CountingInterceptor.invocations(MixedListenerFactory.class)).isEqualTo(1);
+    assertThat(MixedListenerFactory.createdListeners()).isEqualTo(2);
+    assertThat(testng.getStatus()).isZero();
+  }
+
+  @Test(description = "GITHUB-1195")
+  public void aLazyTransitiveFactoryThatContributesNoTestRegistersNoListener() {
+    CountingInterceptor.reset();
+    XmlSuite suite = createXmlSuite("GITHUB-1195-lazy-dormant-transitive-factory");
+    XmlTest test = createXmlTest(suite, "Factory");
+    test.setXmlClasses(Collections.singletonList(new XmlClass(LazyDormantOuterSample.class)));
+    test.addIncludedGroup("issue1195-a");
+    TestNG testng = create(suite);
+    TestListenerAdapter adapter = new TestListenerAdapter();
+    testng.addListener(adapter);
+    testng.run();
+
+    // No test of the whole chain is in the run: the test of the class and the test that the
+    // lazy factory of its product creates sit in the group that the run leaves out. The
+    // dormant transitive factory registers no listener, so the interceptor of the class is
+    // never called.
+    assertThat(CountingInterceptor.invocations(InterceptorOfMixedClass.class)).isZero();
+    assertThat(passedMethods(adapter)).isEmpty();
   }
 
   /**
