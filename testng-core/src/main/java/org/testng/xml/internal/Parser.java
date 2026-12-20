@@ -145,6 +145,7 @@ public class Parser {
       for (String currentFile : toBeParsed) {
         File parentFile = null;
         InputStream inputStream = null;
+        boolean ownsStream = false;
         XmlSuite currentXmlSuite;
         try {
           if (hasFileScheme(currentFile)) {
@@ -152,10 +153,9 @@ public class Parser {
             parentFile = currFile.getParentFile();
             // The caller-supplied stream holds only the root suite. Child suites
             // referenced by <suite-files> are opened from their own path.
-            inputStream =
-                processedSuites.isEmpty() && m_inputStream != null
-                    ? m_inputStream
-                    : new FileInputStream(currFile);
+            boolean useRootStream = processedSuites.isEmpty() && m_inputStream != null;
+            inputStream = useRootStream ? m_inputStream : new FileInputStream(currFile);
+            ownsStream = !useRootStream;
           }
 
           IFileParser<XmlSuite> fileParser = getParser(currentFile);
@@ -163,6 +163,10 @@ public class Parser {
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
+        } finally {
+          if (ownsStream) {
+            inputStream.close();
+          }
         }
         currentXmlSuite.setParsed(true);
         processedSuites.add(currentFile);
