@@ -204,7 +204,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory(false, "first");
     testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
-    testng.addListener(new ThrowingListener(call));
+    ThrowingListener throwing = new ThrowingListener(call);
+    testng.addListener(throwing);
     testng.addListener(listener);
 
     testng.run();
@@ -214,6 +215,9 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     assertThat(listener.getFailedTests()).isEmpty();
     assertThat(names(listener.getSkippedTests()))
         .containsExactlyInAnyOrder("first", "second", "dependent");
+    assertThat(throwing.skipped())
+        .as("each method of the rejected worker reaches onTestSkipped")
+        .contains("first", "second");
     assertThat(find(listener.getSkippedTests(), "second").getThrowable())
         .isInstanceOf(RejectedExecutionException.class);
     assertThat(find(listener.getSkippedTests(), "dependent").getThrowable())
