@@ -171,7 +171,6 @@ public class VerboseReporterTest extends SimpleBaseTest {
           public void onTestFailure(ITestResult result) {
             failures.add(result.getName());
           }
-
         });
 
     String output = report(testng);
