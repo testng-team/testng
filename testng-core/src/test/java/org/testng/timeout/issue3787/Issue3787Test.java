@@ -2,6 +2,8 @@ package org.testng.timeout.issue3787;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import org.testng.ITestNGListener;
 import org.testng.ITestResult;
@@ -13,6 +15,7 @@ import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.thread.ThreadTimeoutException;
+import org.testng.reporters.FailedReporter;
 import org.testng.timeout.samples.issue3787.CommonPoolFactory;
 import org.testng.timeout.samples.issue3787.HeldBeforeMethodSample;
 import org.testng.timeout.samples.issue3787.HeldGroupSetUpSample;
@@ -369,10 +372,13 @@ public class Issue3787Test extends SimpleBaseTest {
    * instances do not wait for it, and do not create the instances that did not start.
    */
   @Test(description = "GITHUB-3787")
-  public void aHeldLazyFactoryConstructorDoesNotHoldTheRun() {
+  public void aHeldLazyFactoryConstructorDoesNotHoldTheRun() throws IOException {
     HeldSample.arm();
     TestListenerAdapter tla = new TestListenerAdapter();
     TestNG testng = create(suite(XmlSuite.ParallelMode.INSTANCES, 1, HeldLazyFactorySample.class));
+    testng.setOutputDirectory(Files.createTempDirectory("issue3787").toString());
+    // The report of the failed tests reads the class of each skipped method.
+    testng.addListener((ITestNGListener) new FailedReporter());
     testng.addListener((ITestNGListener) tla);
 
     long start = System.nanoTime();
