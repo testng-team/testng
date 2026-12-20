@@ -27,9 +27,10 @@ import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.util.Strings;
 
 /**
- * Utility writing an ISuiteResult to an XMLStringBuffer. Depending on the settings in the <code>
- * config</code> property it might generate an additional XML file with the actual content and only
- * reference the file with an <code>url</code> attribute in the passed XMLStringBuffer.
+ * Writes the result of one {@code <test>} to an XML buffer, as a {@code <test>} element. At the
+ * file fragmentation level {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, it writes the element
+ * to a file of its own instead. Then the buffer gets only a {@code <test>} element whose {@code
+ * url} attribute names that file.
  *
  * @author Cosmin Marginean, Mar 16, 2007
  */
@@ -38,19 +39,25 @@ public class XMLSuiteResultWriter {
   private final XMLReporterConfig config;
   private final ICustomizeXmlReport customizer;
 
+  /**
+   * Creates a writer.
+   *
+   * @param config the settings of the report.
+   * @param customizer adds custom tags to each {@code <test-method>} element.
+   */
   public XMLSuiteResultWriter(XMLReporterConfig config, ICustomizeXmlReport customizer) {
     this.config = config;
     this.customizer = customizer;
   }
 
   /**
-   * Writes the specified ISuiteResult in the given XMLStringBuffer. Please consider that depending
-   * on the settings in the <code>config</code> property it might generate an additional XML file
-   * with the actual content and only reference the file with an <code>url</code> attribute in the
-   * passed XMLStringBuffer.
+   * Writes the result of one {@code <test>} to {@code xmlBuffer}. At the file fragmentation level
+   * {@link XMLReporterConfig#FF_LEVEL_SUITE_RESULT}, it writes the result to a file named after the
+   * test, in a directory named after the suite, in the output directory. Then {@code xmlBuffer}
+   * gets only the name of that file, in a {@code url} attribute.
    *
-   * @param xmlBuffer The XML buffer where to write or reference the suite result
-   * @param suiteResult The <code>ISuiteResult</code> to serialize
+   * @param xmlBuffer the buffer to write the result to, or the name of the file.
+   * @param suiteResult the result to write.
    */
   public void writeSuiteResult(XMLStringBuffer xmlBuffer, ISuiteResult suiteResult) {
     if (XMLReporterConfig.FF_LEVEL_SUITE_RESULT != config.getFileFragmentationLevel()) {
@@ -85,7 +92,7 @@ public class XMLSuiteResultWriter {
 
   private void addAllTestResults(Set<ITestResult> testResults, IResultMap resultMap) {
     if (resultMap != null) {
-      // Sort the results chronologically before adding them
+      // Add the results in the order that they started.
       testResults.addAll(
           resultMap.getAllResults().stream()
               .sorted((o1, o2) -> (int) (o1.getStartMillis() - o2.getStartMillis()))
@@ -108,8 +115,8 @@ public class XMLSuiteResultWriter {
     ITestContext tc = suiteResult.getTestContext();
     String testName = tc.getName();
     if (testName != null) {
-      // Properties rejects a null value, and a <test> tag is only unnamed when it was built
-      // through the no-argument XmlTest constructor, which is what the YAML parser uses.
+      // Properties rejects a null value. A test context that TestNG builds always has a name.
+      // XmlTest gives a default name to a <test> that has none, also in a YAML suite.
       attributes.setProperty(XMLReporterConfig.ATTR_NAME, testName);
     }
     XMLReporter.setDurationAttributes(
@@ -258,10 +265,15 @@ public class XMLSuiteResultWriter {
   }
 
   /**
-   * Writes the values the invocation ran with, as they were when it started rather than as the
-   * objects stand now. A data provider that hands the same mutable row to every invocation, or a
-   * test that changes what it was given, used to leave every {@code <test-method>} of the method
-   * reporting that value's final state -- the report is written once every invocation is over.
+   * Writes a {@code <params>} element with the values that the invocation ran with, when there are
+   * any. When TestNG holds a snapshot of the invocation, it writes the values as they were when the
+   * invocation started. TestNG writes the report after all invocations end. By then, a test can
+   * have changed its values. A data provider can also give the same mutable row to each invocation.
+   * See {@link ParameterSnapshots#reportedParametersOf(ParameterSnapshots, ITestResult)} for a
+   * result without a snapshot.
+   *
+   * @param xmlBuffer the buffer to write to.
+   * @param testResult the result of the invocation.
    */
   public void addTestMethodParams(XMLStringBuffer xmlBuffer, ITestResult testResult) {
     ParameterSnapshot snapshot = ParameterSnapshots.reportedParametersOf(testResult);
@@ -269,9 +281,8 @@ public class XMLSuiteResultWriter {
       return;
     }
     List<ParameterValue> values = snapshot.values();
-    // Empty for an invocation a data provider supplied the wrong number of values to. Nothing was
-    // rendered for it, because the values never reached the invocation either: the matcher throws
-    // while conforming them, so the result carries none and this wrote no <params> before.
+    // Empty when the number of values differs from the number of parameters of the method. See
+    // ParameterSnapshot#hasCountMismatch(). Then this method writes no <params> element.
     if (values.isEmpty()) {
       return;
     }
@@ -322,7 +333,7 @@ public class XMLSuiteResultWriter {
           xmlBuffer.pop();
           break;
         default:
-          // everything else is ignored for now.
+          // NONE and BOTH write no stack trace.
       }
 
       xmlBuffer.pop();

@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -174,6 +175,10 @@ public class TestRunner
   private final IdentityHashMap<ITestNGMethod, Integer> inFlightInvocations =
       new IdentityHashMap<>();
   private final Set<ITestResult> admittedResults =
+      Collections.newSetFromMap(new IdentityHashMap<>());
+  // The results of the configuration methods that were running when the results froze. Each one
+  // got a result of its own, so the runner drops the result it reports later.
+  private final Set<ITestResult> replacedConfigurationResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   private volatile boolean resultsFrozen;
   private volatile boolean hasInterceptedMethods;
@@ -1363,28 +1368,75 @@ public class TestRunner
   }
 
   /**
-   * Adds a time-out failure for each test invocation that has no result yet, and freezes the
-   * results.
-   *
-   * <p>{@link SuiteRunner} calls this method when the time-out of the suite stops a {@code <test>}.
-   * After this call, the runner ignores new results, for example from a worker that the time-out
-   * cancelled. A result whose listeners still run goes into the map of its status now, so that the
-   * reports can see it.
-   *
-   * @param timeOut the time-out of the suite, in milliseconds.
-   * @return the time-out failures that this method added.
+   * Gives a result to each invocation with no result, when the suite time-out stops this {@code
+   * <test>}: a failure with a {@link ThreadTimeoutException} if it was running, else a skip. A
+   * configuration method that was running fails the same way, so its tests are reported as when a
+   * configuration method throws.
    */
-  List<ITestResult> addTimeoutFailuresForUnfinishedInvocations(long timeOut) {
+  void addTimeoutResultsForUnfinishedInvocations(long timeOut) {
+    finalizeUnfinishedInvocations(
+        (method, running) ->
+            running
+                ? newUnfinishedResult(
+                    method, ITestResult.FAILURE, new ThreadTimeoutException(method, timeOut))
+                : newUnfinishedResult(
+                    method,
+                    ITestResult.SKIP,
+                    new ThreadTimeoutException(
+                        "Method "
+                            + method.getQualifiedName()
+                            + "() did not start before the time-out "
+                            + timeOut
+                            + " of the suite ran out")));
+  }
+
+  /**
+   * Gives a skip, with {@code cause}, to each invocation with no result and to each running
+   * configuration method.
+   */
+  void addSkipsForUnfinishedInvocations(Throwable cause) {
+    finalizeUnfinishedInvocations(
+        (method, running) -> newUnfinishedResult(method, ITestResult.SKIP, cause));
+  }
+
+  /**
+   * Gives a result to each invocation with no result, freezes the results, then runs the test
+   * listeners for the new results. A second call adds nothing.
+   *
+   * <p>A listener that throws does not stop the other results. This method throws the first
+   * exception after the last result.
+   */
+  // A configuration result is removed by identity: two results of one method can be equal.
+  @SuppressWarnings("ReferenceEquality")
+  private void finalizeUnfinishedInvocations(
+      BiFunction<ITestNGMethod, Boolean, ITestResult> factory) {
     List<ITestResult> created = new ArrayList<>();
+    List<ITestResult> createdConfigurations = new ArrayList<>();
     synchronized (resultLock) {
-      ITestNGMethod[] methods = methodsEligibleForTimeoutReporting();
-      for (ITestNGMethod method : methods) {
+      if (resultsFrozen) {
+        return;
+      }
+      for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
+        int running = Math.min(missing, runningInvocationCount(method));
         for (int i = 0; i < missing; i++) {
-          ITestResult failure = createTimeoutFailure(method, timeOut);
-          m_failedTests.addResult(failure);
-          created.add(failure);
+          ITestResult result = factory.apply(method, i < running);
+          placeClassifiedResult(result);
+          // Admitted, so that classifyAdmittedResult moves it if a listener changes its status.
+          admittedResults.add(result);
+          created.add(result);
         }
+      }
+      for (ITestResult running : runningConfigurationResults()) {
+        m_configsToBeInvoked.getAllResults().removeIf(each -> each == running);
+        replacedConfigurationResults.add(running);
+        ITestResult template = factory.apply(running.getMethod(), true);
+        TestResult result =
+            TestResult.newEndTimeAwareTestResult(
+                running.getMethod(), this, template.getThrowable(), running.getStartMillis());
+        result.setStatus(template.getStatus());
+        result.setParameters(running.getParameters());
+        createdConfigurations.add(result);
       }
       if (m_endInstant == null) {
         m_endInstant = Instant.now();
@@ -1392,12 +1444,83 @@ public class TestRunner
       resultsFrozen = true;
       publishAdmittedResults();
     }
-    return created;
+    List<ITestListener> listeners =
+        ListenerOrderDeterminer.reversedOrder(
+            getTestListeners(), m_configuration.getListenerComparator());
+    RuntimeException listenerFailure = null;
+    for (ITestResult result : createdConfigurations) {
+      try {
+        TestListenerHelper.runPostConfigurationListeners(
+            result,
+            null,
+            getConfigurationListeners(),
+            m_confListener,
+            m_configuration.getListenerComparator());
+      } catch (RuntimeException e) {
+        listenerFailure = withSuppressed(listenerFailure, e);
+      }
+    }
+    for (ITestResult result : created) {
+      try {
+        TestListenerHelper.runTestListeners(result, listeners);
+      } catch (RuntimeException e) {
+        listenerFailure = withSuppressed(listenerFailure, e);
+      }
+      TestListenerHelper.runTestListeners(result, Collections.singletonList(getExitCodeListener()));
+      classifyAdmittedResult(result);
+    }
+    if (listenerFailure != null) {
+      throw listenerFailure;
+    }
+  }
+
+  /** Returns {@code first}, with {@code next} as a suppressed exception, or {@code next}. */
+  // A listener can throw the same exception object twice, and a Throwable cannot suppress itself.
+  @SuppressWarnings("ReferenceEquality")
+  static RuntimeException withSuppressed(@Nullable RuntimeException first, RuntimeException next) {
+    if (first == null) {
+      return next;
+    }
+    if (first != next) {
+      first.addSuppressed(next);
+    }
+    return first;
+  }
+
+  /** Returns the results of the configuration methods that started and have not ended yet. */
+  private List<ITestResult> runningConfigurationResults() {
+    List<ITestResult> running = new ArrayList<>();
+    for (ITestResult each : m_configsToBeInvoked.getAllResults()) {
+      if (each.getStatus() == ITestResult.STARTED) {
+        running.add(each);
+      }
+    }
+    return running;
+  }
+
+  /**
+   * Tells if the result of a configuration method can be reported. It cannot when the method was
+   * still running when the results froze, because it then got a time-out result or a skip.
+   *
+   * @param tr the result of the configuration method, before the listeners hear that it ended.
+   * @return {@code false} when the listeners must not hear of {@code tr}.
+   */
+  // Removed by identity, as in finalizeUnfinishedInvocations.
+  @SuppressWarnings("ReferenceEquality")
+  public boolean admitConfigurationResult(ITestResult tr) {
+    synchronized (resultLock) {
+      if (replacedConfigurationResults.contains(tr)) {
+        return false;
+      }
+      m_configsToBeInvoked.getAllResults().removeIf(each -> each == tr);
+      return true;
+    }
   }
 
   /**
    * Tells if the results are frozen. The runner ignores new results after {@link
-   * #addTimeoutFailuresForUnfinishedInvocations} freezes them.
+   * #addTimeoutResultsForUnfinishedInvocations} or {@link #addSkipsForUnfinishedInvocations}
+   * freezes them.
    *
    * @return {@code true} when the results are frozen.
    */
@@ -1407,8 +1530,8 @@ public class TestRunner
 
   /**
    * Records that a test invocation has started and has no result yet. {@link
-   * #addTimeoutFailuresForUnfinishedInvocations} reads this count. After the results freeze, this
-   * method does nothing.
+   * #addTimeoutResultsForUnfinishedInvocations} reads this count to tell a running invocation from
+   * one that did not start. After the results freeze, this method does nothing.
    *
    * @param method the test method of the invocation.
    */
@@ -1597,17 +1720,23 @@ public class TestRunner
       missing = 1;
     }
     missing = Math.max(0, missing);
-    Integer inFlight = inFlightInvocations.get(method);
-    int running = inFlight == null ? 0 : inFlight;
-    return Math.max(missing, running);
+    return Math.max(missing, runningInvocationCount(method));
   }
 
-  /** Creates a time-out failure for {@code method}. The caller adds it to {@code m_failedTests}. */
-  private ITestResult createTimeoutFailure(ITestNGMethod method, long timeOut) {
-    ThreadTimeoutException exception = new ThreadTimeoutException(method, timeOut);
-    TestResult result = TestResult.newTestResultWithCauseAs(method, this, exception);
-    result.setStatus(ITestResult.FAILURE);
-    // The failure stands for a call of the method, so it keeps the date of the last call of the
+  /** Returns the number of invocations of {@code method} that started and have no result yet. */
+  private int runningInvocationCount(ITestNGMethod method) {
+    Integer inFlight = inFlightInvocations.get(method);
+    return inFlight == null ? 0 : inFlight;
+  }
+
+  /**
+   * Creates the result of an invocation of {@code method} that has no result of its own. The caller
+   * puts it into the map of its status.
+   */
+  private ITestResult newUnfinishedResult(ITestNGMethod method, int status, Throwable cause) {
+    TestResult result = TestResult.newTestResultWithCauseAs(method, this, cause);
+    result.setStatus(status);
+    // The result stands for a call of the method, so it keeps the date of the last call of the
     // method. ISuite.getAllInvokedMethods gave it that date before GITHUB-3785.
     if (method instanceof IInvocationStatus) {
       result.setInvokedAt(((IInvocationStatus) method).getInvocationTime());

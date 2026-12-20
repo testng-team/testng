@@ -2,12 +2,16 @@ package org.testng.internal.thread;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.Utils;
 import org.testng.log4testng.Logger;
@@ -77,7 +81,132 @@ public class ThreadUtil {
       List<? extends Runnable> tasks,
       int threadPoolSize,
       long timeout) {
+    List<Callable<Object>> callables = new ArrayList<>(tasks.size());
+    for (final Runnable task : tasks) {
+      callables.add(
+          () -> {
+            task.run();
+            return null;
+          });
+    }
+    try {
+      invokeAll(configuration, name, callables, threadPoolSize, timeout, 0);
+      return true;
+    } catch (InterruptedException handled) {
+      Logger.getLogger(ThreadUtil.class).error(handled.getMessage(), handled);
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
 
+  /**
+   * Runs the tasks in parallel, as {@link #executeAndWait} does, and tells how each one ended.
+   * After a cancellation, it gives the cancelled tasks up to 250 ms to end.
+   *
+   * @param timeout the time to wait for the tasks, in milliseconds. 0 means no limit.
+   * @return how each task ended, and the interruption of the wait, if any. After an interruption,
+   *     the state of each task is the one seen when this method reads it, not at the cancellation:
+   *     a cancelled task can still end normally in between. The caller must treat the interruption
+   *     itself as a failure.
+   */
+  public static ExecutionOutcome executeAndWaitForOutcome(
+      IConfiguration configuration,
+      String name,
+      List<? extends Runnable> tasks,
+      int threadPoolSize,
+      long timeout) {
+    // invokeAll returns no future when the wait is interrupted. Each task then keeps its own
+    // outcome, and the tasks that did not end before the wait are cancelled.
+    AtomicReferenceArray<ExecutionOutcome.Task> ended = new AtomicReferenceArray<>(tasks.size());
+    List<Callable<Object>> callables = new ArrayList<>(tasks.size());
+    for (int i = 0; i < tasks.size(); i++) {
+      int index = i;
+      Runnable task = tasks.get(i);
+      callables.add(
+          () -> {
+            try {
+              task.run();
+            } catch (RuntimeException | Error e) {
+              ended.compareAndSet(index, null, failed(e));
+              throw e;
+            }
+            ended.compareAndSet(index, null, COMPLETED);
+            return null;
+          });
+    }
+    List<ExecutionOutcome.Task> outcomes = new ArrayList<>(tasks.size());
+    try {
+      // The futures tell what the JDK saw at the deadline. A task that ends late stays cancelled.
+      for (Future<Object> future :
+          invokeAll(
+              configuration,
+              name,
+              callables,
+              threadPoolSize,
+              timeout,
+              CANCELLED_TASK_GRACE_MILLIS)) {
+        outcomes.add(outcomeOf(future));
+      }
+      return new ExecutionOutcome(outcomes, null);
+    } catch (InterruptedException interruption) {
+      Logger.getLogger(ThreadUtil.class).error(interruption.getMessage(), interruption);
+      Thread.currentThread().interrupt();
+      for (int i = 0; i < tasks.size(); i++) {
+        ended.compareAndSet(i, null, CANCELLED);
+        outcomes.add(ended.get(i));
+      }
+      return new ExecutionOutcome(outcomes, interruption);
+    }
+  }
+
+  /**
+   * How long {@link #executeAndWaitForOutcome} waits for the cancelled tasks to end. A task that
+   * ends in time keeps its results, and its teardown runs before the caller reads them.
+   */
+  private static final long CANCELLED_TASK_GRACE_MILLIS = 250;
+
+  private static final ExecutionOutcome.Task COMPLETED =
+      new ExecutionOutcome.Task(ExecutionOutcome.State.COMPLETED, null);
+  private static final ExecutionOutcome.Task CANCELLED =
+      new ExecutionOutcome.Task(ExecutionOutcome.State.CANCELLED, null);
+
+  private static ExecutionOutcome.Task failed(Throwable cause) {
+    return new ExecutionOutcome.Task(ExecutionOutcome.State.FAILED, cause);
+  }
+
+  /** Reads a future that {@code invokeAll} returned. Each one is done. */
+  private static ExecutionOutcome.Task outcomeOf(Future<Object> future) {
+    if (future.isCancelled()) {
+      return CANCELLED;
+    }
+    try {
+      future.get();
+      return COMPLETED;
+    } catch (ExecutionException e) {
+      return failed(Objects.requireNonNull(e.getCause(), "a failed task has a cause"));
+    } catch (InterruptedException e) {
+      // A done future does not block. Keep the interrupt status anyway.
+      Thread.currentThread().interrupt();
+      return CANCELLED;
+    }
+  }
+
+  /**
+   * Runs the callables with {@link ExecutorService#invokeAll}, which cancels the tasks that did not
+   * end when the time-out runs out, when the wait is interrupted, or when a submission fails. After
+   * a cancellation, it waits at most {@code graceMillis} for the pool to end.
+   *
+   * @return the futures of {@code invokeAll}, each one done.
+   * @throws InterruptedException when the wait is interrupted.
+   */
+  private static List<Future<Object>> invokeAll(
+      IConfiguration configuration,
+      String name,
+      List<Callable<Object>> callables,
+      int threadPoolSize,
+      long timeout,
+      long graceMillis)
+      throws InterruptedException {
     Utils.log(
         "ThreadUtil",
         2,
@@ -85,7 +214,7 @@ public class ThreadUtil {
             + timeout
             + "ms"
             + " workers:"
-            + tasks.size()
+            + callables.size()
             + " threadPoolSize:"
             + threadPoolSize);
     ExecutorService pooledExecutor =
@@ -98,26 +227,17 @@ public class ThreadUtil {
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<>(),
                 new TestNGThreadFactory(name));
-
-    List<Callable<Object>> callables = new ArrayList<>();
-    for (final Runnable task : tasks) {
-      callables.add(
-          () -> {
-            task.run();
-            return null;
-          });
-    }
     try {
-      if (timeout != 0) {
-        pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS);
-      } else {
-        pooledExecutor.invokeAll(callables);
+      List<Future<Object>> futures =
+          timeout != 0
+              ? pooledExecutor.invokeAll(callables, timeout, TimeUnit.MILLISECONDS)
+              : pooledExecutor.invokeAll(callables);
+      if (graceMillis > 0 && futures.stream().anyMatch(Future::isCancelled)) {
+        // A cancelled task can still end on its own: its results and its teardown then count.
+        pooledExecutor.shutdown();
+        pooledExecutor.awaitTermination(graceMillis, TimeUnit.MILLISECONDS);
       }
-      return true;
-    } catch (InterruptedException handled) {
-      Logger.getLogger(ThreadUtil.class).error(handled.getMessage(), handled);
-      Thread.currentThread().interrupt();
-      return false;
+      return futures;
     } finally {
       pooledExecutor.shutdown();
     }

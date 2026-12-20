@@ -19,7 +19,9 @@ import org.testng.internal.objects.ObjectFactoryImpl;
 import org.testng.internal.reporters.ParameterSnapshotRecorder;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
+import org.testng.internal.thread.ExecutionOutcome;
 import org.testng.internal.thread.ThreadUtil;
+import org.testng.log4testng.Logger;
 import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
@@ -515,6 +517,8 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     }
   }
 
+  private static final Logger LOGGER = Logger.getLogger(SuiteRunner.class);
+
   private final AutoCloseableLock suiteResultsLock = new AutoCloseableLock();
 
   private void runTest(TestRunner tr) {
@@ -533,6 +537,9 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * <p>This mode works at the suite level, so it needs its own code. {@code
    * TestRunner#createWorkers} handles the other parallel modes. It cannot handle this one, because
    * it sees only one {@code <test>} tag.
+   *
+   * <p>After the wait, each {@code <test>} that has no result yet gets one, from how its worker
+   * ended. See {@link #recordUnfinishedParallelTest}.
    */
   private void runInParallelTestMode() {
     List<Runnable> tasks = new ArrayList<>(testRunners.size());
@@ -541,81 +548,67 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     }
 
     long timeOut = xmlSuite.getTimeOut(XmlTest.DEFAULT_TIMEOUT_MS);
-    boolean waitCompleted =
-        ThreadUtil.executeAndWait(
+    ExecutionOutcome outcome =
+        ThreadUtil.executeAndWaitForOutcome(
             configuration, "tests", tasks, xmlSuite.getThreadCount(), timeOut);
-    // An interrupted wait is not a suite time-out. Do not invent ThreadTimeoutException results.
-    if (waitCompleted) {
-      recordTimedOutParallelTests(timeOut);
+    // After an interruption, a cancelled worker can still end normally before its state is read.
+    // The interruption fails the run whatever the states say.
+    if (outcome.getInterruption() != null && exitCodeListener instanceof ExitCodeListener) {
+      ((ExitCodeListener) exitCodeListener).recordAbnormalStop();
+    }
+    // A listener that throws does not stop the other <test> tags from getting their results.
+    RuntimeException listenerFailure = null;
+    for (int i = 0; i < testRunners.size(); i++) {
+      try {
+        recordUnfinishedParallelTest(testRunners.get(i), outcome, outcome.getTask(i), timeOut);
+      } catch (RuntimeException e) {
+        listenerFailure = TestRunner.withSuppressed(listenerFailure, e);
+      }
+    }
+    if (outcome.getInterruption() != null) {
+      // A listener of the new skips can clear the interrupt status. The caller must still see it.
+      Thread.currentThread().interrupt();
+    }
+    if (listenerFailure != null) {
+      throw listenerFailure;
     }
   }
 
   /**
-   * Records a result for each {@code <test>} that the suite time-out stopped.
+   * Records a {@code <test>} whose worker did not end normally, and fails the run.
    *
-   * <p>{@code invokeAll} cancels a {@code <test>} worker when the suite time-out fires. A method
-   * that stops when interrupted still records its failure a moment later. A method that ignores
-   * interruption never returns, so {@link #runTest} never stores a result. The reports and the exit
-   * code then omit that {@code <test>}, and the run exits 0.
-   *
-   * <p>Wait briefly for workers that can still finish. Then fail every unfinished invocation. Then
-   * store the {@code <test>} so the reports and the exit code see it.
+   * <p>The invocations with no result get a skip with the exception of the worker or the
+   * interruption of the wait as the cause. When the time-out ran out, they get a time-out result.
+   * Each case is logged, because the run can fail with every method passed, for example when an
+   * {@code @AfterMethod} blocks.
    */
-  private void recordTimedOutParallelTests(long timeOut) {
-    if (timeOut == 0) {
+  private void recordUnfinishedParallelTest(
+      TestRunner tr, ExecutionOutcome outcome, ExecutionOutcome.Task task, long timeOut) {
+    if (task.getState() == ExecutionOutcome.State.COMPLETED) {
       return;
     }
-    waitForStragglingParallelTests();
-    for (TestRunner tr : testRunners) {
-      if (hasSuiteResult(tr)) {
-        continue;
-      }
-      failUnfinishedMethods(tr, timeOut);
-      ISuiteResult sr = new SuiteResult(xmlSuite, tr);
-      try (AutoCloseableLock ignore = suiteResultsLock.lock()) {
-        suiteResults.putIfAbsent(tr.getName(), sr);
-      }
+    if (exitCodeListener instanceof ExitCodeListener) {
+      ((ExitCodeListener) exitCodeListener).recordAbnormalStop();
     }
-  }
-
-  /**
-   * Waits up to 250 ms for the cancelled workers to record their results.
-   *
-   * <p>A cancelled worker that stops when interrupted, records its result shortly after {@code
-   * invokeAll} returns. 250 ms is long enough for that. It is also short enough that a worker that
-   * ignores the interrupt does not delay the suite for long.
-   */
-  private void waitForStragglingParallelTests() {
-    long deadline = System.currentTimeMillis() + 250;
-    while (recordedParallelTestCount() < testRunners.size()
-        && System.currentTimeMillis() < deadline) {
-      try {
-        Thread.sleep(10);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        return;
-      }
-    }
-  }
-
-  private int recordedParallelTestCount() {
+    ISuiteResult sr = new SuiteResult(xmlSuite, tr);
     try (AutoCloseableLock ignore = suiteResultsLock.lock()) {
-      return suiteResults.size();
+      suiteResults.putIfAbsent(tr.getName(), sr);
     }
-  }
-
-  private boolean hasSuiteResult(TestRunner tr) {
-    try (AutoCloseableLock ignore = suiteResultsLock.lock()) {
-      return suiteResults.containsKey(tr.getName());
-    }
-  }
-
-  private void failUnfinishedMethods(TestRunner tr, long timeOut) {
-    List<ITestResult> created = tr.addTimeoutFailuresForUnfinishedInvocations(timeOut);
-    for (ITestResult result : created) {
-      TestListenerHelper.runTestListeners(result, tr.getTestListeners());
-      TestListenerHelper.runTestListeners(
-          result, Collections.singletonList(tr.getExitCodeListener()));
+    Throwable cause = task.getCause();
+    if (cause != null) {
+      LOGGER.error("The <test> " + tr.getName() + " ended on an exception", cause);
+      tr.addSkipsForUnfinishedInvocations(cause);
+    } else if (outcome.getInterruption() != null) {
+      LOGGER.error("The wait for the <test> " + tr.getName() + " was interrupted. The run fails.");
+      tr.addSkipsForUnfinishedInvocations(outcome.getInterruption());
+    } else {
+      LOGGER.error(
+          "The <test> "
+              + tr.getName()
+              + " did not end within the suite time-out of "
+              + timeOut
+              + " ms. The run fails.");
+      tr.addTimeoutResultsForUnfinishedInvocations(timeOut);
     }
   }
 

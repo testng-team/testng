@@ -21,7 +21,15 @@ import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
 
-/** This class implements an HTML reporter for individual tests. */
+/**
+ * A listener that writes an HTML page for each {@code <test>}, when the test finishes. It writes
+ * the page to the directory that {@link ITestContext#getOutputDirectory()} returns. By default,
+ * that is the output directory of the suite. The file name is the name of the test, passed through
+ * {@link ReportPathResolver#component}, followed by {@code .html}.
+ *
+ * <p>With the default listeners on and the default test runner factory, TestNG adds a new instance
+ * of this listener to each {@code <test>}.
+ */
 public class TestHTMLReporter implements ITestListener {
   private static final Comparator<ITestResult> NAME_COMPARATOR = new NameComparator();
   private static final Comparator<ITestResult> CONFIGURATION_COMPARATOR =
@@ -35,9 +43,10 @@ public class TestHTMLReporter implements ITestListener {
   @Override
   public void onStart(ITestContext context) {
     m_testContext = context;
-    // This page is written when the context finishes and lists what each invocation ran with, so
-    // it reads the snapshots taken as the invocations started. It lists no passed configuration,
-    // so it can ask the way TextReporter does. See ParameterSnapshots#requestCapture.
+    // This listener writes the page when the context finishes. The page lists the values that each
+    // invocation ran with, so it reads the snapshots that TestNG took when the invocations started.
+    // The page lists no configuration method that passed, so a request for live snapshots is
+    // enough. See ParameterSnapshots#requestCapture.
     ParameterSnapshots.requestCaptureFor(context.getSuite());
   }
 
@@ -62,10 +71,35 @@ public class TestHTMLReporter implements ITestListener {
         context.getFailedButWithinSuccessPercentageTests().getAllResults());
   }
 
+  /**
+   * Checks the directory of the page before {@link #onFinish} writes the page. See {@link
+   * ReportPathResolver#validateDirectory}.
+   *
+   * @param outputDirectory the directory of the page.
+   * @throws org.testng.TestNGException when the directory is not usable. For an {@link
+   *     ReportPathResolver.InspectionException}, {@code onFinish} logs the message and writes no
+   *     page. It does not catch other exceptions.
+   */
   protected void validateDirectory(String outputDirectory) {
     ReportPathResolver.validateDirectory(outputDirectory);
   }
 
+  /**
+   * Writes the page. {@link #onFinish} calls it with the results of the context, after {@link
+   * #validateDirectory} passes. This implementation calls {@link #generateLog}.
+   *
+   * @param testContext the context of the test.
+   * @param host the remote host to show on the page, or {@code null} for none. {@code onFinish}
+   *     passes {@code null}.
+   * @param outputDirectory the directory to write the page to.
+   * @param failedConfigurations the results of the configuration methods that failed.
+   * @param skippedConfigurations the results of the configuration methods that TestNG skipped.
+   * @param passedTests the results of the test methods that passed.
+   * @param failedTests the results of the test methods that failed.
+   * @param skippedTests the results of the test methods that TestNG skipped.
+   * @param failedButWithinSuccessPercentageTests the results of the test methods that failed within
+   *     the success percentage.
+   */
   protected void writeReport(
       ITestContext testContext,
       @Nullable String host,
@@ -95,6 +129,22 @@ public class TestHTMLReporter implements ITestListener {
     return ReportPathResolver.component(context.getName()) + ".html";
   }
 
+  /**
+   * Writes an HTML table with one row for each result.
+   *
+   * <p>The header row has five columns. A row has a cell for the custom attributes only when the
+   * method has some. So in a row without one, each later cell shows under the header to its left.
+   * The time column shows whole seconds, rounded down.
+   *
+   * @param pw the writer of the page.
+   * @param title the title of the table.
+   * @param tests the results. When it is a {@link List}, this method sorts it in place with {@code
+   *     comparator}. It does not sort any other collection.
+   * @param cssClass the end of the CSS class of the table. The class is {@code invocation-}
+   *     followed by this value.
+   * @param comparator the order of the rows. This method uses it only when {@code tests} is a
+   *     {@link List}.
+   */
   public static void generateTable(
       PrintWriter pw,
       String title,
@@ -119,7 +169,7 @@ public class TestHTMLReporter implements ITestListener {
       ((List<ITestResult>) tests).sort(comparator);
     }
 
-    // User output?
+    // The exception cell of each row uses these.
     String id;
     Throwable tw;
 
@@ -156,21 +206,22 @@ public class TestHTMLReporter implements ITestListener {
         pw.append("<br>").append("Test method: ").append(method.getDescription());
       }
 
-      // The values the invocation ran with, as they were when it started -- not the objects as
-      // the test left them, which is what reading them back off the result here answered.
+      // The values that the invocation ran with. When TestNG holds a snapshot, they are the values
+      // as they were when the invocation started. See ParameterSnapshots#reportedParametersOf.
       List<String> parameters = ParameterSnapshots.reportedPlainValuesOf(tr);
       if (!parameters.isEmpty()) {
         pw.append("<br>Parameters: ").append(Utils.escapeHtml(String.join(", ", parameters)));
       }
 
       //
-      // Output from the method, created by the user calling Reporter.log()
+      // The output that the test wrote with Reporter.log()
       //
       {
         List<String> output = Reporter.getOutput(tr);
         if (!output.isEmpty()) {
           pw.append("<br/>");
-          // Method name
+          // A link that shows or hides the output of this result. A second link flips each box of
+          // class "log" on the page, also the boxes of custom attributes.
           String divId = "Output-" + tr.hashCode();
           pw.append("\n<a href=\"#")
               .append(divId)
@@ -184,7 +235,7 @@ public class TestHTMLReporter implements ITestListener {
               .append("\"")
               .append(" onClick=\"toggleAllBoxes();\">Show all outputs</a>\n");
 
-          // Method output
+          // The output, one Reporter.log() entry at a time
           pw.append("<div class='log' id=\"").append(divId).append("\">\n");
           for (String s : output) {
             pw.append(s).append("<br/>\n");
@@ -195,7 +246,7 @@ public class TestHTMLReporter implements ITestListener {
 
       pw.append("</td>\n");
 
-      // Custom attributes
+      // Custom attributes. A row gets this cell only when the method has some.
       CustomAttribute[] attributes = method.getAttributes();
       if (attributes != null && attributes.length > 0) {
         pw.append("<td>");
@@ -237,7 +288,7 @@ public class TestHTMLReporter implements ITestListener {
         stackTrace = "<div><pre>" + Utils.shortStackTrace(tw, true) + "</pre></div>";
 
         pw.append(stackTrace);
-        // JavaScript link
+        // A link that shows or hides the full stack trace
         pw.append("<a href='#' onClick='toggleBox(\"")
             .append(id)
             .append(
@@ -255,7 +306,7 @@ public class TestHTMLReporter implements ITestListener {
 
       pw.append("</td>\n");
 
-      // Time
+      // Time, in whole seconds
       long time = (tr.getEndMillis() - tr.getStartMillis()) / 1000;
       String strTime = Long.toString(time);
       pw.append("<td>").append(strTime).append("</td>\n");
@@ -329,6 +380,25 @@ public class TestHTMLReporter implements ITestListener {
           + "</script>\n"
           + "\n";
 
+  /**
+   * Writes the page of one test. The page has a summary table, and then one table for each kind of
+   * result that is not empty. The file name is the one that the class javadoc gives. When this
+   * method cannot write the file, it logs the message of the exception.
+   *
+   * <p>The summary counts the tests that failed within the success percentage as passed. It reads
+   * the counts from {@code testContext}, not from the collections.
+   *
+   * @param testContext the context of the test.
+   * @param host the remote host to show on the page, or {@code null} for none.
+   * @param outputDirectory the directory to write the page to.
+   * @param failedConfs the results of the configuration methods that failed.
+   * @param skippedConfs the results of the configuration methods that TestNG skipped.
+   * @param passedTests the results of the test methods that passed.
+   * @param failedTests the results of the test methods that failed.
+   * @param skippedTests the results of the test methods that TestNG skipped.
+   * @param percentageTests the results of the test methods that failed within the success
+   *     percentage.
+   */
   public static void generateLog(
       ITestContext testContext,
       @Nullable String host,
@@ -352,9 +422,9 @@ public class TestHTMLReporter implements ITestListener {
           .append("</head>\n")
           .append("<body>\n");
 
-      // java.util.Date on purpose: this is the timestamp the HTML report has always shown, and
-      // Date.toString takes its zone abbreviation from TimeZone.getDisplayName, which no
-      // DateTimeFormatter pattern reproduces.
+      // This uses java.util.Date on purpose. The HTML report has always shown this timestamp.
+      // Date.toString takes the short name of the time zone from TimeZone.getDisplayName. No
+      // DateTimeFormatter pattern gives the same text.
       @SuppressWarnings("JavaUtilDate")
       String startedOn = Date.from(testContext.getStartInstant()).toString();
       long durationMillis = Utils.durationOf(testContext);

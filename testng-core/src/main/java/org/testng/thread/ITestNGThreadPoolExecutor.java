@@ -3,13 +3,13 @@ package org.testng.thread;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Represents the capabilities of a TestNG specific {@link ExecutorService}
+ * An {@link ExecutorService} that a caller starts with {@link #run()}.
  *
- * @deprecated - This interface stands deprecated as of TestNG <code>v7.9.0</code>.
+ * @deprecated Deprecated since TestNG 7.9.0. No code in TestNG uses this interface.
  */
 @Deprecated
 public interface ITestNGThreadPoolExecutor extends ExecutorService {
 
-  /** Helps kick start the execution and is the point of entry for execution. */
+  /** Starts the execution. */
   void run();
 }
