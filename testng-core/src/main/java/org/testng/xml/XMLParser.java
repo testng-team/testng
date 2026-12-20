@@ -140,7 +140,7 @@ public abstract class XMLParser<T> implements IFileParser<T> {
    * <p>A suite with a doctype is validated against its DTD. That includes a doctype whose internal
    * subset declares entities but not {@code <suite>}. A DTD-validating parser rejects such a file,
    * and the schema would not see the fault. A suite with no doctype gets the bundled schema, when
-   * the jar has it.
+   * it is on the classpath and it compiles.
    */
   private static boolean configureGrammar(SAXParserFactory spf, boolean declaresDoctype) {
     if (declaresDoctype) {
