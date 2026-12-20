@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -141,9 +142,11 @@ public class Parser {
    */
   public Collection<XmlSuite> parse() throws IOException {
     lastParseFailedInChildSuite = false;
-    // Each suite that is read goes in this list, by its canonical path. A path that is already in
-    // this list is not queued again.
+    // Each suite file that is read goes in this list, by its canonical path.
     List<String> processedSuites = new ArrayList<>();
+    // The file each suite was read from, so that a <suite-file> tag naming the file of the suite
+    // itself or of a parent suite can be told from one naming any other file.
+    Map<XmlSuite, String> fileBySuite = new IdentityHashMap<>();
     XmlSuite resultSuite = null;
 
     List<String> toBeParsed = new ArrayList<>();
@@ -184,6 +187,7 @@ public class Parser {
         }
         currentXmlSuite.setParsed(true);
         processedSuites.add(currentFile);
+        fileBySuite.put(currentXmlSuite, currentFile);
         toBeRemoved.add(currentFile);
 
         if (childToParentMap.containsKey(currentFile)) {
@@ -214,7 +218,7 @@ public class Parser {
               lastParseFailedInChildSuite = true;
               throw e;
             }
-            if (!processedSuites.contains(canonicalPath)) {
+            if (!isAncestorFile(currentXmlSuite, canonicalPath, fileBySuite)) {
               toBeAdded.add(canonicalPath);
               if (childToParentMap.containsKey(canonicalPath)) {
                 childToParentMap.get(canonicalPath).add(currentXmlSuite);
@@ -246,6 +250,23 @@ public class Parser {
     } else {
       return resultList;
     }
+  }
+
+  /**
+   * Tells whether {@code canonicalPath} is the file of {@code suite} or of one of its parent
+   * suites. A {@code <suite-file>} tag that names such a file would make the suites include each
+   * other for ever, so the parser does not queue it. A file named by any other suite, or twice by
+   * the same suite, is queued once for each tag, whatever order the tags appear in (GITHUB-1850,
+   * GITHUB-3883).
+   */
+  private static boolean isAncestorFile(
+      XmlSuite suite, String canonicalPath, Map<XmlSuite, String> fileBySuite) {
+    for (XmlSuite current = suite; current != null; current = current.getParentSuite()) {
+      if (canonicalPath.equals(fileBySuite.get(current))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
