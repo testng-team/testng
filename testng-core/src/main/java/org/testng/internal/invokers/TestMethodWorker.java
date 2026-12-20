@@ -21,6 +21,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.Reporter;
 import org.testng.SkipException;
+import org.testng.TestRunner;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IInstanceIdentity;
@@ -152,6 +153,10 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     }
 
     for (IMethodInstance testMethodInstance : m_methodInstances) {
+      if (m_testContext instanceof TestRunner && ((TestRunner) m_testContext).resultsFrozen()) {
+        // The time-out already reported the methods that remain as not started. See GITHUB-3787.
+        return;
+      }
       ITestNGMethod testMethod = testMethodInstance.getMethod();
       ITestClass testClassOfMethod = Utils.requireTestClassOf(testMethod);
       Object key = IInstanceIdentity.getInstanceId(testMethod);
@@ -198,8 +203,15 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     List<ITestResult> results = new ArrayList<>();
     for (IMethodInstance testMethodInstance : m_methodInstances) {
       ITestNGMethod testMethod = testMethodInstance.getMethod();
+      // A lazy @Factory instance that does not exist yet is not read: that would run its
+      // constructor for a method that never runs.
+      boolean instanceMissing =
+          testMethod instanceof BaseTestMethod
+              && !((BaseTestMethod) testMethod).isInstanceInstantiated();
       ITestResult result =
-          TestResult.newEndTimeAwareTestResult(testMethod, m_testContext, cause, start);
+          instanceMissing
+              ? TestResult.newResultOfUnstarted(testMethod, m_testContext, cause)
+              : TestResult.newEndTimeAwareTestResult(testMethod, m_testContext, cause, start);
       result.setStatus(ITestResult.SKIP);
       m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
       testResults().add(result);
