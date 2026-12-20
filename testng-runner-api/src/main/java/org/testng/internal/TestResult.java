@@ -171,9 +171,16 @@ public class TestResult implements ITestResult, IInvocationStatus {
       return;
     }
     Object instance = m_method.getInstance();
-    if (!(instance instanceof ITest)
-        || ((ITest) instance).getTestName() != null
-        || Utils.getVerbose() <= 1) {
+    if (!(instance instanceof ITest) || Utils.getVerbose() <= 1) {
+      return;
+    }
+    try {
+      if (((ITest) instance).getTestName() != null) {
+        return;
+      }
+    } catch (RuntimeException ignored) {
+      // This is only a warning. A getTestName() that throws must not stop TestNG from building
+      // the result, for example the skipped result of a method that never runs.
       return;
     }
     System.err.println(

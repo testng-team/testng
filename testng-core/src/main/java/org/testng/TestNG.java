@@ -214,6 +214,9 @@ public class TestNG {
   // before it started. It has no result,
   // so only this flag makes the run fail.
   private boolean suiteNeverRan;
+  // True while run() runs the suites. A runSuites() override can call runSuitesLocally() more than
+  // once, and a rejected suite of any call fails the run.
+  private boolean runningSuites;
   private boolean childSuiteParsingFailed;
   private final Map<Class<? extends IExecutionVisualiser>, IExecutionVisualiser>
       m_executionVisualisers = new LinkedHashMap<>();
@@ -1603,7 +1606,13 @@ public class TestNG {
       excludePlacedClassesFromCommandLinePackages(placedBeforeAlteration);
 
       m_start = System.currentTimeMillis();
-      List<ISuite> suiteRunners = runSuites();
+      List<ISuite> suiteRunners;
+      runningSuites = true;
+      try {
+        suiteRunners = runSuites();
+      } finally {
+        runningSuites = false;
+      }
 
       m_end = System.currentTimeMillis();
 
@@ -1744,6 +1753,10 @@ public class TestNG {
   }
 
   private List<ISuite> runSuitesLocallyWithSnapshot() {
+    if (!runningSuites) {
+      // Maven 2 calls this method without run(), so clear the flag of an earlier call here.
+      suiteNeverRan = false;
+    }
     if (m_suites.isEmpty()) {
       error("No test suite found. Nothing to run");
       usage();
@@ -1776,8 +1789,6 @@ public class TestNG {
     //
     // Run the suites
     //
-    // Maven 2 calls this method without run(), so clear the flag here too.
-    suiteNeverRan = false;
     if (m_suiteThreadPoolSize == 1 && !m_randomizeSuites) {
       // With one thread and no random order, run the suites in order
       for (XmlSuite xmlSuite : m_suites) {
@@ -1808,7 +1819,7 @@ public class TestNG {
             m_suiteThreadPoolSize);
     taskExecutor.execute();
     taskExecutor.awaitCompletion();
-    suiteNeverRan = taskExecutor.someSuiteNeverRan();
+    suiteNeverRan |= taskExecutor.someSuiteNeverRan();
 
     //
     // Return the suite runners. run() writes the reports.
