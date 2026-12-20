@@ -2,6 +2,7 @@ package org.testng.reporters.util;
 
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestNGMethod;
+import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.Utils;
 
 /**
@@ -28,8 +29,14 @@ public final class StackTraceTools {
       return -1;
     }
     String cname = Utils.requireTestClassOf(method).getName();
+    // The frame of an inherited test method carries the name of the class that
+    // declares the method, not the name of the test class that inherits it.
+    ConstructorOrMethod constructorOrMethod = method.getConstructorOrMethod();
+    String declaringClassName =
+        constructorOrMethod == null ? null : constructorOrMethod.getDeclaringClass().getName();
     for (int x = stack.length - 1; x >= 0; x--) {
-      if (cname.equals(stack[x].getClassName())
+      String frameClassName = stack[x].getClassName();
+      if ((cname.equals(frameClassName) || frameClassName.equals(declaringClassName))
           && method.getMethodName().equals(stack[x].getMethodName())) {
         return x;
       }
