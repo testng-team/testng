@@ -1259,7 +1259,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
       // When the test class is an IHookable, call the method through its run() method. Otherwise
       // use the IHookable of the configuration, when there is one.
       IHookable hookableInstance =
-          IHookable.class.isAssignableFrom(arguments.getTestMethod().getRealClass())
+          arguments.getInstance() instanceof IHookable
               ? (IHookable) arguments.getInstance()
               : m_configuration.getHookable();
 
