@@ -33,7 +33,9 @@ import org.testng.thread.IWorker;
  * <p>When the executor service rejects a worker, or the task of a worker is cancelled before the
  * worker starts, the orchestrator keeps the exception in {@link #getFailures()}, tells the handler
  * for workers that never start, and marks the nodes of the worker finished. Then it runs the nodes
- * that are free.
+ * that are free. It calls the handler without its lock, on the thread that submitted or cancelled
+ * the worker, once that thread has submitted the other free nodes. The nodes of the worker stay
+ * running until the handler returns.
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
@@ -60,16 +62,19 @@ public class GraphOrchestrator<T> {
   // The tasks that this graph submitted and whose callback has not run yet. cancel() cancels them.
   private final IdentityHashMap<IWorker<T>, TestNGFutureTask<T>> outstanding =
       new IdentityHashMap<>();
-  // True while a thread drains the scheduling loop. A task that the executor service cancels inside
-  // execute() calls afterExecute() on the same thread. That call queues its report for the running
-  // loop instead of starting a nested loop, so a long chain of such tasks does not use one stack
-  // frame per node.
+  // True while runNodes() runs. A task that the executor service cancels inside execute() calls
+  // afterExecute() on the same thread. That call must not start runNodes() again: a long chain of
+  // such tasks would then use one stack frame per node. It asks the running loop to look for free
+  // nodes again instead.
   private boolean scheduling;
-  // Workers that never started and wait for the handler to be called outside the lock.
-  private final Deque<PendingNotStarted<T>> pendingNotStarted = new ArrayDeque<>();
-  private final Set<IWorker<T>> notStartedQueued =
-      Collections.newSetFromMap(new IdentityHashMap<>());
-  private final ThreadLocal<Boolean> deferScheduling = ThreadLocal.withInitial(() -> false);
+  private boolean rescheduleRequested;
+  // The workers that never start and that the handler has not got yet, with the exception that
+  // tells why.
+  private final Deque<Rejection<T>> rejections = new ArrayDeque<>();
+  private final Set<IWorker<T>> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+  // True while cancel() cancels the tasks. Their callbacks then leave the workers that never start
+  // to cancel(), which gives them to the handler once every task is cancelled.
+  private final ThreadLocal<Boolean> deferReports = ThreadLocal.withInitial(() -> false);
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -126,9 +131,13 @@ public class GraphOrchestrator<T> {
    * @param notStartedHandler gets each worker that never runs, with the exception that tells why:
    *     the exception of the executor service that rejects the worker, or a {@link
    *     TestNGFutureTask.CancelledBeforeStartException} for a task that is cancelled before its
-   *     worker starts. The orchestrator calls it before it marks the nodes of the worker finished,
-   *     and so before a dependent node can start. The handler can record a result for the nodes, so
-   *     that a dependent node sees that its upstream node did not pass.
+   *     worker starts, or a {@link CancellationException} for a worker that {@link #cancel()} keeps
+   *     from being submitted. The orchestrator calls it without its lock, on the thread that submitted or
+   *     cancelled the worker, after that thread has submitted the other free nodes. The nodes of
+   *     the worker stay running until the handler returns. So a dependent node starts only after
+   *     the handler recorded why the node did not pass, and the graph finishes only after the
+   *     handler returns. A handler that throws is kept in {@link #getFailures()}, and the nodes
+   *     still finish.
    */
   public GraphOrchestrator(
       ExecutorService service,
@@ -150,7 +159,14 @@ public class GraphOrchestrator<T> {
    * #awaitCompletion} to wait.
    */
   public void run() {
-    schedule();
+    try (AutoCloseableLock ignore = internalLock.lock()) {
+      List<T> freeNodes = graph.getFreeNodes();
+      if (comparator != null) {
+        freeNodes.sort(comparator);
+      }
+      runNodes(freeNodes);
+    }
+    reportRejectedWorkers();
   }
 
   /**
@@ -182,102 +198,116 @@ public class GraphOrchestrator<T> {
     }
   }
 
-  private void schedule() {
-    try (AutoCloseableLock ignore = internalLock.lock()) {
-      if (scheduling) {
-        return;
-      }
-      scheduling = true;
-    }
-    boolean exitedNormally = false;
+  private void runNodes(List<T> freeNodes) {
+    scheduling = true;
     try {
-      while (true) {
-        PendingNotStarted<T> pending = null;
-        try (AutoCloseableLock ignore = internalLock.lock()) {
-          if (!pendingNotStarted.isEmpty()) {
-            pending = pendingNotStarted.poll();
-          } else {
-            List<T> freeNodes = graph.getFreeNodes();
-            if (freeNodes.isEmpty()) {
-              finishIfComplete();
-              scheduling = false;
-              exitedNormally = true;
-              return;
-            }
-            if (comparator != null) {
-              freeNodes.sort(comparator);
-            }
-            handleThreadAffinity(freeNodes);
-            List<IWorker<T>> workers = factory.createWorkers(freeNodes);
-            mapNodeToWorker(workers, freeNodes);
-            // Mark every worker running before the first submission. A task that is cancelled at
-            // once calls afterExecute on this thread, and that call must not find the other nodes
-            // free and submit them a second time.
-            for (IWorker<T> worker : workers) {
-              mapNodeToParent(freeNodes);
-              setStatus(worker, IDynamicGraph.Status.RUNNING);
-            }
-            for (IWorker<T> worker : workers) {
-              if (cancelled) {
-                // cancel() ran. Start no other worker, and report it as not started, so that its
-                // nodes get a result and the graph can finish.
-                queueNotStarted(worker, new CancellationException("The graph was cancelled"));
-                continue;
-              }
-              // The task checks the flag again when a thread takes it, so that a worker that is
-              // still queued when cancel() runs does not start.
-              TestNGFutureTask<T> task =
-                  new TestNGFutureTask<>(worker, this::afterExecute, () -> !cancelled);
-              outstanding.put(worker, task);
-              try {
-                service.execute(task);
-              } catch (RuntimeException ex) {
-                outstanding.remove(worker);
-                failures.add(ex);
-                // An executor service can cancel the task before it throws. The cancellation
-                // already reported the worker, so do not report it a second time.
-                if (!task.isCancelled()) {
-                  queueNotStarted(worker, ex);
-                }
-              }
-            }
+      submitFreeNodes(freeNodes);
+    } finally {
+      scheduling = false;
+    }
+    finishIfComplete();
+  }
+
+  private void submitFreeNodes(List<T> freeNodes) {
+    List<T> nodes = freeNodes;
+    while (!nodes.isEmpty()) {
+      List<IWorker<T>> workers = factory.createWorkers(nodes);
+      mapNodeToWorker(workers, nodes);
+
+      // Mark every worker running before the first submission. A task that is cancelled at once
+      // calls afterExecute on this thread, and that call must not find the other nodes free and
+      // submit them a second time.
+      for (IWorker<T> worker : workers) {
+        mapNodeToParent(nodes);
+        setStatus(worker, IDynamicGraph.Status.RUNNING);
+      }
+      for (IWorker<T> worker : workers) {
+        if (cancelled) {
+          // cancel() ran. Start no other worker, and report it as not started, so that its nodes
+          // get a result and the graph can finish.
+          queueNotStarted(worker, new CancellationException("The graph was cancelled"));
+          continue;
+        }
+        // The task checks the flag again when a thread takes it, so that a worker that is still
+        // queued when cancel() runs does not start.
+        TestNGFutureTask<T> task =
+            new TestNGFutureTask<>(worker, this::afterExecute, () -> !cancelled);
+        outstanding.put(worker, task);
+        try {
+          service.execute(task);
+        } catch (RuntimeException ex) {
+          outstanding.remove(worker);
+          failures.add(ex);
+          // An executor service can cancel the task before it throws. The cancellation already
+          // queued the worker for the handler, so do not report it a second time.
+          if (!task.isCancelled()) {
+            // The worker never runs. Its nodes stay running until the handler has got it, so that
+            // a dependent node does not start before the handler recorded why the node did not
+            // pass.
+            queueNotStarted(worker, ex);
           }
         }
-        if (pending != null) {
-          reportPending(pending);
-        }
       }
-    } finally {
-      if (!exitedNormally) {
+      if (!rescheduleRequested) {
+        break;
+      }
+      rescheduleRequested = false;
+      nodes = graph.getFreeNodes();
+      if (comparator != null) {
+        nodes.sort(comparator);
+      }
+      handleThreadAffinity(nodes);
+    }
+  }
+
+  /**
+   * Gives each worker that never starts to the handler, without the lock, then finishes its nodes
+   * and runs the nodes that are then free. The handler can take other locks and run listeners: the
+   * other workers keep running and can be scheduled meanwhile. A call that holds the lock, such as
+   * a callback that the executor service runs inside {@code execute}, leaves the workers to the
+   * outer call.
+   */
+  private void reportRejectedWorkers() {
+    if (internalLock.isHeldByCurrentThread()) {
+      return;
+    }
+    while (true) {
+      Rejection<T> rejection;
+      try (AutoCloseableLock ignore = internalLock.lock()) {
+        rejection = rejections.poll();
+      }
+      if (rejection == null) {
+        return;
+      }
+      Throwable handlerFailure = null;
+      try {
+        notStartedHandler.accept(rejection.worker, rejection.cause);
+      } catch (VirtualMachineError fatal) {
+        throw fatal;
+      } catch (Throwable thrown) {
+        // A handler that throws must not stop the graph from finishing. A listener can throw an
+        // AssertionError too. Keep the exception with the others, so that the caller can report it.
+        handlerFailure = thrown;
+      } finally {
         try (AutoCloseableLock ignore = internalLock.lock()) {
-          scheduling = false;
+          if (handlerFailure != null) {
+            failures.add(handlerFailure);
+          }
+          setStatus(rejection.worker, IDynamicGraph.Status.FINISHED);
+          List<T> freeNodes = graph.getFreeNodes();
+          if (comparator != null) {
+            freeNodes.sort(comparator);
+          }
+          handleThreadAffinity(freeNodes);
+          runNodes(freeNodes);
         }
       }
     }
   }
 
   private void queueNotStarted(IWorker<T> worker, Throwable cause) {
-    if (notStartedQueued.add(worker)) {
-      pendingNotStarted.add(new PendingNotStarted<>(worker, cause));
-    }
-  }
-
-  private void reportPending(PendingNotStarted<T> pending) {
-    Throwable handlerFailure = null;
-    try {
-      notStartedHandler.accept(pending.worker, pending.cause);
-    } catch (VirtualMachineError fatal) {
-      throw fatal;
-    } catch (Throwable failure) {
-      // A handler that throws must not stop the graph from finishing. A listener can throw an
-      // AssertionError too. Keep the exception with the others, so that the caller can report it.
-      handlerFailure = failure;
-    }
-    try (AutoCloseableLock ignore = internalLock.lock()) {
-      if (handlerFailure != null) {
-        failures.add(handlerFailure);
-      }
-      setStatus(pending.worker, IDynamicGraph.Status.FINISHED);
+    if (rejected.add(worker)) {
+      rejections.add(new Rejection<>(worker, cause));
     }
   }
 
@@ -296,17 +326,27 @@ public class GraphOrchestrator<T> {
       cancelled = true;
       tasks = new ArrayList<>(outstanding.values());
     }
-    boolean previous = Boolean.TRUE.equals(deferScheduling.get());
-    deferScheduling.set(true);
+    boolean previous = Boolean.TRUE.equals(deferReports.get());
+    deferReports.set(true);
     try {
       for (TestNGFutureTask<T> task : tasks) {
         task.cancel(true);
       }
     } finally {
-      deferScheduling.set(previous);
+      deferReports.set(previous);
     }
-    if (!tasks.isEmpty()) {
-      schedule();
+    if (!previous) {
+      reportRejectedWorkers();
+    }
+  }
+
+  private static final class Rejection<T> {
+    final IWorker<T> worker;
+    final Throwable cause;
+
+    Rejection(IWorker<T> worker, Throwable cause) {
+      this.worker = worker;
+      this.cause = cause;
     }
   }
 
@@ -328,16 +368,29 @@ public class GraphOrchestrator<T> {
         failures.add(t);
       }
       if (t instanceof TestNGFutureTask.CancelledBeforeStartException) {
-        // The worker never runs, as when the executor service rejects it. See GITHUB-3842.
+        // The worker never runs, as when the executor service rejects it. See GITHUB-3842. Its
+        // nodes stay running until the handler has got it, and nothing new is free.
         queueNotStarted(r, t);
       } else {
         // Do this in each case, on purpose. Set the status of the nodes of a worker that threw
         // too. Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
         setStatus(r, computeStatus(r));
+        if (scheduling) {
+          // The task ended inside execute(), on the thread that runs runNodes(). Let that loop
+          // submit the free nodes.
+          rescheduleRequested = true;
+        } else {
+          List<T> freeNodes = graph.getFreeNodes();
+          if (comparator != null) {
+            freeNodes.sort(comparator);
+          }
+          handleThreadAffinity(freeNodes);
+          runNodes(freeNodes);
+        }
       }
     }
-    if (!Boolean.TRUE.equals(deferScheduling.get())) {
-      schedule();
+    if (!Boolean.TRUE.equals(deferReports.get())) {
+      reportRejectedWorkers();
     }
   }
 
@@ -408,16 +461,6 @@ public class GraphOrchestrator<T> {
           mapping.put(freeNode, runnable);
         }
       }
-    }
-  }
-
-  private static final class PendingNotStarted<T> {
-    private final IWorker<T> worker;
-    private final Throwable cause;
-
-    private PendingNotStarted(IWorker<T> worker, Throwable cause) {
-      this.worker = worker;
-      this.cause = cause;
     }
   }
 }

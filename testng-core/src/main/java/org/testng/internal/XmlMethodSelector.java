@@ -409,7 +409,8 @@ public class XmlMethodSelector implements IMethodSelector {
 
   /**
    * Sets the script that selects the methods. A script replaces the groups and the {@code
-   * <include>} and {@code <exclude>} tags.
+   * <include>} and {@code <exclude>} tags. The script selection setting comes from {@link
+   * RuntimeBehavior#isScriptSelectionEnabled()}.
    *
    * @param script the script, or {@code null} to use the groups and the tags.
    */
@@ -418,10 +419,13 @@ public class XmlMethodSelector implements IMethodSelector {
   }
 
   /**
-   * Sets the script with the runner's script selection setting.
+   * Same as {@link #setScript(XmlScript)}, but the caller gives the script selection setting. The
+   * system property does not count. For a script that is not {@code null}, {@link
+   * ScriptSelectorFactory#getScriptSelector(XmlScript, boolean)} builds the selector, and its
+   * exceptions pass through.
    *
-   * @param script the script, or {@code null} to use the groups and the tags.
-   * @param enabled whether the runner enabled script selection.
+   * @param script the script, or {@code null} to use the groups and the tags
+   * @param enabled whether script selection is on
    */
   public void setScript(@Nullable XmlScript script, boolean enabled) {
     scriptSelector =

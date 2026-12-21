@@ -522,6 +522,7 @@
       <class name="org.testng.timeout.issue3513.Issue3513Test"/>
       <class name="org.testng.timeout.issue3787.Issue3787Test"/>
       <class name="org.testng.timeout.issue3789.Issue3789Test"/>
+      <class name="org.testng.timeout.issue3809.Issue3809Test"/>
       <class name="org.testng.timeout.issue2091.Issue2091Test"/>
       <class name="test.timeout.TimeOutIntegrationTest"/>
       <class name="test.timeout.github2672.TimeoutStacktraceTest"/>
@@ -847,6 +848,7 @@
       <class name="org.testng.reporters.jq.ChronologicalPanelTest" />
       <class name="org.testng.reporters.jq.TimesPanelTest" />
       <class name="org.testng.reporters.jq.ModelParametersTest" />
+      <class name="org.testng.reporters.jq.ModelGroupsTest" />
       <class name="org.testng.reporters.jq.BaseMultiSuitePanelTest" />
       <class name="org.testng.reporters.XmlCharFilteringWriterTest" />
       <class name="org.testng.reporters.FileStringBufferTest" />
@@ -854,6 +856,7 @@
       <class name="org.testng.reporters.JUnitXMLReporterFileNameTest" />
       <class name="org.testng.reporters.JUnitReportTimestampTest" />
       <class name="org.testng.reporters.JUnitReportTimeTest" />
+      <class name="org.testng.reporters.JUnitReportExcludedMethodsTest" />
       <class name="org.testng.internal.reporters.ParameterValueTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotsTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotLifecycleTest" />

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Listeners;
@@ -12,6 +13,7 @@ import org.testng.annotations.Test;
 import org.testng.internal.Configuration;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.MethodSorting;
+import org.testng.internal.TestResult;
 import org.testng.internal.objects.DefaultTestObjectFactory;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
@@ -110,6 +112,68 @@ public class TestRunnerTest {
     first.setTime(0);
 
     assertThat(runner.getStartDate()).isNotEqualTo(first);
+  }
+
+  /**
+   * A pooled invocation counts its failure, then the time-out of its pool reports it before its
+   * result arrives. The replacement does not count the failure again, and the late result adds
+   * nothing. TestInvoker counts in the same way. See GITHUB-3809.
+   */
+  @Test(description = "GITHUB-3809")
+  public void aFailureCountedBeforeTheTakeOverCountsOnce() {
+    TestRunner runner = createTestRunner(TestWithOneListener.class);
+    ITestNGMethod invocation = runner.getAllTestMethods()[0];
+    AtomicInteger failures = new AtomicInteger();
+    runner.markInvocationStarted(invocation);
+
+    boolean counted = runner.countPooledFailure(invocation, failures::incrementAndGet);
+    TestResult replacement = failureOf(invocation, runner);
+    boolean takenOver =
+        runner.takeOverInvocation(
+            invocation,
+            replacement,
+            () -> {
+              if (!runner.hasCountedPooledFailure(invocation)) {
+                failures.incrementAndGet();
+              }
+            },
+            emptyList(),
+            emptyList());
+    boolean lateAdmitted =
+        runner.notifyTestListenersIfNotFrozen(
+            invocation, failureOf(invocation, runner), emptyList(), emptyList());
+
+    assertThat(counted).isTrue();
+    assertThat(takenOver).isTrue();
+    assertThat(lateAdmitted).isFalse();
+    assertThat(failures).hasValue(1);
+    assertThat(runner.getFailedTests().getAllResults()).containsExactly(replacement);
+  }
+
+  /** The time-out of the pool reports the invocation first: its late failure does not count. */
+  @Test(description = "GITHUB-3809")
+  public void aFailureAfterTheTakeOverDoesNotCount() {
+    TestRunner runner = createTestRunner(TestWithOneListener.class);
+    ITestNGMethod invocation = runner.getAllTestMethods()[0];
+    AtomicInteger failures = new AtomicInteger();
+    runner.markInvocationStarted(invocation);
+
+    TestResult replacement = failureOf(invocation, runner);
+    runner.takeOverInvocation(
+        invocation, replacement, failures::incrementAndGet, emptyList(), emptyList());
+    boolean counted = runner.countPooledFailure(invocation, failures::incrementAndGet);
+
+    assertThat(counted).isFalse();
+    assertThat(failures).hasValue(1);
+    assertThat(runner.getFailedTests().getAllResults()).containsExactly(replacement);
+  }
+
+  private static TestResult failureOf(ITestNGMethod method, ITestContext context) {
+    TestResult result =
+        TestResult.newEndTimeAwareTestResult(
+            method, context, new AssertionError("failed"), System.currentTimeMillis());
+    result.setStatus(ITestResult.FAILURE);
+    return result;
   }
 
   private <T> List<Class<?>> classesOf(List<T> values, int limit) {

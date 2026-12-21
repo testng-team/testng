@@ -7,32 +7,32 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 /**
- * Tells whether a suite file declares a doctype, by looking at what precedes its root element.
+ * Tells whether a suite file declares a doctype, by reading the part before its root element.
  *
- * <p>The parser has to be configured before it is built -- JAXP rejects {@code setValidating(true)}
- * together with {@code setSchema(...)} -- while a doctype is only observed once parsing is under
- * way. So the choice of grammar is made here, before a parser exists.
+ * <p>The parser must be set up before it is built. JAXP rejects {@code setValidating(true)}
+ * together with {@code setSchema(...)}. The parser sees a doctype only during the parse. So this
+ * class finds the doctype first, and {@code XMLParser} chooses the grammar from the answer.
  *
- * <p>Read with a real XML parser rather than by searching the bytes. {@code <!DOCTYPE} inside a
- * comment is not a declaration, and suite files do carry commented-out ones, so a text search gets
- * it wrong; a hand-written scanner then has to know about comments, processing instructions and
- * every encoding a document can be written in. Stopping at the first {@code DTD} or {@code
- * START_ELEMENT} event costs one pass over a prologue.
+ * <p>This class reads the file with an XML parser, not with a text search. {@code <!DOCTYPE} inside
+ * a comment is not a declaration, and some suite files have such comments. A text search finds them
+ * by mistake. A scanner written by hand must know about comments, processing instructions and every
+ * encoding of a document. The XML parser stops at the first {@code DTD} or {@code START_ELEMENT}
+ * event, so it reads only the prologue.
  */
 final class XmlPrologue {
 
   private XmlPrologue() {}
 
   /**
-   * Whether a {@code <!DOCTYPE} declaration appears before the root element.
+   * Tells whether a {@code <!DOCTYPE} declaration comes before the root element.
    *
-   * <p>Malformed input is reported as "no doctype" rather than by throwing: this runs before the
-   * parse, and a document that cannot be read here is one the parser is about to reject with a
-   * message that names the line and column.
+   * <p>For input that is not well formed, this method returns false and does not throw. It runs
+   * before the parse. The parser then rejects the document with a message that names the line and
+   * the column.
    */
   static boolean declaresDoctype(byte[] document) {
     try {
-      // Not closed: the reader wraps a byte array, so there is nothing to release.
+      // The reader is not closed. It reads a byte array, so it holds nothing to release.
       XMLStreamReader reader =
           newFactory().createXMLStreamReader(new ByteArrayInputStream(document));
       while (reader.hasNext()) {
@@ -51,13 +51,13 @@ final class XmlPrologue {
   }
 
   /**
-   * A factory per call, as {@code XMLParser} builds a SAX parser per parse: implementations are not
-   * required to be thread-safe, and suite files are read concurrently.
+   * Builds a new factory for each call, as {@code XMLParser} builds a SAX parser for each parse. A
+   * factory need not be thread-safe, and suite files can be read at the same time.
    *
-   * <p>{@code SUPPORT_DTD} has to stay on, since turning it off is what would hide the very event
-   * this looks for. External entities are not resolved: the declaration is all that matters here,
-   * and reaching out to whatever a suite file names -- before the parse that has a resolver for it
-   * -- would be both slow and unsafe.
+   * <p>{@code SUPPORT_DTD} stays on. With it off, the reader does not report the {@code DTD} event
+   * that this class looks for. External entities are not resolved. Only the declaration matters
+   * here. Fetching what a suite file names, before the parse that has a resolver, is slow and not
+   * safe.
    */
   private static XMLInputFactory newFactory() {
     XMLInputFactory factory = XMLInputFactory.newFactory();
