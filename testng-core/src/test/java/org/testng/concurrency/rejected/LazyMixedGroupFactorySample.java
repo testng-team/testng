@@ -35,8 +35,14 @@ public class LazyMixedGroupFactorySample {
     EVENTS.add("before-groups " + id);
   }
 
+  static void reset() {
+    EVENTS.clear();
+  }
+
   @Test(groups = "mixed")
-  public void t() {}
+  public void t() {
+    EVENTS.add("t " + id);
+  }
 
   @AfterGroups("mixed")
   public void afterGroups() {

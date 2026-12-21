@@ -270,7 +270,9 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
               .usingConfigMethodsAs(afterGroups)
               .forSuite(m_testContext.getSuite().getXmlSuite())
               .usingParameters(testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()))
-              // A lazy @Factory instance that does not exist yet is not created for this.
+              // As for a method that ran, the after-groups methods of its class run on its
+              // instance. A lazy @Factory instance that does not exist yet is not created for this:
+              // each method then runs on its own instance.
               .usingInstance(
                   isInstanceMissing(testMethod) ? null : testMethodInstance.getInstance())
               .forTestMethod(testMethod)

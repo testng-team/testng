@@ -51,7 +51,15 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
    * {@code @Factory} instance, and rejects the next ones.
    */
   static RejectingExecutorServiceFactory afterTheFirst(String... rejectedNames) {
-    return new RejectingExecutorServiceFactory(1, () -> {}, rejectedNames);
+    return afterTheFirst(() -> {}, rejectedNames);
+  }
+
+  /**
+   * As {@link #afterTheFirst(String...)}, and runs {@code beforeRejection} before each rejection.
+   */
+  static RejectingExecutorServiceFactory afterTheFirst(
+      Runnable beforeRejection, String... rejectedNames) {
+    return new RejectingExecutorServiceFactory(1, beforeRejection, rejectedNames);
   }
 
   int rejections() {

@@ -365,7 +365,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
    */
   @Test(timeOut = 30_000)
   public void aRejectedLazyInstanceInAGroupThatAnotherInstanceOpenedRunsTheTeardownOnce() {
-    LazyMixedGroupFactorySample.EVENTS.clear();
+    LazyMixedGroupFactorySample.reset();
     XmlSuite suite =
         createXmlSuite(
             "suite", "test", LazyMixedGroupMembersSample.class, MixedGroupTeardownSample.class);
@@ -392,12 +392,13 @@ public class RejectedWorkerTest extends SimpleBaseTest {
   }
 
   /**
-   * The same, with the group methods in the lazy class itself. Each instance has its own group
-   * methods, and only the instance that opened the group runs them.
+   * The same, with the group methods in the lazy class itself. The setup and the teardown of the
+   * group run once each, whichever method of the group ends last. As without a rejection, the
+   * teardown runs on the instance of the method that ends last, which the scheduler decides.
    */
   @Test(timeOut = 30_000)
-  public void aRejectedLazyInstanceDoesNotRunItsOwnGroupTeardown() {
-    LazyMixedGroupFactorySample.EVENTS.clear();
+  public void aRejectedLazyInstanceInItsOwnGroupRunsTheGroupMethodsOnce() {
+    LazyMixedGroupFactorySample.reset();
     XmlSuite suite = createXmlSuite("suite", "test", LazyMixedGroupFactorySample.class);
     suite.setParallel(XmlSuite.ParallelMode.METHODS);
     suite.setThreadCount(2);
@@ -409,11 +410,15 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     testng.run();
 
     assertThat(listener.getPassedTests()).hasSize(1);
-    assertThat(names(listener.getSkippedTests())).containsExactly("t");
+    assertThat(listener.getSkippedTests())
+        .singleElement()
+        .satisfies(skipped -> assertThat(skipped.getMethod().getMethodName()).isEqualTo("t"));
     String ran = String.valueOf(listener.getPassedTests().get(0).getInstance());
     assertThat(LazyMixedGroupFactorySample.EVENTS)
         .filteredOn(event -> event.contains("-groups"))
-        .containsExactly("before-groups " + ran, "after-groups " + ran);
+        .hasSize(2)
+        .startsWith("before-groups " + ran)
+        .anySatisfy(event -> assertThat(event).startsWith("after-groups "));
   }
 
   private static Element reportedMethod(File outputDirectory, String name) {
