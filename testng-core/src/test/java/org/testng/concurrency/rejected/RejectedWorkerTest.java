@@ -3,6 +3,7 @@ package org.testng.concurrency.rejected;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.ExitCode;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.thread.graph.TestNGFutureTask;
 import org.testng.reporters.XMLReporter;
 import org.testng.xml.XmlSuite;
 import org.w3c.dom.Document;
@@ -26,22 +28,28 @@ import org.w3c.dom.NodeList;
 import test.SimpleBaseTest;
 
 /**
- * A worker that the pool rejects never runs. TestNG reports its method as skipped, with the
- * rejection as the cause, and skips the methods that depend on it. The other methods run, and the
- * run ends.
+ * A worker that the pool rejects, or whose task the pool cancels before it starts, never runs.
+ * TestNG reports its method as skipped, with the rejection or the cancellation as the cause, and
+ * skips the methods that depend on it. The other methods run, and the run ends.
  */
 public class RejectedWorkerTest extends SimpleBaseTest {
 
   @DataProvider
   public Object[][] pools() {
-    return new Object[][] {
-      {false, false}, {true, false}, {false, true}, {true, true},
-    };
+    List<Object[]> rows = new ArrayList<>();
+    for (boolean globalThreadPool : new boolean[] {false, true}) {
+      for (boolean threadAffinity : new boolean[] {false, true}) {
+        for (boolean cancelInsteadOfReject : new boolean[] {false, true}) {
+          rows.add(new Object[] {globalThreadPool, threadAffinity, cancelInsteadOfReject});
+        }
+      }
+    }
+    return rows.toArray(new Object[0][]);
   }
 
   @Test(dataProvider = "pools", timeOut = 30_000)
   public void aRejectedMethodIsSkippedAndItsDependentDoesNotRun(
-      boolean globalThreadPool, boolean threadAffinity) {
+      boolean globalThreadPool, boolean threadAffinity, boolean cancelInsteadOfReject) {
     String previous = System.getProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY);
     System.setProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY, String.valueOf(threadAffinity));
     try {
@@ -52,7 +60,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       File outputDirectory = createDirInTempDir(UUID.randomUUID().toString());
       TestNG testng = create(outputDirectory.toPath(), suite);
       testng.addListener(new XMLReporter());
-      RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("upstream");
+      RejectingExecutorServiceFactory factory =
+          new RejectingExecutorServiceFactory(cancelInsteadOfReject, "upstream");
       testng.setExecutorServiceFactory(factory);
       TestListenerAdapter listener = new TestListenerAdapter();
       testng.addListener(listener);
@@ -65,7 +74,11 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       assertThat(names(listener.getSkippedTests()))
           .containsExactlyInAnyOrder("upstream", "dependent");
       ITestResult upstream = find(listener.getSkippedTests(), "upstream");
-      assertThat(upstream.getThrowable()).isInstanceOf(RejectedExecutionException.class);
+      assertThat(upstream.getThrowable())
+          .isInstanceOf(
+              cancelInsteadOfReject
+                  ? TestNGFutureTask.CancelledBeforeStartException.class
+                  : RejectedExecutionException.class);
       ITestResult dependent = find(listener.getSkippedTests(), "dependent");
       assertThat(dependent.getThrowable())
           .hasMessageContaining("depends on not successfully finished methods");
@@ -75,8 +88,10 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       Element reported = reportedMethod(outputDirectory, "upstream");
       assertThat(reported.getAttribute("status")).isEqualTo("SKIP");
       assertThat(reported.getTextContent())
-          .contains(RejectedExecutionException.class.getName())
-          .contains("rejected on purpose");
+          .contains(
+              cancelInsteadOfReject
+                  ? TestNGFutureTask.CancelledBeforeStartException.class.getName()
+                  : RejectedExecutionException.class.getName() + ": rejected on purpose");
     } finally {
       if (previous == null) {
         System.clearProperty(RuntimeBehavior.TESTNG_THREAD_AFFINITY);
@@ -92,7 +107,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
    * the parent suite runs after it, as after a child suite that ran.
    */
   @Test(dataProvider = "suiteLayouts", timeOut = 30_000)
-  public void aRejectedSuiteFailsTheRunAndTheOtherSuitesRun(boolean asChildSuite) {
+  public void aRejectedSuiteFailsTheRunAndTheOtherSuitesRun(
+      boolean asChildSuite, boolean cancelInsteadOfReject) {
     XmlSuite kept = createXmlSuite("kept", "kept-test", PassingSample.class);
     XmlSuite rejected = createXmlSuite("rejected", "rejected-test", PassingSample.class);
     TestNG testng;
@@ -104,7 +120,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
       testng = create(kept, rejected);
     }
     testng.setSuiteThreadPoolSize(2);
-    RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("rejected");
+    RejectingExecutorServiceFactory factory =
+        new RejectingExecutorServiceFactory(cancelInsteadOfReject, "rejected");
     testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
@@ -131,7 +148,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     TestNG testng = create(first, second);
     testng.setSuiteThreadPoolSize(2);
     RejectingExecutorServiceFactory factory =
-        new RejectingExecutorServiceFactory("first", "second");
+        new RejectingExecutorServiceFactory(false, "first", "second");
     testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
@@ -158,7 +175,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     suite.setParallel(XmlSuite.ParallelMode.CLASSES);
     suite.setThreadCount(2);
     TestNG testng = create(suite);
-    RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory("first");
+    RejectingExecutorServiceFactory factory = new RejectingExecutorServiceFactory(false, "first");
     testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
     ThrowingListener throwing = new ThrowingListener(call);
@@ -200,7 +217,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     suite.setParallel(XmlSuite.ParallelMode.METHODS);
     suite.setThreadCount(2);
     TestNG testng = create(suite);
-    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory(false, "rejected"));
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
 
@@ -442,7 +459,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
 
   @DataProvider
   public Object[][] suiteLayouts() {
-    return new Object[][] {{false}, {true}};
+    return new Object[][] {{false, false}, {true, false}, {false, true}, {true, true}};
   }
 
   private static List<String> names(List<ITestResult> results) {

@@ -7,12 +7,12 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 /**
- * Four parallel rows of a method with no parameters. Every row fails, and the retry analyzer
- * allows one retry in all. The rows share one analyzer, so they run five times between them.
+ * Four parallel rows of a method with no parameters. Every row fails, and the retry analyzer allows
+ * one retry in all. The rows share one analyzer, so they run five times between them.
  *
- * <p>The analyzer constructor waits 200 ms. Without the wait, whether two rows create two
- * analyzers depends on the timing of the run. With it, every row fails before the first analyzer
- * exists, so a missing lock shows up on every run.
+ * <p>The analyzer constructor waits 200 ms. Without the wait, whether two rows create two analyzers
+ * depends on the timing of the run. With it, every row fails before the first analyzer exists, so a
+ * missing lock shows up on every run.
  */
 public class ParallelRowsRetrySample {
 
@@ -25,7 +25,7 @@ public class ParallelRowsRetrySample {
   }
 
   public static class OneRetry implements IRetryAnalyzer {
-    private int retriesLeft = 1;
+    private final AtomicInteger retriesLeft = new AtomicInteger(1);
 
     public OneRetry() {
       analyzersCreated.incrementAndGet();
@@ -38,7 +38,7 @@ public class ParallelRowsRetrySample {
 
     @Override
     public boolean retry(ITestResult result) {
-      return retriesLeft-- > 0;
+      return retriesLeft.getAndDecrement() > 0;
     }
   }
 
