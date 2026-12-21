@@ -102,6 +102,34 @@ public class RejectedWorkerTest extends SimpleBaseTest {
   }
 
   /**
+   * With {@code time-out="0"}, TestNG waits for the graph with no time-out (GITHUB-3836). A
+   * rejected worker must still let the graph finish, so the run ends.
+   */
+  @Test(dataProvider = "globalThreadPool", timeOut = 30_000, description = "GITHUB-3836")
+  public void aRejectedMethodDoesNotKeepARunWithTimeOutZeroOpen(boolean globalThreadPool) {
+    XmlSuite suite = createXmlSuite("suite", "test", RejectedSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(2);
+    suite.setTimeOut("0");
+    suite.shouldUseGlobalThreadPool(globalThreadPool);
+    TestNG testng = create(suite);
+    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory(false, "upstream"));
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(names(listener.getPassedTests())).containsExactly("independent");
+    assertThat(names(listener.getSkippedTests()))
+        .containsExactlyInAnyOrder("upstream", "dependent");
+  }
+
+  @DataProvider
+  public Object[][] globalThreadPool() {
+    return new Object[][] {{false}, {true}};
+  }
+
+  /**
    * A suite whose worker the pool rejects never runs, so it has no result. TestNG logs it and fails
    * the run, and the other suites run. The rejected suite can be the child suite of another suite:
    * the parent suite runs after it, as after a child suite that ran.

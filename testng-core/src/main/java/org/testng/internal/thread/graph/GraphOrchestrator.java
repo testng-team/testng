@@ -2,10 +2,14 @@ package org.testng.internal.thread.graph;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -53,6 +57,11 @@ public class GraphOrchestrator<T> {
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
   private boolean graphCompleted;
+  // Read by the tasks of this graph, on the threads of the pool, before a worker starts.
+  private volatile boolean cancelled;
+  // The tasks that this graph submitted and whose callback has not run yet. cancel() cancels them.
+  private final IdentityHashMap<IWorker<T>, TestNGFutureTask<T>> outstanding =
+      new IdentityHashMap<>();
   // True while runNodes() runs. A task that the executor service cancels inside execute() calls
   // afterExecute() on the same thread. That call must not start runNodes() again: a long chain of
   // such tasks would then use one stack frame per node. It asks the running loop to look for free
@@ -62,6 +71,16 @@ public class GraphOrchestrator<T> {
   // The workers that never start and that the handler has not got yet, with the exception that
   // tells why.
   private final Deque<Rejection<T>> rejections = new ArrayDeque<>();
+  // Every worker that was ever queued for the handler. It is a safety net: an executor service that
+  // keeps a task and still throws from execute() could run it later, after cancel(), and the task
+  // would then report the worker a second time. The entries stay as long as the orchestrator, since
+  // such a late report can come after the first one. That is one reference per worker that never
+  // started, released with the orchestrator once the graph has run.
+  private final Set<IWorker<T>> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+  // Set while cancel() cancels the tasks, and removed when the outermost cancel() returns. Their
+  // callbacks then leave the workers that never start to cancel(), which gives them to the handler
+  // once every task is cancelled.
+  private final ThreadLocal<Boolean> deferReports = new ThreadLocal<>();
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -118,12 +137,13 @@ public class GraphOrchestrator<T> {
    * @param notStartedHandler gets each worker that never runs, with the exception that tells why:
    *     the exception of the executor service that rejects the worker, or a {@link
    *     TestNGFutureTask.CancelledBeforeStartException} for a task that is cancelled before its
-   *     worker starts. The orchestrator calls it without its lock, on the thread that submitted or
-   *     cancelled the worker, after that thread has submitted the other free nodes. The nodes of
-   *     the worker stay running until the handler returns. So a dependent node starts only after
-   *     the handler recorded why the node did not pass, and the graph finishes only after the
-   *     handler returns. A handler that throws is kept in {@link #getFailures()}, and the nodes
-   *     still finish.
+   *     worker starts, or a {@link CancellationException} for a worker that {@link #cancel()} keeps
+   *     from being submitted. The orchestrator calls it without its lock, on the thread that
+   *     submitted or cancelled the worker, after that thread has submitted the other free nodes.
+   *     The nodes of the worker stay running until the handler returns. So a dependent node starts
+   *     only after the handler recorded why the node did not pass, and the graph finishes only
+   *     after the handler returns. A handler that throws is kept in {@link #getFailures()}, and the
+   *     nodes still finish.
    */
   public GraphOrchestrator(
       ExecutorService service,
@@ -208,10 +228,21 @@ public class GraphOrchestrator<T> {
         setStatus(worker, IDynamicGraph.Status.RUNNING);
       }
       for (IWorker<T> worker : workers) {
-        TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
+        if (cancelled) {
+          // cancel() ran. Start no other worker, and report it as not started, so that its nodes
+          // get a result and the graph can finish.
+          queueNotStarted(worker, new CancellationException("The graph was cancelled"));
+          continue;
+        }
+        // The task checks the flag again when a thread takes it, so that a worker that is still
+        // queued when cancel() runs does not start.
+        TestNGFutureTask<T> task =
+            new TestNGFutureTask<>(worker, this::afterExecute, () -> !cancelled);
+        outstanding.put(worker, task);
         try {
           service.execute(task);
         } catch (RuntimeException ex) {
+          outstanding.remove(worker);
           failures.add(ex);
           // An executor service can cancel the task before it throws. The cancellation already
           // queued the worker for the handler, so do not report it a second time.
@@ -219,7 +250,7 @@ public class GraphOrchestrator<T> {
             // The worker never runs. Its nodes stay running until the handler has got it, so that
             // a dependent node does not start before the handler recorded why the node did not
             // pass.
-            rejections.add(new Rejection<>(worker, ex));
+            queueNotStarted(worker, ex);
           }
         }
       }
@@ -280,6 +311,44 @@ public class GraphOrchestrator<T> {
     }
   }
 
+  private void queueNotStarted(IWorker<T> worker, Throwable cause) {
+    if (rejected.add(worker)) {
+      rejections.add(new Rejection<>(worker, cause));
+    }
+  }
+
+  /**
+   * Cancels the work of this graph, and only of this graph. The orchestrator starts no other
+   * worker. It cancels the task of each worker that it submitted, and interrupts the workers that
+   * run. The executor service keeps running, so a shared pool still runs the work of other graphs.
+   *
+   * <p>A worker that has not started never runs, and a worker that will not start is reported as
+   * not started, as a rejected worker is. A worker that runs is reported when it returns. So each
+   * node gets a result, and the graph finishes once every running worker returns.
+   */
+  public void cancel() {
+    List<TestNGFutureTask<T>> tasks;
+    try (AutoCloseableLock ignore = internalLock.lock()) {
+      cancelled = true;
+      tasks = new ArrayList<>(outstanding.values());
+    }
+    boolean nested = Boolean.TRUE.equals(deferReports.get());
+    deferReports.set(true);
+    try {
+      for (TestNGFutureTask<T> task : tasks) {
+        task.cancel(true);
+      }
+    } finally {
+      if (!nested) {
+        // Leave nothing behind on a pooled thread.
+        deferReports.remove();
+      }
+    }
+    if (!nested) {
+      reportRejectedWorkers();
+    }
+  }
+
   private static final class Rejection<T> {
     final IWorker<T> worker;
     final Throwable cause;
@@ -302,13 +371,15 @@ public class GraphOrchestrator<T> {
 
   private void afterExecute(IWorker<T> r, @Nullable Throwable t) {
     try (AutoCloseableLock ignore = internalLock.lock()) {
+      // The task has ended, or never runs. Keep no reference to it.
+      outstanding.remove(r);
       if (t != null) {
         failures.add(t);
       }
       if (t instanceof TestNGFutureTask.CancelledBeforeStartException) {
         // The worker never runs, as when the executor service rejects it. See GITHUB-3842. Its
         // nodes stay running until the handler has got it, and nothing new is free.
-        rejections.add(new Rejection<>(r, t));
+        queueNotStarted(r, t);
       } else {
         // Do this in each case, on purpose. Set the status of the nodes of a worker that threw
         // too. Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
@@ -327,7 +398,9 @@ public class GraphOrchestrator<T> {
         }
       }
     }
-    reportRejectedWorkers();
+    if (!Boolean.TRUE.equals(deferReports.get())) {
+      reportRejectedWorkers();
+    }
   }
 
   private void finishIfComplete() {

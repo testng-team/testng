@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.testng.thread.IWorker;
 
@@ -52,15 +53,32 @@ public class TestNGFutureTask<T> extends FutureTask<IWorker<T>> implements IWork
    *     exception, or {@code null} when there is none. See the class javadoc.
    */
   public TestNGFutureTask(IWorker<T> worker, BiConsumer<IWorker<T>, @Nullable Throwable> callback) {
-    this(worker, callback, new AtomicInteger(NOT_STARTED), new AtomicReference<>());
+    this(worker, callback, () -> true);
+  }
+
+  /**
+   * Creates a task whose worker starts only if {@code mayStart} still allows it when a thread takes
+   * the task. Otherwise the task cancels itself, and the callback gets a {@link
+   * CancelledBeforeStartException}, as when the task is cancelled before the worker starts.
+   *
+   * @param worker the worker to run.
+   * @param callback gets the worker once, when the worker can no longer run. See the class javadoc.
+   * @param mayStart tells, on the thread that takes the task, whether the worker can start.
+   */
+  public TestNGFutureTask(
+      IWorker<T> worker,
+      BiConsumer<IWorker<T>, @Nullable Throwable> callback,
+      BooleanSupplier mayStart) {
+    this(worker, callback, mayStart, new AtomicInteger(NOT_STARTED), new AtomicReference<>());
   }
 
   private TestNGFutureTask(
       IWorker<T> worker,
       BiConsumer<IWorker<T>, @Nullable Throwable> callback,
+      BooleanSupplier mayStart,
       AtomicInteger state,
       AtomicReference<@Nullable TestNGFutureTask<T>> self) {
-    super(() -> runWorker(worker, state, self), worker);
+    super(() -> runWorker(worker, mayStart, state, self), worker);
     this.callback = callback;
     this.worker = worker;
     this.state = state;
@@ -68,7 +86,17 @@ public class TestNGFutureTask<T> extends FutureTask<IWorker<T>> implements IWork
   }
 
   private static <T> void runWorker(
-      IWorker<T> worker, AtomicInteger state, AtomicReference<@Nullable TestNGFutureTask<T>> self) {
+      IWorker<T> worker,
+      BooleanSupplier mayStart,
+      AtomicInteger state,
+      AtomicReference<@Nullable TestNGFutureTask<T>> self) {
+    if (!mayStart.getAsBoolean()) {
+      TestNGFutureTask<T> task = self.get();
+      if (task != null) {
+        // done() then reports the worker as not started, and the check below stops it.
+        task.cancel(false);
+      }
+    }
     if (!state.compareAndSet(NOT_STARTED, RUNNING)) {
       // cancel() reported the worker as not started. Do not run it.
       return;
