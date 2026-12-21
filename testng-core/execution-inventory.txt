@@ -1260,6 +1260,10 @@ org.testng.reporters.jq.TimesPanelTest$SleepingSample#second	PASS 1
 org.testng.reporters.jq.TimesPanelTest$ThreeMethodsSample#first	PASS 1
 org.testng.reporters.jq.TimesPanelTest$ThreeMethodsSample#second	PASS 1
 org.testng.reporters.jq.TimesPanelTest$ThreeMethodsSample#third	PASS 1
+org.testng.reporters.util.StackTraceToolsTest#getTestRootFindsADeclaredTestMethod	PASS 1
+org.testng.reporters.util.StackTraceToolsTest#getTestRootFindsAnInheritedTestMethod	PASS 1
+org.testng.reporters.util.StackTraceToolsTest#getTestRootFallsBackToTheLastFrameWhenTheMethodIsAbsent	PASS 1
+org.testng.reporters.util.StackTraceToolsTest#getTestRootHandlesNullInputs	PASS 1
 org.testng.skip.BeforeClassSkipExceptionTest#testExceptionDetailsUsingGroupsWithFailures	PASS 1
 org.testng.skip.BeforeClassSkipExceptionTest#testExceptionDetailsWhenClassHasExplicitSkipInConfiguration	PASS 1
 org.testng.skip.BeforeClassSkipExceptionTest#testExceptionDetailsWhenClassHasMultipleFailures	PASS 1
