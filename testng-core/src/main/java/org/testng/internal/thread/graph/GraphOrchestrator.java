@@ -71,10 +71,16 @@ public class GraphOrchestrator<T> {
   // The workers that never start and that the handler has not got yet, with the exception that
   // tells why.
   private final Deque<Rejection<T>> rejections = new ArrayDeque<>();
+  // Every worker that was ever queued for the handler. It is a safety net: an executor service that
+  // keeps a task and still throws from execute() could run it later, after cancel(), and the task
+  // would then report the worker a second time. The entries stay as long as the orchestrator, since
+  // such a late report can come after the first one. That is one reference per worker that never
+  // started, released with the orchestrator once the graph has run.
   private final Set<IWorker<T>> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
-  // True while cancel() cancels the tasks. Their callbacks then leave the workers that never start
-  // to cancel(), which gives them to the handler once every task is cancelled.
-  private final ThreadLocal<Boolean> deferReports = ThreadLocal.withInitial(() -> false);
+  // Set while cancel() cancels the tasks, and removed when the outermost cancel() returns. Their
+  // callbacks then leave the workers that never start to cancel(), which gives them to the handler
+  // once every task is cancelled.
+  private final ThreadLocal<Boolean> deferReports = new ThreadLocal<>();
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -326,16 +332,19 @@ public class GraphOrchestrator<T> {
       cancelled = true;
       tasks = new ArrayList<>(outstanding.values());
     }
-    boolean previous = Boolean.TRUE.equals(deferReports.get());
+    boolean nested = Boolean.TRUE.equals(deferReports.get());
     deferReports.set(true);
     try {
       for (TestNGFutureTask<T> task : tasks) {
         task.cancel(true);
       }
     } finally {
-      deferReports.set(previous);
+      if (!nested) {
+        // Leave nothing behind on a pooled thread.
+        deferReports.remove();
+      }
     }
-    if (!previous) {
+    if (!nested) {
       reportRejectedWorkers();
     }
   }
