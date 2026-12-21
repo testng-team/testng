@@ -1,18 +1,26 @@
 package org.testng;
 
 /**
- * This class defines a pair of instance/class. A method with @Factory can return an array of these
- * objects instead of Object[] so that instances can be dynamic proxies or mock objects and still
- * provide enough information to TestNG to figure out what classes the annotations should be looked
- * up in.
+ * A test instance together with its class. A {@code @Factory} method can return an array of these
+ * objects in place of an {@code Object[]}. Then the instances can be dynamic proxies or mock
+ * objects, and TestNG still knows the class to read the annotations from.
  *
+ * @param <T> the type of the test class.
  * @author <a href="mailto:cedric@beust.com">Cedric Beust</a>
  */
 public interface IInstanceInfo<T> {
 
-  /** @return The instance on which the tests will be invoked. */
+  /**
+   * Returns the test instance.
+   *
+   * @return the object that TestNG calls the test methods on.
+   */
   T getInstance();
 
-  /** @return The class on which the TestNG annotations should be looked for. */
+  /**
+   * Returns the class that TestNG reads the TestNG annotations from.
+   *
+   * @return the test class.
+   */
   Class<T> getInstanceClass();
 }

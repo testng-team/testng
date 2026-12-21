@@ -1,33 +1,48 @@
 package org.testng;
 
 /**
- * A listener that gets invoked before and after a method is invoked by TestNG. This listener will
- * be invoked for configuration and test methods irrespective of whether they passe/fail or get
- * skipped. This listener invocation can be disabled for SKIPPED tests through one of the below
- * mechanisms:
+ * A listener that TestNG calls before and after each call of a test method or a configuration
+ * method. TestNG can also call it for a method that it skips.
+ *
+ * <p>For a method that TestNG skips before it calls these listeners, you can turn the calls off.
+ * Use one of these:
  *
  * <ul>
- *   <li>Command line parameter <code>alwaysRunListeners</code>
- *   <li>Build tool
- *   <li>Via {@code TestNG.alwaysRunListeners(false)}
+ *   <li>{@code TestNG.alwaysRunListeners(false)}.
+ *   <li>The command line option {@code -alwaysrunlisteners false}.
  * </ul>
+ *
+ * <p>For each of these methods, TestNG calls the form without the test context first, then the form
+ * with it. When the first form throws, TestNG does not call the second one.
  */
 public interface IInvokedMethodListener extends ITestNGListener {
 
+  /**
+   * Called before TestNG calls a method.
+   *
+   * @param method the call.
+   * @param testResult the result of the call.
+   */
   default void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
     // not implemented
   }
 
+  /**
+   * Called after TestNG calls a method.
+   *
+   * @param method the call.
+   * @param testResult the result of the call.
+   */
   default void afterInvocation(IInvokedMethod method, ITestResult testResult) {
     // not implemented
   }
 
   /**
-   * To be implemented if the method needs a handle to contextual information.
+   * Called before TestNG calls a method. This form also gets the test context.
    *
-   * @param method The invoked method
-   * @param testResult The test result
-   * @param context The test context
+   * @param method the call.
+   * @param testResult the result of the call.
+   * @param context the test context of the method.
    */
   default void beforeInvocation(
       IInvokedMethod method, ITestResult testResult, ITestContext context) {
@@ -35,11 +50,11 @@ public interface IInvokedMethodListener extends ITestNGListener {
   }
 
   /**
-   * To be implemented if the method needs a handle to contextual information.
+   * Called after TestNG calls a method. This form also gets the test context.
    *
-   * @param method The invoked method
-   * @param testResult The test result
-   * @param context The test context
+   * @param method the call.
+   * @param testResult the result of the call.
+   * @param context the test context of the method.
    */
   default void afterInvocation(
       IInvokedMethod method, ITestResult testResult, ITestContext context) {

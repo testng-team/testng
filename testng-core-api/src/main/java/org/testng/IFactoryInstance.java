@@ -1,48 +1,46 @@
 package org.testng;
 
 /**
- * One test class instance produced by a <code>&#64;Factory</code>.
+ * Describes one test instance that a {@code @Factory} created.
  *
- * <p>Obtained from {@link ITestResult#getFactoryInstance()} or {@link
- * ITestNGMethod#getFactoryInstance()}, which return an empty {@link java.util.Optional} for a test
- * class that no factory produced.
+ * <p>{@link ITestResult#getFactoryInstance()} and {@link ITestNGMethod#getFactoryInstance()} return
+ * it. For a test class that no factory created, they return an empty {@link java.util.Optional}.
+ * They also return an empty one for an instance that a factory method returns in an {@link
+ * IInstanceInfo} (GITHUB-3906).
  *
- * <p>None of the methods below needs the instance itself, so reading them never triggers the
- * creation of a lazily instantiated factory instance. That is deliberate: listeners and
- * interceptors inspect methods before their instances exist.
+ * <p>The methods of this interface do not read the test instance. So a call does not create a lazy
+ * test instance. Listeners and interceptors can call them before TestNG creates the instances.
  *
  * @since 7.13.0
  */
 public interface IFactoryInstance {
 
   /**
-   * Returns the position of this instance in the output of its factory.
+   * Returns the place of this instance in the whole output of its factory.
    *
-   * @return - The zero based position, counted <em>before</em> any filtering by the <code>indices
-   *     </code> attribute of the <code>
-   *     &#64;Factory
-   *     </code> annotation. A factory producing four instances under <code>
-   *     &#64;Factory(indices = {1,
-   *     3})</code> therefore yields two instances whose indexes are <code>1</code> and <code>3
-   *     </code>, not <code>0</code> and <code>1</code>. The value is stable for a given instance
-   *     and unique among the instances of one factory.
+   * <p>The count starts at 0. It includes the instances that the {@code indices} attribute of the
+   * factory leaves out. For example, a factory creates four instances, and its {@code indices} are
+   * {@code {1, 3}}. Then TestNG keeps two instances, with the indexes 1 and 3, not 0 and 1.
+   *
+   * @return the place of this instance. An instance keeps the same index. The instances that one
+   *     run of the factory creates have different indexes.
    */
   int getIndex();
 
   /**
-   * Returns the parameters of the factory invocation that produced this instance.
+   * Returns the arguments of the factory call that created this instance.
    *
-   * @return - A copy of those parameters. For a data provider driven factory that is the data
-   *     provider row; for a factory taking no parameters it is an empty array. A factory method
-   *     returning several instances from a single invocation gives all of them the same parameters
-   *     -- {@link #getIndex()} is what tells those instances apart.
+   * @return a copy of the arguments. For a factory with a data provider, they are the row of the
+   *     data provider. For a factory with no parameters, the array is empty. When one call of a
+   *     factory method returns several instances, they all have the same arguments. Then {@link
+   *     #getIndex()} tells them apart.
    */
   Object[] getParameters();
 
   /**
-   * Returns the factory that produced this instance.
+   * Returns the factory that created this instance.
    *
-   * @return - The factory. Never <code>null</code>.
+   * @return the factory. It is never {@code null}.
    */
   IFactory getFactory();
 }
