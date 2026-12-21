@@ -1693,7 +1693,10 @@ public class TestNG {
     }
   }
 
-  private static Throwable mergeFailure(Throwable failure, Throwable next) {
+  // Identity check on purpose: addSuppressed rejects self-suppression, and Throwable
+  // subclasses may override equals().
+  @SuppressWarnings("ReferenceEquality")
+  private static Throwable mergeFailure(@Nullable Throwable failure, Throwable next) {
     if (failure == null) {
       return next;
     }
