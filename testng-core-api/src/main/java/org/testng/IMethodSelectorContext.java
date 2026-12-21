@@ -3,8 +3,8 @@ package org.testng;
 import java.util.Map;
 
 /**
- * An implementation of this interface is passed to all the Method Selectors when their
- * includeMethod() is invoked. Method selectors can invoke any method of this context at that time.
+ * The context that TestNG passes to {@link IMethodSelector#includeMethod} when it asks the method
+ * selectors about a method.
  *
  * <p>Created on Jan 3, 2007
  *
@@ -12,20 +12,25 @@ import java.util.Map;
  */
 public interface IMethodSelectorContext {
 
-  /** @return true if no more Method Selectors should be invoked after the current one. */
+  /**
+   * Tells if a selector stopped the search.
+   *
+   * @return {@code true} when TestNG does not ask the selectors after the current one.
+   */
   boolean isStopped();
 
   /**
-   * Indicate that no other Method Selectors should be invoked after the current one if stopped is
-   * false.
+   * Sets whether TestNG asks the selectors after the current one.
    *
-   * @param stopped The value
+   * @param stopped {@code true} to stop the search. Then the answer of the current selector
+   *     decides.
    */
   void setStopped(boolean stopped);
 
   /**
-   * @return a Map that can be freely manipulated by the Method Selector. This can be used to share
-   *     information among several Method Selectors.
+   * Returns a map that the selectors that get this context can use to pass values to each other.
+   *
+   * @return the map of this context.
    */
   Map<Object, Object> getUserData();
 }

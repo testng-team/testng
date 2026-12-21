@@ -1,17 +1,20 @@
 package org.testng;
 
 /**
- * Defines the behavior when a {@link org.testng.annotations.DataProvider} returns no data (an empty
- * array or iterator). A data provider counts as empty too when its {@code indices}, or the
- * invocation numbers of a run again, leave out each row that it returns.
+ * What TestNG does with a test method when its {@link org.testng.annotations.DataProvider} returns
+ * no row, as an empty array or an empty iterator. A data provider counts as empty too when its
+ * {@code indices}, or the invocation numbers of a run again, leave out each row that it returns.
+ *
+ * <p>Set it with {@code TestNG.setEmptyDataProviderBehavior} or the {@code
+ * -emptydataproviderbehavior} option.
  */
 public enum EmptyDataProviderBehavior {
-  /** The test method is ignored and no {@link ITestResult} is produced. */
+  /** TestNG ignores the test method. It gives the method no {@link ITestResult}. */
   IGNORE,
 
   /**
-   * Exactly one {@link ITestResult} with status {@link ITestResult#SKIP} is produced for the test
-   * method, and {@link ITestListener#onTestSkipped(ITestResult)} is invoked.
+   * TestNG gives the test method one {@link ITestResult} with the status {@link ITestResult#SKIP},
+   * and calls {@link ITestListener#onTestSkipped(ITestResult)}. This is the default.
    */
   SKIP
 }

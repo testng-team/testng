@@ -2,80 +2,86 @@ package org.testng;
 
 import org.jspecify.annotations.Nullable;
 
-/** Listener interface for events related to configuration methods. */
+/**
+ * A listener for the events of the configuration methods.
+ *
+ * <p>Each event has two methods, one without the test method and one with it. TestNG calls both,
+ * first the one without it. So a listener that implements both gets each event twice. Each method
+ * does nothing by default.
+ */
 public interface IConfigurationListener extends ITestNGListener {
 
   /**
-   * Invoked whenever a configuration method succeeded.
+   * Called when a configuration method passes.
    *
-   * @param tr The test result
+   * @param tr the result of the configuration method.
    */
   default void onConfigurationSuccess(ITestResult tr) {
     // not implemented
   }
 
   /**
-   * Invoked whenever a configuration method succeeded.
+   * Called when a configuration method passes.
    *
-   * @param tr The test result
-   * @param tm The test method, or {@code null} when the configuration method is not bound to one
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
    */
   default void onConfigurationSuccess(ITestResult tr, @Nullable ITestNGMethod tm) {
     // not implemented
   }
 
   /**
-   * Invoked whenever a configuration method failed.
+   * Called when a configuration method fails.
    *
-   * @param tr The test result
+   * @param tr the result of the configuration method.
    */
   default void onConfigurationFailure(ITestResult tr) {
     // not implemented
   }
 
   /**
-   * Invoked whenever a configuration method failed.
+   * Called when a configuration method fails.
    *
-   * @param tr The test result
-   * @param tm The test method, or {@code null} when the configuration method is not bound to one
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
    */
   default void onConfigurationFailure(ITestResult tr, @Nullable ITestNGMethod tm) {
     // not implemented
   }
 
   /**
-   * Invoked whenever a configuration method was skipped.
+   * Called when TestNG skips a configuration method.
    *
-   * @param tr The test result
+   * @param tr the result of the configuration method.
    */
   default void onConfigurationSkip(ITestResult tr) {
     // not implemented
   }
 
   /**
-   * Invoked whenever a configuration method was skipped.
+   * Called when TestNG skips a configuration method.
    *
-   * @param tr The test result
-   * @param tm The test method, or {@code null} when the configuration method is not bound to one
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
    */
   default void onConfigurationSkip(ITestResult tr, @Nullable ITestNGMethod tm) {
     // not implemented
   }
 
   /**
-   * Invoked before a configuration method is invoked.
+   * Called before the other events of a configuration method.
    *
-   * @param tr The test result
+   * @param tr the result of the configuration method.
    */
   default void beforeConfiguration(ITestResult tr) {
     // not implemented
   }
 
   /**
-   * Invoked before a configuration method is invoked.
+   * Called before the other events of a configuration method.
    *
-   * @param tr The test result
-   * @param tm The test method, or {@code null} when the configuration method is not bound to one
+   * @param tr the result of the configuration method.
+   * @param tm the test method that the configuration method runs for, or {@code null}.
    */
   default void beforeConfiguration(ITestResult tr, @Nullable ITestNGMethod tm) {
     // not implemented

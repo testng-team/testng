@@ -4,16 +4,15 @@ import java.lang.reflect.Parameter;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Lets a third party own a test method parameter that TestNG itself knows nothing about.
+ * Supplies the value of a test method parameter that TestNG does not know how to fill in.
  *
- * <p>Implementations of this TestNG listener can be wired in via the <code>&#64;Listeners</code>
- * annotation, via the <code>listeners</code> tag in the suite file, programmatically through <code>
- * TestNG.addListener</code>, or via a Service Provider Interface mechanism.
+ * <p>You can register a resolver with the {@code @Listeners} annotation, the {@code <listeners>}
+ * tag of the suite file, {@code TestNG.addListener}, or {@link java.util.ServiceLoader}.
  *
- * <p>A parameter a resolver claims is <em>removed from data provider matching</em>: the data
- * provider row supplies values for the remaining parameters only, and the resolved value is placed
- * back at its declared position just before the test method is invoked. The same resolution applies
- * to a test method that has no data provider at all.
+ * <p>A parameter that a resolver claims takes no value from the data provider. The row of the data
+ * provider gives the values of the other parameters only. TestNG puts the resolved value at the
+ * place of the parameter just before it calls the test method. A test method with no data provider
+ * works the same way.
  *
  * <h2>Without a data provider</h2>
  *
@@ -41,7 +40,7 @@ import org.jspecify.annotations.Nullable;
  * }
  * </pre>
  *
- * <h2>Coexisting with a data provider</h2>
+ * <h2>With a data provider</h2>
  *
  * <pre>
  * &#64;DataProvider(name = "rows")
@@ -55,69 +54,71 @@ import org.jspecify.annotations.Nullable;
  * }
  * </pre>
  *
- * <h2>Contract</h2>
+ * <h2>Rules</h2>
  *
  * <ul>
- *   <li><b>Native injection wins.</b> A resolver is never asked about a parameter TestNG supplies
- *       itself -- the first {@link java.lang.reflect.Method} parameter, every {@link ITestContext},
- *       {@link ITestResult} and {@link org.testng.xml.XmlTest} one, and an {@code Object[]} -- so
- *       it cannot displace one. What TestNG does not inject is offered: a second {@code Method}
- *       parameter, or one carrying {@link org.testng.annotations.NoInjection}, before falling
- *       through to the data provider.
- *   <li><b>Ownership is exclusive.</b> If more than one enabled resolver claims the same parameter,
- *       TestNG fails the method with a {@link TestNGException} naming the test method, the
- *       parameter and every competing resolver, rather than picking one by registration order.
- *   <li><b>A parameter no resolver claims is untouched.</b> It keeps going through the existing
- *       TestNG and data provider matching rules, with the existing diagnostics.
- *   <li><b>Failures are not swallowed.</b> An exception thrown by either method is reported as a
- *       {@link TestNGException} that keeps the original as its cause and names the resolver, the
- *       test method and the parameter.
- *   <li><b>The resolved value is checked.</b> It must be assignable to the parameter type, with the
- *       usual boxing and widening; {@code null} is accepted for a reference type and rejected for a
- *       primitive one. An incompatible value is reported as a TestNG diagnostic rather than as an
- *       {@code IllegalArgumentException} out of the reflective call.
+ *   <li><b>TestNG fills in its own parameters first.</b> TestNG does not ask a resolver about a
+ *       parameter that it fills in itself. These are the first {@link java.lang.reflect.Method}
+ *       parameter, each {@link ITestContext}, {@link ITestResult} and {@link
+ *       org.testng.xml.XmlTest} parameter, and an {@code Object[]} parameter. TestNG does ask about
+ *       a second {@code Method} parameter, and about a parameter with {@link
+ *       org.testng.annotations.NoInjection}, before it gives them a value of the data provider.
+ *   <li><b>One resolver for each parameter.</b> When more than one enabled resolver claims the same
+ *       parameter, TestNG fails the method with a {@link TestNGException}. The message names the
+ *       test method, the parameter and each resolver that claims it. TestNG does not choose one by
+ *       the order of the resolvers.
+ *   <li><b>TestNG does not change a parameter that no resolver claims.</b> The usual rules of
+ *       TestNG and of the data provider apply to it, with the usual error messages.
+ *   <li><b>TestNG reports the failures of a resolver.</b> When either method throws, TestNG reports
+ *       a {@link TestNGException}. It names the resolver, the test method and the parameter, and it
+ *       keeps the exception of the resolver as its cause.
+ *   <li><b>TestNG checks the resolved value.</b> The value must fit the type of the parameter, with
+ *       the usual boxing and widening. {@code null} fits a reference type, but not a primitive
+ *       type. TestNG reports a value that does not fit with an error message of its own, not with
+ *       an {@code IllegalArgumentException} from reflection.
  * </ul>
  *
- * <h2>Lifecycle</h2>
+ * <h2>When TestNG calls the resolver</h2>
  *
- * <p>{@link #supportsParameter} is consulted while the arguments of an invocation are being built
- * -- possibly more than once for the same invocation -- and must be a stable, side effect free
- * decision for a given parameter. {@link #resolveParameter} is called once per parameter per
- * invocation -- so once per data provider row, and once more for every retry attempt, whether or
- * not the row itself is cached -- immediately before the test method runs, which is where a
- * resolver creates whatever per invocation state it owns.
+ * <p>TestNG calls {@link #supportsParameter} while it builds the arguments of an invocation. It can
+ * call it more than once for the same invocation. So the method must give the same answer each
+ * time, and must have no side effects.
  *
- * <p>A resolver registered on a suite is visible to every {@code <test>} of that suite, which is
- * the scope the other data driven listeners already have.
+ * <p>TestNG calls {@link #resolveParameter} once for each claimed parameter of each invocation,
+ * just before the test method runs. So it calls it once for each row of the data provider. It calls
+ * it again for each retry, also when the row is cached. A resolver can create the state of each
+ * invocation there.
  *
- * <p>This applies to {@code @Test} methods only. Constructors, {@code @Factory} methods and
- * configuration methods are not resolved.
+ * <p>A resolver that is registered on a suite applies to each {@code <test>} of that suite. The
+ * other data provider listeners have the same scope.
+ *
+ * <p>Resolvers apply to {@code @Test} methods only. TestNG does not resolve the parameters of
+ * constructors, {@code @Factory} methods and configuration methods.
  *
  * @since 7.13.0
  */
 public interface IParameterResolver extends ITestNGListener {
 
   /**
-   * Decides whether this resolver owns the given parameter.
+   * Tells if this resolver supplies the value of a parameter.
    *
-   * @param parameter - The {@link Parameter} being matched. It is never one TestNG injects
-   *     natively.
-   * @param method - The {@link ITestNGMethod} that declares it.
-   * @param context - The {@link ITestContext} the method belongs to.
-   * @return - <code>true</code> if this resolver supplies the value of that parameter, in which
-   *     case the parameter is excluded from data provider matching.
+   * @param parameter the parameter. TestNG never asks about a parameter that it fills in itself.
+   * @param method the test method that declares the parameter.
+   * @param context the test context of the method.
+   * @return {@code true} when this resolver supplies the value. Then the parameter takes no value
+   *     from the data provider.
    */
   boolean supportsParameter(Parameter parameter, ITestNGMethod method, ITestContext context);
 
   /**
-   * Supplies the value of a parameter this resolver {@linkplain #supportsParameter claimed}, once
-   * per invocation.
+   * Returns the value of a parameter that this resolver claimed with {@link #supportsParameter}.
+   * TestNG calls it once for each invocation.
    *
-   * @param parameter - The {@link Parameter} to supply a value for.
-   * @param method - The {@link ITestNGMethod} that declares it.
-   * @param context - The {@link ITestContext} the method belongs to.
-   * @return - The value to invoke the test method with. May be <code>null</code> for a reference
-   *     typed parameter.
+   * @param parameter the parameter.
+   * @param method the test method that declares the parameter.
+   * @param context the test context of the method.
+   * @return the value that TestNG passes to the test method. It can be {@code null} for a parameter
+   *     of a reference type.
    */
   @Nullable
   Object resolveParameter(Parameter parameter, ITestNGMethod method, ITestContext context);

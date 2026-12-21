@@ -1,14 +1,15 @@
 package org.testng;
 
 /**
- * A TestNG listener that can be used to build graph representations of TestNG methods as and when
- * they are being executed on a real-time basis.
+ * A listener that gets the graph of the test methods of a {@code <test>} while they run. The graph
+ * shows which methods wait for which other methods.
  */
 public interface IExecutionVisualiser extends ITestNGListener {
   /**
-   * @param dotDefinition - A <a href="https://graphviz.gitlab.io/_pages/doc/info/lang.html">DOT</a>
-   *     representation of the Directed Acyclic Graph that TestNG builds internally to represent its
-   *     tests.
+   * Called each time a test method of a {@code <test>} changes its status.
+   *
+   * @param dotDefinition the graph of the test methods of the {@code <test>}, in the <a
+   *     href="https://graphviz.gitlab.io/_pages/doc/info/lang.html">DOT</a> format of Graphviz.
    */
   void consumeDotDefinition(String dotDefinition);
 }

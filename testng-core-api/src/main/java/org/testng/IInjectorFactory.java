@@ -5,17 +5,19 @@ import com.google.inject.Module;
 import com.google.inject.Stage;
 import org.jspecify.annotations.Nullable;
 
-/** Allows customization of the {@link Injector} creation when working with dependency injection. */
+/**
+ * Creates the Guice injectors of TestNG, for example for the {@code @Guice} test classes.
+ *
+ * <p>To use a factory of your own, call {@code TestNG.setInjectorFactory}, or use the command line
+ * option {@code -dependencyinjectorfactory}.
+ */
 public interface IInjectorFactory {
 
   /**
-   * The factory {@link org.testng.ITestContext#getInjectorFactory()} answers for a context that
-   * names none.
+   * The factory that {@link ITestContext#getInjectorFactory()} returns by default.
    *
-   * <p>A factory that may be absent forces every caller down the Guice path to decide what an
-   * absent one means, and each of them decided the same thing: that it cannot happen. One shared
-   * token keeps the answer present, and a suite that reaches it has declared no factory and no
-   * {@code @Guice} class either, so nothing ever asks it for an injector.
+   * <p>Its {@code getInjector} method throws {@link UnsupportedOperationException}. So a test
+   * context that runs {@code @Guice} test classes must override {@code getInjectorFactory()}.
    */
   IInjectorFactory NONE =
       new IInjectorFactory() {
@@ -33,12 +35,13 @@ public interface IInjectorFactory {
       };
 
   /**
-   * @param parent - Parent {@link com.google.inject.Injector} instance that was built with parent
-   *     injector
-   * @param stage - A {@link Stage} object that defines the appropriate stage
-   * @param modules - An array of {@link Module}
-   * @return - An {@link com.google.inject.Injector} instance that can be used to perform dependency
-   *     injection.
+   * Creates a Guice injector.
+   *
+   * @param parent the parent injector, or {@code null} for an injector with no parent.
+   * @param stage the Guice stage. The {@code guice-stage} attribute of the suite sets it. The
+   *     default is {@link Stage#DEVELOPMENT}.
+   * @param modules the Guice modules of the new injector.
+   * @return the injector. The default implementation throws {@link UnsupportedOperationException}.
    */
   default Injector getInjector(@Nullable Injector parent, Stage stage, Module... modules) {
     throw new UnsupportedOperationException("Not implemented");

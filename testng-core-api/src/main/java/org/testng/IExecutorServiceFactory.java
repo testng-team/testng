@@ -9,24 +9,26 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Represents the capability to create a custom {@link ExecutorService} by downstream consumers. The
- * implementation can be plugged in via the configuration parameter <code>-threadpoolfactoryclass
- * </code>
+ * Creates the thread pools that TestNG runs its work in.
+ *
+ * <p>Set it with {@code TestNG.setExecutorServiceFactory} or with {@code -threadpoolfactoryclass}.
+ * The default calls the constructor of {@link java.util.concurrent.ThreadPoolExecutor}.
  */
 @FunctionalInterface
 public interface IExecutorServiceFactory {
 
   /**
-   * @param corePoolSize the number of threads to keep in the pool, even if they are idle, unless
-   *     {@code allowCoreThreadTimeOut} is set
-   * @param maximumPoolSize the maximum number of threads to allow in the pool
-   * @param keepAliveTime when the number of threads is greater than the core, this is the maximum
-   *     time that excess idle threads will wait for new tasks before terminating.
-   * @param unit the time unit for the {@code keepAliveTime} argument
-   * @param workQueue the queue to use for holding tasks before they are executed. This queue will
-   *     hold only the {@code Runnable} tasks submitted by the {@code execute} method.
-   * @param threadFactory the factory to use when the executor creates a new thread *
-   * @return - An implementation of {@link ExecutorService}
+   * Creates a thread pool. The parameters are those of the constructor of {@link
+   * java.util.concurrent.ThreadPoolExecutor}.
+   *
+   * @param corePoolSize the number of threads that the pool keeps, also when they have no work.
+   * @param maximumPoolSize the highest number of threads in the pool.
+   * @param keepAliveTime how long a thread above {@code corePoolSize} waits for work before it
+   *     stops.
+   * @param unit the unit of {@code keepAliveTime}.
+   * @param workQueue the queue that holds the tasks before they run.
+   * @param threadFactory the factory that creates the threads.
+   * @return the thread pool.
    */
   ExecutorService create(
       int corePoolSize,
@@ -37,22 +39,20 @@ public interface IExecutorServiceFactory {
       ThreadFactory threadFactory);
 
   /**
-   * Creates the single, common {@link ExecutorService} that is shared between regular test methods
-   * and their (parallel) data-driven invocations when <code>use-global-thread-pool</code> is
-   * enabled. Override this to plug in a custom implementation for that shared pool.
+   * Creates the one thread pool of a suite whose {@code use-global-thread-pool} is true. The test
+   * methods and the rows of their parallel data providers all run in this pool.
    *
-   * <p><strong>Important:</strong> the returned service should be a {@link ForkJoinPool} (as the
-   * default implementation is). With the shared pool, a data-driven test method waits for its
-   * data-row tasks by submitting them back into this <em>same</em> pool; only a {@link
-   * ForkJoinPool} lets that waiting worker help run those tasks (work-stealing) instead of parking
-   * a thread. Returning a pool that cannot work-steal (for example a plain {@link
-   * java.util.concurrent.ThreadPoolExecutor}) re-introduces the throttled parallelism and
-   * dead-locks that GITHUB-3242 addressed, so only do so if you size the pool accordingly.
+   * <p><strong>Important:</strong> return a {@link ForkJoinPool}, as the default does. A test
+   * method with a data provider puts the tasks for its rows into this same pool, and then waits for
+   * them. In a {@link ForkJoinPool}, the waiting thread runs those tasks itself. Another pool, for
+   * example a {@link java.util.concurrent.ThreadPoolExecutor}, can run fewer tasks at a time than
+   * it should, or stop in a deadlock. See GITHUB-3242. Use such a pool only when it has enough
+   * threads for all the waiting tasks.
    *
-   * @param parallelism the desired parallelism, i.e. the configured <code>thread-count</code>
-   * @param threadNamePrefix the prefix to use when naming the pool's worker threads (each thread is
-   *     named <code>threadNamePrefix-N</code>)
-   * @return the {@link ExecutorService} to be shared for the whole suite
+   * @param parallelism the number of threads to use, from {@code thread-count}.
+   * @param threadNamePrefix the start of the name of each thread. The default names each thread
+   *     {@code threadNamePrefix-N}.
+   * @return the thread pool of the suite.
    */
   default ExecutorService createGlobalThreadPool(int parallelism, String threadNamePrefix) {
     AtomicInteger threadNumber = new AtomicInteger(1);
