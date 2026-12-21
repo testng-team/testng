@@ -4,15 +4,17 @@ import com.google.inject.Module;
 import org.jspecify.annotations.Nullable;
 
 /**
- * This interface is used by the moduleFactory attribute of the @Guice annotation. It allows users
- * to use different Guice modules based on the test class waiting to be injected.
+ * Creates a Guice module for a test class. The {@code moduleFactory} attribute of the
+ * {@code @Guice} annotation names the factory. So different test classes can use different modules.
  */
 public interface IModuleFactory {
 
   /**
-   * @param context The current test context
-   * @param testClass The test class
-   * @return The Guice module that should be used to get an instance of this test class.
+   * Creates the Guice module for a test class.
+   *
+   * @param context the test context, or {@code null} when TestNG has none.
+   * @param testClass the class that TestNG creates with Guice.
+   * @return the module that TestNG can add to the injector of the class.
    */
   Module createModule(@Nullable ITestContext context, Class<?> testClass);
 }

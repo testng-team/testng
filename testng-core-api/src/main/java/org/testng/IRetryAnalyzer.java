@@ -1,17 +1,22 @@
 package org.testng;
 
 /**
- * Interface to implement to be able to have a chance to retry a failed test.
+ * Decides whether TestNG tries a failed test method again.
+ *
+ * <p>TestNG asks the analyzer when a test method fails. When the analyzer returns {@code true},
+ * TestNG reports the failed try as skipped, and tries to run the method again. TestNG can ask one
+ * analyzer about several tries, so an analyzer can count them. Which tries share an analyzer
+ * depends on the parameters of the method and on how TestNG runs it (GITHUB-3909).
  *
  * @author tocman@gmail.com (Jeremie Lenfant-Engelmann)
  */
 public interface IRetryAnalyzer {
 
   /**
-   * Returns true if the test method has to be retried, false otherwise.
+   * Tells if TestNG tries the test method again.
    *
-   * @param result The result of the test method that just ran.
-   * @return true if the test method has to be retried, false otherwise.
+   * @param result the result of the try that failed.
+   * @return {@code true} to try the test method again.
    */
   boolean retry(ITestResult result);
 }

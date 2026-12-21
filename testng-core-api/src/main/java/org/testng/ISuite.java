@@ -9,85 +9,152 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.xml.XmlSuite;
 
 /**
- * Interface defining a Test Suite.
+ * A suite of tests, as TestNG runs it.
  *
  * @author Cedric Beust, Aug 6, 2004
  */
 public interface ISuite extends IAttributes {
 
-  /** @return the name of this suite. */
+  /**
+   * Returns the name of this suite.
+   *
+   * @return the name.
+   */
   String getName();
 
-  /** @return The results for this suite. */
+  /**
+   * Returns the results of this suite.
+   *
+   * @return the results of each {@code <test>}, by the name of the {@code <test>}.
+   */
   Map<String, ISuiteResult> getResults();
 
-  /** @return The object factory used to create all test instances. */
+  /**
+   * Returns the object factory of this suite.
+   *
+   * @return the factory that creates the test instances, or {@code null} when there is none.
+   */
   @Nullable
   ITestObjectFactory getObjectFactory();
 
-  /** @return The output directory used for the reports. */
+  /**
+   * Returns the directory for the reports of this suite.
+   *
+   * @return the path of the directory.
+   */
   String getOutputDirectory();
 
-  /** @return true if the tests must be run in parallel. */
+  /**
+   * Returns the {@code parallel} mode of this suite.
+   *
+   * @return the mode as text, for example {@code "none"} or {@code "methods"}.
+   */
   String getParallel();
 
+  /**
+   * Returns the {@code parent-module} attribute of this suite.
+   *
+   * @return the class name of the parent Guice module. It can be an empty string.
+   */
   String getParentModule();
 
+  /**
+   * Returns the {@code guice-stage} attribute of this suite.
+   *
+   * @return the name of the Guice stage. It can be an empty string.
+   */
   String getGuiceStage();
 
   /**
-   * @param parameterName The name of the parameter
-   * @return The value of this parameter, or null if none was specified.
+   * Returns the value of a parameter of this suite.
+   *
+   * @param parameterName the name of the parameter.
+   * @return the value, or {@code null} when the suite has no such parameter.
    */
   @Nullable
   String getParameter(String parameterName);
 
   /**
-   * Retrieves the map of groups and their associated test methods.
+   * Returns the test methods of this suite by group.
    *
-   * @return A map where the key is the group and the value is a list of methods used by this group.
+   * @return a map from the name of each group to the test methods in that group.
    */
   Map<String, Collection<ITestNGMethod>> getMethodsByGroups();
 
-  /** @return a list of all the methods that were invoked in this suite. */
+  /**
+   * Returns the calls of the test methods and the configuration methods of this suite.
+   *
+   * @return the calls.
+   */
   List<IInvokedMethod> getAllInvokedMethods();
 
-  /** @return All the methods that were not included in this test run. */
+  /**
+   * Returns the methods that this suite left out of the run.
+   *
+   * @return the methods.
+   */
   Collection<ITestNGMethod> getExcludedMethods();
 
-  /** Triggers the start of running tests included in the suite. */
+  /** Runs this suite. */
   void run();
 
   /**
-   * @return The host where this suite was run, or null if it was run locally. The returned string
-   *     has the form: host:port
+   * Returns the host that ran this suite.
+   *
+   * @return the host, or {@code null} when the suite ran in this process.
    */
   @Nullable
   String getHost();
 
   /**
-   * Retrieves the shared state for a suite.
+   * Returns the run state of this suite.
    *
-   * @return the share state of the current suite.
+   * @return the state that all the tests of this suite share.
    */
   SuiteRunState getSuiteState();
 
-  /** @return the annotation finder used for the specified type (JDK5 or javadoc) */
+  /**
+   * Returns the object that reads the TestNG annotations.
+   *
+   * @return the annotation finder.
+   */
   IAnnotationFinder getAnnotationFinder();
 
-  /** @return The representation of the current XML suite file. */
+  /**
+   * Returns the XML description of this suite.
+   *
+   * @return the XML suite.
+   */
   XmlSuite getXmlSuite();
 
+  /**
+   * Adds a listener to this suite.
+   *
+   * @param listener the listener.
+   */
   void addListener(ITestNGListener listener);
 
+  /**
+   * Returns the parent Guice injector of this suite.
+   *
+   * @return the injector, or {@code null} when TestNG has not created it yet.
+   */
   @Nullable
   Injector getParentInjector();
 
+  /**
+   * Sets the parent Guice injector of this suite.
+   *
+   * @param injector the injector.
+   */
   void setParentInjector(Injector injector);
 
   /**
-   * @return the total number of methods found in this suite. The presence of factories or data
-   *     providers might cause the actual number of test methods run be bigger than this list.
+   * Returns the test methods of this suite.
+   *
+   * @return the test methods of each {@code <test>} of this suite. A test method can run more than
+   *     once, for example with a data provider. So the number of runs can be bigger than the size
+   *     of this list.
    */
   List<ITestNGMethod> getAllMethods();
 }
