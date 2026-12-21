@@ -26,11 +26,30 @@ public class PojoReporterConfigTest {
     assertThat(reporter.getTitle()).isEqualTo("nightly");
   }
 
+  /**
+   * The value of a property without a setter is not converted, so a bad value cannot stop the run.
+   */
+  @Test
+  public void aReadOnlyPropertyIsSkippedBeforeItsValueIsConverted() {
+    SampleReporter reporter = new SampleReporter();
+    new PojoReporterConfig(reporter)
+        .setProperties(
+            List.of(
+                new ReporterConfig.Property("count", "bad"),
+                new ReporterConfig.Property("title", "nightly")));
+    assertThat(reporter.getCount()).isEqualTo(3);
+    assertThat(reporter.getTitle()).isEqualTo("nightly");
+  }
+
   public static class SampleReporter implements IReporter {
     private String title = "";
 
     public String getFormat() {
       return "html";
+    }
+
+    public int getCount() {
+      return 3;
     }
 
     public String getTitle() {
