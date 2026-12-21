@@ -157,6 +157,8 @@ public class JCommanderCliRunnerTest {
             // unless they are asserted in a non-default state.
             "-skipfailedinvocationcounts",
             "-randomizesuites",
+            "-alwaysrunlisteners",
+            "false",
             "-failwheneverythingskipped",
             "-overrideincludedmethods",
             "-includeAllDataDrivenTestsWhenSkipping",
@@ -195,9 +197,7 @@ public class JCommanderCliRunnerTest {
     assertThat(cli.suiteFiles).containsExactly("a.xml");
     assertThat(cli.skipFailedInvocationCounts).isTrue();
     assertThat(cli.randomizeSuites).isTrue();
-    // -alwaysrunlisteners is an arity-0 flag whose default is already TRUE, so the command line
-    // can never observe it in a non-default state, nor switch it off. Left as is for parity.
-    assertThat(cli.alwaysRunListeners).isTrue();
+    assertThat(cli.alwaysRunListeners).isFalse();
     assertThat(cli.failIfAllTestsSkipped).isTrue();
     assertThat(cli.overrideIncludedMethods).isTrue();
     assertThat(cli.includeAllDataDrivenTestsWhenSkipping).isTrue();
@@ -206,5 +206,14 @@ public class JCommanderCliRunnerTest {
     assertThat(cli.generateResultsPerSuite).isTrue();
     assertThat(cli.shareThreadPoolForDataProviders).isTrue();
     assertThat(cli.useGlobalThreadPool).isTrue();
+  }
+
+  @Test
+  public void alwaysRunListenersTakesAValue() {
+    assertThat(parse("a.xml").alwaysRunListeners).isTrue();
+    assertThat(parse("-alwaysrunlisteners", "true", "a.xml").alwaysRunListeners).isTrue();
+    CliOptions cli = parse("-alwaysrunlisteners", "false", "a.xml");
+    assertThat(cli.alwaysRunListeners).isFalse();
+    assertThat(cli.suiteFiles).containsExactly("a.xml");
   }
 }
