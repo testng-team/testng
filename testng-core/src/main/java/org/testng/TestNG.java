@@ -1663,6 +1663,10 @@ public class TestNG {
     // Every listener gets its call, even when an earlier one throws: a failing listener must
     // not stop the cleanup (or setup) of the listeners after it. The first failure is reported
     // once all of them have run, with any later failures suppressed on it.
+    // Start contract: if a start listener fails, the suites do not run and no finish
+    // callbacks are made, so a listener that performed partial setup before another
+    // listener failed must clean up after itself. Finish listeners, by contrast, always
+    // all run once execution has started.
     Throwable failure = null;
     for (IExecutionListener l : executionListeners) {
       try {

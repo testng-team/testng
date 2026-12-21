@@ -138,6 +138,30 @@ public class ExecutionListenerTest extends SimpleBaseTest {
         .containsExactly("throwing-start", "recording-start");
   }
 
+  public static class FailingSample {
+    @Test
+    public void fails() {
+      throw new AssertionError("expected failure");
+    }
+  }
+
+  @Test
+  public void aFailingTestStillProducesANonzeroStatusWhenFinishListenersThrow() {
+    XmlSuite s = createXmlSuite("ExecutionListener");
+    createXmlTest(s, "Test", FailingSample.class.getName());
+    TestNG tng = create();
+    tng.setXmlSuites(List.of(s));
+    FirstThrowingExecutionListener first = new FirstThrowingExecutionListener();
+    tng.addListener(first);
+    RecordingExecutionListener.CALLS.clear();
+
+    assertThatThrownBy(tng::run).isSameAs(first.failure);
+    assertThat(RecordingExecutionListener.CALLS).containsExactly("first-start", "first-finish");
+    // The exit code listener still ran after the throwing finish listener, so the
+    // status reflects the failing test rather than the listener failure.
+    assertThat(tng.getStatus()).isNotZero();
+  }
+
   private void runTest(Class<?> listenerClass, boolean addListener, boolean expected) {
     XmlSuite s = createXmlSuite("ExecutionListener");
     createXmlTest(s, "Test", listenerClass.getName());
