@@ -1684,7 +1684,8 @@ public class TestRunner
   public void markInvocationStarted(ITestNGMethod method) {
     synchronized (resultLock) {
       // A pooled invocation that the time-out of its pool already reported does not run again for
-      // the counts, even when its test method starts late: its result is dropped. See GITHUB-3809.
+      // the counts, even when its test method starts late: TestNG drops its result. See
+      // GITHUB-3809.
       if (resultsFrozen || takenOverInvocations.contains(method)) {
         return;
       }
