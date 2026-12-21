@@ -10,11 +10,13 @@ import org.jspecify.annotations.Nullable;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.ObjectBag;
 import org.testng.internal.Utils;
+import org.testng.internal.invokers.TestMethodWorker;
 import org.testng.internal.thread.TestNGThreadFactory;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.internal.thread.graph.GraphOrchestrator;
 import org.testng.log4testng.Logger;
 import org.testng.thread.IThreadWorkerFactory;
+import org.testng.thread.IWorker;
 import org.testng.xml.XmlTest;
 
 /**
@@ -111,11 +113,23 @@ class TestTaskExecutor {
     }
     // Do not shut down the shared global pool (reUse) when the graph of this <test> finishes. The
     // graphs of other <test> tags can still use it. See GITHUB-3242.
-    orchestrator = new GraphOrchestrator<>(service, factory, graph, comparator, !reUse);
+    // A worker that the pool rejects never runs. Report its methods as skipped, with the
+    // rejection as the cause, before a dependent method can start. Then the dependent method sees
+    // an upstream method that did not pass, and TestNG skips it too. The report runs without the
+    // lock of the orchestrator, and the graph finishes after it.
+    orchestrator =
+        new GraphOrchestrator<>(
+            service, factory, graph, comparator, !reUse, TestTaskExecutor::reportNotStarted);
     if (factory instanceof TestRunner) {
       ((TestRunner) factory).markProgress();
     }
     orchestrator.run();
+  }
+
+  private static void reportNotStarted(IWorker<ITestNGMethod> worker, Throwable cause) {
+    if (worker instanceof TestMethodWorker) {
+      ((TestMethodWorker) worker).reportNotStarted(cause);
+    }
   }
 
   /**
@@ -148,6 +162,10 @@ class TestTaskExecutor {
     } catch (InterruptedException handled) {
       LOGGER.error(handled.getMessage(), handled);
       Thread.currentThread().interrupt();
+      // The <test> stops, for example because the suite time-out under parallel="tests" ran out.
+      // Stop its methods too. Cancel the work of this graph only: a shared global pool keeps
+      // running for the other <test> tags. A pool of this <test> is shut down at once.
+      Objects.requireNonNull(orchestrator, "execute() has started the graph").cancel();
     } finally {
       if (!reUse) {
         Objects.requireNonNull(service, "execute() has started the pool").shutdownNow();

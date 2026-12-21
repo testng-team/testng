@@ -63,6 +63,11 @@ public class ClassMethodMap {
    * <p>The worker calls this after a test method runs. When the answer is {@code true}, the worker
    * runs the {@code @AfterClass} methods of the test instance.
    *
+   * <p>The removal and the check are one atomic step, so that exactly one caller gets {@code true}
+   * for the last method, even when the callers hold no common lock. A method that never runs is
+   * removed this way without the lock of its instance, which a {@code @BeforeClass} method can hold
+   * for a long time.
+   *
    * @param m The test method that finished.
    * @param instance The test instance of the method. This method uses it only in the error message.
    * @return {@code true} when no enabled test method of the same test class is left in the list.
@@ -76,16 +81,18 @@ public class ClassMethodMap {
       throw new IllegalStateException(
           "Could not find any methods associated with test class instance " + instance);
     }
-    l.remove(m);
-    // All test methods without an instance share one list, so a list can hold methods of other
-    // test classes. Count only the methods of this test class. A disabled method never runs, so
-    // it does not count.
-    for (ITestNGMethod tm : l) {
-      if (tm.getEnabled() && Objects.equals(tm.getTestClass(), m.getTestClass())) {
-        return false;
+    synchronized (l) {
+      l.remove(m);
+      // All test methods without an instance share one list, so a list can hold methods of other
+      // test classes. Count only the methods of this test class. A disabled method never runs, so
+      // it does not count.
+      for (ITestNGMethod tm : l) {
+        if (tm.getEnabled() && Objects.equals(tm.getTestClass(), m.getTestClass())) {
+          return false;
+        }
       }
+      return true;
     }
-    return true;
   }
 
   /**
