@@ -563,6 +563,10 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         // would call onConfigurationSkip twice for one skip (GITHUB-3920).
         if (skipThrowable == null || !isSkipExceptionAndSkip(skipThrowable)) {
           runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
+          // The post-configuration listeners may have changed the result; honour their
+          // final status/throwable as the previous code did.
+          skipThrowable =
+              testResult.getStatus() == ITestResult.SKIP ? testResult.getThrowable() : null;
         }
         if (skipThrowable != null) {
           throw skipThrowable;
@@ -765,9 +769,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       int parameterIndex,
       int invocationCount) {
     Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+    // A SkipException thrown directly (not wrapped reflectively) may itself carry a
+    // cause; classify the thrown exception before unwrapping it.
+    Throwable skip = isSkipExceptionAndSkip(ite) ? ite : cause;
 
-    if (isSkipExceptionAndSkip(cause)) {
-      testResult.setThrowable(cause);
+    if (isSkipExceptionAndSkip(skip)) {
+      testResult.setThrowable(skip);
       handleConfigurationSkip(
           tm,
           testResult,
