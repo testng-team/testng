@@ -2,14 +2,24 @@ package org.testng;
 
 import org.jspecify.annotations.Nullable;
 
-/** This interface captures a test method along with all the instances it should be run on. */
+/**
+ * A test method, together with the test instance that TestNG calls it on. A {@link
+ * IMethodInterceptor} gets and returns these objects.
+ */
 public interface IMethodInstance {
 
+  /**
+   * Returns the test method.
+   *
+   * @return the test method.
+   */
   ITestNGMethod getMethod();
 
   /**
-   * @return The instance the method will be invoked on, or {@code null} when the method carries no
-   *     instance.
+   * Returns the test instance.
+   *
+   * @return the test instance, or {@code null} when the method has none. In the list that an
+   *     interceptor returns, TestNG reads only {@link #getMethod()}.
    */
   @Nullable
   Object getInstance();

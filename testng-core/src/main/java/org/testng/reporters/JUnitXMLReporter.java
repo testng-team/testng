@@ -304,8 +304,8 @@ public class JUnitXMLReporter implements IResultListener2 {
    * name. If this instance already gave that name in the output directory of the test, a number
    * from {@code m_fileNameIncrementer} follows the test name. The number goes up until this
    * instance did not give the name in the directory yet. So each report of this instance gets a
-   * file of its own (GITHUB-3841). A new instance of this listener starts the names again, so its
-   * reports can replace those of an earlier run.
+   * file of its own. See GITHUB-3841. A new instance of this listener starts the names again, so
+   * its reports can replace those of an earlier run.
    *
    * <p>The directory counts by its canonical path, so two spellings of one directory, such as
    * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that

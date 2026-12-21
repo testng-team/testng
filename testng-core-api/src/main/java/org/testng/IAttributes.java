@@ -3,31 +3,40 @@ package org.testng;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/** A trait that is used by all interfaces that lets the user add or remove their own attributes. */
+/**
+ * Named values that user code can attach to an object. {@link ITestResult}, {@link ITestContext}
+ * and {@link ISuite} extend this interface.
+ */
 public interface IAttributes {
   /**
-   * @param name The name of the attribute to return
-   * @return The attribute, or {@code null} when no attribute is registered under that name.
+   * Returns the value of an attribute.
+   *
+   * @param name the name of the attribute.
+   * @return the value, or {@code null} when no attribute has that name.
    */
   @Nullable
   Object getAttribute(String name);
 
   /**
-   * Set a custom attribute.
+   * Sets the value of an attribute. It replaces the value that the attribute had.
    *
-   * @param name The attribute name
-   * @param value The attribute value
+   * @param name the name of the attribute.
+   * @param value the value.
    */
   void setAttribute(String name, Object value);
 
-  /** @return all the attributes names. */
+  /**
+   * Returns the names of the attributes.
+   *
+   * @return the names.
+   */
   Set<String> getAttributeNames();
 
   /**
-   * Remove the attribute
+   * Removes an attribute.
    *
-   * @param name The attribute name
-   * @return the attribute value if found, null otherwise
+   * @param name the name of the attribute.
+   * @return the value that the attribute had, or {@code null} when no attribute had that name.
    */
   @Nullable
   Object removeAttribute(String name);

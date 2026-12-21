@@ -1,7 +1,9 @@
 package org.testng;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +30,7 @@ class SuiteTaskExecutor {
 
   private @Nullable ExecutorService service;
   private @Nullable GraphOrchestrator<ISuite> orchestrator;
+  private final List<ISuite> notStarted = new CopyOnWriteArrayList<>();
 
   private static final Logger LOGGER = Logger.getLogger(SuiteTaskExecutor.class);
 
@@ -68,7 +71,16 @@ class SuiteTaskExecutor {
                 TimeUnit.MILLISECONDS,
                 queue,
                 new TestNGThreadFactory(name));
-    orchestrator = new GraphOrchestrator<>(service, factory, graph, null);
+    // A suite worker that the pool rejects never runs, so the suite has no result to report. Keep
+    // the suite, so that TestNG can fail the run and log why.
+    orchestrator =
+        new GraphOrchestrator<>(
+            service,
+            factory,
+            graph,
+            null,
+            true,
+            (worker, cause) -> notStarted.addAll(worker.getTasks()));
     orchestrator.run();
   }
 
@@ -103,5 +115,21 @@ class SuiteTaskExecutor {
     for (Throwable failure : orchestrator.getFailures()) {
       LOGGER.error("A suite worker ended on an exception", failure);
     }
+    for (ISuite suite : notStarted) {
+      LOGGER.error(
+          "The suite "
+              + suite.getName()
+              + " did not run: its worker was rejected or cancelled before it started");
+    }
+  }
+
+  /**
+   * Tells whether a suite never ran, because the executor service rejected its worker or cancelled
+   * it before it started. Call it after {@link #awaitCompletion()}.
+   *
+   * @return {@code true} when at least one suite never ran.
+   */
+  public boolean someSuiteNeverRan() {
+    return !notStarted.isEmpty();
   }
 }

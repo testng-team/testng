@@ -1,16 +1,24 @@
 package org.testng;
 
-/** Represents the ability to retry a data provider. */
+/**
+ * Decides whether TestNG calls a failed data provider again. The {@code retryUsing} attribute of
+ * the {@code @DataProvider} annotation names the class.
+ */
 public interface IRetryDataProvider {
 
   /**
-   * @param dataProvider - The {@link IDataProviderMethod} object which represents the data provider
-   *     to be invoked.
-   * @return - <code>true</code> if the data provider should be invoked again.
+   * Tells if TestNG calls the data provider again. TestNG calls this method when a call of the data
+   * provider fails, for example when it throws or returns {@code null}.
+   *
+   * @param dataProvider the data provider that failed.
+   * @return {@code true} to call the data provider again.
    */
   boolean retry(IDataProviderMethod dataProvider);
 
-  /** A dummy implementation which disables retrying of a failed data provider. */
+  /**
+   * The default value of {@code retryUsing}. With it, TestNG does not call a failed data provider
+   * again.
+   */
   class DisableDataProviderRetries implements IRetryDataProvider {
 
     @Override

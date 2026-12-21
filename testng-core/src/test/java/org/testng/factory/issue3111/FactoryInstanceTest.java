@@ -60,10 +60,24 @@ public class FactoryInstanceTest extends SimpleBaseTest {
   public void factoryReturningInstanceInfoStillDescribesEachInstance() {
     // A factory returning IInstanceInfo[] used to lose the factory data while the
     // IInstanceInfo was unwrapped, so getFactoryInstance() answered empty (GITHUB-3906).
-    List<IFactoryInstance> instances = run(InstanceInfoFactorySample.class);
+    // Both entry points must answer: the result and the method it ran.
+    List<IFactoryInstance> instances = new CopyOnWriteArrayList<>();
+    List<IFactoryInstance> methodInstances = new CopyOnWriteArrayList<>();
+    TestNG tng = create(InstanceInfoFactorySample.class);
+    tng.addListener(
+        new ITestListener() {
+          @Override
+          public void onTestSuccess(ITestResult result) {
+            result.getFactoryInstance().ifPresent(instances::add);
+            result.getMethod().getFactoryInstance().ifPresent(methodInstances::add);
+          }
+        });
+    tng.run();
 
     assertThat(indexesOf(instances)).containsExactly(0, 1);
     assertThat(byIndex(instances, 0).getFactory().getName()).isEqualTo("data");
+    assertThat(indexesOf(methodInstances)).containsExactly(0, 1);
+    assertThat(byIndex(methodInstances, 0).getFactory().getName()).isEqualTo("data");
   }
 
   @Test(description = "GITHUB-3111")

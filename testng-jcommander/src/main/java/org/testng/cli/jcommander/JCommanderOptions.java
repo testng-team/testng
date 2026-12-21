@@ -167,6 +167,7 @@ public class JCommanderOptions {
 
   @Parameter(
       names = CliOptions.ALWAYS_RUN_LISTENERS,
+      arity = 1,
       description = "Should MethodInvocation Listeners be run even for skipped methods")
   public Boolean alwaysRunListeners = Boolean.TRUE;
 

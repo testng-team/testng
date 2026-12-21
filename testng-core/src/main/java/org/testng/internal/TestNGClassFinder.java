@@ -363,7 +363,7 @@ public class TestNGClassFinder extends BaseClassFinder {
               + " - unable to resolve class reference "
               + e.getMessage();
       Utils.log(PREFIX, 1, message);
-      // Named <class> tags load classes. Package scanning does not (GITHUB-602).
+      // Named <class> tags load classes. Package scanning does not. See GITHUB-602.
       // ClassInfoMap already ties a nested class to that enclosing tag.
       if (xmlClass != null && xmlClass.loadClasses()) {
         throw new TestNGException(message, e);

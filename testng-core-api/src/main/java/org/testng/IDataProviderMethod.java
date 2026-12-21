@@ -4,49 +4,79 @@ import java.lang.reflect.Method;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** Represents the attributes of a {@link org.testng.annotations.DataProvider} annotated method. */
+/** A data provider method, with the values of its {@link org.testng.annotations.DataProvider}. */
 public interface IDataProviderMethod {
   /**
-   * @return - The instance to which the data provider belongs to. <code>null</code> if the data
-   *     provider is a static one.
+   * Returns the object that TestNG calls the data provider on.
+   *
+   * @return the object, or {@code null}. It is {@code null} when TestNG has no object for the data
+   *     provider, or has released it as {@link #getMethod()} describes. A static data provider can
+   *     have an object too.
    */
   @Nullable
   Object getInstance();
 
   /**
-   * @return - A {@link Method} object that represents the actual {@literal @}{@link
-   *     org.testng.annotations.DataProvider} method, or {@code null} once TestNG has released it --
-   *     which it does as soon as the data provider has yielded its rows, so that the method and its
-   *     instance do not outlive the run.
+   * Returns the data provider method.
+   *
+   * <p>A test can name the class of its data provider with {@code dataProviderDynamicClass}. For
+   * such a data provider, TestNG sets the method and the object to {@code null} after the data
+   * provider returns. Then the Java virtual machine can unload the class.
+   *
+   * @return the method, or {@code null} when TestNG has released it.
    */
   @Nullable
   Method getMethod();
 
-  /** @return The name of this DataProvider. */
+  /**
+   * Returns the name of this data provider.
+   *
+   * @return the name.
+   */
   String getName();
 
-  /** @return Whether this data provider should be run in parallel. */
+  /**
+   * Tells whether TestNG runs the rows of this data provider in parallel.
+   *
+   * @return true to run the rows in parallel.
+   */
   boolean isParallel();
 
-  /** @return Which indices to run from this data provider, default: all. */
+  /**
+   * Returns the places of the rows to run.
+   *
+   * @return the places of the rows, counted from 0. An empty list does not limit the rows. The
+   *     invocation numbers of the test method, for example from {@code testng-failed.xml}, can
+   *     still limit them.
+   */
   List<Integer> getIndices();
 
-  /** @return Whether failures in data providers should be treated as test failures */
+  /**
+   * Returns the {@code propagateFailureAsTestFailure} value of this data provider. When it is true,
+   * TestNG can report the test method as failed, not skipped, when its data provider fails.
+   *
+   * @return the value. The default is false.
+   */
   default boolean propagateFailureAsTestFailure() {
     return false;
   }
 
   /**
-   * @return - An Class which implements {@link IRetryDataProvider} and which can be used to retry a
-   *     data provider.
+   * Returns the class that decides whether TestNG calls a failed data provider again.
+   *
+   * @return the class. The default is {@link IRetryDataProvider.DisableDataProviderRetries}, which
+   *     turns off the retries.
    */
   default Class<? extends IRetryDataProvider> retryUsing() {
     return IRetryDataProvider.DisableDataProviderRetries.class;
   }
 
   /**
-   * @return - <code>true</code> if TestNG should use data returned by the original data provider
-   *     invocation, when a test method fails and is configured to be retried.
+   * Tells whether a retry of a failed test method uses the row of the first try.
+   *
+   * @return true to use the row of the first try. False to call the data provider again, but TestNG
+   *     ignores false for a data provider of a {@code dataProviderDynamicClass} (GITHUB-3895). The
+   *     default is true.
    */
   default boolean cacheDataForTestRetries() {
     return true;

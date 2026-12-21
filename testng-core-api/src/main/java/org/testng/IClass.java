@@ -4,66 +4,80 @@ import org.jspecify.annotations.Nullable;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlTest;
 
-/** <code>IClass</code> represents a test class and a collection of its instances. */
+/** A test class, with its instances. */
 public interface IClass {
 
-  /** @return this test class name. This is the name of the corresponding Java class. */
+  /**
+   * Returns the name of the Java class.
+   *
+   * @return the full name of the class.
+   */
   String getName();
 
   /**
-   * @return the &lt;test&gt; tag this class was found in, or {@code null} when it was not found in
-   *     one.
+   * Returns the {@code <test>} tag of this class.
+   *
+   * @return the tag, or {@code null} when the class has none.
    */
   @Nullable
   XmlTest getXmlTest();
 
   /**
-   * @return the *lt;class&gt; tag this class was found in, or {@code null} when it was not found in
-   *     one.
+   * Returns a {@code <class>} tag that names this class.
+   *
+   * @return the tag, or {@code null} when no tag names the class.
    */
   @Nullable
   XmlClass getXmlClass();
 
-  /** @return its test name if this class implements org.testng.ITest, null otherwise. */
+  /**
+   * Returns the test name of this class. TestNG can take the name from {@link ITest#getTestName()}
+   * of an instance, or from the {@code testName} of a {@code @Test} annotation on the class.
+   *
+   * @return the test name, or {@code null}.
+   */
   @Nullable
   String getTestName();
 
-  /** @return the Java class corresponding to this IClass. */
+  /**
+   * Returns the Java class.
+   *
+   * @return the class.
+   */
   Class<?> getRealClass();
 
   /**
-   * Returns all the instances the methods will be invoked upon. This will typically be an array of
-   * one object in the absence of a @Factory annotation.
+   * Returns the instances on which TestNG calls the test methods. Without a {@code @Factory}, this
+   * is usually one instance.
    *
-   * @param create flag if a new set of instances must be returned (if set to <code>false</code>)
-   * @return All the instances the methods will be invoked upon.
-   * @deprecated - As of TestNG <code>v7.10.0</code>
+   * @param create a value that the implementation passes on when it creates an instance.
+   * @return the instances.
+   * @deprecated since TestNG 7.10.0.
    */
   @Deprecated
   Object[] getInstances(boolean create);
 
   /**
-   * Returns all the instances the methods will be invoked upon. This will typically be an array of
-   * one object in the absence of a @Factory annotation.
+   * Same as {@link #getInstances(boolean)}. The default ignores {@code errorMsgPrefix}.
    *
-   * @param create flag if a new set of instances must be returned (if set to <code>false</code>)
-   * @param errorMsgPrefix - Text that should be prefixed to the error message when there are
-   *     issues. Can be empty.
-   * @return All the instances the methods will be invoked upon.
-   * @deprecated - As of TestNG <code>v7.10.0</code>
+   * @param create a value that the implementation passes on when it creates an instance.
+   * @param errorMsgPrefix a prefix for the error messages. Can be empty. An implementation can
+   *     ignore it.
+   * @return the instances.
+   * @deprecated since TestNG 7.10.0.
    */
   @Deprecated
   default Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
     return getInstances(create);
   }
 
-  /** @deprecated - As of TestNG <code>v7.10.0</code> */
+  /** @deprecated since TestNG 7.10.0. */
   @Deprecated
   long @Nullable [] getInstanceHashCodes();
 
   /**
-   * @param instance - The instance to be added.
-   * @deprecated - As of TestNG <code>v7.10.0</code>
+   * @param instance the instance.
+   * @deprecated since TestNG 7.10.0.
    */
   @Deprecated
   void addInstance(Object instance);

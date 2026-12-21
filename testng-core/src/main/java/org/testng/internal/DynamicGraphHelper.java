@@ -166,8 +166,8 @@ public final class DynamicGraphHelper {
   }
 
   /**
-   * Finds the group dependencies that the test methods take over from {@code @BeforeGroups} methods
-   * (GITHUB-2804).
+   * Finds the group dependencies that the test methods take over from {@code @BeforeGroups}
+   * methods. See GITHUB-2804.
    *
    * <p>A {@code @BeforeGroups} method is not a node of this graph. TestNG runs it just before the
    * first test method of a group that it runs before. For the same reason, {@code
