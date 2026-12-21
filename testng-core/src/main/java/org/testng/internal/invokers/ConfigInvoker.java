@@ -562,6 +562,22 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
           if (t != null) {
             throw t;
           }
+          // A listener marked the result as skipped without a throwable. Record the skip
+          // the way the throwable path does in handleConfigurationFailure, so that the
+          // test methods after this configuration method are skipped too (GITHUB-3918).
+          // The configuration listeners above already reported the skip.
+          recordConfigurationInvocationFailed(
+              tm,
+              testClass,
+              Objects.requireNonNull(
+                  configurationAnnotation,
+                  "a configuration method always carries a @Before/@After annotation"),
+              arguments.getTestMethod(),
+              arguments.getInstance(),
+              arguments.getSuite(),
+              /* failed= */ true,
+              arguments.getParametersIndex(),
+              arguments.getInvocationCount());
         }
       } catch (Throwable ex) {
         handleConfigurationFailure(
