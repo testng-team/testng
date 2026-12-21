@@ -15,7 +15,7 @@ dependencies {
     constraints {
         // The plugin's last release (0.4.6) still depends on the 0.23.1 engine. Its worker runs
         // on the plugin's own classpath, so raising the engine here is what the task really runs.
-        api("com.github.siom79.japicmp:japicmp:0.28.0") {
+        api("com.github.siom79.japicmp:japicmp:1.0.0") {
             because("the japicmp engine is released far more often than the Gradle plugin")
         }
     }
