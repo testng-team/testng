@@ -7,8 +7,8 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 /**
- * A setup that an {@link IInvokedMethodListener} skips by marking the result as skipped, without
- * a throwable. The test after it must be skipped too, as it is when the listener throws a {@code
+ * A setup that an {@link IInvokedMethodListener} skips by marking the result as skipped, without a
+ * throwable. The test after it must be skipped too, as it is when the listener throws a {@code
  * SkipException} instead.
  */
 public class ListenerSkippedSetupSample {
