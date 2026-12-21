@@ -10,12 +10,15 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.text.NumberFormat;
 import java.text.ParseException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.testng.IReporter;
@@ -24,6 +27,7 @@ import org.testng.ISuite;
 import org.testng.ISuiteResult;
 import org.testng.ITestContext;
 import org.testng.ITestNGListener;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -204,14 +208,35 @@ public class EmailableReporterTest extends SimpleBaseTest {
       createXmlTest(xmlSuite, name, BoundedParallelismSample.class);
     }
     EmailableReporter2 reporter = new EmailableReporter2();
+    List<ITestContext> contexts = new ArrayList<>();
+    TestListenerAdapter listener =
+        new TestListenerAdapter() {
+          @Override
+          public void onFinish(ITestContext context) {
+            contexts.add(context);
+          }
+        };
     TestNG testng = create(xmlSuite);
     testng.setOutputDirectory(output.getAbsolutePath());
     testng.addListener(reporter);
+    testng.addListener(listener);
     testng.run();
 
+    Instant earliestStart = null;
+    Instant latestEnd = null;
+    for (ITestContext context : contexts) {
+      Instant start = context.getStartInstant();
+      Instant end = Objects.requireNonNull(context.getEndInstant());
+      earliestStart =
+          earliestStart == null || start.isBefore(earliestStart) ? start : earliestStart;
+      latestEnd = latestEnd == null || end.isAfter(latestEnd) ? end : latestEnd;
+    }
+    long elapsed =
+        Duration.between(Objects.requireNonNull(earliestStart), Objects.requireNonNull(latestEnd))
+            .toMillis();
     long duration =
         NumberFormat.getIntegerInstance().parse(totalTime(reporter, output)).longValue();
-    assertThat(duration).isBetween(5_000L, 8_500L);
+    assertThat(duration).isEqualTo(elapsed);
   }
 
   @Test
