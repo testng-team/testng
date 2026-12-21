@@ -208,7 +208,7 @@ public class EmailableReporterTest extends SimpleBaseTest {
       createXmlTest(xmlSuite, name, BoundedParallelismSample.class);
     }
     EmailableReporter2 reporter = new EmailableReporter2();
-    List<ITestContext> contexts = new ArrayList<>();
+    List<ITestContext> contexts = Collections.synchronizedList(new ArrayList<>());
     TestListenerAdapter listener =
         new TestListenerAdapter() {
           @Override
@@ -222,6 +222,8 @@ public class EmailableReporterTest extends SimpleBaseTest {
     testng.addListener(listener);
     testng.run();
 
+    assertThat(testng.getStatus()).isZero();
+    assertThat(contexts).hasSize(3);
     Instant earliestStart = null;
     Instant latestEnd = null;
     for (ITestContext context : contexts) {
@@ -234,6 +236,7 @@ public class EmailableReporterTest extends SimpleBaseTest {
     long elapsed =
         Duration.between(Objects.requireNonNull(earliestStart), Objects.requireNonNull(latestEnd))
             .toMillis();
+    assertThat(elapsed).isGreaterThanOrEqualTo(6_000L);
     long duration =
         NumberFormat.getIntegerInstance().parse(totalTime(reporter, output)).longValue();
     assertThat(duration).isEqualTo(elapsed);
