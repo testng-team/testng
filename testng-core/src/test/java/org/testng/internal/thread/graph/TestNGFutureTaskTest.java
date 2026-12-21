@@ -138,6 +138,26 @@ public class TestNGFutureTaskTest {
     assertThat(callback.error).isNull();
   }
 
+  /**
+   * A graph that is cancelled after it queued a task must not start the worker of that task when a
+   * thread takes it. The task then reports the worker as not started.
+   */
+  @Test(description = "GITHUB-3836")
+  public void ensureATaskThatMayNoLongerStartReportsTheWorkerAsNotStarted() {
+    AtomicInteger runs = new AtomicInteger();
+    IWorker<String> worker = new SampleWorker(runs::incrementAndGet);
+    RecordingCallback callback = new RecordingCallback();
+    TestNGFutureTask<String> task = new TestNGFutureTask<>(worker, callback, () -> false);
+
+    task.run();
+
+    assertThat(runs.get()).isZero();
+    assertThat(task.isCancelled()).isTrue();
+    assertThat(callback.calls.get()).isEqualTo(1);
+    assertThat(callback.reported).isSameAs(worker);
+    assertThat(callback.error).isInstanceOf(TestNGFutureTask.CancelledBeforeStartException.class);
+  }
+
   /** Records what the callback gets. The callback can run on another thread. */
   private static class RecordingCallback
       implements BiConsumer<IWorker<String>, @Nullable Throwable> {
