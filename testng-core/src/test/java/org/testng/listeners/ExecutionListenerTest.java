@@ -8,6 +8,7 @@ import java.util.List;
 import org.testng.IExecutionListener;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.internal.ExitCode;
 import org.testng.listeners.samples.ExecutionListener1SampleTest;
 import org.testng.listeners.samples.ExecutionListener2SampleTest;
 import org.testng.listeners.samples.FailingExecutionListenerSampleTest;
@@ -153,7 +154,7 @@ public class ExecutionListenerTest extends SimpleBaseTest {
     assertThat(RecordingExecutionListener.CALLS).containsExactly("first-start", "first-finish");
     // The exit code listener still ran after the throwing finish listener, so the
     // status reflects the failing test rather than the listener failure.
-    assertThat(tng.getStatus()).isNotZero();
+    assertThat(tng.getStatus()).isEqualTo(ExitCode.FAILED);
   }
 
   private void runTest(Class<?> listenerClass, boolean addListener, boolean expected) {
