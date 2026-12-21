@@ -186,6 +186,7 @@ Next release: 7.13.0.
 
 ### Fixed
 
+- [GITHUB-3905](https://github.com/testng-team/testng/issues/3905): The `-alwaysrunlisteners` command line option now takes a value, as `TestNG.alwaysRunListeners(boolean)` does: `-alwaysrunlisteners false` turns the `IInvokedMethodListener` calls for skipped methods off, and `-alwaysrunlisteners true` keeps them on. The option used to be a flag with a default of `true`, so naming it turned the calls off, the opposite of what its name says, and a value after it was read as the name of a suite file. A bare `-alwaysrunlisteners` with no value is now rejected instead of switching the calls off (wangentong50-cmyk)
 - XmlTest.clone() now copies the `preserve-order`, `group-by-instances`, `skipfailedinvocationcounts` and `allow-return-values` attributes of a test. The copy used to fall back to defaults or suite settings even when the test specified its own values (Vu Tien Trinh)
 - [GITHUB-3863](https://github.com/testng-team/testng/issues/3863): The HTML report for each `<test>` now leaves the Attribute(s) cell empty for methods without custom attributes. This keeps the exception, time and instance under their own headings. The table title spans all five columns (Vu Tien Trinh)
 - [GITHUB-3836](https://github.com/testng-team/testng/issues/3836): Under parallel="methods", "classes" and "instances", time-out="0" now means no time-out, as everywhere else. TestTaskExecutor took it as a deadline of 0 ms for the whole `<test>` and interrupted the methods at once. The fix for GITHUB-3787 removes that deadline (Julien Herr)
