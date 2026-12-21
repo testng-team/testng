@@ -144,6 +144,10 @@ public class PropertyUtils {
     }
 
     Method method = propDesc.getWriteMethod();
+    if (method == null) {
+      LOGGER.warn("Cannot set property " + name + " with value " + value + ". It has no setter");
+      return;
+    }
     try {
       method.invoke(instance, value);
     } catch (IllegalAccessException | InvocationTargetException iae) {
