@@ -16,6 +16,7 @@ import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.factory.samples.issue3111.InstanceInfoFactorySample;
 import org.testng.factory.samples.issue3111.MultiInstancePerRowFactorySample;
 import org.testng.factory.samples.issue3111.NonFactorySample;
 import org.testng.factory.samples.issue3111.ParallelFactorySample;
@@ -53,6 +54,16 @@ public class FactoryInstanceTest extends SimpleBaseTest {
     List<IFactoryInstance> instances = run(SimpleFactoryPoweredTestWithoutDataProviderSample.class);
 
     assertThat(indexesOf(instances)).containsExactly(0, 1, 2);
+  }
+
+  @Test(description = "GITHUB-3906")
+  public void factoryReturningInstanceInfoStillDescribesEachInstance() {
+    // A factory returning IInstanceInfo[] used to lose the factory data while the
+    // IInstanceInfo was unwrapped, so getFactoryInstance() answered empty (GITHUB-3906).
+    List<IFactoryInstance> instances = run(InstanceInfoFactorySample.class);
+
+    assertThat(indexesOf(instances)).containsExactly(0, 1);
+    assertThat(byIndex(instances, 0).getFactory().getName()).isEqualTo("data");
   }
 
   @Test(description = "GITHUB-3111")

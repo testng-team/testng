@@ -228,7 +228,7 @@ public class TestNGClassFinder extends BaseClassFinder {
         Object objToInspect = o.getInstance();
         if (objToInspect instanceof IInstanceInfo) {
           IInstanceInfo<?> ii = (IInstanceInfo<?>) objToInspect;
-          addInstance(ii);
+          addInstance(ii, o);
           oneMoreClass = ii.getInstanceClass();
         } else {
           addInstance(new IObject.IdentifiableObject(o));
@@ -374,8 +374,15 @@ public class TestNGClassFinder extends BaseClassFinder {
 
   // IInstanceInfo<T> should be replaced by IInstanceInfo<?> but eclipse complains against it.
   // See: https://github.com/cbeust/testng/issues/1070
-  private <T> void addInstance(IInstanceInfo<T> ii) {
-    addInstance(ii.getInstanceClass(), new IObject.IdentifiableObject(ii.getInstance()));
+  private <T> void addInstance(IInstanceInfo<T> ii, IParameterInfo factoryInfo) {
+    // Keep the factory data that FactoryMethod attached to this slot: unwrapping the
+    // IInstanceInfo to its bare instance would lose it, and getFactoryInstance() would
+    // answer empty for every instance a factory returns this way (GITHUB-3906).
+    addInstance(
+        ii.getInstanceClass(),
+        new IObject.IdentifiableObject(
+            new ParameterInfo(
+                ii.getInstance(), (FactoryInstance) factoryInfo.getFactoryInstance())));
   }
 
   private void addInstance(IObject.IdentifiableObject o) {
