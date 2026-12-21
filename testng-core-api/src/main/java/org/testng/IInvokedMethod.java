@@ -1,23 +1,47 @@
 package org.testng;
 
 /**
- * An interface representing a method that has been invoked by TestNG.
+ * A call of a test method or a configuration method. TestNG can also create one for a method that
+ * it skips. The {@link IInvokedMethodListener} listeners get these objects. {@link
+ * ISuite#getAllInvokedMethods()} returns them too.
  *
- * <p>This interface is internal.
+ * <p><b>Only TestNG implements this interface.</b>
  */
 public interface IInvokedMethod {
 
-  /** @return true if this method is a test method */
+  /**
+   * Tells if the method is a test method.
+   *
+   * @return {@code true} for a test method.
+   */
   boolean isTestMethod();
 
-  /** @return true if this method is a configuration method (@BeforeXXX or @AfterXXX) */
+  /**
+   * Tells if the method is a configuration method.
+   *
+   * @return {@code true} for a configuration method, such as a {@code @BeforeMethod} method.
+   */
   boolean isConfigurationMethod();
 
-  /** @return the test method */
+  /**
+   * Returns the method of the call.
+   *
+   * @return the test method or the configuration method.
+   */
   ITestNGMethod getTestMethod();
 
+  /**
+   * Returns the result of the call.
+   *
+   * @return the result.
+   */
   ITestResult getTestResult();
 
-  /** @return the date when this method was run */
+  /**
+   * Returns the time of the call.
+   *
+   * @return the time, in milliseconds. For a method that ran, it is the time when TestNG started
+   *     the call.
+   */
   long getDate();
 }

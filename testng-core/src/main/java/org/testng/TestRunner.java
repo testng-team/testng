@@ -181,6 +181,19 @@ public class TestRunner
   // the invocation counts use, for each result whose method is such a copy. Guarded by resultLock.
   private final IdentityHashMap<ITestResult, ITestNGMethod> countedMethods =
       new IdentityHashMap<>();
+  // The pooled invocations that the time-out of their pool already reported. TestNG drops a late
+  // result of one of them. Guarded by resultLock. See GITHUB-3809.
+  private final Set<ITestNGMethod> takenOverInvocations =
+      Collections.newSetFromMap(new IdentityHashMap<>());
+  // The pooled invocations whose current call already counted its failure against the
+  // successPercentage. A replacement of one of them does not count it again. Guarded by
+  // resultLock. See countPooledFailure.
+  private final Set<ITestNGMethod> pooledFailuresCounted =
+      Collections.newSetFromMap(new IdentityHashMap<>());
+  // The methods, by object, that have a result other than the skip of an attempt that TestNG
+  // retries. Guarded by resultLock. See hasResultOf.
+  private final Set<ITestNGMethod> methodsWithResult =
+      Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<ITestResult> admittedResults =
       Collections.newSetFromMap(new IdentityHashMap<>());
   // The results of the configuration methods that were running when the results froze. Each one
@@ -1549,7 +1562,7 @@ public class TestRunner
       }
       for (ITestNGMethod method : methodsEligibleForTimeoutReporting()) {
         int missing = unfinishedInvocationCount(method);
-        int running = Math.min(missing, runningInvocationCount(method));
+        int running = Math.min(missing, runningInvocationsOf(method));
         for (int i = 0; i < missing; i++) {
           ITestResult result = factory.apply(method, i < running);
           placeClassifiedResult(result);
@@ -1670,10 +1683,15 @@ public class TestRunner
    */
   public void markInvocationStarted(ITestNGMethod method) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      // A pooled invocation that the time-out of its pool already reported does not run again for
+      // the counts, even when its test method starts late: TestNG drops its result. See
+      // GITHUB-3809.
+      if (resultsFrozen || takenOverInvocations.contains(method)) {
         return;
       }
       lastProgressNanos = System.nanoTime();
+      // A new call of the invocation, such as the next row or a retry, has not counted a failure.
+      pooledFailuresCounted.remove(method);
       Integer n = inFlightInvocations.get(method);
       inFlightInvocations.put(method, n == null ? 1 : n + 1);
     }
@@ -1723,7 +1741,10 @@ public class TestRunner
       List<ITestListener> extraListeners) {
     boolean finished = tr.getStatus() != ITestResult.STARTED;
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(method)) {
+        // In memory-friendly mode, tr holds a copy of method. Count tr as a result of method, so
+        // that classifyIfNeeded drops it too.
+        countAs(method, tr);
         return false;
       }
       if (finished) {
@@ -1739,12 +1760,79 @@ public class TestRunner
   }
 
   /**
+   * Reports {@code replacement} for a pooled invocation that the time-out of its pool stopped, and
+   * drops any later result of that invocation. The listeners run after this method releases the
+   * lock, as in {@link #notifyTestListenersIfNotFrozen}. See GITHUB-3809.
+   *
+   * @param method the clone of the method that the invocation runs.
+   * @param replacement the result to report for it.
+   * @param onAdmit runs under the lock once the replacement is admitted, before the listeners. It
+   *     must not run user code.
+   * @param listeners the test listeners to call first.
+   * @param extraListeners the test listeners to call after {@code listeners}.
+   * @return {@code false} when the invocation already has a result and runs no more, or the results
+   *     are frozen. Then no listener ran.
+   */
+  public boolean takeOverInvocation(
+      ITestNGMethod method,
+      ITestResult replacement,
+      Runnable onAdmit,
+      List<ITestListener> listeners,
+      List<ITestListener> extraListeners) {
+    synchronized (resultLock) {
+      if (resultsFrozen
+          || takenOverInvocations.contains(method)
+          || (hasResultOf(method) && runningInvocationCount(method) == 0)) {
+        return false;
+      }
+      // Only TestNG code runs here, under the lock: it sets the status of the replacement.
+      onAdmit.run();
+      takenOverInvocations.add(method);
+      admitFinishedResult(method, replacement);
+      // The clones share the count of invocations. The replacement counts as an invocation, as a
+      // result of its own would. So a later time-out of the <test> does not report it again.
+      method.incrementCurrentInvocationCount();
+    }
+    // A listener that throws must not keep the replacement out of the results, nor hide the
+    // failure from the exit code.
+    try {
+      TestListenerHelper.runTestListeners(replacement, listeners);
+    } finally {
+      try {
+        TestListenerHelper.runTestListeners(replacement, extraListeners);
+      } finally {
+        classifyAdmittedResult(replacement);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Tells if a result of {@code method} itself, not of an equal clone, exists. The skip of an
+   * attempt that TestNG retries does not count: the retry runs on the same clone. A clone with a
+   * data provider can have the result of one row while it runs the next one, so the caller also
+   * checks that the clone runs no more.
+   */
+  // The set compares by identity on purpose: the clones of a pooled method are equal.
+  private boolean hasResultOf(ITestNGMethod method) {
+    return methodsWithResult.contains(method);
+  }
+
+  /** Records that the method of {@code tr} has a result. The caller holds {@code resultLock}. */
+  private void recordResultOf(ITestResult tr) {
+    if (!tr.wasRetried()) {
+      methodsWithResult.add(countedMethodOf(tr));
+    }
+  }
+
+  /**
    * Marks a finished invocation as admitted. The caller holds {@code resultLock}. A later time-out
    * then sees the invocation, and does not add a time-out failure for it.
    */
   private void admitFinishedResult(ITestNGMethod method, ITestResult tr) {
     lastProgressNanos = System.nanoTime();
     countAs(method, tr);
+    recordResultOf(tr);
     ITestNGMethod counted = countedMethodOf(tr);
     Integer n = inFlightInvocations.get(counted);
     if (n != null) {
@@ -1792,7 +1880,7 @@ public class TestRunner
    */
   public void classifyIfNeeded(ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(countedMethodOf(tr))) {
         return;
       }
       if (recordedContains(tr)) {
@@ -1819,6 +1907,7 @@ public class TestRunner
   }
 
   private void placeClassifiedResult(ITestResult tr) {
+    recordResultOf(tr);
     m_passedTests.removeResult(tr);
     m_failedTests.removeResult(tr);
     m_skippedTests.removeResult(tr);
@@ -1866,13 +1955,71 @@ public class TestRunner
       missing = 1;
     }
     missing = Math.max(0, missing);
-    return Math.max(missing, runningInvocationCount(method));
+    return Math.max(missing, runningInvocationsOf(method));
   }
 
-  /** Returns the number of invocations of {@code method} that started and have no result yet. */
+  /**
+   * Returns the number of invocations of {@code method} itself, not of an equal clone, that started
+   * and have no result yet.
+   */
   private int runningInvocationCount(ITestNGMethod method) {
     Integer inFlight = inFlightInvocations.get(method);
     return inFlight == null ? 0 : inFlight;
+  }
+
+  /**
+   * Returns the number of invocations of {@code method} and of its equal clones that started and
+   * have no result yet. The invocations of a method with a threadPoolSize run as clones.
+   */
+  private int runningInvocationsOf(ITestNGMethod method) {
+    int running = 0;
+    for (Map.Entry<ITestNGMethod, Integer> entry : inFlightInvocations.entrySet()) {
+      if (method.equals(entry.getKey())) {
+        running += entry.getValue();
+      }
+    }
+    return running;
+  }
+
+  /**
+   * Counts the failure of the pooled invocation {@code method} with {@code count}, unless the
+   * time-out of its pool already reported the invocation. The check and the count are one step
+   * under {@code resultLock}, as the takeover is. So each invocation counts its failure once: in
+   * this call, or in the replacement. See GITHUB-3809.
+   *
+   * @param method the clone of the method that the invocation runs.
+   * @param count counts the failure. It must not run user code.
+   * @return {@code false} when the invocation was taken over, and nothing counted.
+   */
+  public boolean countPooledFailure(ITestNGMethod method, Runnable count) {
+    synchronized (resultLock) {
+      if (takenOverInvocations.contains(method)) {
+        return false;
+      }
+      count.run();
+      pooledFailuresCounted.add(method);
+      return true;
+    }
+  }
+
+  /**
+   * Tells if the current call of the pooled invocation {@code method} already counted its failure.
+   * The {@code onAdmit} callback of {@link #takeOverInvocation} reads it, under the lock.
+   */
+  public boolean hasCountedPooledFailure(ITestNGMethod method) {
+    synchronized (resultLock) {
+      return pooledFailuresCounted.contains(method);
+    }
+  }
+
+  /**
+   * Tells if an invocation of {@code method} itself, not of an equal clone, runs: its test method
+   * started and has no result yet. A configuration method of the invocation does not count.
+   */
+  public boolean isInvocationRunning(ITestNGMethod method) {
+    synchronized (resultLock) {
+      return runningInvocationCount(method) > 0;
+    }
   }
 
   /**
@@ -1945,10 +2092,11 @@ public class TestRunner
   @Override
   public void addPassedTest(ITestNGMethod tm, ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(tm)) {
         return;
       }
       countAs(tm, tr);
+      recordResultOf(tr);
       m_passedTests.addResult(tr);
     }
   }
@@ -1971,29 +2119,24 @@ public class TestRunner
   @Override
   public void addSkippedTest(ITestNGMethod tm, ITestResult tr) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(tm)) {
         return;
       }
       countAs(tm, tr);
+      recordResultOf(tr);
       m_skippedTests.addResult(tr);
     }
   }
 
   @Override
   public void addFailedTest(ITestNGMethod testMethod, ITestResult result) {
-    synchronized (resultLock) {
-      countAs(testMethod, result);
-    }
-    logFailedTest(result, false /* withinSuccessPercentage */);
+    logFailedTest(testMethod, result, false /* withinSuccessPercentage */);
   }
 
   @Override
   public void addFailedButWithinSuccessPercentageTest(
       ITestNGMethod testMethod, ITestResult result) {
-    synchronized (resultLock) {
-      countAs(testMethod, result);
-    }
-    logFailedTest(result, true /* withinSuccessPercentage */);
+    logFailedTest(testMethod, result, true /* withinSuccessPercentage */);
   }
 
   @Override
@@ -2015,11 +2158,14 @@ public class TestRunner
         .collect(Collectors.toUnmodifiableList());
   }
 
-  private void logFailedTest(ITestResult tr, boolean withinSuccessPercentage) {
+  private void logFailedTest(
+      ITestNGMethod testMethod, ITestResult tr, boolean withinSuccessPercentage) {
     synchronized (resultLock) {
-      if (resultsFrozen) {
+      if (resultsFrozen || takenOverInvocations.contains(testMethod)) {
         return;
       }
+      countAs(testMethod, tr);
+      recordResultOf(tr);
       if (withinSuccessPercentage) {
         m_failedButWithinSuccessPercentageTests.addResult(tr);
       } else {

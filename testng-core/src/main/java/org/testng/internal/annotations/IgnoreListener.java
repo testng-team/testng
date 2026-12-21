@@ -22,7 +22,7 @@ import org.testng.internal.Utils;
  *   <li>The package of one of these two classes, or a parent package. The package of a superclass
  *       does not count. Each package is read in the context of the class loader of the class that
  *       owns it, and the search reads the {@code package-info} of every parent package, even when
- *       Java has loaded no class in it (GITHUB-3726).
+ *       Java has loaded no class in it. See GITHUB-3726.
  * </ul>
  *
  * <p>Each search through a class and its superclasses stops at the nearest {@code @Ignore}. Each
@@ -108,7 +108,7 @@ public class IgnoreListener implements IAnnotationTransformer {
    * given class, so a test class that an isolated class loader defined reads its annotations in the
    * context of that loader. The package is never looked up again by name, which would resolve it in
    * the context of the loader of TestNG itself and could return a same-named package with other
-   * annotations (GITHUB-3726).
+   * annotations. See GITHUB-3726.
    */
   private static @Nullable Package findIgnoredPackage(@Nullable Class<?> clazz) {
     if (clazz == null) {
@@ -126,7 +126,7 @@ public class IgnoreListener implements IAnnotationTransformer {
    * {@code @Ignore}. A package in which Java has loaded no class has no {@code Package} object, so
    * its {@code package-info} is loaded on demand to read the annotation from it. A package with
    * neither a loaded class nor a {@code package-info} carries no annotation, and the search
-   * continues to the packages above it (GITHUB-3726).
+   * continues to the packages above it. See GITHUB-3726.
    */
   private static @Nullable Package findIgnoredPackage(
       String packageName, @Nullable ClassLoader loader) {

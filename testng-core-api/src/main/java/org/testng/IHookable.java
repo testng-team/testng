@@ -1,29 +1,41 @@
 package org.testng;
 
 /**
- * If a test class implements this interface, its run() method will be invoked instead of each @Test
- * method found. The invocation of the test method will then be performed upon invocation of the
- * callBack() method of the IHookCallBack parameter.
+ * A hook that TestNG calls in place of a test method. To run the test method, {@code run} calls
+ * {@link IHookCallBack#runTestMethod(ITestResult)}.
  *
- * <p>This is useful to test classes that require JAAS authentication, which can be implemented as
- * follows:
+ * <p>TestNG uses the test instance as the hook when the test class implements this interface.
+ * Otherwise it uses a listener that implements this interface, when one is registered. TestNG keeps
+ * one such listener.
  *
- * <pre>
- * public void run(final IHookCallBack icb, ITestResult testResult) {
- *   // Preferably initialized in a @Configuration method
- *   mySubject = authenticateWithJAAs();
+ * <p>So the test instance is not the hook for a test method that its class inherits from a
+ * superclass that does not implement this interface. A registered listener can still be the hook
+ * for it (GITHUB-3893).
  *
- *   Subject.doAs(mySubject, new PrivilegedExceptionAction() {
- *     public Object run() {
- *       icb.callback(testResult);
- *     }
- *   };
+ * <p>When {@code run} neither runs the test method nor sets a status on the result, TestNG can
+ * report the test method as failed, with a {@link TestNotInvokedException}.
+ *
+ * <p>For example, a hook can run each test method as a JAAS subject:
+ *
+ * <pre>{@code
+ * public void run(IHookCallBack callBack, ITestResult testResult) {
+ *   // A @BeforeClass method can create the subject.
+ *   Subject.doAs(subject, (PrivilegedAction<Void>) () -> {
+ *     callBack.runTestMethod(testResult);
+ *     return null;
+ *   });
  * }
- * </pre>
+ * }</pre>
  *
  * @author cbeust Jan 28, 2006
  */
 public interface IHookable extends ITestNGListener {
 
+  /**
+   * Runs in place of a test method.
+   *
+   * @param callBack the object that runs the test method.
+   * @param testResult the result of the test method.
+   */
   void run(IHookCallBack callBack, ITestResult testResult);
 }

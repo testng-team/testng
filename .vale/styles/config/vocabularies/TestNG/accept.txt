@@ -557,7 +557,10 @@ percentageTests
 tagClass
 groupName
 testsOnly
+isInstanceInstantiated
+queueNotStarted
 startAttributes
 dh
 SAXException
 XMLParser
+tos

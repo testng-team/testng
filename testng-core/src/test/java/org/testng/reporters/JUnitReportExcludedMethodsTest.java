@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.testng.ITestNGListener;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -195,6 +196,18 @@ public class JUnitReportExcludedMethodsTest extends SimpleBaseTest {
     Element childReport =
         parse(outputDir.resolve("junitreports").resolve("TEST-" + child + ".xml"));
     assertThat(testCases(childReport)).containsExactlyInAnyOrder(child + "#one", child + "#two");
+  }
+
+  @Test(description = "GITHUB-1830", dataProvider = "waysToLeaveOutA")
+  public void consoleSummaryCountsALeftOutTestMethodAsIgnored(LeaveOutA leaveOutA)
+      throws IOException {
+    XmlSuite suite = createXmlSuite(SUITE);
+    XmlTest test = createXmlTest(suite, TEST, FooSample.class, BarSample.class);
+    leaveOutA.apply(test);
+    TestNG tng = create(TestHelper.createRandomDirectory(), suite);
+    tng.setVerbose(1);
+    String output = ReportedOutput.of(tng, new TestListenerAdapter());
+    assertThat(output).contains("Total tests run: 2, Passes: 2, Failures: 0, Skips: 0, Ignored: 2");
   }
 
   private static Path run(LeaveOutA leaveOutA, ITestNGListener reporter) throws IOException {

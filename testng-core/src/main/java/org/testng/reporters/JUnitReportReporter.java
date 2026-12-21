@@ -346,7 +346,7 @@ public class JUnitReportReporter implements IReporter {
     for (ITestNGMethod method : methods) {
       // A test method that the run left out did not run, whether a group, the suite file or
       // enabled = false left it out. The excluded methods also hold configuration methods, which
-      // are not test cases (GITHUB-1265).
+      // are not test cases. See GITHUB-1265.
       if (method.isTest()) {
         mapping.put(testClassOf(method), method);
       }

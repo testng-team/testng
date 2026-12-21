@@ -26,7 +26,7 @@ import org.testng.internal.reporters.ParameterSnapshots;
  *
  * <p>{@link #getMethodsInGroup(ISuite, String)} gives the methods of one suite in a group. The
  * group panel of a suite reads that overload, so two suites that use the same group name do not
- * list each other's methods (GITHUB-3866). {@link #getMethodsInGroup(String)} keeps the older
+ * list each other's methods. See GITHUB-3866. {@link #getMethodsInGroup(String)} keeps the older
  * behaviour: it uses only the name of the group, so it gives the union of the methods of every
  * suite in that group.
  */

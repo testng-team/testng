@@ -25,6 +25,7 @@ import test.hook.samples.CallBackSample;
 import test.hook.samples.ConfigurableFailureSample;
 import test.hook.samples.ConfigurableFailureWithStatusAlteredSample;
 import test.hook.samples.ConfigurableStatusFailureSample;
+import test.hook.samples.ConfigurableStatusFailureWithThrowableSample;
 import test.hook.samples.ConfigurableStatusSkipSample;
 import test.hook.samples.ConfigurableSuccessSample;
 import test.hook.samples.ConfigurableSuccessWithListenerSample;
@@ -213,6 +214,11 @@ public class HookableTest extends SimpleBaseTest {
     assertThat(listener.getFailedConfigs()).isEmpty();
     assertThat(listener.getSkippedConfigs()).hasSize(4);
     assertThat(listener.getPassedMethodNames()).isEmpty();
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactly("hookWasNotRun");
+    assertThat(listener.getSkippedTests().get(0).getStatus()).isEqualTo(ITestResult.SKIP);
   }
 
   @Test(description = "GITHUB-3894")
@@ -225,6 +231,31 @@ public class HookableTest extends SimpleBaseTest {
     assertThat(listener.getFailedConfigs()).hasSize(1);
     assertThat(listener.getSkippedConfigs()).hasSize(3);
     assertThat(listener.getPassedMethodNames()).isEmpty();
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactly("hookWasNotRun");
+    assertThat(listener.getSkippedTests().get(0).getStatus()).isEqualTo(ITestResult.SKIP);
+  }
+
+  @Test(description = "GITHUB-3894")
+  public void configurableStatusFailureWithThrowableIsKept() {
+    TestNG tng = create(ConfigurableStatusFailureWithThrowableSample.class);
+    TestResultsCollector listener = new TestResultsCollector();
+    tng.addListener(listener);
+    tng.run();
+    assertThat(listener.getPassedConfigNames()).isEmpty();
+    assertThat(listener.getFailedConfigs()).hasSize(1);
+    assertThat(listener.getFailedConfigs().get(0).getThrowable())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("configuration marked as failed");
+    assertThat(listener.getSkippedConfigs()).hasSize(3);
+    assertThat(listener.getPassedMethodNames()).isEmpty();
+    assertThat(listener.getFailedTests()).isEmpty();
+    assertThat(listener.getSkippedTests())
+        .extracting(result -> result.getMethod().getMethodName())
+        .containsExactly("hookWasNotRun");
+    assertThat(listener.getSkippedTests().get(0).getStatus()).isEqualTo(ITestResult.SKIP);
   }
 
   @Test(description = "GITHUB-2818", dataProvider = "callback")
@@ -311,6 +342,13 @@ public class HookableTest extends SimpleBaseTest {
 
     public List<ITestResult> getInvoked() {
       return invoked;
+    }
+
+    public List<ITestResult> getSkippedTests() {
+      return invoked.stream()
+          .filter(each -> each.getMethod().isTest())
+          .filter(each -> each.getStatus() == ITestResult.SKIP)
+          .collect(Collectors.toList());
     }
 
     public List<ITestResult> getFailedTests() {
