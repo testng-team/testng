@@ -98,6 +98,10 @@ public class MethodRunner implements IMethodRunner {
           FailureContext retried =
               testInvoker.retryFailed(tmArguments, retryResults, failure.count.get(), context);
           owner.count.set(retried.count.get());
+          // The retry consumed the instances that asked for it. The caller keeps this context for
+          // the next invocations of the method, and an instance left in it would make a later
+          // invocation run again although the retry analyzer refused it. See GITHUB-3908.
+          owner.instances.clear();
           // The rows that follow count in the context of the caller too, not in the context of the
           // retry. So their failures count for the next invocations.
           failure = owner.withoutInstances();
