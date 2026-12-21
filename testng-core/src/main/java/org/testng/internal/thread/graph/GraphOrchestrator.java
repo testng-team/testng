@@ -1,7 +1,9 @@
 package org.testng.internal.thread.graph;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,11 +11,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.testng.IDynamicGraph;
 import org.testng.internal.AutoCloseableLock;
 import org.testng.internal.RuntimeBehavior;
-import org.testng.log4testng.Logger;
 import org.testng.thread.IThreadWorkerFactory;
 import org.testng.thread.IWorker;
 
@@ -23,6 +25,12 @@ import org.testng.thread.IWorker;
  * status of the nodes of the worker, and runs the nodes that are then free. The nodes become
  * finished, unless thread affinity is on and the worker did not complete. Then they become ready
  * again.
+ *
+ * <p>When the executor service rejects a worker, the orchestrator keeps the exception in {@link
+ * #getFailures()}, tells the handler for workers that never start, and marks the nodes of the
+ * worker finished. Then it runs the nodes that are free. It calls the handler without its lock, on
+ * the thread that submitted the worker, once that thread has submitted the other free nodes. The
+ * nodes of the rejected worker stay running until the handler returns.
  *
  * <p>When the factory creates no worker for an empty list, a graph with no nodes starts no worker.
  * Then the graph never counts as finished, and the orchestrator does not shut down the executor
@@ -40,8 +48,12 @@ public class GraphOrchestrator<T> {
   private final @Nullable Comparator<T> comparator;
   private final IThreadWorkerFactory<T> factory;
   private final boolean shutdownExecutorOnFinish;
+  private final BiConsumer<IWorker<T>, Throwable> notStartedHandler;
   private final CountDownLatch completed = new CountDownLatch(1);
   private final List<Throwable> failures = new ArrayList<>();
+  private boolean graphCompleted;
+  // The rejected workers that the handler has not got yet, with the exception of the rejection.
+  private final Deque<Rejection<T>> rejections = new ArrayDeque<>();
 
   private final AutoCloseableLock internalLock = new AutoCloseableLock();
 
@@ -81,11 +93,40 @@ public class GraphOrchestrator<T> {
       IDynamicGraph<T> graph,
       @Nullable Comparator<T> comparator,
       boolean shutdownExecutorOnFinish) {
+    this(service, factory, graph, comparator, shutdownExecutorOnFinish, (worker, cause) -> {});
+  }
+
+  /**
+   * Creates an orchestrator that tells the caller about each worker that never starts.
+   *
+   * @param service the executor service that runs the workers.
+   * @param factory the factory that creates a worker for the free nodes.
+   * @param graph the graph to run.
+   * @param comparator the order in which to give the free nodes to the factory, or {@code null} for
+   *     the order of the graph.
+   * @param shutdownExecutorOnFinish whether to shut down the executor service when the graph
+   *     finishes. See {@link #GraphOrchestrator(ExecutorService, IThreadWorkerFactory,
+   *     IDynamicGraph, Comparator, boolean)}.
+   * @param notStartedHandler gets each worker that the executor service rejects, with the exception
+   *     of the rejection. The orchestrator calls it without its lock, on the thread that submitted
+   *     the worker, after that thread has submitted the other free nodes. The nodes of the worker
+   *     stay running until the handler returns. So a dependent node starts only after the handler
+   *     recorded why the node did not pass, and the graph finishes only after the handler returns.
+   *     A handler that throws is kept in {@link #getFailures()}, and the nodes still finish.
+   */
+  public GraphOrchestrator(
+      ExecutorService service,
+      IThreadWorkerFactory<T> factory,
+      IDynamicGraph<T> graph,
+      @Nullable Comparator<T> comparator,
+      boolean shutdownExecutorOnFinish,
+      BiConsumer<IWorker<T>, Throwable> notStartedHandler) {
     this.service = service;
     this.graph = graph;
     this.comparator = comparator;
     this.factory = factory;
     this.shutdownExecutorOnFinish = shutdownExecutorOnFinish;
+    this.notStartedHandler = notStartedHandler;
   }
 
   /**
@@ -100,6 +141,7 @@ public class GraphOrchestrator<T> {
       }
       runNodes(freeNodes);
     }
+    reportRejectedWorkers();
   }
 
   /**
@@ -116,12 +158,12 @@ public class GraphOrchestrator<T> {
   }
 
   /**
-   * Returns the exceptions that ended a worker, in the order in which the orchestrator got them.
-   * {@link TestNGFutureTask} gives each one as the exception that wraps what the worker threw. The
-   * orchestrator sets the status of the nodes of such a worker as for any other worker. Without
-   * that, the graph never finishes and the run hangs. See GITHUB-3238. So when the graph finishes,
-   * only this list shows that a worker failed. The caller can report the exceptions from it. See
-   * GITHUB-3243.
+   * Returns the exceptions that ended a worker or rejected its submission, in the order in which
+   * the orchestrator got them. {@link TestNGFutureTask} gives each one as the exception that wraps
+   * what the worker threw. The orchestrator sets the status of the nodes of such a worker as for
+   * any other worker. Without that, the graph never finishes and the run hangs. See GITHUB-3238. So
+   * when the graph finishes, only this list shows that a worker failed. The caller can report the
+   * exceptions from it. See GITHUB-3243.
    *
    * @return a copy of the list that does not change. It is empty when no worker failed.
    */
@@ -132,18 +174,78 @@ public class GraphOrchestrator<T> {
   }
 
   private void runNodes(List<T> freeNodes) {
-    List<IWorker<T>> workers = factory.createWorkers(freeNodes);
-    mapNodeToWorker(workers, freeNodes);
-
-    for (IWorker<T> worker : workers) {
-      mapNodeToParent(freeNodes);
-      setStatus(worker, IDynamicGraph.Status.RUNNING);
-      try {
-        TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
-        service.execute(task);
-      } catch (Exception ex) {
-        Logger.getLogger(GraphOrchestrator.class).error(ex.getMessage(), ex);
+    if (!freeNodes.isEmpty()) {
+      List<IWorker<T>> workers = factory.createWorkers(freeNodes);
+      mapNodeToWorker(workers, freeNodes);
+      for (IWorker<T> worker : workers) {
+        mapNodeToParent(freeNodes);
+        setStatus(worker, IDynamicGraph.Status.RUNNING);
+        try {
+          TestNGFutureTask<T> task = new TestNGFutureTask<>(worker, this::afterExecute);
+          service.execute(task);
+        } catch (RuntimeException ex) {
+          // The worker never runs. Its nodes stay running until the handler has got it, so that a
+          // dependent node does not start before the handler recorded why the node did not pass.
+          failures.add(ex);
+          rejections.add(new Rejection<>(worker, ex));
+        }
       }
+    }
+    finishIfComplete();
+  }
+
+  /**
+   * Gives each rejected worker to the handler, without the lock, then finishes its nodes and runs
+   * the nodes that are then free. The handler can take other locks and run listeners: the other
+   * workers keep running and can be scheduled meanwhile. A call that holds the lock, such as a
+   * callback that the executor service runs inside {@code execute}, leaves the rejected workers to
+   * the outer call.
+   */
+  private void reportRejectedWorkers() {
+    if (internalLock.isHeldByCurrentThread()) {
+      return;
+    }
+    while (true) {
+      Rejection<T> rejection;
+      try (AutoCloseableLock ignore = internalLock.lock()) {
+        rejection = rejections.poll();
+      }
+      if (rejection == null) {
+        return;
+      }
+      Throwable handlerFailure = null;
+      try {
+        notStartedHandler.accept(rejection.worker, rejection.cause);
+      } catch (VirtualMachineError fatal) {
+        throw fatal;
+      } catch (Throwable thrown) {
+        // A handler that throws must not stop the graph from finishing. A listener can throw an
+        // AssertionError too. Keep the exception with the others, so that the caller can report it.
+        handlerFailure = thrown;
+      } finally {
+        try (AutoCloseableLock ignore = internalLock.lock()) {
+          if (handlerFailure != null) {
+            failures.add(handlerFailure);
+          }
+          setStatus(rejection.worker, IDynamicGraph.Status.FINISHED);
+          List<T> freeNodes = graph.getFreeNodes();
+          if (comparator != null) {
+            freeNodes.sort(comparator);
+          }
+          handleThreadAffinity(freeNodes);
+          runNodes(freeNodes);
+        }
+      }
+    }
+  }
+
+  private static final class Rejection<T> {
+    final IWorker<T> worker;
+    final Throwable cause;
+
+    Rejection(IWorker<T> worker, Throwable cause) {
+      this.worker = worker;
+      this.cause = cause;
     }
   }
 
@@ -165,18 +267,29 @@ public class GraphOrchestrator<T> {
       // Do this in each case, on purpose. Set the status of the nodes of a worker that threw too.
       // Otherwise the graph never finishes and the run hangs. See GITHUB-3238.
       setStatus(r, computeStatus(r));
-      if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
+      List<T> freeNodes = graph.getFreeNodes();
+      if (comparator != null) {
+        freeNodes.sort(comparator);
+      }
+      handleThreadAffinity(freeNodes);
+      runNodes(freeNodes);
+    }
+    reportRejectedWorkers();
+  }
+
+  private void finishIfComplete() {
+    if (graphCompleted || graph.getNodeCount() == 0) {
+      return;
+    }
+    if (graph.getNodeCount() == graph.getNodeCountWithStatus(IDynamicGraph.Status.FINISHED)) {
+      graphCompleted = true;
+      try {
         if (shutdownExecutorOnFinish) {
           service.shutdown();
         }
+      } finally {
+        // Release the waiting thread even when shutdown() throws. No later call does it.
         completed.countDown();
-      } else {
-        List<T> freeNodes = graph.getFreeNodes();
-        if (comparator != null) {
-          freeNodes.sort(comparator);
-        }
-        handleThreadAffinity(freeNodes);
-        runNodes(freeNodes);
       }
     }
   }
@@ -193,7 +306,9 @@ public class GraphOrchestrator<T> {
       IWorker<T> w = mapping.get(upstreamNode);
       if (w != null) {
         long threadId = w.getCurrentThreadId();
-        mapping.put(node, new PhoneyWorker<>(threadId));
+        if (threadId > 0) {
+          mapping.put(node, new PhoneyWorker<>(threadId));
+        }
       }
     }
   }

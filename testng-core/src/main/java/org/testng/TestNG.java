@@ -210,6 +210,12 @@ public class TestNG {
       new org.testng.internal.ExitCodeListener();
   private @Nullable ExitCode exitCode;
   private boolean runFailed;
+  // A suite that never ran, because the executor service rejected its worker. It has no result,
+  // so only this flag makes the run fail.
+  private boolean suiteNeverRan;
+  // True while run() runs the suites. A runSuites() override can call runSuitesLocally() more than
+  // once, and a rejected suite of any call fails the run.
+  private boolean runningSuites;
   private boolean childSuiteParsingFailed;
   private final Map<Class<? extends IExecutionVisualiser>, IExecutionVisualiser>
       m_executionVisualisers = new LinkedHashMap<>();
@@ -269,12 +275,14 @@ public class TestNG {
    * child suite of the only requested suite fails before any tests run. That case returns 8.
    *
    * <p>Otherwise, the status is 8 when the run has no test results, not even skipped ones. This
-   * method checks that before the values below, so 8 hides all of them.
+   * method checks that before the values below, so 8 hides all of them. When a suite never ran,
+   * because the executor service rejected its worker, the status is 1 in place of 8.
    *
-   * <p>Otherwise, the status is the sum of these values:
+   * <p>Otherwise, the status combines these bits with a bitwise OR:
    *
    * <ul>
-   *   <li>1 when a test or a configuration method failed.
+   *   <li>1 when a test or a configuration method failed, or when a suite never ran because the
+   *       executor service rejected its worker.
    *   <li>2 when a test or a configuration method was skipped.
    *   <li>4 when a test failed within its success percentage.
    * </ul>
@@ -291,9 +299,10 @@ public class TestNG {
       return ExitCode.FAILED;
     }
     if (noTestsFound) {
-      return ExitCode.HAS_NO_TEST;
+      return suiteNeverRan ? ExitCode.FAILED : ExitCode.HAS_NO_TEST;
     }
-    return requireExitCode().getExitCode();
+    int status = requireExitCode().getExitCode();
+    return suiteNeverRan ? status | ExitCode.FAILED : status;
   }
 
   /**
@@ -1580,6 +1589,7 @@ public class TestNG {
    */
   public void run() {
     runFailed = false;
+    suiteNeverRan = false;
     boolean ownScriptSelectionSnapshot = false;
     childSuiteParsingFailed = false;
     try {
@@ -1594,7 +1604,13 @@ public class TestNG {
       excludePlacedClassesFromCommandLinePackages(placedBeforeAlteration);
 
       m_start = System.currentTimeMillis();
-      List<ISuite> suiteRunners = runSuites();
+      List<ISuite> suiteRunners;
+      runningSuites = true;
+      try {
+        suiteRunners = runSuites();
+      } finally {
+        runningSuites = false;
+      }
 
       m_end = System.currentTimeMillis();
 
@@ -1735,6 +1751,10 @@ public class TestNG {
   }
 
   private List<ISuite> runSuitesLocallyWithSnapshot() {
+    if (!runningSuites) {
+      // Maven 2 calls this method without run(), so clear the flag of an earlier call here.
+      suiteNeverRan = false;
+    }
     if (m_suites.isEmpty()) {
       error("No test suite found. Nothing to run");
       usage();
@@ -1797,6 +1817,7 @@ public class TestNG {
             m_suiteThreadPoolSize);
     taskExecutor.execute();
     taskExecutor.awaitCompletion();
+    suiteNeverRan |= taskExecutor.someSuiteNeverRan();
 
     //
     // Return the suite runners. run() writes the reports.
@@ -2643,8 +2664,9 @@ public class TestNG {
   }
 
   /**
-   * Tells if a test or a configuration method failed, or if {@link #run()} threw a {@link
-   * TestNGException}. Call it after {@link #run()}.
+   * Tells if a test or a configuration method failed, if a suite never ran because the executor
+   * service rejected its worker, or if {@link #run()} threw a {@link TestNGException}. Call it
+   * after {@link #run()}.
    *
    * <p>This method does not check whether the run has test results, as {@link #getStatus()} does.
    *
@@ -2652,7 +2674,7 @@ public class TestNG {
    * @throws NullPointerException when the run has not produced a result yet.
    */
   public boolean hasFailure() {
-    return requireExitCode().hasFailure();
+    return suiteNeverRan || requireExitCode().hasFailure();
   }
 
   /**
