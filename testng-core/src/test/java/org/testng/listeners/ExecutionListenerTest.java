@@ -10,6 +10,7 @@ import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.listeners.samples.ExecutionListener1SampleTest;
 import org.testng.listeners.samples.ExecutionListener2SampleTest;
+import org.testng.listeners.samples.FailingExecutionListenerSampleTest;
 import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 
@@ -138,17 +139,10 @@ public class ExecutionListenerTest extends SimpleBaseTest {
         .containsExactly("throwing-start", "recording-start");
   }
 
-  public static class FailingSample {
-    @Test
-    public void fails() {
-      throw new AssertionError("expected failure");
-    }
-  }
-
   @Test
   public void aFailingTestStillProducesANonzeroStatusWhenFinishListenersThrow() {
     XmlSuite s = createXmlSuite("ExecutionListener");
-    createXmlTest(s, "Test", FailingSample.class.getName());
+    createXmlTest(s, "Test", FailingExecutionListenerSampleTest.class.getName());
     TestNG tng = create();
     tng.setXmlSuites(List.of(s));
     FirstThrowingExecutionListener first = new FirstThrowingExecutionListener();
