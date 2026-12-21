@@ -100,6 +100,41 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     assertThat(reportedTests(output.resolve("S"))).containsExactly(name);
   }
 
+  @Test(description = "GITHUB-3859")
+  public void aRepeatRunReplacesItsOwnReportWhenTheTestNameHasAnUndefinedCharacter()
+      throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    // U+0378 is unassigned, so Utils.escapeUnicode replaces it with U+FFFD when the report is
+    // written. The ownership check must apply the same replacement, or the second run reads its
+    // own earlier report as another test's and adds a numbered report instead of replacing it.
+    String name = "T\u0378X";
+
+    for (int run = 0; run < 2; run++) {
+      TestNG testng = create(output, suite("S", name));
+      testng.setUseDefaultListeners(true);
+      testng.run();
+    }
+
+    assertThat(reportedTests(output.resolve("S"))).containsExactly("T\uFFFDX");
+  }
+
+  @Test(description = "GITHUB-3859")
+  public void anUnrecognisedFileWithTheReportNameIsNotOverwritten() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    Path existing = output.resolve("S").resolve("T.xml");
+    Files.createDirectories(existing.getParent());
+    Files.writeString(existing, "not a report");
+
+    TestNG testng = create(output, suite("S", "T"));
+    testng.setUseDefaultListeners(true);
+    testng.run();
+
+    // A header with no testsuite name does not prove the file is this test's own report, so the
+    // report goes to a numbered name and the existing file is left alone.
+    assertThat(Files.readString(existing)).isEqualTo("not a report");
+    assertThat(entryNames(output.resolve("S"))).containsExactlyInAnyOrder("T.xml", "T0.xml");
+  }
+
   public static class PassingSample {
     @Test
     public void ok() {}

@@ -377,7 +377,8 @@ public class JUnitXMLReporter implements IResultListener2 {
    * Returns whether {@code fileName + ".xml"} already holds the report of a test other than {@code
    * testName}, judged by the {@code name} attribute of its {@code testsuite} element. A report of
    * the same test does not count: replacing it is how a new run overwrites its own earlier reports.
-   * A file that cannot be read or has no such attribute does not count either.
+   * A file that cannot be read, or whose header carries no such attribute, counts as another
+   * test's: neither proves the file is this test's own report, so it is not safe to overwrite.
    */
   private static boolean hasReportOfAnotherTest(
       String directory, String fileName, @Nullable String testName) {
@@ -392,13 +393,18 @@ public class JUnitXMLReporter implements IResultListener2 {
     try (InputStream in = java.nio.file.Files.newInputStream(file.toPath())) {
       head = new String(in.readNBytes(8192), StandardCharsets.UTF_8);
     } catch (IOException e) {
-      return false;
+      return true;
     }
     java.util.regex.Matcher matcher = TESTSUITE_NAME.matcher(head);
-    // Compare against the exact form the writer stored: XMLUtils.escape writes tab, line feed
-    // and carriage return as &#9;, &#10; and &#13;, so decoding the attribute here would have to
-    // mirror the writer exactly. Escaping the expected name cannot drift from it.
-    return matcher.find() && !matcher.group(1).equals(XMLUtils.escape(testName));
+    if (!matcher.find()) {
+      return true;
+    }
+    // Compare against the exact form the writer stored: the document escapes the name with
+    // XMLUtils.escape (tab, line feed and carriage return as &#9;, &#10; and &#13;), then
+    // Utils.writeUtf8File applies Utils.escapeUnicode to the whole document, replacing every
+    // undefined character with the replacement character. Applying both, in that order, to the
+    // expected name cannot drift from the writer.
+    return !matcher.group(1).equals(Utils.escapeUnicode(XMLUtils.escape(testName)));
   }
 
   private static String canonicalPath(String directory) {
