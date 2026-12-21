@@ -144,7 +144,9 @@ class ValeCheckTest {
                 "vale",
                 """
                 if [ "${'$'}1" = "--version" ]; then echo "vale version 3.9.0"; exit 0; fi
-                echo "${'$'}@" >> "${'$'}(dirname "${'$'}0")/calls.log"
+                for arg in "${'$'}@"; do last="${'$'}arg"; done
+                printf '%s\n' "${'$'}@" >> "${'$'}(dirname "${'$'}0")/calls.log"
+                if [ -f "${'$'}last" ]; then echo present >> "${'$'}(dirname "${'$'}0")/existed.log"; fi
                 exit $lintExit
                 """.trimIndent(),
             )
@@ -161,19 +163,30 @@ class ValeCheckTest {
             it.failOnFindings.set(true)
         }
 
+    private fun requireSpacedTmpDir() {
+        assertTrue(
+            System.getProperty("java.io.tmpdir").contains(' '),
+            "build.gradle.kts must start the test JVM with a java.io.tmpdir that contains a space",
+        )
+    }
+
     @Test
     fun aConfigurationOnlyChangeLintsOneThrowawayFileAndDeletesIt() {
         skipOnWindows("The fake Vale is a POSIX shell script")
+        requireSpacedTmpDir()
         val fake = fakeVale(lintExit = 0)
         val report = File(fake.dir, "report.txt").also { it.writeText("stale finding") }
         configOnlyTask(fake).check()
 
-        val calls = fake.calls.readLines()
-        assertEquals(calls.size, 1)
-        val args = calls.single().split(" ")
+        // One argument per line, so a space inside the probe path stays inside one argument.
+        val args = fake.calls.readLines()
         assertEquals(args.dropLast(1), listOf("--no-exit", "--output=line"))
         val probe = File(args.last())
+        assertTrue(probe.isAbsolute)
         assertTrue(probe.name.endsWith(".md"))
+        assertTrue(probe.path.contains(' '), "the probe should live under the spaced tmpdir: $probe")
+        assertEquals(probe.parentFile, File(System.getProperty("java.io.tmpdir")))
+        assertEquals(File(fake.dir, "existed.log").readLines(), listOf("present"))
         assertFalse(probe.exists())
         assertEquals(report.readText(), "")
     }
@@ -181,11 +194,15 @@ class ValeCheckTest {
     @Test
     fun aConfigurationOnlyChangeFailsWhenValeCannotLoadItsRules() {
         skipOnWindows("The fake Vale is a POSIX shell script")
+        requireSpacedTmpDir()
         val fake = fakeVale(lintExit = 2)
         val ex = expectThrows(GradleException::class.java) { configOnlyTask(fake).check() }
         assertTrue(ex.message!!.contains("Vale failed to run"))
         assertTrue(ex.message!!.contains("exit 2"))
-        val probe = File(fake.calls.readLines().single().split(" ").last())
+        val probe = File(fake.calls.readLines().last())
+        assertEquals(probe.parentFile, File(System.getProperty("java.io.tmpdir")))
+        assertTrue(probe.path.contains(' '))
+        assertEquals(File(fake.dir, "existed.log").readLines(), listOf("present"))
         assertFalse(probe.exists())
     }
 }
