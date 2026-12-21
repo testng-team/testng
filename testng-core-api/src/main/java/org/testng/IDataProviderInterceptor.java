@@ -4,33 +4,32 @@ import java.util.Iterator;
 import org.jspecify.annotations.Nullable;
 
 /**
- * This interface helps define an interceptor for data providers. Implementations of this TestNG
- * listener can be wired in via the <code>@Listeners</code> annotation or via the <code>listeners
- * </code> tag in the suite file or via a Service Provider Interface mechanism.
+ * A listener that can change the rows of a data provider before TestNG runs a test method with
+ * them.
  *
- * <p>The implementation would be able to alter the actual set of data using which a test method
- * would be iterated upon.
+ * <p>The listener can reach TestNG through a {@code @Listeners} annotation, the {@code <listeners>}
+ * tag of the suite file, {@code TestNG.addListener} or ServiceLoader.
  */
 public interface IDataProviderInterceptor extends ITestNGListener {
 
   /**
-   * A null row is not a missing row: it is how TestNG marks a position that
-   * {@code @DataProvider(indices = ...)}, or an invocation-number restriction read back from {@code
-   * testng-failed.xml}, excluded. Keeping the placeholder is what lets the positions that do run
-   * keep the data provider's own numbering.
+   * Changes the rows of a data provider.
    *
-   * <p>So an interceptor has to expect null rows on the way in. Whether it passes them through is
-   * its own decision, and one with a consequence: an interceptor that drops or reorders rows makes
-   * the indices TestNG reports -- and writes to {@code testng-failed.xml} -- its own rather than
-   * the data provider's.
+   * <p>{@code original} can hold {@code null} rows. A {@code null} row marks a row that TestNG does
+   * not run. {@code @DataProvider(indices = ...)} leaves out such rows. So do the invocation
+   * numbers of a {@code <include>} tag, for example in {@code testng-failed.xml}. The {@code null}
+   * row keeps the place of the row. So for a test method, the rows that run keep the numbers that
+   * the data provider gave them.
    *
-   * @param original - The original data set as produced by a particular data provider.
-   * @param dataProviderMethod - The {@link IDataProviderMethod} method object which represents the
-   *     data provider that was invoked.
-   * @param method - The {@link ITestNGMethod} method object which represents the test method that
-   *     will receive the parameters.
-   * @param iTestContext - The {@link ITestContext} object that represents the current test context.
-   * @return - The altered data set that would be used by TestNG to run the test method.
+   * <p>An interceptor can pass the {@code null} rows on, or drop them. When it drops, adds or moves
+   * rows, TestNG numbers the rows as the interceptor returns them. Reports and {@code
+   * testng-failed.xml} then use those numbers.
+   *
+   * @param original the rows of the data provider.
+   * @param dataProviderMethod the data provider.
+   * @param method the test method or the factory that gets the rows.
+   * @param iTestContext the current {@code <test>}.
+   * @return the rows that TestNG uses.
    */
   Iterator<Object @Nullable []> intercept(
       Iterator<Object @Nullable []> original,

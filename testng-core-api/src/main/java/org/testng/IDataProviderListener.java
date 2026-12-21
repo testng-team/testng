@@ -2,16 +2,16 @@ package org.testng;
 
 import org.jspecify.annotations.Nullable;
 
-/** A listener that gets invoked before and after a data provider is invoked by TestNG. */
+/** A listener that TestNG calls before and after it calls a data provider. */
 public interface IDataProviderListener extends ITestNGListener {
 
   /**
-   * This method gets invoked just before a data provider is invoked.
+   * Called before TestNG calls a data provider. When the data provider has a retry, TestNG calls
+   * this method before each try.
    *
-   * @param dataProviderMethod - A {@link IDataProviderMethod} object that contains details about
-   *     the data provider that is about to be executed.
-   * @param method - The {@link ITestNGMethod} method that is going to consume the data
-   * @param iTestContext - The current test context
+   * @param dataProviderMethod the data provider.
+   * @param method the test method or the factory that gets the rows.
+   * @param iTestContext the current {@code <test>}.
    */
   default void beforeDataProviderExecution(
       IDataProviderMethod dataProviderMethod,
@@ -21,12 +21,13 @@ public interface IDataProviderListener extends ITestNGListener {
   }
 
   /**
-   * This method gets invoked just after a data provider is invoked.
+   * Called after the data provider method returns. When the call fails, TestNG calls {@link
+   * #onDataProviderFailure} in place of this method. A data provider that returns an iterator can
+   * give its rows later.
    *
-   * @param dataProviderMethod - A {@link IDataProviderMethod} object that contains details about
-   *     the data provider that got executed.
-   * @param method - The {@link ITestNGMethod} method that received the data
-   * @param iTestContext - The current test context
+   * @param dataProviderMethod the data provider.
+   * @param method the test method or the factory that gets the rows.
+   * @param iTestContext the current {@code <test>}.
    */
   default void afterDataProviderExecution(
       IDataProviderMethod dataProviderMethod,
@@ -36,14 +37,14 @@ public interface IDataProviderListener extends ITestNGListener {
   }
 
   /**
-   * This method gets invoked when the data provider encounters an exception
+   * Called when the call to a data provider method fails. For example, the method throws an
+   * exception, or returns {@code null}. TestNG does not call this method when an iterator of the
+   * data provider fails later, while TestNG reads the rows.
    *
-   * @param method - The {@link ITestNGMethod} method that received the data. A reference to the
-   *     corresponding data provider can be obtained via {@link
-   *     ITestNGMethod#getDataProviderMethod()}
-   * @param ctx - The current test context
-   * @param t - The {@link RuntimeException} that embeds the actual exception. Use {@link
-   *     RuntimeException#getCause()} to get to the actual exception.
+   * @param method the test method or the factory of the data provider.
+   * @param ctx the current {@code <test>}.
+   * @param t a {@link RuntimeException}. When the data provider throws, {@link
+   *     RuntimeException#getCause()} gives the exception that it threw.
    */
   default void onDataProviderFailure(
       ITestNGMethod method, @Nullable ITestContext ctx, RuntimeException t) {

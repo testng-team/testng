@@ -1,11 +1,10 @@
 package org.testng;
 
 /**
- * A parameter of this type will be passed to the run() method of a IConfigurable. Invoking
- * runConfigurationMethod() on that parameter will cause the test method currently being diverted to
- * be invoked.
+ * The callback that TestNG gives to {@link IConfigurable#run(IConfigureCallBack, ITestResult)}. The
+ * hook calls {@link #runConfigurationMethod(ITestResult)} to run the configuration method.
  *
- * <p><b>This interface is not meant to be implemented by clients, only by TestNG.</b>
+ * <p><b>Only TestNG implements this interface.</b>
  *
  * @see org.testng.IConfigurable
  * @author cbeust Sep 07, 2010
@@ -13,12 +12,22 @@ package org.testng;
 public interface IConfigureCallBack {
 
   /**
-   * Invoke the test method currently being hijacked.
+   * Runs the configuration method that TestNG called the hook for.
    *
-   * @param testResult The test result
+   * <p>This method does not throw when the configuration method fails. It sets the failure on
+   * {@code testResult}, so that the hook can read it with {@link ITestResult#getThrowable()}. When
+   * the configuration method throws, the failure is the {@link
+   * java.lang.reflect.InvocationTargetException} of reflection. TestNG can report the failure after
+   * {@code run} returns.
+   *
+   * @param testResult the result that gets the failure of the configuration method.
    */
   void runConfigurationMethod(ITestResult testResult);
 
-  /** @return the parameters that will be used to invoke the configuration method. */
+  /**
+   * Returns the arguments of the configuration method.
+   *
+   * @return the arguments that TestNG passes to the configuration method.
+   */
   Object[] getParameters();
 }

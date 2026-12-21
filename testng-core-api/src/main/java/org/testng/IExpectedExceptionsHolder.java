@@ -1,20 +1,25 @@
 package org.testng;
 
+/**
+ * Checks an exception that a test method throws, in addition to the {@code expectedExceptions} of
+ * its {@code @Test}. The holder of TestNG checks the message of the exception against {@code
+ * expectedExceptionsMessageRegExp}.
+ */
 public interface IExpectedExceptionsHolder {
 
   /**
-   * Get the message in case the Throwable thrown by the test is not matching.
+   * Returns the message of the failure when the exception does not match.
    *
-   * @param ite The Throwable thrown by the test
-   * @return The message which will be displayed as test result
+   * @param ite the exception that the test method threw.
+   * @return the message that the result of the test method shows.
    */
   String getWrongExceptionMessage(Throwable ite);
 
   /**
-   * Check if the Throwable thrown by the test is matching with the holder logic
+   * Tells whether an exception matches the check of this holder.
    *
-   * @param ite The Throwable thrown by the test
-   * @return true if the Throwable is matching with the holder logic, false otherwise
+   * @param ite the exception that the test method threw.
+   * @return true when the exception matches.
    */
   boolean isThrowableMatching(Throwable ite);
 }
