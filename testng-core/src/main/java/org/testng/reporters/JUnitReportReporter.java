@@ -51,10 +51,17 @@ public class JUnitReportReporter implements IReporter {
 
   // Order the results by priority first. See GITHUB-1262. Then order the results with the same
   // priority by start time, as testng-results.xml does. The results come from hash sets. Without
-  // the start time, their order is random. See GITHUB-421.
-  private static final Comparator<ITestResult> REPORT_ORDER =
-      Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
-          .thenComparingLong(ITestResult::getStartMillis);
+  // the start time, their order is random. See GITHUB-421. A start time has only millisecond
+  // resolution, and quick tests often share one. Results that start in the same millisecond follow
+  // the order of ITestContext.getAllTestMethods(), then the order of their data provider rows. A
+  // method interceptor can run the methods in another order, and TestRunner keeps that order to
+  // itself.
+  private static Comparator<ITestResult> reportOrder(Map<ITestNGMethod, Integer> methodOrder) {
+    return Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
+        .thenComparingLong(ITestResult::getStartMillis)
+        .thenComparingInt(result -> methodOrder.getOrDefault(result.getMethod(), Integer.MAX_VALUE))
+        .thenComparingInt(ITestResult::getParameterIndex);
+  }
 
   @Override
   public void generateReport(
@@ -64,11 +71,16 @@ public class JUnitReportReporter implements IReporter {
     ListMultiMap<Object, ITestResult> befores = Maps.newListMultiMap();
     ListMultiMap<Object, ITestResult> afters = Maps.newListMultiMap();
     SetMultiMap<Class<?>, ITestNGMethod> mapping = new SetMultiMap<>(false);
+    Map<ITestNGMethod, Integer> methodOrder = new HashMap<>();
     for (ISuite suite : suites) {
       Map<String, ISuiteResult> suiteResults = suite.getResults();
       addMapping(mapping, suite.getExcludedMethods());
       for (ISuiteResult sr : suiteResults.values()) {
         ITestContext tc = sr.getTestContext();
+        ITestNGMethod[] methods = tc.getAllTestMethods();
+        for (int i = 0; i < methods.length; i++) {
+          methodOrder.putIfAbsent(methods[i], i);
+        }
         addResults(tc.getPassedTests().getAllResults(), results);
         addResults(tc.getFailedTests().getAllResults(), results);
         addResults(tc.getSkippedTests().getAllResults(), results);
@@ -86,6 +98,7 @@ public class JUnitReportReporter implements IReporter {
     }
 
     final String hostname = getHostName();
+    Comparator<ITestResult> order = reportOrder(methodOrder);
 
     // A test class whose test methods were all left out has no result, but it has a report.
     Set<Class<?>> classes = new HashSet<>(results.keySet());
@@ -102,7 +115,7 @@ public class JUnitReportReporter implements IReporter {
       int testCount = 0;
       float totalTime = 0;
 
-      Collection<ITestResult> iTestResults = sort(results.getOrDefault(cls, Set.of()));
+      Collection<ITestResult> iTestResults = sort(results.getOrDefault(cls, Set.of()), order);
 
       for (ITestResult tr : iTestResults) {
 
@@ -195,9 +208,10 @@ public class JUnitReportReporter implements IReporter {
     }
   }
 
-  private static Collection<ITestResult> sort(Set<ITestResult> results) {
+  private static Collection<ITestResult> sort(
+      Set<ITestResult> results, Comparator<ITestResult> order) {
     List<ITestResult> sortedResults = new ArrayList<>(results);
-    sortedResults.sort(REPORT_ORDER);
+    sortedResults.sort(order);
     return Collections.unmodifiableList(sortedResults);
   }
 

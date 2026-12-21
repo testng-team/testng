@@ -25,6 +25,7 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 import org.testng.ITestNGListener;
+import org.testng.ITestResult;
 import org.testng.Reporter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
@@ -41,8 +42,10 @@ import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.TestHelper;
 import test.junitreports.issue2124.TestClassSample;
+import test.junitreports.issue421.DataProviderRowsSample;
 import test.junitreports.issue421.ParallelRunSample;
 import test.junitreports.issue421.RunOrderSample;
+import test.junitreports.issue421.SameStartTimeListener;
 import test.junitreports.issue993.SampleTestClass;
 
 public class JUnitReportsTest extends SimpleBaseTest {
@@ -166,6 +169,50 @@ public class JUnitReportsTest extends SimpleBaseTest {
       startTimes.add(listener.getResult(name).getStartMillis());
     }
     assertThat(startTimes).withFailMessage("%s started at %s", names, startTimes).isSorted();
+  }
+
+  @Test(description = "GITHUB-421")
+  public void testCasesThatStartInTheSameMillisecondFollowTheRunOrder() throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    TestNG tng = createTests(outputDir, "suite", RunOrderSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    LocalJUnitReportReporter reportReporter = new LocalJUnitReportReporter();
+    tng.addListener(listener);
+    tng.addListener(new SameStartTimeListener());
+    tng.addListener(reportReporter);
+    tng.run();
+    assertThat(listener.getInvokedMethodNames())
+        .containsExactly("golf", "charlie", "hotel", "alpha", "foxtrot", "bravo", "echo", "delta");
+    Testsuite suite = reportReporter.getTestsuite(RunOrderSample.class.getName());
+    assertThat(testCaseNames(suite)).isEqualTo(listener.getInvokedMethodNames());
+  }
+
+  @Test(description = "GITHUB-421")
+  public void dataProviderRowsThatStartInTheSameMillisecondFollowTheirOrder() throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    TestNG tng = createTests(outputDir, "suite", DataProviderRowsSample.class);
+    // The report names a test case after its method, so add the row to tell the rows apart.
+    LocalJUnitReportReporter reportReporter =
+        new LocalJUnitReportReporter() {
+          @Override
+          protected String getTestName(ITestResult tr) {
+            return tr.getMethod().getMethodName() + Arrays.toString(tr.getParameters());
+          }
+        };
+    tng.addListener(new SameStartTimeListener());
+    tng.addListener(reportReporter);
+    tng.run();
+    Testsuite suite = reportReporter.getTestsuite(DataProviderRowsSample.class.getName());
+    assertThat(testCaseNames(suite))
+        .containsExactly(
+            "row[one]",
+            "row[two]",
+            "row[three]",
+            "row[four]",
+            "row[five]",
+            "row[six]",
+            "row[seven]",
+            "row[eight]");
   }
 
   private static List<String> testCaseNames(Testsuite suite) {
