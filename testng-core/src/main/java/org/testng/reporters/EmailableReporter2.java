@@ -6,13 +6,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.NumberFormat;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -177,8 +178,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   /**
    * Writes a table with one row for each test. A row shows the numbers of passed, skipped, retried
    * and failed tests, the time, and the included and excluded groups. When there is more than one
-   * test, it adds a row with the totals. The total time is the sum of the times of the tests, also
-   * when the tests run in parallel (GITHUB-3822).
+   * test, it adds a row with the totals. The total time is the sum of the times of the tests for a
+   * suite that runs its tests sequentially, and the time from the earliest test start to the latest
+   * test end for a suite that runs its tests in parallel (GITHUB-3822).
    */
   protected void writeSuiteSummary() {
     NumberFormat integerFormat = NumberFormat.getIntegerInstance();
@@ -208,6 +210,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       writer().print(Utils.escapeHtml(suiteResult.getSuiteName()));
       writer().println("</th></tr>");
 
+      long suiteDuration = 0;
       for (TestResult testResult : suiteResult.getTestResults()) {
         int passedTests = testResult.getPassedTestCount();
         int skippedTests = testResult.getSkippedTestCount();
@@ -244,18 +247,15 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
         totalSkippedTests += skippedTests;
         totalFailedTests += failedTests;
         totalRetriedTests += retriedTests;
-        totalDuration += duration;
+        suiteDuration += duration;
 
         testIndex++;
       }
       boolean testsInParallel = XmlSuite.ParallelMode.TESTS.equals(suiteResult.getParallelMode());
       if (testsInParallel) {
-        Optional<TestResult> maxValue =
-            suiteResult.testResults.stream().max(Comparator.comparing(TestResult::getDuration));
-        if (maxValue.isPresent()) {
-          totalDuration = Math.max(totalDuration, maxValue.get().duration);
-        }
+        suiteDuration = suiteResult.getElapsedDuration();
       }
+      totalDuration += suiteDuration;
     }
 
     // Write the totals when there is more than one test.
@@ -839,6 +839,25 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     public ParallelMode getParallelMode() {
       return mode;
     }
+
+    /** @return The time from the earliest test start to the latest test end, or 0 when empty */
+    public long getElapsedDuration() {
+      if (testResults.isEmpty()) {
+        return 0;
+      }
+      Instant earliestStart = testResults.get(0).getStartInstant();
+      Instant latestEnd = testResults.get(0).getEndInstant();
+      for (int i = 1; i < testResults.size(); i++) {
+        TestResult testResult = testResults.get(i);
+        if (testResult.getStartInstant().isBefore(earliestStart)) {
+          earliestStart = testResult.getStartInstant();
+        }
+        if (testResult.getEndInstant().isAfter(latestEnd)) {
+          latestEnd = testResult.getEndInstant();
+        }
+      }
+      return Duration.between(earliestStart, latestEnd).toMillis();
+    }
   }
 
   /**
@@ -863,6 +882,8 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     private final int skippedTestCount;
     private final int passedTestCount;
     private final long duration;
+    private final Instant startInstant;
+    private final Instant endInstant;
     private final String includedGroups;
     private final String excludedGroups;
 
@@ -896,7 +917,9 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       skippedTestCount = skippedTests.size();
       passedTestCount = passedTests.size();
 
-      duration = Utils.durationOf(context);
+      startInstant = context.getStartInstant();
+      endInstant = Utils.requireEndInstantOf(context);
+      duration = Duration.between(startInstant, endInstant).toMillis();
 
       includedGroups = formatGroups(context.getIncludedGroups());
       excludedGroups = formatGroups(context.getExcludedGroups());
@@ -1082,6 +1105,14 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
      */
     public long getDuration() {
       return duration;
+    }
+
+    public Instant getStartInstant() {
+      return startInstant;
+    }
+
+    public Instant getEndInstant() {
+      return endInstant;
     }
 
     /**

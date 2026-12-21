@@ -184,9 +184,11 @@ doctypes
 dotDefinition
 dph
 dtd
+earliestStart
 embeddable
 embedder
 endDate
+endInstant
 endMillis
 enum
 env
@@ -283,6 +285,7 @@ junitreport
 jvm
 keepGoing
 krmahadevan
+latestEnd
 listenerClass
 listenerComparator
 listenerInstance
@@ -437,6 +440,7 @@ snapshotted
 snapshotting
 stacktrace
 startDate
+startInstant
 startMillis
 stderr
 stdout
@@ -446,6 +450,7 @@ subclassable
 sublist
 successPercentage
 suiteContext
+suiteDuration
 suiteGraph
 suiteName
 suiteResult
@@ -504,6 +509,7 @@ toolchain
 toolchains
 topologicalSort
 toString
+totalDuration
 totalRuns
 toWriter
 toYaml
