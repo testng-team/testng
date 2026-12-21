@@ -17,6 +17,10 @@ public class InstanceInfoFactorySample {
     this(0);
   }
 
+  public int getI() {
+    return i;
+  }
+
   @Test
   public void test() {}
 
