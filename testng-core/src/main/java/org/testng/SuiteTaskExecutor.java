@@ -117,7 +117,9 @@ class SuiteTaskExecutor {
     }
     for (ISuite suite : notStarted) {
       LOGGER.error(
-          "The suite " + suite.getName() + " did not run: the executor rejected its worker");
+          "The suite "
+              + suite.getName()
+              + " did not run: its worker was rejected or cancelled before it started");
     }
   }
 
