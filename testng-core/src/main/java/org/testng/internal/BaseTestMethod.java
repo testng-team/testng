@@ -118,7 +118,9 @@ public abstract class BaseTestMethod
   private boolean m_skipFirstAndLastTimeOnlyConfigs;
   private volatile boolean m_emptyDataProviderSeen;
   private @Nullable Callable<Boolean> m_moreInvocationChecker;
-  private @Nullable IRetryAnalyzer m_retryAnalyzer = null;
+  // Volatile because the parallel rows of a data provider read it without a lock once the first
+  // row has stored the analyzer they all share. See getRetryAnalyzerConsideringMethodParameters.
+  private volatile @Nullable IRetryAnalyzer m_retryAnalyzer = null;
   private Class<? extends IRetryAnalyzer> m_retryAnalyzerClass = DisabledRetryAnalyzer.class;
   private boolean m_skipFailedInvocations = true;
   private long m_invocationTimeOut = 0L;
@@ -1343,8 +1345,21 @@ public abstract class BaseTestMethod
       return null;
     }
     if (isNotParameterisedTest(tr)) {
-      this.m_retryAnalyzer = computeRetryAnalyzerInstanceToUse(tr);
-      return this.m_retryAnalyzer;
+      // The rows of a parallel data provider share this one analyzer, as the serial rows do.
+      // Create it under a lock: two rows that fail at the same time must not each create their
+      // own, or each row would get its own retries. The volatile field lets the rows that come
+      // later read the stored analyzer without the lock.
+      IRetryAnalyzer analyzer = m_retryAnalyzer;
+      if (analyzer == null) {
+        synchronized (this) {
+          analyzer = m_retryAnalyzer;
+          if (analyzer == null) {
+            analyzer = computeRetryAnalyzerInstanceToUse(tr);
+            m_retryAnalyzer = analyzer;
+          }
+        }
+      }
+      return analyzer;
     }
 
     final String keyAsString = getSimpleName() + "#" + parameterId(tr);
