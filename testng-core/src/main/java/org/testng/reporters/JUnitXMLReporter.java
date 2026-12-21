@@ -4,14 +4,16 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
-import java.util.Queue;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.WeakHashMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestContext;
@@ -29,11 +31,14 @@ import org.testng.log4testng.Logger;
  * default, that is the output directory of the suite. {@code generateFileName} decides the file
  * name.
  *
- * <p>The report holds the results that this listener stored since its last report. With the default
- * listeners on and the default test runner factory, TestNG adds a new instance of this listener to
- * each {@code <test>}. An instance that more than one {@code <test>} shares, for example through
- * {@code TestNG.addListener}, can put the results of a test that runs in parallel into the report
- * of another test (GITHUB-3827).
+ * <p>The report of a test holds the results of that test. With the default listeners on and the
+ * default test runner factory, TestNG adds a new instance of this listener to each {@code <test>}.
+ * An instance that more than one {@code <test>} shares, for example through {@code
+ * TestNG.addListener}, keeps the results of each test apart, also when the tests run in parallel. A
+ * result that comes for a test after its report goes to the report of that test, which the instance
+ * writes again. A late result of a {@code @BeforeSuite} or {@code @AfterSuite} method goes to the
+ * next report while another test of the instance runs, and else to the report of its own test. A
+ * result with no test context goes to the next report. Each result goes to exactly one report.
  *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
@@ -53,9 +58,70 @@ public class JUnitXMLReporter implements IResultListener2 {
     ATTR_ESCAPES.put("&quot;", QUOTE);
   }
 
-  private int m_numFailed = 0;
-  private Queue<ITestResult> m_allTests = new ConcurrentLinkedDeque<>();
-  private Queue<ITestResult> m_configIssues = new ConcurrentLinkedDeque<>();
+  /** The results that go to one report. Guarded by {@code m_resultsLock}. */
+  private static final class TestResults {
+    private final List<ITestResult> allTests = new ArrayList<>();
+    private final List<ITestResult> configIssues = new ArrayList<>();
+    private int numFailed;
+
+    private void add(ITestResult tr, boolean configuration, boolean failure) {
+      (configuration ? configIssues : allTests).add(tr);
+      if (failure) {
+        numFailed++;
+      }
+    }
+  }
+
+  /**
+   * The report of a finished test: the results of the test, those that it took for the next report,
+   * and its file name once it is written. A late result of the test goes into it, and the report is
+   * written again. Writes hold the lock of this object, and each takes its copy of the results
+   * inside that lock, so a later write never holds fewer results than an earlier one.
+   */
+  private static final class Report {
+    private final TestResults own;
+    private final TestResults unbound;
+    private @Nullable String fileName;
+
+    private Report(TestResults own, TestResults unbound) {
+      this.own = own;
+      this.unbound = unbound;
+    }
+  }
+
+  /** A copy of the results of one report, taken under {@code m_resultsLock}. */
+  private static final class Snapshot {
+    private final List<ITestResult> allTests = new ArrayList<>();
+    private final List<ITestResult> configIssues = new ArrayList<>();
+    private int numFailed;
+
+    private Snapshot(TestResults own, TestResults unbound) {
+      configIssues.addAll(unbound.configIssues);
+      configIssues.addAll(own.configIssues);
+      allTests.addAll(unbound.allTests);
+      allTests.addAll(own.allTests);
+      numFailed = own.numFailed + unbound.numFailed;
+    }
+  }
+
+  // Guards the results of each test, the reports of the finished tests, the running tests and the
+  // next-report bucket together. A result is stored under it, and onFinish takes the results of
+  // its report under it in one step: it removes the bucket of the test, swaps out the next bucket
+  // and keeps both as the report of the test. So a result is stored either before that take, into
+  // the report, or after it, by the rule for a late result. The file is written outside it.
+  private final Object m_resultsLock = new Object();
+  // One instance can see several <test> elements at once: a listener from -listener or
+  // TestNG.addListener is shared by every test of the run, and under parallel="tests" they run
+  // side by side. So the results are kept per test, and onFinish of one test writes only its own.
+  private final Map<ITestContext, TestResults> m_results = new HashMap<>();
+  // The tests that started and did not finish yet.
+  private final Set<ITestContext> m_started = new HashSet<>();
+  // The reports of the finished tests, for the results that come after the report of their test.
+  // Weak, so that the contexts of a long run can go.
+  private final Map<ITestContext, Report> m_reports = new WeakHashMap<>();
+  // The results for the next report: those with no test context, and the late results of a
+  // @BeforeSuite or @AfterSuite method while another test of this instance still runs.
+  private TestResults m_unbound = new TestResults();
   // The file names that this instance gave, for each output directory.
   private final Map<String, Set<String>> m_fileNames = new HashMap<>();
   private int m_fileNameIncrementer = 0;
@@ -63,48 +129,114 @@ public class JUnitXMLReporter implements IResultListener2 {
   /** Stores the result. */
   @Override
   public void onTestSuccess(ITestResult tr) {
-    m_allTests.add(tr);
+    store(tr, false, false);
   }
 
   @Override
   public void onTestFailedButWithinSuccessPercentage(ITestResult tr) {
-    m_allTests.add(tr);
+    store(tr, false, false);
   }
 
   /** Stores the result, and counts it as a failure. */
   @Override
   public void onTestFailure(ITestResult tr) {
-    m_allTests.add(tr);
-    m_numFailed++;
+    store(tr, false, true);
   }
 
   /** Stores the result. */
   @Override
   public void onTestSkipped(ITestResult tr) {
-    m_allTests.add(tr);
+    store(tr, false, false);
   }
 
-  /** Does nothing. */
-  @Override
-  public void onStart(ITestContext context) {}
+  /**
+   * Stores a result for the report of its test. A result that comes after the report of its test
+   * was taken is a late result:
+   *
+   * <ul>
+   *   <li>The result of a test method, or of a configuration method that is not a suite method,
+   *       goes to the report of its own test, which this method writes again. It never goes to the
+   *       report of another test.
+   *   <li>The result of a {@code @BeforeSuite} or {@code @AfterSuite} method belongs to the whole
+   *       suite. While another test of this instance runs, it goes to the next report, as a result
+   *       with no test context does. When no test of this instance runs, no report may follow, so
+   *       it goes to the report of the test that TestNG gave it, which this method writes again.
+   * </ul>
+   */
+  private void store(ITestResult tr, boolean configuration, boolean failure) {
+    ITestContext context = tr.getTestContext();
+    if (context == null) {
+      synchronized (m_resultsLock) {
+        m_unbound.add(tr, configuration, failure);
+      }
+      return;
+    }
+    boolean rewrite = false;
+    synchronized (m_resultsLock) {
+      Report report = m_reports.get(context);
+      if (report == null) {
+        m_results
+            .computeIfAbsent(context, ignored -> new TestResults())
+            .add(tr, configuration, failure);
+      } else if (isSuiteMethod(tr) && isAnyTestRunning()) {
+        m_unbound.add(tr, configuration, failure);
+      } else {
+        report.own.add(tr, configuration, failure);
+        rewrite = true;
+      }
+    }
+    if (rewrite) {
+      generateReport(context);
+    }
+  }
 
-  /** Writes the report of the test from the stored results, and then clears them. */
+  private static boolean isSuiteMethod(ITestResult tr) {
+    ITestNGMethod method = tr.getMethod();
+    return method != null
+        && (method.isBeforeSuiteConfiguration() || method.isAfterSuiteConfiguration());
+  }
+
+  // The caller holds the lock of the results. A test runs from onStart, or from its first result
+  // when no onStart came, until onFinish.
+  private boolean isAnyTestRunning() {
+    return !m_started.isEmpty() || !m_results.isEmpty();
+  }
+
+  /** Marks the test as running. */
+  @Override
+  public void onStart(ITestContext context) {
+    synchronized (m_resultsLock) {
+      if (!m_reports.containsKey(context)) {
+        m_started.add(context);
+      }
+    }
+  }
+
+  /**
+   * Takes the results of the test and those that go to the next report, and writes the report from
+   * them. A result that comes for the test after that is a late result, see {@code store}.
+   */
   @Override
   public void onFinish(ITestContext context) {
+    synchronized (m_resultsLock) {
+      m_started.remove(context);
+      TestResults own = m_results.remove(context);
+      m_reports.put(context, new Report(own == null ? new TestResults() : own, m_unbound));
+      m_unbound = new TestResults();
+    }
     generateReport(context);
-    resetAll();
   }
 
   /** @see org.testng.IConfigurationListener#onConfigurationFailure(org.testng.ITestResult) */
   @Override
   public void onConfigurationFailure(ITestResult itr) {
-    m_configIssues.add(itr);
+    store(itr, true, false);
   }
 
   /** @see org.testng.IConfigurationListener#onConfigurationSkip(org.testng.ITestResult) */
   @Override
   public void onConfigurationSkip(ITestResult itr) {
-    m_configIssues.add(itr);
+    store(itr, true, false);
   }
 
   /** @see org.testng.IConfigurationListener#onConfigurationSuccess(org.testng.ITestResult) */
@@ -114,18 +246,42 @@ public class JUnitXMLReporter implements IResultListener2 {
   /**
    * Writes the report of a test from the stored results. The report lists the failed and skipped
    * configuration methods, then the tests, and then the excluded methods as ignored. When TestNG
-   * cannot write the file, this method does not throw an exception.
+   * cannot write the file, this method does not throw an exception. For a finished test, it writes
+   * the results that onFinish took and the late results of the test, to the file of its first
+   * write. For a test that did not finish, it writes the results stored so far for the test and for
+   * the next report, and keeps them.
    *
    * @param context the context of the test.
    */
   protected void generateReport(ITestContext context) {
+    Report report;
+    Snapshot live = null;
+    synchronized (m_resultsLock) {
+      report = m_reports.get(context);
+      if (report == null) {
+        live = new Snapshot(m_results.getOrDefault(context, new TestResults()), m_unbound);
+      }
+    }
+    if (report == null) {
+      writeReport(context, Objects.requireNonNull(live), null);
+      return;
+    }
+    synchronized (report) {
+      Snapshot results;
+      synchronized (m_resultsLock) {
+        results = new Snapshot(report.own, report.unbound);
+      }
+      writeReport(context, results, report);
+    }
+  }
 
+  private void writeReport(ITestContext context, Snapshot results, @Nullable Report report) {
     XMLStringBuffer document = new XMLStringBuffer();
     document.addComment("Generated by " + getClass().getName());
 
     Properties attrs = new Properties();
     attrs.setProperty(XMLConstants.ATTR_ERRORS, "0");
-    attrs.setProperty(XMLConstants.ATTR_FAILURES, Integer.toString(m_numFailed));
+    attrs.setProperty(XMLConstants.ATTR_FAILURES, Integer.toString(results.numFailed));
     attrs.setProperty(
         XMLConstants.ATTR_IGNORED, Integer.toString(context.getExcludedMethods().size()));
     try {
@@ -139,22 +295,22 @@ public class JUnitXMLReporter implements IResultListener2 {
       //        attrs.setProperty(XMLConstants.ATTR_PACKAGE, packages.iterator().next());
     }
 
-    attrs.setProperty(XMLConstants.ATTR_TESTS, Integer.toString(m_allTests.size()));
+    attrs.setProperty(XMLConstants.ATTR_TESTS, Integer.toString(results.allTests.size()));
     attrs.setProperty(XMLConstants.ATTR_TIME, Double.toString(Utils.durationOf(context) / 1000.0));
 
     attrs.setProperty(XMLConstants.ATTR_TIMESTAMP, formattedTime());
 
     document.push(XMLConstants.TESTSUITE, attrs);
 
-    createElementFromTestResults(document, m_configIssues);
-    createElementFromTestResults(document, m_allTests);
+    createElementFromTestResults(document, results.configIssues);
+    createElementFromTestResults(document, results.allTests);
     createElementFromIgnoredTests(document, context);
 
     document.pop();
     try {
       ReportPathResolver.validateDirectory(context.getOutputDirectory());
       Utils.writeUtf8File(
-          context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
+          context.getOutputDirectory(), fileNameOf(context, report) + ".xml", document.toXML());
     } catch (RuntimeException | Error reportFailed) {
       // This class is a listener, not an IReporter. TestNG catches the exceptions of each
       // IReporter, but TestRunner does not catch an exception from onFinish. So an exception here
@@ -165,6 +321,20 @@ public class JUnitXMLReporter implements IResultListener2 {
       // is not a RuntimeException.
       LOG.error("JUnit XML report for " + context.getName() + " failed", reportFailed);
     }
+  }
+
+  /**
+   * Returns the file name of a report. A finished test keeps the name of its first write, so that
+   * writing it again for a late result replaces that file and does not take a new name.
+   */
+  private @Nullable String fileNameOf(ITestContext context, @Nullable Report report) {
+    if (report == null) {
+      return generateFileName(context);
+    }
+    if (report.fileName == null) {
+      report.fileName = generateFileName(context);
+    }
+    return report.fileName;
   }
 
   static String formattedTime() {
@@ -290,13 +460,6 @@ public class JUnitXMLReporter implements IResultListener2 {
     result.append(str.substring(start));
 
     return result.toString();
-  }
-
-  /** Clears the stored results and the failure count for the next test. */
-  private void resetAll() {
-    m_allTests = new ConcurrentLinkedDeque<>();
-    m_configIssues = new ConcurrentLinkedDeque<>();
-    m_numFailed = 0;
   }
 
   /**
