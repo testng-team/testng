@@ -382,7 +382,10 @@ public class TestNGClassFinder extends BaseClassFinder {
         ii.getInstanceClass(),
         new IObject.IdentifiableObject(
             new ParameterInfo(
-                ii.getInstance(), (FactoryInstance) factoryInfo.getFactoryInstance())));
+                ii.getInstance(),
+                Objects.requireNonNull(
+                    (FactoryInstance) factoryInfo.getFactoryInstance(),
+                    "a factory slot carries its factory data"))));
   }
 
   private void addInstance(IObject.IdentifiableObject o) {
