@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -16,19 +17,29 @@ import org.testng.ITestNGMethod;
 import org.testng.thread.IWorker;
 
 /**
- * Creates pools that reject the worker of each test method or suite with one of the given names.
- * The pools run every other task, such as the workers of the other test methods.
+ * Creates pools that reject the worker of each test method or suite with one of the given names, or
+ * that cancel its task before the worker starts. The pools run every other task, such as the
+ * workers of the other test methods.
  */
 class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
   private final Set<String> rejectedNames;
+  private final boolean cancelInsteadOfReject;
   private final Runnable beforeRejection;
   private final int acceptedFirst;
   private final AtomicInteger matches = new AtomicInteger();
   private final AtomicInteger rejections = new AtomicInteger();
 
   RejectingExecutorServiceFactory(String... rejectedNames) {
-    this(() -> {}, rejectedNames);
+    this(false, rejectedNames);
+  }
+
+  /**
+   * @param cancelInsteadOfReject accept the task of a matching worker, then cancel it before a
+   *     thread runs it, instead of rejecting it.
+   */
+  RejectingExecutorServiceFactory(boolean cancelInsteadOfReject, String... rejectedNames) {
+    this(0, cancelInsteadOfReject, () -> {}, rejectedNames);
   }
 
   /**
@@ -36,12 +47,16 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
    *     until a worker that was accepted before is in a given state.
    */
   RejectingExecutorServiceFactory(Runnable beforeRejection, String... rejectedNames) {
-    this(0, beforeRejection, rejectedNames);
+    this(0, false, beforeRejection, rejectedNames);
   }
 
   private RejectingExecutorServiceFactory(
-      int acceptedFirst, Runnable beforeRejection, String... rejectedNames) {
+      int acceptedFirst,
+      boolean cancelInsteadOfReject,
+      Runnable beforeRejection,
+      String... rejectedNames) {
     this.rejectedNames = Set.of(rejectedNames);
+    this.cancelInsteadOfReject = cancelInsteadOfReject;
     this.beforeRejection = beforeRejection;
     this.acceptedFirst = acceptedFirst;
   }
@@ -59,7 +74,7 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
    */
   static RejectingExecutorServiceFactory afterTheFirst(
       Runnable beforeRejection, String... rejectedNames) {
-    return new RejectingExecutorServiceFactory(1, beforeRejection, rejectedNames);
+    return new RejectingExecutorServiceFactory(1, false, beforeRejection, rejectedNames);
   }
 
   int rejections() {
@@ -99,6 +114,11 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
           && runsTheRejectedMethod((IWorker<?>) command)
           && matches.incrementAndGet() > acceptedFirst) {
         rejections.incrementAndGet();
+        if (cancelInsteadOfReject && command instanceof Future) {
+          // Accept the task, then cancel it before a thread runs it.
+          ((Future<?>) command).cancel(false);
+          return;
+        }
         beforeRejection.run();
         throw new RejectedExecutionException("rejected on purpose: " + rejectedNames);
       }

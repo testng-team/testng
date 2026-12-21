@@ -122,8 +122,8 @@ class SuiteTaskExecutor {
   }
 
   /**
-   * Tells whether a suite never ran, because the executor service rejected its worker. Call it
-   * after {@link #awaitCompletion()}.
+   * Tells whether a suite never ran, because the executor service rejected its worker or cancelled
+   * it before it started. Call it after {@link #awaitCompletion()}.
    *
    * @return {@code true} when at least one suite never ran.
    */
