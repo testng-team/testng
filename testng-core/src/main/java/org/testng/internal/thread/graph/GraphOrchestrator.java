@@ -132,12 +132,12 @@ public class GraphOrchestrator<T> {
    *     the exception of the executor service that rejects the worker, or a {@link
    *     TestNGFutureTask.CancelledBeforeStartException} for a task that is cancelled before its
    *     worker starts, or a {@link CancellationException} for a worker that {@link #cancel()} keeps
-   *     from being submitted. The orchestrator calls it without its lock, on the thread that submitted or
-   *     cancelled the worker, after that thread has submitted the other free nodes. The nodes of
-   *     the worker stay running until the handler returns. So a dependent node starts only after
-   *     the handler recorded why the node did not pass, and the graph finishes only after the
-   *     handler returns. A handler that throws is kept in {@link #getFailures()}, and the nodes
-   *     still finish.
+   *     from being submitted. The orchestrator calls it without its lock, on the thread that
+   *     submitted or cancelled the worker, after that thread has submitted the other free nodes.
+   *     The nodes of the worker stay running until the handler returns. So a dependent node starts
+   *     only after the handler recorded why the node did not pass, and the graph finishes only
+   *     after the handler returns. A handler that throws is kept in {@link #getFailures()}, and the
+   *     nodes still finish.
    */
   public GraphOrchestrator(
       ExecutorService service,
