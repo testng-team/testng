@@ -132,7 +132,13 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
     // A header with no testsuite name does not prove the file is this test's own report, so the
     // report goes to a numbered name and the existing file is left alone.
     assertThat(Files.readString(existing)).isEqualTo("not a report");
-    assertThat(entryNames(output.resolve("S"))).containsExactlyInAnyOrder("T.xml", "T0.xml");
+    // The default listeners also write an HTML report (T.html) into the same directory on
+    // some setups, so compare only the XML report names.
+    assertThat(
+            entryNames(output.resolve("S")).stream()
+                .filter(name -> name.endsWith(".xml"))
+                .collect(Collectors.toList()))
+        .containsExactlyInAnyOrder("T.xml", "T0.xml");
   }
 
   public static class PassingSample {
