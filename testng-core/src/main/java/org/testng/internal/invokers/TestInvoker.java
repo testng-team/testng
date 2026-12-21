@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -72,8 +73,11 @@ import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
+import org.testng.internal.thread.ExecutionOutcome;
 import org.testng.internal.thread.ThreadExecutionException;
+import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.internal.thread.ThreadUtil;
+import org.testng.log4testng.Logger;
 import org.testng.thread.IWorker;
 import org.testng.xml.XmlSuite;
 
@@ -673,12 +677,95 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     return String.valueOf(method.getInstance());
   }
 
+  /** The time that each wave of a pool gets on top of the time-out, to end on the interrupt. */
+  private static final long POOL_WAVE_GRACE_MILLIS = 250;
+
+  private static final Logger LOGGER = Logger.getLogger(TestInvoker.class);
+
+  /** Returns {@code waves} times {@code timeOut} plus the grace, or Long.MAX_VALUE on overflow. */
+  private static long poolTimeOut(int waves, long timeOut) {
+    if (timeOut > Long.MAX_VALUE - POOL_WAVE_GRACE_MILLIS) {
+      return Long.MAX_VALUE;
+    }
+    long wave = timeOut + POOL_WAVE_GRACE_MILLIS;
+    int n = Math.max(1, waves);
+    return wave > Long.MAX_VALUE / n ? Long.MAX_VALUE : n * wave;
+  }
+
+  /**
+   * Reports a pooled invocation that the end of the wait for its pool stopped: a failure with a
+   * {@code ThreadTimeoutException} when it started, a skip when it did not. When an interrupt ended
+   * the wait, the invocation is skipped with the interrupt as its cause. TestNG drops a later
+   * result of the invocation.
+   *
+   * @return the result, or {@code null} when the invocation got a result of its own in between.
+   */
+  private @Nullable ITestResult reportUnfinishedPooledInvocation(
+      ITestNGMethod invocation,
+      boolean taskStarted,
+      long poolTimeOut,
+      @Nullable InterruptedException interruption) {
+    // The task can start and still be in a configuration method, such as a @BeforeMethod. The
+    // invocation started only when its test method did.
+    boolean started =
+        taskStarted
+            && (!(m_testContext instanceof TestRunner)
+                || ((TestRunner) m_testContext).isInvocationRunning(invocation));
+    long timeOut = MethodHelper.calculateTimeOut(invocation);
+    // An interrupt of the wait is not a time-out: the invocation is skipped, with the interrupt as
+    // its cause.
+    Throwable cause =
+        interruption != null
+            ? interruption
+            : started
+                ? new ThreadTimeoutException(invocation, timeOut)
+                : new ThreadTimeoutException(
+                    "Method "
+                        + invocation.getQualifiedName()
+                        + "() did not start before the time-out "
+                        + poolTimeOut
+                        + " of its thread pool ran out");
+    TestResult tr =
+        TestResult.newEndTimeAwareTestResult(
+            invocation, m_testContext, cause, System.currentTimeMillis());
+    tr.setStatus(started && interruption == null ? ITestResult.FAILURE : ITestResult.SKIP);
+    // Count the failure against the successPercentage, as for a failure of the invocation. Only a
+    // replacement that TestNG admits counts.
+    Runnable countFailure =
+        () -> {
+          if (tr.getStatus() == ITestResult.FAILURE) {
+            countStoppedInvocation(cause, invocation, tr);
+          }
+        };
+    // A started invocation keeps the date of its call, as a result of its own would.
+    if (started && invocation instanceof IInvocationStatus) {
+      tr.setInvokedAt(((IInvocationStatus) invocation).getInvocationTime());
+    }
+    if (!(m_testContext instanceof TestRunner)) {
+      countFailure.run();
+      invocation.incrementCurrentInvocationCount();
+      reportUninvoked(invocation, tr);
+      return tr;
+    }
+    List<ITestListener> listeners =
+        ListenerOrderDeterminer.reversedOrder(
+            m_notifier.getTestListeners(), m_configuration.getListenerComparator());
+    List<ITestListener> exitCode = Collections.singletonList(m_notifier.getExitCodeListener());
+    return ((TestRunner) m_testContext)
+            .takeOverInvocation(invocation, tr, countFailure, listeners, exitCode)
+        ? tr
+        : null;
+  }
+
   /**
    * Runs the workers of a method with a threadPoolSize on a thread pool, and collects their
    * results. It runs the before-groups methods before the pool, and the after-groups methods when
    * the wait for the pool ends, on the current thread. This cuts thread contention, and keeps the
-   * group methods on one thread. The wait also ends when the time-out of the pool runs out, and an
-   * invocation can still run then (GITHUB-3809).
+   * group methods on one thread. The wait also ends when the time-out of the pool runs out: one
+   * deadline for the whole pool, with one time-out of the method for each wave of {@code
+   * threadPoolSize} invocations. An invocation that the end of the wait stops gets a failure when
+   * it started, and a skip when it did not. It can still run then, but TestNG drops its late result
+   * (GITHUB-3809).
    */
   private List<ITestResult> runWorkers(
       ITestNGMethod testMethod,
@@ -709,30 +796,87 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
 
     long maxTimeOut =
         workers.parallelStream().map(IWorker::getTimeOut).max(Long::compare).orElse(-1L);
+    // The invocations run in waves of threadPoolSize. The pool gets one time-out of the method for
+    // each wave. One time-out for the whole pool ran out during the second wave, and its
+    // invocations got no result (GITHUB-3809). This is one deadline for the whole pool, estimated
+    // from the number of waves. An invocation can still get less than its own time-out, when a
+    // configuration method or a retry in the pool uses part of the deadline. The grace of each
+    // wave lets an interrupted invocation end. It does not cover configuration methods: when they
+    // use the deadline, an invocation that did not start by then is skipped.
+    int waves = (workers.size() + threadPoolSize - 1) / Math.max(1, threadPoolSize);
+    long poolTimeOut = maxTimeOut <= 0 ? 0 : poolTimeOut(waves, maxTimeOut);
+    List<AtomicBoolean> started = new ArrayList<>();
+    List<Runnable> tasks = new ArrayList<>();
+    for (IWorker<ITestNGMethod> worker : workers) {
+      AtomicBoolean began = new AtomicBoolean();
+      started.add(began);
+      tasks.add(
+          () -> {
+            began.set(true);
+            worker.run();
+          });
+    }
 
-    ThreadUtil.execute(m_configuration, "methods", workers, threadPoolSize, maxTimeOut);
+    ExecutionOutcome outcome =
+        ThreadUtil.executeAndWaitForOutcome(
+            m_configuration, "methods", tasks, threadPoolSize, poolTimeOut);
 
-    // Collect the results.
-    List<ITestResult> result =
-        workers
-            .parallelStream()
-            .filter(tmw -> tmw instanceof TestMethodWorker)
-            .flatMap(tmw -> ((TestMethodWorker) tmw).getTestResults().stream())
-            .collect(Collectors.toList());
-
-    if (hasGroupConfigs) {
-      for (IObject.IdentifiableObject instance : instances) {
-        GroupConfigMethodArguments arguments =
-            new GroupConfigMethodArguments.Builder()
-                .forTestMethod(testMethod)
-                .withGroupConfigMethods(groupMethods)
-                .withParameters(parameters)
-                .forInstance(instance.getInstance())
-                .build();
-        invoker.invokeAfterGroupsConfigurations(arguments);
+    // Collect the results. An invocation that the end of the wait stopped has none: it gets a
+    // failure when it started, and a skip when it did not.
+    List<ITestResult> result = new ArrayList<>();
+    InterruptedException interruption = outcome.getInterruption();
+    for (int i = 0; i < workers.size(); i++) {
+      IWorker<ITestNGMethod> worker = workers.get(i);
+      List<ITestResult> own =
+          worker instanceof TestMethodWorker
+              ? ((TestMethodWorker) worker).getTestResults()
+              : Collections.emptyList();
+      result.addAll(own);
+      ExecutionOutcome.Task task = outcome.getTask(i);
+      Throwable cause = task.getCause();
+      if (task.getState() == ExecutionOutcome.State.FAILED && cause != null) {
+        // A listener that throws on a pool thread ends its task. The run goes on.
+        LOGGER.error("An invocation of " + testMethod.getQualifiedName() + "() failed", cause);
+      }
+      if (own.isEmpty() && task.getState() == ExecutionOutcome.State.CANCELLED) {
+        for (ITestNGMethod invocation : worker.getTasks()) {
+          // A listener that throws gets the same handling as on a pool thread: TestNG logs the
+          // exception, and reports the other invocations and runs the after-groups methods.
+          try {
+            ITestResult unfinished =
+                reportUnfinishedPooledInvocation(
+                    invocation, started.get(i).get(), poolTimeOut, interruption);
+            if (unfinished != null) {
+              result.add(unfinished);
+            }
+          } catch (RuntimeException | Error e) {
+            LOGGER.error(
+                "A listener failed on the result of " + invocation.getQualifiedName() + "()", e);
+          }
+        }
       }
     }
 
+    try {
+      if (hasGroupConfigs) {
+        for (IObject.IdentifiableObject instance : instances) {
+          GroupConfigMethodArguments arguments =
+              new GroupConfigMethodArguments.Builder()
+                  .forTestMethod(testMethod)
+                  .withGroupConfigMethods(groupMethods)
+                  .withParameters(parameters)
+                  .forInstance(instance.getInstance())
+                  .build();
+          invoker.invokeAfterGroupsConfigurations(arguments);
+        }
+      }
+    } finally {
+      if (interruption != null) {
+        // A listener or an after-groups method can clear the interrupt status, or throw. Keep the
+        // status for the caller.
+        Thread.currentThread().interrupt();
+      }
+    }
     return result;
   }
 
@@ -1099,16 +1243,65 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
     Map<Object, AtomicInteger> counter = failure.counter;
     int invocationCount = testMethod.getInvocationCount();
     PooledFailures pooled = m_pooledFailures.get(testMethod);
-    if (pooled != null) {
-      count = pooled.count.incrementAndGet();
-      counter = pooled.counter;
-      invocationCount = pooled.invocationCount;
+    if (pooled == null) {
+      if (testMethod.isDataDriven()) {
+        count =
+            counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
+      }
+      handleException(throwable, testMethod, testResult, count, invocationCount);
+      return;
     }
-    if (testMethod.isDataDriven()) {
-      count =
-          counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger()).incrementAndGet();
+    if (m_testContext instanceof TestRunner) {
+      // The time-out of the pool can report this invocation at the same time. TestRunner decides
+      // under its lock which of the two counts the failure, so the failure counts once. When the
+      // invocation was taken over, TestNG drops this late result, and it does not count. See
+      // GITHUB-3809.
+      ((TestRunner) m_testContext)
+          .countPooledFailure(
+              testMethod,
+              () -> countPooledFailure(throwable, testMethod, testResult, pooled, true));
+      return;
     }
-    handleException(throwable, testMethod, testResult, count, invocationCount);
+    countPooledFailure(throwable, testMethod, testResult, pooled, true);
+  }
+
+  /**
+   * Counts the failure of an invocation of a method with a threadPoolSize, with the other
+   * invocations of the method, and checks it against the successPercentage.
+   *
+   * @param increment {@code false} when the invocation already counted its failure: the result only
+   *     gets the status of the current count.
+   */
+  private void countPooledFailure(
+      Throwable throwable,
+      ITestNGMethod testMethod,
+      ITestResult testResult,
+      PooledFailures pooled,
+      boolean increment) {
+    AtomicInteger total =
+        testMethod.isDataDriven()
+            ? pooled.counter.computeIfAbsent(rowOf(testResult), k -> new AtomicInteger())
+            : pooled.count;
+    int count = increment ? total.incrementAndGet() : Math.max(1, total.get());
+    handleException(throwable, testMethod, testResult, count, pooled.invocationCount);
+  }
+
+  /**
+   * Counts the failure of the replacement of a stopped pooled invocation. When the invocation
+   * already counted the failure of its current call, the replacement only gets the status of the
+   * current count. It runs under the lock of TestRunner. See GITHUB-3809.
+   */
+  private void countStoppedInvocation(
+      Throwable throwable, ITestNGMethod invocation, ITestResult replacement) {
+    PooledFailures pooled = m_pooledFailures.get(invocation);
+    if (pooled == null) {
+      handleFailure(throwable, invocation, replacement, new FailureContext());
+      return;
+    }
+    boolean counted =
+        m_testContext instanceof TestRunner
+            && ((TestRunner) m_testContext).hasCountedPooledFailure(invocation);
+    countPooledFailure(throwable, invocation, replacement, pooled, !counted);
   }
 
   /**
