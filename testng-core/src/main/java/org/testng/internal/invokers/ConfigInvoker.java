@@ -556,12 +556,16 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         Object newInstance = computeInstance(arguments.getInstance(), inst, tm);
         invokeConfigurationMethod(newInstance, tm, parameters, testResult);
         copyAttributesFromNativelyInjectedTestResult(parameters, arguments.getTestMethodResult());
-        runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
-        if (testResult.getStatus() == ITestResult.SKIP) {
-          Throwable t = testResult.getThrowable();
-          if (t != null) {
-            throw t;
-          }
+        Throwable skipThrowable =
+            testResult.getStatus() == ITestResult.SKIP ? testResult.getThrowable() : null;
+        // A SkipException from an invoked-method listener is thrown to the catch below, whose
+        // handleConfigurationSkip runs the post-configuration listeners. Running them here too
+        // would call onConfigurationSkip twice for one skip (GITHUB-3920).
+        if (skipThrowable == null || !isSkipExceptionAndSkip(skipThrowable)) {
+          runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
+        }
+        if (skipThrowable != null) {
+          throw skipThrowable;
         }
       } catch (Throwable ex) {
         handleConfigurationFailure(
