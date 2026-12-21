@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
@@ -244,6 +245,40 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     assertThat(listener.getConfigurationFailures()).isEmpty();
     assertThat(names(listener.getPassedTests())).containsExactlyInAnyOrder("holder", "release");
     assertThat(names(listener.getSkippedTests())).containsExactly("rejectedBehindTheLock");
+    assertThat(LockedBeforeClassSample.afterClassRuns()).isEqualTo(1);
+  }
+
+  /**
+   * A hundred methods of one instance are rejected while its before-class method holds the lock of
+   * the instance. None of them waits for that lock, each gets its skipped result, and the class
+   * teardown runs once.
+   */
+  @Test(timeOut = 30_000)
+  public void manyRejectionsBehindAHeldInstanceLockAllComplete() {
+    LockedBeforeClassSample.reset();
+    XmlSuite suite =
+        createXmlSuite("suite", "test", LockedBatchSample.class, ReleasingSample.class);
+    suite.setParallel(XmlSuite.ParallelMode.METHODS);
+    suite.setThreadCount(3);
+    TestNG testng = create(suite);
+    String[] rejected =
+        IntStream.range(0, LockedBatchSample.REJECTED)
+            .mapToObj(i -> String.format("r%03d", i))
+            .toArray(String[]::new);
+    RejectingExecutorServiceFactory factory =
+        new RejectingExecutorServiceFactory(
+            LockedBeforeClassSample::awaitBeforeClassEntered, rejected);
+    testng.setExecutorServiceFactory(factory);
+    TestListenerAdapter listener = new TestListenerAdapter();
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(factory.rejections()).isEqualTo(LockedBatchSample.REJECTED);
+    assertThat(listener.getConfigurationFailures()).isEmpty();
+    assertThat(names(listener.getPassedTests()))
+        .containsExactlyInAnyOrder("holder", "rejectedBehindTheLock", "release");
+    assertThat(names(listener.getSkippedTests())).containsExactlyInAnyOrder(rejected);
     assertThat(LockedBeforeClassSample.afterClassRuns()).isEqualTo(1);
   }
 

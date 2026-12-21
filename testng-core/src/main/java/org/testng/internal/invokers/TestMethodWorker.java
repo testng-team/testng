@@ -196,17 +196,22 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
    * throwable. A method that depends on one of these methods then sees a skipped upstream method,
    * and TestNG skips it too.
    *
-   * <p>This method only records the results, so that its caller can hold a lock: it runs no user
-   * code and takes no other lock. The returned task does the rest, and the caller runs it later,
-   * without its lock. The task calls the listeners, runs the after-groups methods that are then due
-   * and the after-class methods when the instance has no method left. The after-class methods wait
-   * for the lock of the instance, which a before-class method of another worker can hold.
+   * <p>Each method gets its result as a test that a dependency skips: {@code onTestStart} sees it
+   * with the status STARTED, then it is recorded as skipped, then {@code onTestSkipped} sees it.
+   * Then the method leaves its groups and its class, so that their after-groups and after-class
+   * methods run when they are due. A listener that throws does not stop the other calls. The first
+   * exception is thrown at the end.
+   *
+   * <p>The caller must not hold a lock that a worker needs: this method runs listeners and
+   * configuration methods. It does not wait for the lock of the instance, which a before-class
+   * method of another worker can hold, unless the method is the last of its instance.
    *
    * @param cause the reason why the worker never runs.
-   * @return the task that finishes the report.
    */
-  public Runnable reportNotStarted(Throwable cause) {
+  public void reportNotStarted(Throwable cause) {
     long start = System.currentTimeMillis();
+    @Nullable ITestResult previous = Reporter.getCurrentTestResult();
+    ListenerFailures failures = new ListenerFailures();
     List<ITestResult> results = new ArrayList<>();
     for (IMethodInstance testMethodInstance : m_methodInstances) {
       ITestNGMethod testMethod = testMethodInstance.getMethod();
@@ -216,21 +221,16 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
           isInstanceMissing(testMethod)
               ? TestResult.newResultOfUnstarted(testMethod, m_testContext, cause)
               : TestResult.newEndTimeAwareTestResult(testMethod, m_testContext, cause, start);
+      // The result is recorded only once it is skipped, so no reader sees it with another status.
+      result.setStatus(ITestResult.STARTED);
+      failures.run(() -> notifyStart(result));
       result.setStatus(ITestResult.SKIP);
+      Reporter.setCurrentTestResult(result);
       m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
       testResults().add(result);
       results.add(result);
     }
-    return () -> finishNotStarted(results, start);
-  }
-
-  private void finishNotStarted(List<ITestResult> results, long start) {
-    @Nullable ITestResult previous = Reporter.getCurrentTestResult();
-    // Each call runs, even when one before it throws. A listener that throws must not keep the
-    // other methods from their listeners or their groups and class from their teardown.
-    ListenerFailures failures = new ListenerFailures();
     for (ITestResult result : results) {
-      failures.run(() -> notifyStart(result));
       failures.run(
           () ->
               m_testInvoker.invokeListenersForSkippedTestResult(
@@ -241,7 +241,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
       failures.run(() -> retireFromGroups(testMethod, testMethodInstance));
       failures.run(() -> retireFromClass(testMethod, testMethodInstance));
     }
-    // The thread that finishes the report is not the thread of a test method. Give it back the
+    // The thread that reports the worker is not the thread of a test method. Give it back the
     // result that it had.
     Reporter.setCurrentTestResult(previous);
     failures.rethrow();
@@ -285,22 +285,28 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     if (m_classMethodMap == null) {
       return;
     }
-    Object key = IInstanceIdentity.getInstanceId(testMethod);
+    // The removal is atomic, so it needs no lock. Taking the lock of the instance here would wait
+    // for a before-class method of another worker, which can wait for a worker still to be
+    // submitted.
+    if (!m_classMethodMap.removeAndCheckIfLast(testMethod, null)) {
+      return;
+    }
+    // The before-class methods of a lazy instance that does not exist did not run.
+    if (isInstanceMissing(testMethod)) {
+      return;
+    }
     ITestClass testClass = Utils.requireTestClassOf(testMethod);
+    Set<Object> beforeClassInstances =
+        m_classMethodMap.getInvokedBeforeClassMethods().get(testClass);
+    if (beforeClassInstances == null
+        || !beforeClassInstances.contains(testMethodInstance.getInstance())) {
+      return;
+    }
+    // This was the last method of the instance, so no other worker of the instance is left. The
+    // lock still keeps the after-class methods apart from the end of the worker before.
+    Object key = IInstanceIdentity.getInstanceId(testMethod);
     try (KeyAwareAutoCloseableLock.AutoReleasable ignored = lock.lockForObject(key)) {
-      if (!m_classMethodMap.removeAndCheckIfLast(testMethod, null)) {
-        return;
-      }
-      // The before-class methods of a lazy instance that does not exist did not run.
-      if (isInstanceMissing(testMethod)) {
-        return;
-      }
-      Set<Object> beforeClassInstances =
-          m_classMethodMap.getInvokedBeforeClassMethods().get(testClass);
-      if (beforeClassInstances != null
-          && beforeClassInstances.contains(testMethodInstance.getInstance())) {
-        runAfterClassMethods(testClass, testMethodInstance);
-      }
+      runAfterClassMethods(testClass, testMethodInstance);
     }
   }
 
@@ -309,16 +315,12 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
         && !((BaseTestMethod) testMethod).isInstanceInstantiated();
   }
 
-  /** Calls {@code onTestStart} for a result that is already skipped, as for any skipped test. */
+  /** Calls {@code onTestStart}, as {@link ITestInvoker#registerSkippedTestResult} does. */
   private void notifyStart(ITestResult result) {
-    result.setStatus(ITestResult.STARTED);
     try {
       m_testInvoker.runTestResultListener(result);
     } catch (SkipException skippedByListener) {
       // The method does not run in any case. See TestInvoker.registerSkippedTestResult.
-    } finally {
-      result.setStatus(ITestResult.SKIP);
-      Reporter.setCurrentTestResult(result);
     }
   }
 
