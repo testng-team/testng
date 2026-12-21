@@ -607,6 +607,8 @@ public class XmlSuite implements Cloneable {
     result.setConfigFailurePolicy(getConfigFailurePolicy());
     result.setThreadCount(getThreadCount());
     result.setDataProviderThreadCount(getDataProviderThreadCount());
+    result.setShareThreadPoolForDataProviders(isShareThreadPoolForDataProviders());
+    result.shouldUseGlobalThreadPool(useGlobalThreadPool());
     result.setParameters(getParameters());
     result.setVerbose(getVerbose());
     result.setXmlPackages(getXmlPackages());
