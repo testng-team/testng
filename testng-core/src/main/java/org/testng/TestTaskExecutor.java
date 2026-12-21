@@ -115,7 +115,8 @@ class TestTaskExecutor {
     // graphs of other <test> tags can still use it. See GITHUB-3242.
     // A worker that the pool rejects never runs. Report its methods as skipped, with the
     // rejection as the cause, before a dependent method can start. Then the dependent method sees
-    // an upstream method that did not pass, and TestNG skips it too.
+    // an upstream method that did not pass, and TestNG skips it too. The report runs without the
+    // lock of the orchestrator, and the graph finishes after it.
     orchestrator =
         new GraphOrchestrator<>(
             service, factory, graph, comparator, !reUse, TestTaskExecutor::reportNotStarted);

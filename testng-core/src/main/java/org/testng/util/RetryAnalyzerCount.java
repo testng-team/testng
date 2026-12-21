@@ -5,30 +5,44 @@ import org.testng.IRetryAnalyzer;
 import org.testng.ITestResult;
 
 /**
- * An implementation of IRetryAnalyzer that allows you to specify the maximum number of times you
- * want your test to be retried.
+ * An {@link IRetryAnalyzer} that runs a test again up to a set number of times. The default is one
+ * retry. A subclass decides in {@link #retryMethod(ITestResult)} whether to run the test again.
+ *
+ * <p>Each call to {@link #retry(ITestResult)} uses one count, also when {@code retryMethod} returns
+ * false. When no count is left, {@code retry} returns false and does not call {@code retryMethod}.
  *
  * @author tocman@gmail.com (Jeremie Lenfant-Engelmann)
  */
 public abstract class RetryAnalyzerCount implements IRetryAnalyzer {
 
-  // Default retry once.
+  // One retry by default.
   AtomicInteger count = new AtomicInteger(1);
 
-  /** @param count the max number of time the method needs to be retried. */
+  /**
+   * Sets the number of retries that are left.
+   *
+   * @param count the most times that {@link #retry(ITestResult)} calls {@link #retryMethod}
+   */
   protected void setCount(int count) {
     this.count.set(count);
   }
 
-  /** @return the current counter value */
+  /**
+   * Returns the number of retries that are left.
+   *
+   * @return the count that is left. Each call to {@link #retry(ITestResult)} lowers it by one, so
+   *     it can drop below 0.
+   */
   protected int getCount() {
     return this.count.get();
   }
 
   /**
-   * Retries the test if count is not 0.
+   * Calls {@link #retryMethod(ITestResult)} while the count is above 0. Each call lowers the count
+   * by one.
    *
-   * @param result The result of the test.
+   * @param result the result of the test
+   * @return what {@code retryMethod} returns, or false when no count is left
    */
   @Override
   public boolean retry(ITestResult result) {
@@ -39,10 +53,11 @@ public abstract class RetryAnalyzerCount implements IRetryAnalyzer {
   }
 
   /**
-   * The method implemented by the class that test if the test must be retried or not.
+   * Decides whether TestNG runs the test again. {@link #retry(ITestResult)} calls it only while the
+   * count is above 0.
    *
-   * @param result The result of the test.
-   * @return true if the test must be retried, false otherwise.
+   * @param result the result of the test
+   * @return true to run the test again, false otherwise
    */
   public abstract boolean retryMethod(ITestResult result);
 }

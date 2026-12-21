@@ -25,11 +25,56 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
   private final Set<String> rejectedNames;
   private final boolean cancelInsteadOfReject;
+  private final Runnable beforeRejection;
+  private final int acceptedFirst;
+  private final AtomicInteger matches = new AtomicInteger();
   private final AtomicInteger rejections = new AtomicInteger();
 
+  RejectingExecutorServiceFactory(String... rejectedNames) {
+    this(false, rejectedNames);
+  }
+
+  /**
+   * @param cancelInsteadOfReject accept the task of a matching worker, then cancel it before a
+   *     thread runs it, instead of rejecting it.
+   */
   RejectingExecutorServiceFactory(boolean cancelInsteadOfReject, String... rejectedNames) {
+    this(0, cancelInsteadOfReject, () -> {}, rejectedNames);
+  }
+
+  /**
+   * @param beforeRejection runs on the submitting thread before each rejection, for example to wait
+   *     until a worker that was accepted before is in a given state.
+   */
+  RejectingExecutorServiceFactory(Runnable beforeRejection, String... rejectedNames) {
+    this(0, false, beforeRejection, rejectedNames);
+  }
+
+  private RejectingExecutorServiceFactory(
+      int acceptedFirst,
+      boolean cancelInsteadOfReject,
+      Runnable beforeRejection,
+      String... rejectedNames) {
     this.rejectedNames = Set.of(rejectedNames);
     this.cancelInsteadOfReject = cancelInsteadOfReject;
+    this.beforeRejection = beforeRejection;
+    this.acceptedFirst = acceptedFirst;
+  }
+
+  /**
+   * Accepts the first worker of a method with one of the names, for example the worker of one
+   * {@code @Factory} instance, and rejects the next ones.
+   */
+  static RejectingExecutorServiceFactory afterTheFirst(String... rejectedNames) {
+    return afterTheFirst(() -> {}, rejectedNames);
+  }
+
+  /**
+   * As {@link #afterTheFirst(String...)}, and runs {@code beforeRejection} before each rejection.
+   */
+  static RejectingExecutorServiceFactory afterTheFirst(
+      Runnable beforeRejection, String... rejectedNames) {
+    return new RejectingExecutorServiceFactory(1, false, beforeRejection, rejectedNames);
   }
 
   int rejections() {
@@ -65,13 +110,16 @@ class RejectingExecutorServiceFactory implements IExecutorServiceFactory {
 
     @Override
     public void execute(Runnable command) {
-      if (command instanceof IWorker && runsTheRejectedMethod((IWorker<?>) command)) {
+      if (command instanceof IWorker
+          && runsTheRejectedMethod((IWorker<?>) command)
+          && matches.incrementAndGet() > acceptedFirst) {
         rejections.incrementAndGet();
         if (cancelInsteadOfReject && command instanceof Future) {
           // Accept the task, then cancel it before a thread runs it.
           ((Future<?>) command).cancel(false);
           return;
         }
+        beforeRejection.run();
         throw new RejectedExecutionException("rejected on purpose: " + rejectedNames);
       }
       delegate.execute(command);

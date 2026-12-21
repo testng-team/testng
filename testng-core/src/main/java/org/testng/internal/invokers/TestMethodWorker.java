@@ -3,8 +3,10 @@ package org.testng.internal.invokers;
 import static org.testng.ListenerComparator.sort;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,42 +196,50 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
    * throwable. A method that depends on one of these methods then sees a skipped upstream method,
    * and TestNG skips it too.
    *
+   * <p>Each method gets its result as a test that a dependency skips: {@code onTestStart} sees it
+   * with the status STARTED, then it is recorded as skipped, then {@code onTestSkipped} sees it.
+   * Then the method leaves its groups and its class, so that their after-groups and after-class
+   * methods run when they are due. A listener that throws does not stop the other calls. The first
+   * exception is thrown at the end.
+   *
+   * <p>The caller must not hold a lock that a worker needs: this method runs listeners and
+   * configuration methods. It does not wait for the lock of the instance, which a before-class
+   * method of another worker can hold, unless the method is the last of its instance.
+   *
    * @param cause the reason why the worker never runs.
    */
   public void reportNotStarted(Throwable cause) {
     long start = System.currentTimeMillis();
-    // First record a skipped result for each method, and only then tell the listeners. A listener
-    // that throws must not leave a method with no result: its dependent would then run.
+    @Nullable ITestResult previous = Reporter.getCurrentTestResult();
+    ListenerFailures failures = new ListenerFailures();
     List<ITestResult> results = new ArrayList<>();
     for (IMethodInstance testMethodInstance : m_methodInstances) {
       ITestNGMethod testMethod = testMethodInstance.getMethod();
       // A lazy @Factory instance that does not exist yet is not read: that would run its
       // constructor for a method that never runs.
-      boolean instanceMissing =
-          testMethod instanceof BaseTestMethod
-              && !((BaseTestMethod) testMethod).isInstanceInstantiated();
       ITestResult result =
-          instanceMissing
+          isInstanceMissing(testMethod)
               ? TestResult.newResultOfUnstarted(testMethod, m_testContext, cause)
               : TestResult.newEndTimeAwareTestResult(testMethod, m_testContext, cause, start);
+      // The result is recorded only once it is skipped, so no reader sees it with another status.
+      result.setStatus(ITestResult.STARTED);
+      failures.run(() -> notifyStart(result));
       result.setStatus(ITestResult.SKIP);
+      Reporter.setCurrentTestResult(result);
       m_testInvoker.getNotifier().addSkippedTest(testMethod, result);
       testResults().add(result);
       results.add(result);
     }
-    @Nullable ITestResult previous = Reporter.getCurrentTestResult();
-    ListenerFailures failures = new ListenerFailures();
-    for (IMethodInstance testMethodInstance : m_methodInstances) {
-      ITestNGMethod testMethod = testMethodInstance.getMethod();
-      failures.run(() -> completeNotStartedGroups(testMethod, testMethodInstance));
-      failures.run(() -> retireNotStartedMethod(testMethod, testMethodInstance));
-    }
     for (ITestResult result : results) {
-      failures.run(() -> notifyStart(result));
       failures.run(
           () ->
               m_testInvoker.invokeListenersForSkippedTestResult(
                   result, new InvokedMethod(start, result)));
+    }
+    for (IMethodInstance testMethodInstance : m_methodInstances) {
+      ITestNGMethod testMethod = testMethodInstance.getMethod();
+      failures.run(() -> retireFromGroups(testMethod, testMethodInstance));
+      failures.run(() -> retireFromClass(testMethod, testMethodInstance));
     }
     // The thread that reports the worker is not the thread of a test method. Give it back the
     // result that it had.
@@ -237,54 +247,82 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     failures.rethrow();
   }
 
-  private void completeNotStartedGroups(
-      ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
-    if (testMethod.getGroups().length == 0) {
+  /**
+   * Removes the method from its groups, whatever its invocation count, and runs the after-groups
+   * methods that are then due, as {@link IConfigInvoker#invokeAfterGroupsConfigurations} does for a
+   * method that ran. See {@link ConfigurationGroupMethods#retireNotStarted}.
+   */
+  private void retireFromGroups(ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
+    List<ITestNGMethod> due = m_groupMethods.retireNotStarted(testMethod);
+    if (due.isEmpty()) {
       return;
     }
-    testMethod.incrementCurrentInvocationCount();
-    GroupConfigMethodArguments args =
-        new GroupConfigMethodArguments.Builder()
-            .forTestMethod(testMethod)
-            .withGroupConfigMethods(m_groupMethods)
-            .forInstance(testMethodInstance.getInstance())
-            .withParameters(testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()))
-            .build();
-    m_configInvoker.invokeAfterGroupsConfigurations(args);
+    Set<String> groups = new HashSet<>();
+    due.forEach(method -> groups.addAll(Arrays.asList(method.getGroups())));
+    ITestNGMethod[] afterGroups =
+        due.stream()
+            .filter(m -> m.hasBeforeGroupsConfiguration() || m.hasAfterGroupsConfiguration())
+            .toArray(ITestNGMethod[]::new);
+    try {
+      // Do not pass the test class: an after-groups method can be in another class.
+      ConfigMethodArguments arguments =
+          new ConfigMethodArguments.Builder()
+              .usingConfigMethodsAs(afterGroups)
+              .forSuite(m_testContext.getSuite().getXmlSuite())
+              .usingParameters(testMethod.findMethodParameters(m_testContext.getCurrentXmlTest()))
+              // As for a method that ran, the after-groups methods of its class run on its
+              // instance. A lazy @Factory instance that does not exist yet is not created for this:
+              // each method then runs on its own instance.
+              .usingInstance(
+                  isInstanceMissing(testMethod) ? null : testMethodInstance.getInstance())
+              .forTestMethod(testMethod)
+              .build();
+      m_configInvoker.invokeConfigurations(arguments);
+    } finally {
+      m_groupMethods.removeAfterGroups(groups);
+    }
   }
 
-  private void retireNotStartedMethod(
-      ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
+  private void retireFromClass(ITestNGMethod testMethod, IMethodInstance testMethodInstance) {
     if (m_classMethodMap == null) {
       return;
     }
-    Object key = IInstanceIdentity.getInstanceId(testMethod);
+    // The removal is atomic, so it needs no lock. Taking the lock of the instance here would wait
+    // for a before-class method of another worker, which can wait for a worker still to be
+    // submitted.
+    if (!m_classMethodMap.removeAndCheckIfLast(testMethod, null)) {
+      return;
+    }
+    // The before-class methods of a lazy instance that does not exist did not run.
+    if (isInstanceMissing(testMethod)) {
+      return;
+    }
     ITestClass testClass = Utils.requireTestClassOf(testMethod);
+    Set<Object> beforeClassInstances =
+        m_classMethodMap.getInvokedBeforeClassMethods().get(testClass);
+    if (beforeClassInstances == null
+        || !beforeClassInstances.contains(testMethodInstance.getInstance())) {
+      return;
+    }
+    // This was the last method of the instance, so no other worker of the instance is left. The
+    // lock still keeps the after-class methods apart from the end of the worker before.
+    Object key = IInstanceIdentity.getInstanceId(testMethod);
     try (KeyAwareAutoCloseableLock.AutoReleasable ignored = lock.lockForObject(key)) {
-      if (!m_classMethodMap.removeAndCheckIfLast(testMethod, null)) {
-        return;
-      }
-      Set<Object> beforeClassInstances =
-          m_classMethodMap.getInvokedBeforeClassMethods().get(testClass);
-      if (beforeClassInstances == null || beforeClassInstances.isEmpty()) {
-        return;
-      }
-      if (beforeClassInstances.contains(testMethodInstance.getInstance())) {
-        runAfterClassMethods(testClass, testMethodInstance);
-      }
+      runAfterClassMethods(testClass, testMethodInstance);
     }
   }
 
-  /** Calls {@code onTestStart} for a result that is already skipped, as for any skipped test. */
+  private static boolean isInstanceMissing(ITestNGMethod testMethod) {
+    return testMethod instanceof BaseTestMethod
+        && !((BaseTestMethod) testMethod).isInstanceInstantiated();
+  }
+
+  /** Calls {@code onTestStart}, as {@link ITestInvoker#registerSkippedTestResult} does. */
   private void notifyStart(ITestResult result) {
-    result.setStatus(ITestResult.STARTED);
     try {
       m_testInvoker.runTestResultListener(result);
     } catch (SkipException skippedByListener) {
       // The method does not run in any case. See TestInvoker.registerSkippedTestResult.
-    } finally {
-      result.setStatus(ITestResult.SKIP);
-      Reporter.setCurrentTestResult(result);
     }
   }
 
