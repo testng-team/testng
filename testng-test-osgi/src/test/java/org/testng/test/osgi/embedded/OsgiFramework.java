@@ -42,6 +42,13 @@ final class OsgiFramework implements AutoCloseable {
   static final String TESTNG_ASSERTS = BUNDLE + "org.testng:testng-asserts";
   static final String ASSERTJ = BUNDLE + "org.assertj:assertj-core";
   static final String BYTE_BUDDY = BUNDLE + "net.bytebuddy:byte-buddy";
+  static final String GUICE = BUNDLE + "com.google.inject:guice";
+  static final String JAKARTA_INJECT = BUNDLE + "jakarta.inject:jakarta.inject-api";
+  static final String GUAVA = BUNDLE + "com.google.guava:guava";
+  static final String FAILURE_ACCESS = BUNDLE + "com.google.guava:failureaccess";
+  static final String AOP_ALLIANCE =
+      BUNDLE + "org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance";
+  static final String GUICE_CONSUMER = "testng.osgi.consumer.guiceJar";
   static final String IMPORT_PACKAGE_CONSUMER = "testng.osgi.consumer.importPackageJar";
   static final String REQUIRE_BUNDLE_CONSUMER = "testng.osgi.consumer.requireBundleJar";
   static final String STANDALONE_CONSUMER = "testng.osgi.consumer.standaloneJar";

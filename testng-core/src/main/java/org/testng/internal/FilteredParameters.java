@@ -58,11 +58,10 @@ class FilteredParameters implements Iterator<Object @Nullable []> {
     if (index == 0 && !parameters.hasNext() && !hasWarn) {
       hasWarn = true;
       String msg =
-          String.format(
-              "The test method '%s' will be skipped since its "
+          ("The test method '%s' will be skipped since its "
                   + "data provider '%s' "
-                  + "returned an empty array or iterator. ",
-              testMethod.getQualifiedName(), dataProviderName);
+                  + "returned an empty array or iterator. ")
+              .formatted(testMethod.getQualifiedName(), dataProviderName);
       Utils.warn(msg);
     }
     return parameters.hasNext();

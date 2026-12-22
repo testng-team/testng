@@ -60,11 +60,10 @@ public class DataProviderMethodMatcher extends AbstractMethodMatcher {
     final Object[] arguments = context.getArguments();
     final int supplied = arguments == null ? 0 : arguments.length;
     if (methodParameters.length == 0) {
-      return String.format(
-          "[%s] has no parameters defined but was found to be using a "
+      return ("[%s] has no parameters defined but was found to be using a "
               + "data provider (either explicitly specified or "
-              + "inherited from class level annotation).\nData provider mismatch",
-          context.getMethod());
+              + "inherited from class level annotation).\nData provider mismatch")
+          .formatted(context.getMethod());
     }
     // The data provider gives no value for a parameter that a resolver owns, as for an injected
     // one. Leave those parameters out of the count, or the count is wrong for those methods.
@@ -98,9 +97,8 @@ public class DataProviderMethodMatcher extends AbstractMethodMatcher {
   }
 
   private static String countMismatch(final int expected, final int supplied) {
-    return String.format(
-        "Data provider mismatch: expected %d argument%s, got %d",
-        expected, expected == 1 ? "" : "s", supplied);
+    return "Data provider mismatch: expected %d argument%s, got %d"
+        .formatted(expected, expected == 1 ? "" : "s", supplied);
   }
 
   private static String typeMismatch() {

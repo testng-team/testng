@@ -81,9 +81,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
         InputStream stream = getClass().getResourceAsStream(url.getPath());
         if (stream == null) {
           String msg =
-              String.format(
-                  "Failed to read [%s] from CLASSPATH. " + "Attempting to read from [%s].",
-                  url.getPath(), systemId);
+              ("Failed to read [%s] from CLASSPATH. " + "Attempting to read from [%s].")
+                  .formatted(url.getPath(), systemId);
           Logger.getLogger(getClass()).warn(msg);
           // Buffer the remote DTD so this resolver owns and closes every connection stream.
           return new InputSource(new ByteArrayInputStream(readUrl(url, true)));
@@ -1059,12 +1058,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     }
     Logger.getLogger(TestNGContentHandler.class)
         .warn(
-            String.format(
-                "It is strongly recommended to declare a schema at the top of the suite file [%s],"
+            ("It is strongly recommended to declare a schema at the top of the suite file [%s],"
                     + " either xsi:noNamespaceSchemaLocation=\"%s\" on <suite> (recommended) or"
                     + " \"<!DOCTYPE suite SYSTEM \"%s\" >\", otherwise TestNG may fail or not work"
-                    + " as expected.",
-                this.m_fileName, XMLParser.HTTPS_TESTNG_XSD_URL, Parser.HTTPS_TESTNG_DTD_URL));
+                    + " as expected.")
+                .formatted(
+                    this.m_fileName, XMLParser.HTTPS_TESTNG_XSD_URL, Parser.HTTPS_TESTNG_DTD_URL));
   }
 
   /**

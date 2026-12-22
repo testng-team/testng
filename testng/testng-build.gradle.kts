@@ -30,7 +30,7 @@ java {
         }
 
         create("guice") {
-            api(platform("com.google.inject:guice-bom:6.0.0"))
+            api(platform("com.google.inject:guice-bom:7.0.0"))
             api("com.google.inject:guice")
         }
         // The module is part of the feature, not just its dependency: its classes are shaded into

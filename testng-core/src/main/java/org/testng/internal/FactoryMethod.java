@@ -248,9 +248,8 @@ public class FactoryMethod extends BaseTestMethod {
           }
           if (testInstances.length == 0) {
             this.m_factoryCreationFailedMessage =
-                String.format(
-                    "The Factory method %s.%s() should have produced at-least one instance.",
-                    com.getDeclaringClass().getName(), com.getName());
+                "The Factory method %s.%s() should have produced at-least one instance."
+                    .formatted(com.getDeclaringClass().getName(), com.getName());
           }
           // One call can return several instances. The slot in testInstances tells them apart. The
           // call gives only the place where they start.

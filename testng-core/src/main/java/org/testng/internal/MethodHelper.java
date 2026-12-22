@@ -212,9 +212,8 @@ public class MethodHelper {
     ITestNGMethod[] methods = candidatePool(m, Arrays.stream(incoming), isConfiguration, predicate);
     if (isConfiguration && methods.length == 0) {
       String msg =
-          String.format(
-              "None of the dependencies of the method %s are annotated with [@%s].",
-              canonicalMethodName, annotationType);
+          "None of the dependencies of the method %s are annotated with [@%s]."
+              .formatted(canonicalMethodName, annotationType);
       throw new TestNGException(msg);
     }
 

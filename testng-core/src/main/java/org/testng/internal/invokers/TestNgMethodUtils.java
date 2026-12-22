@@ -261,7 +261,7 @@ class TestNgMethodUtils {
    * ITestNGMethod#getParameterInvocationCount()}.
    */
   static Object getMethodInvocationToken(Object instance, int invocationCount, int parameterIndex) {
-    return String.format("%s+%d+%d", instance.toString(), invocationCount, parameterIndex);
+    return "%s+%d+%d".formatted(instance.toString(), invocationCount, parameterIndex);
   }
 
   /**
