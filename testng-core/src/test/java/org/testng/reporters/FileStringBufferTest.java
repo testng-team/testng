@@ -17,6 +17,7 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -29,8 +30,8 @@ import org.testng.annotations.Test;
  * What a buffer gives back, whether or not it spilled to its temporary file.
  *
  * <p>Both readers are checked on every shape, because they read the file back differently -- {@code
- * toString} through {@code Files.readAllBytes}, {@code toWriter} through a {@code FileReader} --
- * and the reporters use one or the other depending on the caller.
+ * toString} through {@code Files.readAllBytes}, {@code toWriter} through a {@code Reader} -- and
+ * the reporters use one or the other depending on the caller.
  */
 public class FileStringBufferTest {
 
@@ -464,14 +465,40 @@ public class FileStringBufferTest {
         .hasMessageContaining("could not be written out");
   }
 
+  @Test(description = "A spill file that disappears between two spills loses content, and says so")
+  public void aSpillAfterTheFileDisappearedIsAFault() throws Exception {
+    // The second spill used to create the file again. The buffer then gave back a document without
+    // what the first spill had written.
+    FileStringBuffer buffer = new FileStringBuffer(4);
+    buffer.append("AAAAAA");
+    buffer.append("BBBBBB");
+    assertThat(temporaryFileOf(buffer).delete()).isTrue();
+
+    assertThatThrownBy(buffer::toString, "toString handed back a document without its start")
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("could not be written out");
+  }
+
+  @Test(description = "Half of a surrogate pair does not make the spill fail")
+  public void aSpillReplacesACharacterThatUtf8CannotHold() {
+    // A test can put any char in its output. A writer that rejects this one would lose the report.
+    FileStringBuffer buffer = new FileStringBuffer(5);
+    buffer.append("before\ud83dafter");
+    buffer.append(TEN);
+
+    assertThat(buffer.toString()).isEqualTo("before?after" + TEN);
+    assertThat(written(buffer)).isEqualTo("before?after" + TEN);
+  }
+
   /** The spill file, which no accessor exposes. */
   private static File temporaryFileOf(FileStringBuffer buffer) throws Exception {
-    return (File)
-        Objects.requireNonNull(spillFileField().get(buffer), "the buffer has not spilled");
+    Path file =
+        (Path) Objects.requireNonNull(spillFileField().get(buffer), "the buffer has not spilled");
+    return file.toFile();
   }
 
   private static void setTemporaryFile(FileStringBuffer buffer, File file) throws Exception {
-    spillFileField().set(buffer, file);
+    spillFileField().set(buffer, file.toPath());
   }
 
   private static Field spillFileField() throws Exception {

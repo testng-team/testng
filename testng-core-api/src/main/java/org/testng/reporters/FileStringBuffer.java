@@ -1,14 +1,14 @@
 package org.testng.reporters;
 
 import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import org.jspecify.annotations.Nullable;
 import org.testng.log4testng.Logger;
 
@@ -42,7 +42,7 @@ public class FileStringBuffer implements IBuffer {
   private static final boolean VERBOSE = RuntimeBehavior.verboseMode();
   private static final Logger LOGGER = Logger.getLogger(FileStringBuffer.class);
 
-  private @Nullable File m_file;
+  private @Nullable Path m_file;
   private StringBuilder m_sb = new StringBuilder();
   private final int m_maxCharacters;
 
@@ -131,7 +131,7 @@ public class FileStringBuffer implements IBuffer {
         }
       } else {
         BufferedWriter bw = new BufferedWriter(fw);
-        try (FileReader reader = new FileReader(m_file, StandardCharsets.UTF_8)) {
+        try (Reader reader = Files.newBufferedReader(m_file, StandardCharsets.UTF_8)) {
           copy(reader, bw);
         }
         bw.flush();
@@ -198,10 +198,15 @@ public class FileStringBuffer implements IBuffer {
       return;
     }
     try {
-      File file = temporaryFile();
+      Path file = temporaryFile();
       p("Size " + content.length() + ", flushing to " + file);
-      try (FileWriter fw = new FileWriter(file, StandardCharsets.UTF_8, true /* append */)) {
-        fw.append(content);
+      // Not Files.newBufferedWriter: it throws on half of a surrogate pair, where this writer puts
+      // a question mark. And not the CREATE option: a file that disappeared took content with it,
+      // so the spill has to fail.
+      try (Writer writer =
+          new OutputStreamWriter(
+              Files.newOutputStream(file, StandardOpenOption.APPEND), StandardCharsets.UTF_8)) {
+        writer.append(content);
       }
     } catch (IOException e) {
       recordSpillFailure(e);
@@ -245,10 +250,10 @@ public class FileStringBuffer implements IBuffer {
    * @return the file this buffer spills to
    * @throws IOException if it cannot be created, which the caller records rather than raises
    */
-  private File temporaryFile() throws IOException {
+  private Path temporaryFile() throws IOException {
     if (m_file == null) {
-      m_file = File.createTempFile("testng", "fileStringBuffer");
-      m_file.deleteOnExit();
+      m_file = Files.createTempFile("testng", "fileStringBuffer");
+      m_file.toFile().deleteOnExit();
       p("Created temp file " + m_file);
     }
     return m_file;
@@ -267,7 +272,7 @@ public class FileStringBuffer implements IBuffer {
       return m_sb.toString();
     }
     try {
-      return new String(Files.readAllBytes(m_file.toPath()), StandardCharsets.UTF_8);
+      return new String(Files.readAllBytes(m_file), StandardCharsets.UTF_8);
     } catch (IOException e) {
       // Named rather than logged and answered as null: every caller dereferences the result
       // immediately, so the alternative is a NullPointerException one frame further away.
