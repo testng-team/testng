@@ -20,6 +20,10 @@ Next release: 8.0.0.
 
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 
+### Fixed
+
+- A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
+
 ## [7.13.0] - 2026-12-22
 
 ### Added

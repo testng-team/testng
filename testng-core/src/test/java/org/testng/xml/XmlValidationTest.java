@@ -266,6 +266,35 @@ public class XmlValidationTest {
     }
   }
 
+  /** Only the local DTD gives a name to this suite, so the parse fails when another DTD is used. */
+  @Test
+  public void aLocalDtdIsUsedWhenItsDirectoryHasAPlusSign() throws Exception {
+    Path directory = Files.createTempDirectory("testng+local-dtd");
+    Path dtd = directory.resolve("local.dtd");
+    try (AutoCloseable cleanup = () -> deleteAll(dtd, directory)) {
+      Files.writeString(
+          dtd,
+          "<!ELEMENT suite (test)>\n"
+              + "<!ATTLIST suite name CDATA \"named by the local DTD\">\n"
+              + "<!ELEMENT test EMPTY>\n"
+              + "<!ATTLIST test name CDATA #REQUIRED>\n");
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + dtd.toUri()
+              + "\">\n"
+              + "<suite><test name=\"test\"/></suite>";
+
+      XmlSuite parsed =
+          new SuiteXmlParser()
+              .parse(
+                  "suite.xml",
+                  new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)),
+                  false);
+
+      assertThat(parsed.getName()).isEqualTo("named by the local DTD");
+    }
+  }
+
   /**
    * Deletes every path, so that one failure does not leave the rest behind. The suite runs in one
    * fork per two cores, so leaking a directory holding a copy of the DTD on every build adds up.
