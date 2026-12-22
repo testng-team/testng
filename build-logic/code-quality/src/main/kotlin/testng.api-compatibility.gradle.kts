@@ -2,6 +2,7 @@ import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
 plugins {
     id("me.champeau.gradle.japicmp")
@@ -11,7 +12,7 @@ plugins {
 // Binary and source compatibility of the published jar against the last release. What the gate
 // checks lives in buildlogic/ApiCompatibility.kt; this file only says which jars it compares.
 //
-// Applied to :testng only, the one published module: the jar consumers get is mergedJar, so that
+// Applied to :testng only: the jar consumers get is mergedJar, so that
 // is what is compared, not the per-module jars it is merged from.
 //
 // Blocking by default: any incompatibility left unexcluded fails the task.
@@ -83,6 +84,23 @@ val assertionsJar = assertionsClasspath.incoming.artifactView {
     componentFilter { it is ModuleComponentIdentifier && it.module == "testng-asserts" }
 }.files
 
+// The command line classes are in org.testng:testng-cli, not in the merged jar (#2736).
+val cliClasspath = configurations.create("apiCompatibilityCli") {
+    description = "Resolves testng-cli and its dependencies, to compare it with the baseline"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    javaRuntimeLibrary()
+    dependencies.add(project.dependencies.project(mapOf("path" to ":testng-cli")))
+}
+
+val cliJar = cliClasspath.incoming.artifactView {
+    componentFilter { it is ProjectComponentIdentifier && it.projectPath == ":testng-cli" }
+}.files
+
+val cliDependencies = cliClasspath.incoming.artifactView {
+    componentFilter { it is ModuleComponentIdentifier }
+}.files
+
 val mergedJarFile = tasks.named<Jar>("mergedJar").flatMap { it.archiveFile }
 
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
@@ -97,11 +115,12 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     // The assertion classes (org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts,
     // org.testng.internal.junit, EclipseInterface) are in org.testng:testng-asserts and not in the
     // merged jar (#3197). The baseline jar holds them, so the two jars are compared with it
-    // together. The report therefore does not show that the classes changed jar.
-    newArchives.from(mergedJarFile, assertionsJar)
-    newClasspath.from(mergedJarFile, externalDependencies, assertionsClasspath)
+    // together. testng-cli is compared the same way (#2736). The report therefore does not show that
+    // the classes changed jar.
+    newArchives.from(mergedJarFile, assertionsJar, cliJar)
+    newClasspath.from(mergedJarFile, externalDependencies, assertionsClasspath, cliJar, cliDependencies)
 
-    // Every class of both jars is compared, internal and non-exported packages included, so a
+    // Every class of these jars is compared, internal and non-exported packages included, so a
     // package nobody exports is not skipped silently. The summary flags the rows whose package
     // either side exports through OSGi (the union, so a package one side stopped exporting still
     // shows).
@@ -114,13 +133,18 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
     )
 
-    // No break from the baseline is accepted yet. Accept one here, with a comment that names its
+    // The breaks that are accepted for this baseline. Accept one here, with a comment that names its
     // PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
     // so anything else still fails the check. For a change on a class itself, pass its change type
     // to the call above, as acceptedClassChanges: a classExcludes entry would hide every later
     // break in the class. Internal packages exported through OSGi may break when the break is recorded under
     // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
     // moves to a release that has the changes.
+
+    // #2736: the deprecated org.testng.Converter is removed, because testng-cli must not share the
+    // package org.testng with testng.jar. The whole class is gone, so this entry hides no other
+    // break. org.testng.cli.jcommander.Converter replaces it.
+    classExcludes.add("org.testng.Converter")
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.

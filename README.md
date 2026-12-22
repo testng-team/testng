@@ -25,7 +25,7 @@ error unless the runner enables them. For example, this suite selects methods in
 Enabling scripts does not sandbox them. Enable this feature only for trusted suite definitions.
 
 Add a compatible script engine, such as BeanShell, to the test runtime classpath. For a direct JVM
-or command-line run, enable the feature in the JVM that runs TestNG:
+or command-line run, add `org.testng:testng-cli` and enable the feature in the JVM that runs TestNG:
 
 ```shell
 java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.cli.jcommander.JCommanderCliRunner testng.xml

@@ -34,6 +34,7 @@ testng/
 ├── testng-core/              # Core TestNG implementation
 ├── testng-api/               # Public API
 ├── testng/                   # Main distribution (merged jar)
+├── testng-cli/               # Command line, published on its own
 └── [other modules]/
 ```
 
@@ -441,7 +442,8 @@ release named by `apiBaselineVersion`, using japicmp. It covers public and prote
 every class of both jars, internal and non-exported packages included. The assertion classes
 (`org.testng.Assert`, `AssertJUnit`, `FileAssert`, `org.testng.asserts`, `org.testng.internal.junit`)
 are in `org.testng:testng-asserts` and not in the merged jar (#3197). The task compares the two jars
-together with the baseline, so a break in a future testng-asserts release fails this check. Each side carries its own
+together with the baseline, so a break in a future testng-asserts release fails this check. The
+command line classes are in `org.testng:testng-cli` (#2736) and are compared the same way. Each side carries its own
 dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it

@@ -1709,7 +1709,7 @@ public class TestNG {
             + " [options] <testng.xml> ...\n"
             + "Detailed command line help requires an "
             + ITestNGCliRunner.class.getName()
-            + " implementation on the classpath; the org.testng:testng jar bundles one.");
+            + " implementation on the classpath; org.testng:testng-cli provides one.");
   }
 
   private void generateReports(List<ISuite> suiteRunners) {
@@ -1989,8 +1989,8 @@ public class TestNG {
   /**
    * Runs TestNG from the command line, then stops the JVM with the exit status of the run.
    *
-   * <p>It passes {@code argv} to the {@link ITestNGCliRunner} on the class path. So {@code java -cp
-   * testng.jar org.testng.TestNG suite.xml} still works.
+   * <p>It passes {@code argv} to the {@link ITestNGCliRunner} on the class path. The {@code
+   * testng-cli} artifact has one. Without a runner, this method prints an error.
    *
    * @param argv the TestNG command line arguments.
    * @deprecated since 7.13. The command line code is in its own modules. Call {@code

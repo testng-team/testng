@@ -25,8 +25,8 @@ import org.testng.annotations.Test;
  * ({@code requires org.testng;}) and its imports.
  *
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
- * for {@code org.testng:testng}: the published jar and its runtime dependencies. Then TestNG runs
- * it in a child JVM, with every one of those jars as a module.
+ * for {@code org.testng:testng-cli}: that jar, the published {@code testng.jar} and their runtime
+ * dependencies. Then TestNG runs it in a child JVM, with every one of those jars as a module.
  *
  * <p>GITHUB-3197. testng-asserts also has classes of {@code org.testng} and {@code
  * org.testng.internal}. As a module of its own, it is a split package that both steps reject. A
@@ -77,7 +77,7 @@ public class ModulePathConsumerTest {
     String testngPath =
         Objects.requireNonNull(
             System.getProperty("testng.modulePath"),
-            "the build passes the runtime classpath of org.testng:testng as testng.modulePath");
+            "the build passes the runtime classpath of org.testng:testng-cli as testng.modulePath");
     String modulePath = testngPath;
     List<String> patch = new ArrayList<>();
     for (String jar : assertions) {

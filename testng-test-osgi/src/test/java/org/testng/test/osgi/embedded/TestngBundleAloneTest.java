@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testng.test.osgi.embedded.OsgiFramework.ASSERTJ;
 import static org.testng.test.osgi.embedded.OsgiFramework.BYTE_BUDDY;
 import static org.testng.test.osgi.embedded.OsgiFramework.IMPORT_PACKAGE_CONSUMER;
-import static org.testng.test.osgi.embedded.OsgiFramework.JCOMMANDER;
 import static org.testng.test.osgi.embedded.OsgiFramework.REQUIRE_BUNDLE_CONSUMER;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG_ASSERTS;
@@ -32,9 +31,8 @@ public class TestngBundleAloneTest {
   private Bundle importPackageConsumer;
 
   @BeforeClass
-  public void startFrameworkWithTestngAndJcommanderOnly() throws Exception {
+  public void startFrameworkWithTestngOnly() throws Exception {
     framework = OsgiFramework.start();
-    framework.installAndStart(JCOMMANDER);
     testng = framework.installAndStart(TESTNG);
     requireBundleConsumer = framework.installAndStart(REQUIRE_BUNDLE_CONSUMER);
     importPackageConsumer = framework.install(IMPORT_PACKAGE_CONSUMER);
