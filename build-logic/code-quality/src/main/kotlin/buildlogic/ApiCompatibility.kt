@@ -101,7 +101,7 @@ data class AcceptedApiBreak(
     val element: String = "class",
     val notDeprecatedReason: String? = null,
 ) : Serializable {
-    /** Whether this entry accepts [incompatibility]. */
+    /** Whether this entry accepts [incompatibility]. `CLASS_REMOVED` assumes that the class is removed. */
     fun accepts(incompatibility: ApiIncompatibility): Boolean = when {
         change == "CLASS_REMOVED" ->
             incompatibility.className == className || incompatibility.className.startsWith("$className$")
@@ -150,8 +150,9 @@ class DeprecatedElements private constructor(private val elements: Set<Pair<Stri
         // The same text as Element.describe() gives for the report.
         private fun ClassFile.describe(method: MethodInfo): String {
             val parameters = Descriptor.toString(method.descriptor).replace(",", ", ")
-            val simpleName = name.substringAfterLast('.').substringAfterLast('$')
-            return if (method.isConstructor) "constructor $simpleName$parameters" else "method ${method.name}$parameters"
+            // japicmp names the constructor of a nested class with its enclosing class: Outer$Nested.
+            val kind = if (method.isConstructor) "constructor ${name.substringAfterLast('.')}" else "method ${method.name}"
+            return kind + parameters
         }
 
         private fun List<AttributeInfo>.areDeprecated() = filterIsInstance<AnnotationsAttribute>()
@@ -337,8 +338,12 @@ class ApiCompatibilitySummary(
 ) : Action<Task> {
     override fun execute(task: Task) {
         val xml = xmlReport.get().asFile
-        val (accepted, incompatibilities) = readApiIncompatibilities(xml)
-            .partition { found -> acceptedBreaks.any { it.accepts(found) } }
+        val found = readApiIncompatibilities(xml)
+        // CLASS_REMOVED covers every break of the class, so it must not apply to a class that is
+        // still there: it would accept the regressions of that class.
+        val removedClasses = found.filter { it.change == "CLASS_REMOVED" }.map { it.className }.toSet()
+        val applicable = acceptedBreaks.filter { it.change != "CLASS_REMOVED" || it.className in removedClasses }
+        val (accepted, incompatibilities) = found.partition { each -> applicable.any { it.accepts(each) } }
         val deprecated = DeprecatedElements.of(baselineJars)
         val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock Markdown report writes no results when no class changed; the
@@ -371,7 +376,7 @@ class ApiCompatibilitySummary(
                 add("$binary binary and $source source incompatibilities, see ${markdown.toURI()}")
             }
             for (entry in acceptedBreaks) {
-                if (accepted.none(entry::accepts)) {
+                if (entry !in applicable || accepted.none(entry::accepts)) {
                     add("accepted break not found, remove it or correct it: $entry")
                 } else if (entry.notDeprecatedReason.isNullOrBlank() &&
                     !deprecated.contains(entry.className, entry.element)

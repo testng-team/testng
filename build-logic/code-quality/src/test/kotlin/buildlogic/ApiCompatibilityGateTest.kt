@@ -193,6 +193,31 @@ class ApiCompatibilityGateTest {
     }
 
     @Test
+    fun acceptedRemovalOfAClassThatIsStillThereFailsTheGate() {
+        val gate = runGate(
+            v1 = "@Deprecated public class Api { public void kept() {} public void removed() {} }",
+            v2 = "@Deprecated public class Api { public void kept() {} }",
+            accepted = """AcceptedApiBreak("fixture.Api", "CLASS_REMOVED", "#1")""",
+        )
+        gate.assertFailed(binary = 1, source = 1)
+        assertEquals(gate.summaryRows(REMOVED), 2, gate.markdown)
+        assertTrue(gate.result.output.contains("accepted break not found"), gate.result.output)
+    }
+
+    @Test
+    fun deprecatedConstructorOfANestedClassNeedsNoReason() {
+        runGate(
+            v1 = "public class Api { public static class Old { public Old() {} @Deprecated public Old(int i) {} } }",
+            v2 = "public class Api { public static class Old { public Old() {} } }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", "CONSTRUCTOR_REMOVED", "#1",
+                element = "constructor Api\${'$'}Old(int)")""",
+            expectFailure = false,
+        ).assertAccepted(
+            ApiIncompatibility("fixture.Api\$Old", "constructor Api\$Old(int)", "CONSTRUCTOR_REMOVED", false, false),
+        )
+    }
+
+    @Test
     fun acceptedBreakThatMatchesNothingFailsTheGate() {
         val api = "public class Api { public void kept() {} }"
         val gate = runGate(api, api, accepted = """AcceptedApiBreak("fixture.Api", "METHOD_REMOVED", "#1", element = "method typo()")""")
