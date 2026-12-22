@@ -28,5 +28,8 @@ Please write in plain English, and keep to short sentences and bullet points. Ou
 [writing style](https://github.com/testng-team/testng/blob/master/docs/WRITING_STYLE.md) explains what we aim for, and it applies to text written
 with an AI assistant just as much as to text you type yourself.
 
+If you want to work on this issue, say so here and wait for a maintainer to confirm. The
+[contributing guide](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#choosing-an-issue) explains why, and lists the changes that need no coordination.
 
-In case you plan to raise a pull request to fix this issue, please make sure you refer our [Contributing](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md) section for detailed set of steps.
+Do not report a vulnerability here. Use
+[private vulnerability reporting](https://github.com/testng-team/testng/security/advisories/new).

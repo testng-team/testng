@@ -12,6 +12,41 @@ coding agent applies them and reports the evidence that they ask for. A review a
 same criteria before it approves, and follows the review discipline rules there. This file adds
 only the repository details that the policy links to.
 
+## Before you write code
+
+A maintainer has to review what you produce, and the project may not want it. So find out first
+whether a maintainer agreed to the work. The rules are in
+[Choosing an issue](.github/CONTRIBUTING.md#choosing-an-issue). Read the issue with its comments, and
+look for a pull request that already does the work:
+
+```bash
+gh issue view <N> --repo testng-team/testng --json title,body,state,assignees,milestone,labels,comments
+gh pr list --repo testng-team/testng --state all --search "<N>"
+gh pr list --repo testng-team/testng --state open --search "<words from the issue title>"
+```
+
+The last search can find a pull request that does not give the issue number.
+
+Then take the first case that matches:
+
+1. You continue a pull request of the person you work for, and it was open before these rules:
+   continue.
+2. The issue is assigned to someone else, and neither they nor a maintainer agreed: stop.
+3. The change [needs no coordination](.github/CONTRIBUTING.md#changes-that-need-no-coordination):
+   continue.
+4. The issue is assigned to the person you work for, or a maintainer said yes to that person in a
+   comment: continue.
+5. The person you work for is a maintainer, listed in [CODEOWNERS](.github/CODEOWNERS): continue.
+6. Anything else, or no issue at all: stop.
+
+A milestone, a `contribution: help wanted` label or a missing assignee is not a yes. A yes to
+another contributor does not cover the person you work for.
+
+When you stop, tell the person why, and offer to draft the comment or the issue that asks for the
+agreement. Do not post it unless they tell you to. They
+[answer for the contribution](.github/CONTRIBUTING.md#your-responsibilities), so they must be able to
+explain it without you.
+
 ## Verification
 
 **`./gradlew build -x test` does not compile test sources.** It is a smoke check, never the gate.

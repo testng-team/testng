@@ -7,7 +7,7 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 
 **TestNG 8 requires Java 21 or higher** to run. TestNG 7 runs on Java 11 or higher.
 
-> **Note for contributors:** Building TestNG from source requires JDK 25. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
+> **Note for contributors:** Building TestNG from source needs a more recent JDK. See [JDK requirements](.github/CONTRIBUTING.md#jdk-requirements).
 
 ### Script-based method selection
 
@@ -78,44 +78,11 @@ where a single release is otherwise hard to find.
 * [7.1.0](https://groups.google.com/forum/#!topic/testng-users/84bYPJ1rjno)
 * [7.0.0](https://groups.google.com/forum/#!topic/testng-users/HKujuefBhXA)
 
-### Need help?
-Before opening a new issue, did you ask your question on
+### Need help, or want to contribute?
 
-* [Google group](https://groups.google.com/group/testng-users)
-* [StackOverflow](https://stackoverflow.com/questions/tagged/testng)
+The [contributing guide](.github/CONTRIBUTING.md) explains where to ask a question, how to report a
+bug, how to choose an issue, and what a pull request needs.
 
-If you posted on both sites, please provide the link to the other question to avoid duplicating the answer.
-
-### Are you sure it is a TestNG bug?
-Before posting the issue, try to reproduce the issue in [a shell window](https://testng.org/doc/documentation-main.html#running-testng).
-
-If the problem does not exist with the shell, first check if the issue exists on the bugtracker of the runner, and open an issue there first:
-
-* Eclipse: [Issues Page](https://github.com/testng-team/testng-eclipse/issues)
-* IntelliJ: [Issues Page](https://youtrack.jetbrains.com/issues?q=Subsystem:%20%7BJava.%20Tests.%20TestNG%7D)
-* Maven: [Issues Page](https://github.com/apache/maven-surefire/issues)
-* Gradle: [Issues Page](https://github.com/gradle/gradle/issues)
-
-### Which version are you using?
-Always make sure your issue is happening on the latest TestNG version. Bug reports occurring on older versions will not be looked at quickly.
-
-### Have you considered sending a pull request instead of filing an issue?
-The best way to report a bug is to provide the TestNG team with a full test case reproducing the issue.
-Maybe you can write a runnable test case (check the `src/test/` folder for examples) and propose it in a pull request 
-Don't worry if the CI fails because it is the expected behavior.
-This pull request will be a perfect start to find the fix :)
-
-### How to create a pull request?
-Refer our [Contributing](.github/CONTRIBUTING.md) section for detailed set of steps.
-
-### We encourage pull requests that:
-
-  * Add new features to TestNG (or)
-  * Fix bugs in TestNG
-
-  If your pull request involves fixing SonarQube issues then we would suggest that you please discuss this with the 
-  [TestNG-dev](https://groups.google.com/forum/#!forum/testng-dev) before you spend time working on it.
-  
 ### GPG Keys
 
 #### Getting the keys

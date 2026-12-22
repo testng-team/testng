@@ -18,18 +18,14 @@ https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#pull-r
 
 ### Did you remember to?
 
+- [ ] Get the issue assigned to you, or a maintainer's confirmation, unless the change
+      [needs no coordination](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#changes-that-need-no-coordination)
+- [ ] Read your whole diff, so that you can
+      [explain and support it](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#your-responsibilities)
 - [ ] Add test case(s), or say why the change needs none (documentation, dead code)
 - [ ] Update `CHANGELOG.md`, under `## [Unreleased]`, for a user-visible change or an intentional behavior change
 - [ ] Auto applied styling via `./gradlew autostyleApply`
 - [ ] Checked the wording of any javadoc, comments or docs you touched, via
       `./gradlew writingStyleCheckChanges` ([writing style](https://github.com/testng-team/testng/blob/master/docs/WRITING_STYLE.md))
 
-We encourage pull requests that:
-
-* Add new features to TestNG (or)
-* Fix bugs in TestNG
-
-If your pull request involves fixing SonarQube issues then we would suggest that you please discuss this with the 
-[TestNG-dev](https://groups.google.com/forum/#!forum/testng-dev) before you spend time working on it.
-
-**Note:** For more information on contribution guidelines  please make sure you refer our [Contributing](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md) section for detailed set of steps.
+See the [contributing guide](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md) for the full process.
