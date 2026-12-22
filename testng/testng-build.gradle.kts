@@ -81,7 +81,7 @@ tasks.mergedJar {
             // installing it. The requirement is optional: TestNG itself uses no assertion.
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
-                com.beust.jcommander;version="2.0",
+                com.beust.jcommander;version="3.0",
                 org.slf4j;version="2.0",
                 com.google.inject;version="1.4";resolution:=optional,
                 org.yaml.snakeyaml;version="2.0";resolution:=optional,
