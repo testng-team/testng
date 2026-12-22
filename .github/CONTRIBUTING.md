@@ -86,8 +86,12 @@ If the issue is free, leave a comment to say that you would like to take it. Whe
 one way to solve it, tell us which one you have in mind and why. A few sentences are enough.
 
 Then wait for a maintainer to assign the issue to you, or to say yes in a comment. You must have that
-answer before you start any significant work. If the issue is already assigned to someone else, you
-must first agree with that person, or with a maintainer, in the issue.
+answer before you start any significant work. In the rest of this guide, we call this coordination:
+you ask in the issue, and a maintainer says yes. The maintainers are listed in
+[CODEOWNERS](CODEOWNERS).
+
+If the issue is already assigned to someone else, you must first agree with that person, or with a
+maintainer, in the issue.
 
 ## Changes to discuss first
 
@@ -104,15 +108,16 @@ and the other options you thought of.
 
 ## Changes that need no coordination
 
-You do not need to ask us before you send:
+You can send these pull requests without asking us first:
 
 - A fix for a typo, a broken link, or a small mistake in the documentation.
 - A small correction that clearly does not change behavior, such as a wrong comment.
 - An urgent fix, for example when the build on `master` is broken. Tell us why it is urgent.
 - An automated dependency update.
 
-Any other bug fix needs a quick check with us first, even a small one, because a small change can
-still break someone's tests. If the issue is assigned to someone, talk to them in every case.
+Any other bug fix needs coordination, even a small one, because a small change can still break
+someone's tests. If the issue is assigned to someone else, you must agree with
+that person or a maintainer in every case.
 
 These pull requests still have to meet the
 [acceptance criteria](#pull-request-acceptance-criteria). If your pull request was already open when

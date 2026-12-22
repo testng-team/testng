@@ -12,10 +12,33 @@ coding agent applies them and reports the evidence that they ask for. A review a
 same criteria before it approves, and follows the review discipline rules there. This file adds
 only the repository details that the policy links to.
 
-**Coordination.** Before you implement an issue, check that the person you work for followed
-[Choosing an issue](.github/CONTRIBUTING.md#choosing-an-issue). Tell them when the issue is assigned
-to someone else, or when the change needs a discussion first. That person
-[answers for the contribution](.github/CONTRIBUTING.md#your-responsibilities), not the tool.
+## Before you write code
+
+A maintainer has to review what you produce, and the project may not want it. So find out first
+whether a maintainer agreed to the work. The rules are in
+[Choosing an issue](.github/CONTRIBUTING.md#choosing-an-issue). Read the issue with its comments, and
+look for a pull request that already does the work:
+
+```bash
+gh issue view <N> --repo testng-team/testng --json title,body,state,assignees,milestone,labels,comments
+gh pr list --repo testng-team/testng --state all --search "<N>"
+```
+
+Then take the first case that matches:
+
+1. The issue is assigned to someone else, and neither they nor a maintainer agreed: stop.
+2. The change [needs no coordination](.github/CONTRIBUTING.md#changes-that-need-no-coordination):
+   continue.
+3. The issue is assigned to the person you work for, or a maintainer said yes in a comment: continue.
+4. The person you work for is a maintainer, listed in [CODEOWNERS](.github/CODEOWNERS): continue.
+5. Anything else, or no issue at all: stop.
+
+A milestone, a `contribution: help wanted` label or a missing assignee is not a yes.
+
+When you stop, tell the person why, and offer to draft the comment or the issue that asks for the
+agreement. Do not post it unless they tell you to. They
+[answer for the contribution](.github/CONTRIBUTING.md#your-responsibilities), so they must be able to
+explain it without you.
 
 ## Verification
 
