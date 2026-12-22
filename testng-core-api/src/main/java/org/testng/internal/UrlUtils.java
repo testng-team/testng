@@ -48,8 +48,10 @@ public final class UrlUtils {
    * @return the path.
    */
   public static Path toPathWithoutEscapes(URL url) {
+    // Not getPath(): it stops at a "?" or a "#", which are part of the name here.
+    String path = url.toString().substring("file:".length());
     try {
-      return Path.of(new URI("file", null, url.getPath(), null));
+      return Path.of(new URI("file", null, path, null));
     } catch (URISyntaxException e) {
       throw new IllegalArgumentException("Not the URL of a file: " + url, e);
     }

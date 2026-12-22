@@ -26,7 +26,7 @@ public class ProcessorTest {
 
   @DataProvider(name = "directoryNames")
   public Object[][] directoryNames() {
-    return new Object[][] {{"plain"}, {"a+b"}, {"a b"}, {"100% %20"}};
+    return new Object[][] {{"plain"}, {"a+b"}, {"a b"}, {"100% %20"}, {"a#1 b"}};
   }
 
   @Test(dataProvider = "directoryNames")
