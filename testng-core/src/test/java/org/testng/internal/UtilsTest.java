@@ -93,9 +93,11 @@ public class UtilsTest {
     String name = "UtilsTest-" + UUID.randomUUID() + ".txt";
     Path expected = Path.of(name);
     try {
-      Utils.writeUtf8File(outputDirectory, name, "content");
+      Utils.writeUtf8File(outputDirectory, name, "text");
+      assertThat(expected).hasContent("text");
 
-      assertThat(expected).hasContent("content");
+      Utils.writeUtf8File(outputDirectory, "/" + name, new XMLStringBuffer(""), "buffer");
+      assertThat(expected).content().startsWith("buffer");
     } finally {
       Files.deleteIfExists(expected);
     }
@@ -111,7 +113,7 @@ public class UtilsTest {
   }
 
   @Test(description = "Path rejects some names that File accepts. The callers expect no exception")
-  public void aNameThatTheFileSystemRejectsIsLogged() throws Exception {
+  public void aNameThatTheFileSystemRejectsDoesNotStopTheRun() throws Exception {
     String directory = createRandomDirectory().toString();
     String rejected = "report\0.xml";
 

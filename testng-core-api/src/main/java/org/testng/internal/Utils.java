@@ -201,14 +201,14 @@ public final class Utils {
    * @throws IOException if the directory cannot be created, or if the file system rejects a name
    */
   private static Path outputFile(@Nullable String outputDir, String fileName) throws IOException {
-    String directoryName = outputDir != null ? outputDir : "";
-    Path directory = toPath(directoryName);
+    // Absolute, so that it is never an empty path. Path.of("", "/report.xml") is "/report.xml".
+    Path directory = toPath(outputDir != null ? outputDir : "").toAbsolutePath();
     if (!Files.isDirectory(directory)) {
       Files.createDirectories(directory);
     }
     // Not directory.resolve(fileName): it drops the directory when the name starts with a
     // separator.
-    return toPath(directoryName, fileName);
+    return toPath(directory.toString(), fileName);
   }
 
   /** Reports a name that the file system rejects as an I/O failure, which the callers handle. */
