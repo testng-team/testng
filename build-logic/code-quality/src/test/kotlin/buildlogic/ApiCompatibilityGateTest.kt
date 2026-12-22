@@ -312,6 +312,60 @@ class ApiCompatibilityGateTest {
     }
 
     @Test
+    fun eachParameterWhoseGenericsChangeCounts() {
+        val v1 = "public class Api { @Deprecated public void take(java.util.List<String> a, java.util.Set<String> b) {} }"
+        val v2 = "public class Api { @Deprecated public void take(java.util.List<Integer> a, java.util.Set<Integer> b) {} }"
+        val change = ApiIncompatibility(
+            "fixture.Api", "method take(java.util.List, java.util.Set)", "METHOD_PARAMETER_GENERICS_CHANGED", true, false,
+        )
+
+        val failing = runGate(v1, v2)
+        failing.assertFailed(binary = 0, source = 2)
+        assertEquals(failing.incompatibilities, listOf(change, change), failing.xml)
+
+        val passing = runGate(
+            v1,
+            v2,
+            accepted = """AcceptedApiBreak("fixture.Api", METHOD_PARAMETER_GENERICS_CHANGED, "#1",
+                element = ApiElement.method("take", "java.util.List", "java.util.Set"))""",
+            expectFailure = false,
+        )
+        assertTrue(passing.markdown.contains("## Accepted breaks (2)"), passing.markdown)
+    }
+
+    @Test
+    fun reportOnlyResultIsReusedButNotForABlockingRun() {
+        val fixture = Fixture(
+            v1 = "public class Api { public void kept() {} public void removed() {} }",
+            v2 = "public class Api { public void kept() {} }",
+            // Known only once the jar is built, as in :testng: the configuration cache has to store the
+            // provider, not its value.
+            osgiExportedPackages = """v2Jar.flatMap { it.archiveFile }.map { listOf("fixture", it.asFile.name) }""",
+        )
+        fixture.use {
+            val first = it.run(blocking = false)
+            assertEquals(first.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+            assertTrue(first.result.output.contains("Configuration cache entry stored"), first.result.output)
+
+            val second = it.run(blocking = false)
+            assertEquals(second.result.task(":japicmp")?.outcome, TaskOutcome.UP_TO_DATE)
+            assertTrue(second.result.output.contains("Configuration cache entry reused"), second.result.output)
+
+            // Runs the rules from the cache entry, instead of reusing their result.
+            it.deleteReports()
+            val third = it.run(blocking = false)
+            assertEquals(third.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+            assertTrue(third.result.output.contains("Configuration cache entry reused"), third.result.output)
+            assertEquals(third.markdown, first.markdown)
+
+            val blocking = it.run(blocking = true, expectFailure = true)
+            assertEquals(blocking.result.task(":v1Jar")?.outcome, TaskOutcome.UP_TO_DATE)
+            assertEquals(blocking.result.task(":v2Jar")?.outcome, TaskOutcome.UP_TO_DATE)
+            blocking.assertFailed(binary = 1, source = 1)
+        }
+    }
+
+    @Test
     fun rowsFlagOsgiExportedPackagesOnlyWhenTheGateKnowsThem() {
         val v1 = "public class Api { public static class Nested { public void kept() {} public void removed() {} } }"
         val v2 = "public class Api { public static class Nested { public void kept() {} } }"
@@ -356,11 +410,25 @@ class ApiCompatibilityGateTest {
 
         init {
             assertTrue(File(reports, "index.html").isFile)
-            // The rules see japicmp's model, the stock report is written from it: neither may miss a
-            // break that the other has.
-            val listed = markdown.lines().filter { it.startsWith("| `") }.map { it.split(" | ").take(3).joinToString(" | ") }
-            assertEquals(listed.toSet(), incompatibilities.map { it.row().removeSuffix(" |") }.toSet(), xml)
+            // The rules read japicmp's model, and japicmp writes report.xml from it. The summary must
+            // list each break of the XML as many times, in the sections that its flags call for.
+            val accepted = section("Accepted breaks")
+            val refused = incompatibilities.toMutableList()
+            for (row in accepted) {
+                assertTrue(refused.remove(refused.find { it.row() == row }), "$row is not in $xml")
+            }
+            assertEquals(section("Binary incompatibilities").counts(), refused.filter { !it.binaryCompatible }.rowCounts(), xml)
+            assertEquals(section("Source incompatibilities").counts(), refused.filter { !it.sourceCompatible }.rowCounts(), xml)
         }
+
+        /** The type, element and change of each row in a section of summary.md. */
+        private fun section(title: String): List<String> =
+            markdown.substringAfter("## $title (", "").substringBefore("\n## ").lines()
+                .filter { it.startsWith("| `") }
+                .map { it.split(" | ").take(3).joinToString(" | ", postfix = " |") }
+
+        private fun List<String>.counts() = groupingBy { it }.eachCount()
+        private fun List<ApiIncompatibility>.rowCounts() = map { it.row() }.counts()
 
         fun assertFailed(binary: Int, source: Int) {
             assertEquals(result.task(":japicmp")?.outcome, TaskOutcome.FAILED, result.output)
@@ -396,11 +464,7 @@ class ApiCompatibilityGateTest {
         private fun ApiIncompatibility.row() = "| `$className` | `$element` | $change |"
     }
 
-    /**
-     * Builds `fixture.Api` from [v1] and [v2] into two jars, then runs the blocking gate on them,
-     * with [accepted] as the Kotlin source of its accepted breaks.
-     * The fixture directory is deleted once its reports are read.
-     */
+    /** Runs the gate once on a [Fixture], then deletes it. */
     private fun runGate(
         v1: String,
         v2: String,
@@ -408,29 +472,41 @@ class ApiCompatibilityGateTest {
         expectFailure: Boolean = true,
         blocking: Boolean = true,
         osgiExportedPackages: String = "null",
-    ): Gate {
-        val project = Files.createTempDirectory("api-compatibility-gate").toFile()
-        try {
+    ): Gate = Fixture(v1, v2, accepted, osgiExportedPackages).use { it.run(blocking, expectFailure) }
+
+    /**
+     * A project that builds `fixture.Api` from [v1] and [v2] into two jars, and compares them.
+     * [accepted] and [osgiExportedPackages] are the Kotlin sources of the gate's parameters.
+     */
+    private class Fixture(v1: String, v2: String, accepted: String = "", osgiExportedPackages: String = "null") : AutoCloseable {
+        private val project = Files.createTempDirectory("api-compatibility-gate").toFile()
+        private val reports = File(project, "build/reports/japicmp")
+
+        init {
             File(project, "settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
             File(project, "build.gradle.kts").writeText(
-                BUILD_SCRIPT.replace("ACCEPTED", accepted)
-                    .replace("BLOCKING", "$blocking")
-                    .replace("EXPORTED", osgiExportedPackages)
+                BUILD_SCRIPT.replace("ACCEPTED", accepted).replace("EXPORTED", osgiExportedPackages)
             )
             for ((version, source) in listOf("v1" to v1, "v2" to v2)) {
                 File(project, "src/$version/java/fixture/Api.java").apply { parentFile.mkdirs() }
                     .writeText("package fixture;\n\n$source\n")
             }
+        }
+
+        fun run(blocking: Boolean, expectFailure: Boolean = false): Gate {
             val runner = GradleRunner.create()
                 .withProjectDir(project)
                 .withPluginClasspath()
-                .withArguments("--stacktrace", "--configuration-cache", "japicmp")
+                .withArguments("--stacktrace", "--configuration-cache", "-Pblocking=$blocking", "japicmp")
             val result = if (expectFailure) runner.buildAndFail() else runner.build()
-            val reports = File(project, "build/reports/japicmp")
             // A build that fails before japicmp writes no report. Show its output, not a missing file.
             check(File(reports, "report.xml").isFile) { "No japicmp report. Build output:\n${result.output}" }
             return Gate(result, reports)
-        } finally {
+        }
+
+        fun deleteReports() = check(reports.deleteRecursively())
+
+        override fun close() {
             project.deleteRecursively()
         }
     }
@@ -474,7 +550,7 @@ class ApiCompatibilityGateTest {
                 newArchives.from(v2Jar)
                 newClasspath.from(v2Jar)
                 configureApiCompatibilityGate(
-                    blocking = BLOCKING,
+                    blocking = providers.gradleProperty("blocking").get().toBoolean(),
                     packages = provider { emptyList() },
                     reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
                     osgiExportedPackages = EXPORTED,
