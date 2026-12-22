@@ -29,7 +29,7 @@ Please write in plain English, and keep to short sentences and bullet points. Ou
 with an AI assistant just as much as to text you type yourself.
 
 If you want to work on this issue, say so here and wait for a maintainer to confirm. The
-[contributing guide](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#choosing-an-issue) explains why.
+[contributing guide](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#choosing-an-issue) explains why, and lists the changes that need no coordination.
 
 Do not report a vulnerability here. Use
 [private vulnerability reporting](https://github.com/testng-team/testng/security/advisories/new).
