@@ -235,7 +235,7 @@ The `publishToMavenLocal` task is the most useful for local testing. It publishe
 ### Using Published Artifacts in Another Project
 
 After publishing to `~/.m2/repository`, use them in another project. Replace `<VERSION>` with the output
-of `echo $VERSION`:
+of `echo $VERSION`, or of `echo $RELEASE_VERSION` after a release build:
 
 **Gradle (`build.gradle.kts`):**
 ```kotlin
