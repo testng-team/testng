@@ -1,7 +1,16 @@
 package org.testng.internal.protocols;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
+import java.net.URLDecoder;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -32,48 +41,63 @@ public abstract class Processor {
 
   public abstract List<String> process(Input input, URL url);
 
+  /**
+   * Returns the file part of a URL without its escapes.
+   *
+   * <p>{@link URLDecoder} is for HTML forms: it reads a plus sign as a space. In a URL path, a plus
+   * sign is a plus sign.
+   */
+  public static String decodeFile(URL url) {
+    return URLDecoder.decode(url.getFile().replace("+", "%2B"), UTF_8);
+  }
+
+  /** @param packagePath the path of the directory, as {@link #decodeFile(URL)} returns it. */
   protected static List<String> findClassesInDirPackage(
       String packageName,
       List<String> included,
       List<String> excluded,
       String packagePath,
       final boolean recursive) {
-    File dir = new File(packagePath);
-
-    if (!dir.exists() || !dir.isDirectory()) {
+    // On Windows, the file part of a URL is "/C:/classes". Path rejects it with the first slash.
+    boolean hasDrive = File.separatorChar == '\\' && packagePath.matches("/[A-Za-z]:.*");
+    Path dir;
+    try {
+      dir = Path.of(hasDrive ? packagePath.substring(1) : packagePath);
+    } catch (InvalidPathException e) {
+      // No directory can have this name.
       return new ArrayList<>();
     }
+    return findClassesInDirPackage(packageName, included, excluded, dir, recursive);
+  }
 
-    File[] dirfiles =
-        dir.listFiles(
-            file ->
-                (recursive && file.isDirectory())
-                    || file.getName().endsWith(".class")
-                    || file.getName().endsWith(".groovy"));
-
+  private static List<String> findClassesInDirPackage(
+      String packageName,
+      List<String> included,
+      List<String> excluded,
+      Path dir,
+      boolean recursive) {
+    if (!Files.isDirectory(dir)) {
+      return new ArrayList<>();
+    }
     Utils.log(CLS_NAME, 4, "Looking for test classes in the directory: " + dir);
-    if (dirfiles == null) {
-      return new ArrayList<>();
-    }
     List<String> classes = new ArrayList<>();
-    for (File file : dirfiles) {
-      if (file.isDirectory()) {
-        List<String> foundClasses =
-            findClassesInDirPackage(
-                makeFullClassName(packageName, file.getName()),
-                included,
-                excluded,
-                file.getAbsolutePath(),
-                recursive);
-        classes.addAll(foundClasses);
-      } else {
-        String className = file.getName().substring(0, file.getName().lastIndexOf('.'));
-        Utils.log(
-            CLS_NAME, 4, "Found class " + className + ", seeing it if it's included or excluded");
-        List<String> processedList =
-            includeOrExcludeClass(packageName, className, included, excluded);
-        classes.addAll(processedList);
+    try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
+      for (Path file : files) {
+        String fileName = file.getFileName().toString();
+        boolean isDirectory = Files.isDirectory(file);
+        if (isDirectory && recursive) {
+          classes.addAll(
+              findClassesInDirPackage(
+                  makeFullClassName(packageName, fileName), included, excluded, file, true));
+        } else if (!isDirectory && (fileName.endsWith(".class") || fileName.endsWith(".groovy"))) {
+          String className = fileName.substring(0, fileName.lastIndexOf('.'));
+          Utils.log(
+              CLS_NAME, 4, "Found class " + className + ", seeing it if it's included or excluded");
+          classes.addAll(includeOrExcludeClass(packageName, className, included, excluded));
+        }
       }
+    } catch (IOException | DirectoryIteratorException e) {
+      Utils.log(CLS_NAME, 4, "Could not read the directory " + dir + ": " + e);
     }
     return classes;
   }

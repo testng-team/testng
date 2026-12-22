@@ -33,6 +33,7 @@ Next release: 8.0.0.
 
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
+- A package scan, such as `<package>` in testng.xml, now finds the classes in a directory whose path has a plus sign. It looked for the directory with a space in place of the plus sign, and found no class without a message (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
 

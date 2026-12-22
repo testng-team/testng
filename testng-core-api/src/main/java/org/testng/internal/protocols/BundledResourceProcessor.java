@@ -1,11 +1,8 @@
 package org.testng.internal.protocols;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLConnection;
-import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,7 +31,7 @@ class BundledResourceProcessor extends Processor {
       Object[] paramsObj = {};
       URL fileUrl = (URL) thisMethod.invoke(connection, paramsObj);
       return findClassesInDirPackage(
-          packageOnly, included, excluded, URLDecoder.decode(fileUrl.getFile(), UTF_8), recursive);
+          packageOnly, included, excluded, decodeFile(fileUrl), recursive);
     } catch (Exception ex) {
       // ignore - probably not an Eclipse OSGi bundle
     }
