@@ -33,6 +33,10 @@ buildParameters {
     integer("jdkTestVersion") {
         description.set("JDK version to use for testing JMeter. If the value is 0, then the current Java is used. (see https://docs.gradle.org/8.0/userguide/toolchains.html#sec:consuming)")
     }
+    bool("testOnTargetJava") {
+        defaultValue.set(false)
+        description.set("Run the tests on the JDK version that targetJavaVersion names. It replaces jdkTestVersion, so do not set both")
+    }
     string("jdkTestVendor") {
         description.set("JDK vendor to use testing JMeter (see https://docs.gradle.org/8.0/userguide/toolchains.html#sec:vendors)")
     }
