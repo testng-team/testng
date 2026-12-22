@@ -469,8 +469,7 @@ public class SuiteHTMLReporter implements IReporter {
       }
       bw.append("</table>\n");
     } catch (IOException e) {
-      Utils.log(
-          "[SuiteHTMLReporter]", 1, "Error writing to " + outputFileName + ": " + e.getMessage());
+      Logger.getLogger(SuiteHTMLReporter.class).error("Could not write " + outputFileName, e);
     }
   }
 

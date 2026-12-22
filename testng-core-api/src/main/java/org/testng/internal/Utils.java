@@ -92,7 +92,7 @@ public final class Utils {
    * Writes a prefix and the content of a buffer to a file in the output directory. The rules for
    * the directory, the file name, the text and the errors are those of {@link
    * #writeUtf8File(String, String, String)}, but this method does not hold the whole text in
-   * memory.
+   * memory, and a character that Unicode does not define stays as it is.
    *
    * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
    * @param fileName the path of the file, relative to the output directory.

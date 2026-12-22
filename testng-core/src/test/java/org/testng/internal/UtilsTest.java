@@ -80,7 +80,9 @@ public class UtilsTest {
     BUFFER {
       @Override
       void write(@Nullable String directory, String fileName, String text) {
-        Utils.writeUtf8File(directory, fileName, new XMLStringBuffer(""), text);
+        XMLStringBuffer buffer = new XMLStringBuffer("");
+        buffer.getStringBuffer().append(text);
+        Utils.writeUtf8File(directory, fileName, buffer, null);
       }
     },
     OPEN_WRITER {
