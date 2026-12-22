@@ -104,7 +104,9 @@ You can send these pull requests directly:
 - An urgent fix, such as a broken build on `master`. Say in the pull request why it is urgent.
 - An automated dependency update.
 
-A functional fix follows the coordination steps above, even when it is small, unless it is urgent.
+Any other functional fix follows the coordination steps above, even when it is small.
+
+The coordination rules do not apply to a pull request that was already open when they were added.
 
 These exceptions cover the coordination only. The
 [acceptance criteria](#pull-request-acceptance-criteria) still apply. An issue that is assigned to
@@ -122,8 +124,7 @@ someone else still needs their agreement.
 ## Pull requests without coordination
 
 Maintainers may defer or decline a pull request that skipped the coordination, whatever its
-technical quality. Review time goes first to the work that the project planned. This does not apply
-to pull requests that were already open when this rule was added.
+technical quality. Review time goes first to the work that the project planned.
 
 ## What maintainers do
 
