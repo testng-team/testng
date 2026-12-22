@@ -17,7 +17,9 @@ This page is long, so go straight to the part you need:
 | Get your pull request merged | [Pull request acceptance criteria](#pull-request-acceptance-criteria) |
 | Report a vulnerability | [Security and confidentiality](#7-security-and-confidentiality), never a public issue |
 
-When we write "must", we mean it as a rule. The rest is advice.
+When we write "must", we mean it as a rule. The
+[acceptance criteria](#pull-request-acceptance-criteria) are rules too, for every pull request. The
+rest is advice.
 
 # Need help? 
 Before opening a new issue, did you ask your question on
@@ -60,7 +62,8 @@ that is clear enough to start.
 ## Where to look
 
 These [candidate issues](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22) are a good place to start.
-They are planned, nobody is working on them, and nothing is known to block them. From there:
+They have a milestone, no assignee, and no label that says they are waiting or blocked. The discussion
+tells you whether one is really free. From there:
 
 - To help with the next release, open the first of the
   [milestones sorted by due date](https://github.com/testng-team/testng/milestones?state=open&sort=due_date&direction=asc).

@@ -171,7 +171,7 @@ is not always a useful one, or a ready one.
 
 | Label | Description |
 |---|---|
-| `contribution: help wanted` | Ready for a contributor to investigate or implement |
+| `contribution: help wanted` | Invites contributors to work on the issue |
 
 With `contribution: help wanted`, we tell contributors that we would like their help on this issue.
 Before you apply it, check that someone from outside the project could start from what is written:
