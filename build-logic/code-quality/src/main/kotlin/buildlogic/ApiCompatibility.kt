@@ -8,6 +8,7 @@ import javassist.bytecode.AnnotationsAttribute
 import javassist.bytecode.AttributeInfo
 import javassist.bytecode.ClassFile
 import javassist.bytecode.Descriptor
+import javassist.bytecode.InnerClassesAttribute
 import javassist.bytecode.MethodInfo
 import javax.xml.parsers.DocumentBuilderFactory
 import me.champeau.gradle.japicmp.JapicmpTask
@@ -105,12 +106,16 @@ data class AcceptedApiBreak(
      * Whether this entry matches [incompatibility]. `CLASS_REMOVED` covers every break of a class,
      * so it matches only breaks of the [removedClasses]: never a regression of a class still there.
      */
-    fun matches(incompatibility: ApiIncompatibility, removedClasses: Set<String>): Boolean = when {
+    fun matches(
+        incompatibility: ApiIncompatibility,
+        removedClasses: Set<String>,
+        baseline: BaselineClasses,
+    ): Boolean = when {
         change == "CLASS_REMOVED" ->
             element == "class" &&
                 className in removedClasses &&
                 incompatibility.className in removedClasses &&
-                (incompatibility.className == className || incompatibility.className.startsWith("$className$"))
+                baseline.isWithin(incompatibility.className, className)
         else ->
             incompatibility.className == className &&
                 incompatibility.element == element &&
@@ -125,27 +130,41 @@ data class AcceptedApiBreak(
 }
 
 /**
- * The elements that a jar marks `@Deprecated`, read from the bytecode. The japicmp report cannot
- * answer: with `onlyModified`, it leaves out an annotation that did not change.
+ * What the gate needs from the baseline classes, read from the bytecode: their `@Deprecated` elements
+ * and their nesting. The japicmp report cannot answer: with `onlyModified`, it leaves out an
+ * annotation that did not change. Nor can the name: `A$B` may be a class that is not nested in `A`.
  */
-class DeprecatedElements private constructor(private val elements: Set<Pair<String, String>>) {
-    /** Whether [element] of [className], that class, or a class that encloses it is deprecated. */
-    fun contains(className: String, element: String): Boolean =
-        (className to element) in elements ||
-            generateSequence(className) { it.substringBeforeLast('$', "").ifEmpty { null } }
-                .any { (it to "class") in elements }
+class BaselineClasses private constructor(classes: List<ClassFile>) {
+    private val deprecated = classes.flatMapTo(mutableSetOf()) { type -> type.deprecatedElements().map { type.name to it } }
+    private val outerClasses = classes.mapNotNull { type -> type.outerClass()?.let { type.name to it } }.toMap()
+
+    /**
+     * Whether [element] of [className], that class, or a class that encloses it is deprecated. By
+     * TestNG policy, a deprecated class is enough warning for its members and its nested classes.
+     */
+    fun deprecates(className: String, element: String): Boolean =
+        (className to element) in deprecated || withEnclosing(className).any { (it to "class") in deprecated }
+
+    /** Whether [className] is [enclosing] or a class nested in it, at any depth. */
+    fun isWithin(className: String, enclosing: String): Boolean = enclosing in withEnclosing(className)
+
+    private fun withEnclosing(className: String) = generateSequence(className) { outerClasses[it] }
 
     companion object {
         /** Reads every class of [jars]. */
-        fun of(jars: Iterable<File>) = DeprecatedElements(jars.flatMapTo(mutableSetOf(), ::read))
+        fun of(jars: Iterable<File>) = BaselineClasses(jars.flatMap(::read))
 
-        private fun read(jar: File): List<Pair<String, String>> = JarFile(jar).use { file ->
+        private fun read(jar: File): List<ClassFile> = JarFile(jar).use { file ->
             file.entries().asSequence()
                 .filter { it.name.endsWith(".class") && !it.name.startsWith("META-INF/") }
                 .map { entry -> file.getInputStream(entry).use { ClassFile(DataInputStream(it.buffered())) } }
-                .flatMap { type -> type.deprecatedElements().map { type.name to it } }
                 .toList()
         }
+
+        private fun ClassFile.outerClass(): String? =
+            (getAttribute(InnerClassesAttribute.tag) as InnerClassesAttribute?)?.let { nested ->
+                (0 until nested.tableLength()).firstOrNull { nested.innerClass(it) == name }?.let(nested::outerClass)
+            }
 
         private fun ClassFile.deprecatedElements() = buildList {
             if (attributes.areDeprecated()) add("class")
@@ -153,7 +172,8 @@ class DeprecatedElements private constructor(private val elements: Set<Pair<Stri
             methods.filter { it.attributes.areDeprecated() }.mapTo(this) { describe(it) }
         }
 
-        // The same text as Element.describe() gives for the report.
+        // The same text as Element.describe() gives for the report. These two functions are the only
+        // places that know the text, which is the key of an accepted break.
         private fun ClassFile.describe(method: MethodInfo): String {
             val parameters = Descriptor.toString(method.descriptor).replace(",", ", ")
             // japicmp names the constructor of a nested class with its enclosing class: Outer$Nested.
@@ -242,14 +262,14 @@ private fun Element.describe(): String = when (tagName) {
  *
  * @param osgiExportedPackages when given, each row says whether its class's package is one of
  *   them, in an `OSGi-exported` column; when null, the column is left out.
- * @param deprecated when given, each row says whether the baseline deprecates its element, in a
+ * @param baseline when given, each row says whether the baseline deprecates its element, in a
  *   `Deprecated in baseline` column; when null, the column is left out.
  * @param accepted the breaks that the gate accepts, listed in a section of their own when any.
  */
 fun apiIncompatibilitySummaryMarkdown(
     incompatibilities: List<ApiIncompatibility>,
     osgiExportedPackages: List<String>? = null,
-    deprecated: DeprecatedElements? = null,
+    baseline: BaselineClasses? = null,
     accepted: List<ApiIncompatibility> = emptyList(),
 ): String = buildString {
     val osgi = osgiExportedPackages?.toSet()
@@ -261,15 +281,15 @@ fun apiIncompatibilitySummaryMarkdown(
         }
         append("| Type | Element | Change |")
         if (osgi != null) append(" OSGi-exported |")
-        if (deprecated != null) append(" Deprecated in baseline |")
+        if (baseline != null) append(" Deprecated in baseline |")
         append("\n|------|---------|--------|")
         if (osgi != null) append("---------------|")
-        if (deprecated != null) append("------------------------|")
+        if (baseline != null) append("------------------------|")
         append("\n")
         for (it in selected) {
             append("| `${it.className}` | `${it.element}` | ${it.change} |")
             if (osgi != null) append(" ${it.exportedFlag(osgi)} |")
-            if (deprecated != null) append(" ${it.deprecatedFlag(deprecated)} |")
+            if (baseline != null) append(" ${it.deprecatedFlag(baseline)} |")
             append("\n")
         }
         append("\n")
@@ -284,7 +304,7 @@ fun apiIncompatibilitySummaryMarkdown(
 fun apiIncompatibilitySummaryHtml(
     incompatibilities: List<ApiIncompatibility>,
     osgiExportedPackages: List<String>? = null,
-    deprecated: DeprecatedElements? = null,
+    baseline: BaselineClasses? = null,
     accepted: List<ApiIncompatibility> = emptyList(),
 ): String = buildString {
     val osgi = osgiExportedPackages?.toSet()
@@ -298,13 +318,13 @@ fun apiIncompatibilitySummaryHtml(
         }
         append("<table>\n<tr><th>Type</th><th>Element</th><th>Change</th>")
         if (osgi != null) append("<th>OSGi-exported</th>")
-        if (deprecated != null) append("<th>Deprecated in baseline</th>")
+        if (baseline != null) append("<th>Deprecated in baseline</th>")
         append("</tr>\n")
         for (it in selected) {
             append("<tr><td><code>${it.className.escapeHtml()}</code></td>")
             append("<td><code>${it.element.escapeHtml()}</code></td><td>${it.change.escapeHtml()}</td>")
             if (osgi != null) append("<td>${it.exportedFlag(osgi)}</td>")
-            if (deprecated != null) append("<td>${it.deprecatedFlag(deprecated)}</td>")
+            if (baseline != null) append("<td>${it.deprecatedFlag(baseline)}</td>")
             append("</tr>\n")
         }
         append("</table>\n")
@@ -316,8 +336,8 @@ fun apiIncompatibilitySummaryHtml(
 private fun ApiIncompatibility.exportedFlag(exported: Set<String>) =
     if (className.substringBeforeLast('.', "") in exported) "yes" else "no"
 
-private fun ApiIncompatibility.deprecatedFlag(deprecated: DeprecatedElements) =
-    if (deprecated.contains(className, element)) "yes" else "no"
+private fun ApiIncompatibility.deprecatedFlag(baseline: BaselineClasses) =
+    if (baseline.deprecates(className, element)) "yes" else "no"
 
 private fun sections(incompatibilities: List<ApiIncompatibility>, accepted: List<ApiIncompatibility>) = listOfNotNull(
     "Binary incompatibilities" to incompatibilities.filter { !it.binaryCompatible },
@@ -346,13 +366,13 @@ class ApiCompatibilitySummary(
         val xml = xmlReport.get().asFile
         val found = readApiIncompatibilities(xml)
         val removedClasses = found.filter { it.change == "CLASS_REMOVED" }.map { it.className }.toSet()
-        val deprecated = DeprecatedElements.of(baselineJars)
+        val baseline = BaselineClasses.of(baselineJars)
         // An entry without the reason it needs accepts nothing: the reports must not list its break
         // as accepted when the gate refuses it.
         val (justified, unjustified) = acceptedBreaks.partition {
-            !it.notDeprecatedReason.isNullOrBlank() || deprecated.contains(it.className, it.element)
+            !it.notDeprecatedReason.isNullOrBlank() || baseline.deprecates(it.className, it.element)
         }
-        val (accepted, incompatibilities) = found.partition { each -> justified.any { it.matches(each, removedClasses) } }
+        val (accepted, incompatibilities) = found.partition { each -> justified.any { it.matches(each, removedClasses, baseline) } }
         val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock Markdown report writes no results when no class changed; the
         // summary then goes before its footer.
@@ -363,7 +383,7 @@ class ApiCompatibilitySummary(
             markdown.readText().insertBefore(
                 "\n## Results",
                 "\n___\n".takeIf { unchanged },
-                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities, osgi, deprecated, accepted),
+                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities, osgi, baseline, accepted),
             )
         )
         val html = htmlReport.get().asFile
@@ -373,7 +393,7 @@ class ApiCompatibilitySummary(
                 // changed: the summary goes above it, because the filters do not apply to it.
                 "<div class=\"toolbar\"",
                 null,
-                apiIncompatibilitySummaryHtml(incompatibilities, osgi, deprecated, accepted),
+                apiIncompatibilitySummaryHtml(incompatibilities, osgi, baseline, accepted),
             )
         )
 
@@ -384,7 +404,7 @@ class ApiCompatibilitySummary(
                 add("$binary binary and $source source incompatibilities, see ${markdown.toURI()}")
             }
             for (entry in acceptedBreaks) {
-                if (found.none { entry.matches(it, removedClasses) }) {
+                if (found.none { entry.matches(it, removedClasses, baseline) }) {
                     add("accepted break not found, remove it or correct it: $entry")
                 } else if (entry in unjustified) {
                     add("accepted break of an element that the baseline does not deprecate, set notDeprecatedReason: $entry")

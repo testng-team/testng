@@ -462,6 +462,8 @@ empty for each new baseline. An entry names a class, a japicmp change type and t
 - `CLASS_REMOVED` covers the whole class: its members, its supertypes and its nested classes.
 - When the baseline does not deprecate the element, the entry must set `notDeprecatedReason`. Users
   got no warning, so the break needs a justification. Without it, the entry accepts nothing.
+- A deprecated class is enough warning for its members and its nested classes, even without their own
+  `@Deprecated`. The entry then needs no reason, and the report says `yes`. This is a TestNG policy.
 - An entry that matches no break fails the task. A typo or a stale entry does not stay unnoticed.
 
 The `Deprecated in baseline` column of the report tells a planned removal from an accident. The

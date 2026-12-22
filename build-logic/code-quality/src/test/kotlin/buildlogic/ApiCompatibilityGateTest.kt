@@ -219,6 +219,44 @@ class ApiCompatibilityGateTest {
     }
 
     @Test
+    fun acceptedClassRemovalDoesNotCoverAnotherRemovedClassWithTheSamePrefix() {
+        val gate = runGate(
+            v1 = "public class Api { @Deprecated public static class Old {} public static class Old\$Extra {} }",
+            v2 = "public class Api { }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", "CLASS_REMOVED", "#1")""",
+        )
+        // The class, its constructor and its superclass.
+        gate.assertFailed(binary = 3, source = 3)
+        val extra = ApiIncompatibility("fixture.Api\$Old\$Extra", "class", "CLASS_REMOVED", false, false)
+        assertEquals(gate.summaryRows(extra), 2, gate.markdown)
+    }
+
+    @Test
+    fun deprecatedClassWithTheSamePrefixIsNotAReason() {
+        val gate = runGate(
+            v1 = "public class Api { @Deprecated public static class Old {} " +
+                "public static class Old\$Extra { public void removed() {} } }",
+            v2 = "public class Api { @Deprecated public static class Old {} public static class Old\$Extra { } }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old\${'$'}Extra", "METHOD_REMOVED", "#1",
+                element = "method removed()")""",
+        )
+        gate.assertFailed(binary = 1, source = 1)
+        assertTrue(gate.result.output.contains("does not deprecate, set notDeprecatedReason"), gate.result.output)
+    }
+
+    @Test
+    fun deprecatedEnclosingClassIsEnoughForTheMembersOfItsNestedClass() {
+        val inner = "public static class Inner { public void kept() {}"
+        runGate(
+            v1 = "@Deprecated public class Api { $inner public void removed() {} } }",
+            v2 = "@Deprecated public class Api { $inner } }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Inner", "METHOD_REMOVED", "#1",
+                element = "method removed()")""",
+            expectFailure = false,
+        ).assertAccepted(REMOVED.copy(className = "fixture.Api\$Inner"))
+    }
+
+    @Test
     fun acceptedClassRemovalCannotNameAMember() {
         val gate = runGate(
             v1 = "public class Api { public static class Old { @Deprecated public void gone() {} } }",
