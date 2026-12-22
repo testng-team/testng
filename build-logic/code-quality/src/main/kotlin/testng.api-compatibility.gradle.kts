@@ -103,13 +103,18 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
     )
 
-    // No break from the baseline is accepted yet. Accept one here, with a comment that names its
-    // PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
-    // so anything else still fails the check. For a change on a class itself, pass its change type
+    // The accepted breaks from the baseline. Give each one a comment that names its PR, and one
+    // methodExcludes or fieldExcludes entry per member, never a package or a change type, so
+    // anything else still fails the check. For a change on a class itself, pass its change type
     // to the call above, as acceptedClassChanges: a classExcludes entry would hide every later
     // break in the class. Internal packages exported through OSGi may break when the break is recorded under
     // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
     // moves to a release that has the changes.
+    methodExcludes.addAll(
+        // #3954: use writeUtf8File, and pass a Path to writeResourceToFile.
+        "org.testng.internal.Utils#writeFile(java.lang.String,java.lang.String,java.lang.String)",
+        "org.testng.internal.Utils#writeResourceToFile(java.io.File,java.lang.String,java.lang.Class)",
+    )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.

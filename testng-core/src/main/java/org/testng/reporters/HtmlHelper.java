@@ -1,7 +1,8 @@
 package org.testng.reporters;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.testng.internal.Utils;
 
 /** Helper methods for the style sheets of the HTML reports. */
@@ -47,8 +48,8 @@ public class HtmlHelper {
    * @throws IOException when an error occurs while TestNG reads or writes the file.
    */
   public static void generateStylesheet(String outputDirectory) throws IOException {
-    File stylesheetFile = new File(outputDirectory, CSS_FILE_NAME);
-    if (!stylesheetFile.exists()) {
+    Path stylesheetFile = Path.of(outputDirectory, CSS_FILE_NAME);
+    if (!Files.exists(stylesheetFile)) {
       Utils.writeResourceToFile(stylesheetFile, CSS_FILE_NAME, TestHTMLReporter.class);
     }
   }

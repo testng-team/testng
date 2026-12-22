@@ -14,19 +14,22 @@ Next release: 8.0.0.
 
 ### Changed
 
+- TestNG now writes all its report files that go through org.testng.internal.Utils in UTF-8, with one rule for the errors. The old HTML reports used the default charset of the JVM. In these files, U+FFFD now replaces half of a surrogate pair, where TestNG wrote a question mark. TestNG now always logs a file that it cannot write. It logged nothing at verbose level 0 for some files. The effects on the calls and on the output directory are listed under Possible backward incompatible changes below (Julien Herr)
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
 - [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): TestNG now builds and tests its @Guice support with Guice 7.0.0 instead of 6.0.0. Guice 7 reads the annotations of jakarta.inject and no longer those of javax.inject. TestNG itself uses neither package, so @Guice test classes also run with Guice 5.1 or 6.0. The effect on a build is listed under Possible backward incompatible changes below (Julien Herr)
 
 #### Possible backward incompatible changes
 
+- org.testng.internal.Utils no longer has writeFile. Call writeUtf8File, which takes the same parameters. The writeResourceToFile method takes a java.nio.file.Path in place of a java.io.File: call File.toPath(). The writeUtf8File and openWriter methods now take a path relative to the output directory. They reject a name with a root, such as /report.xml, and a name that leaves the directory, such as ../report.xml. They no longer replace characters such as / and : with an underscore. Call replaceSpecialCharacters first if the name can hold them. The package is internal but exported through OSGi (Julien Herr)
+- TestNG now writes over a report file that exists. It deleted some of these files first. So it no longer replaces a file that it cannot write to, or a symbolic link that has the name of the report. It logs an error and leaves both as they are (Julien Herr)
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 - With Guice 7, a test class that uses javax.inject.Inject compiles and starts, but Guice leaves its fields null, without an error. Guice also ignores javax.inject.Singleton. Replace javax.inject with jakarta.inject or com.google.inject, or keep Guice 6, which reads both javax.inject and jakarta.inject. A Maven build declares its own Guice version, because Guice is an optional dependency of TestNG, so it moves to Guice 7 only when you change that version. A Gradle build that requires the org.testng:testng-guice capability gets Guice 7 from TestNG. In OSGi, install jakarta.inject-api with Guice 7. See GITHUB-3301 under Changed above.
 
 ### Fixed
 
+- The writeUtf8File and openWriter methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
-- The writeFile, writeUtf8File and openWriter methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
 

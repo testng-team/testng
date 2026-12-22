@@ -140,7 +140,7 @@ public class SuiteHTMLReporter implements IReporter {
             + content
             + "</tt></body></html>";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), TESTNG_XML, sb);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), TESTNG_XML, sb);
   }
 
   /**
@@ -241,7 +241,7 @@ public class SuiteHTMLReporter implements IReporter {
     sb.append(suiteBuf);
     sb.append("</table>").append("</body></html>\n");
 
-    Utils.writeFile(outputDirectory(), "index.html", sb.toString());
+    Utils.writeUtf8File(outputDirectory(), "index.html", sb.toString());
   }
 
   private void generateExcludedMethodsReport(XmlSuite xmlSuite, ISuite suite) {
@@ -257,7 +257,7 @@ public class SuiteHTMLReporter implements IReporter {
     }
     sb2.append("</table>");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), METHODS_NOT_RUN, sb2.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), METHODS_NOT_RUN, sb2.toString());
   }
 
   private void generateReporterOutput(XmlSuite xmlSuite) {
@@ -272,7 +272,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     sb.append("</table>");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), REPORTER_OUTPUT, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), REPORTER_OUTPUT, sb.toString());
   }
 
   private void generateClasses(XmlSuite xmlSuite) {
@@ -289,7 +289,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     sb.append("</table>\n");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), CLASSES, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), CLASSES, sb.toString());
   }
 
   private static final String SP = "&nbsp;";
@@ -545,7 +545,7 @@ public class SuiteHTMLReporter implements IReporter {
 
       sb.append("</table>\n");
     }
-    Utils.writeFile(getOutputDirectory(xmlSuite), GROUPS, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), GROUPS, sb.toString());
   }
 
   private void generateIndex(XmlSuite xmlSuite, ISuite sr) {
@@ -558,7 +558,7 @@ public class SuiteHTMLReporter implements IReporter {
             + "</frameset>\n"
             + "</html>\n";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), "index.html", index);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "index.html", index);
   }
 
   private String makeTitle(ISuite suite) {
@@ -571,7 +571,7 @@ public class SuiteHTMLReporter implements IReporter {
             + "<body>Select a result on the left-hand pane.</body>"
             + "</html>\n";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), "main.html", index);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "main.html", index);
   }
 
   /** Writes {@code toc.html}, the table of contents of a suite. */
@@ -703,7 +703,7 @@ public class SuiteHTMLReporter implements IReporter {
     }
 
     tableOfContents.append("</body></html>");
-    Utils.writeFile(getOutputDirectory(xmlSuite), "toc.html", tableOfContents.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "toc.html", tableOfContents.toString());
   }
 
   private String pluralize(int count, String singular) {
@@ -782,7 +782,7 @@ public class SuiteHTMLReporter implements IReporter {
       for (ISuiteResult suiteResult : suiteResults.values()) {
         sb.append(suiteResult.toString());
       }
-      Utils.writeFile(
+      Utils.writeUtf8File(
           getOutputDirectory(xmlSuite),
           ReportPathResolver.component(testContext.getName()) + ".properties",
           sb.toString());
