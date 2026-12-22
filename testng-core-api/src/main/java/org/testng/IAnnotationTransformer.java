@@ -9,17 +9,28 @@ import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IListenersAnnotation;
 import org.testng.annotations.ITestAnnotation;
 
+/**
+ * A listener that can change the {@code @Test}, configuration, {@code @DataProvider},
+ * {@code @Factory} and {@code @Listeners} annotations that TestNG reads from the test classes.
+ * TestNG passes such an annotation to it when it reads the annotation, before it uses the
+ * annotation. TestNG does not call a transformer whose {@link ITestNGListener#isEnabled()} returns
+ * {@code false}.
+ *
+ * <p>TestNG uses one transformer. A second one that is enabled replaces the first, and TestNG logs
+ * a warning. The transformer must reach TestNG before the run, for example through the {@code
+ * <listeners>} tag of a suite file or the {@code -listener} option. TestNG does not use a
+ * transformer that only a {@code @Listeners} annotation names.
+ */
 public interface IAnnotationTransformer extends ITestNGListener {
 
   /**
-   * This method will be invoked by TestNG to give you a chance to modify a TestNG annotation read
-   * from your test classes. You can change the values you need by calling any of the setters on the
-   * ITest interface.
+   * Changes a {@code @Test} annotation. Call the setters of {@code annotation} to change its
+   * values. The default does nothing.
    *
-   * <p>Note that only one of the three parameters testClass, testConstructor and testMethod will be
-   * non-null.
+   * <p>Only one of {@code testClass}, {@code testConstructor} and {@code testMethod} is not {@code
+   * null}.
    *
-   * @param annotation The annotation that was read from your test class.
+   * @param annotation the annotation to change.
    * @param testClass the class, when TestNG reads the annotation for a class. Otherwise {@code
    *     null}.
    * @param testConstructor the constructor, when TestNG reads the annotation for a constructor.
@@ -37,18 +48,18 @@ public interface IAnnotationTransformer extends ITestNGListener {
   }
 
   /**
-   * Transform an IConfiguration annotation.
+   * Changes a configuration annotation, such as {@code @BeforeMethod}. The default does nothing.
    *
-   * <p>Note that only one of the three parameters testClass, testConstructor and testMethod will be
-   * non-null.
+   * <p>Only one of {@code testClass}, {@code testConstructor} and {@code testMethod} is not {@code
+   * null}.
    *
-   * @param annotation The annotation that was read from your test class.
-   * @param testClass If the annotation was found on a class, this parameter represents this class
-   *     (null otherwise).
-   * @param testConstructor If the annotation was found on a constructor, this parameter represents
-   *     this constructor (null otherwise).
-   * @param testMethod If the annotation was found on a method, this parameter represents this
-   *     method (null otherwise).
+   * @param annotation the annotation to change.
+   * @param testClass the class, when TestNG reads the annotation for a class. Otherwise {@code
+   *     null}.
+   * @param testConstructor the constructor, when TestNG reads the annotation for a constructor.
+   *     Otherwise {@code null}.
+   * @param testMethod the method, when TestNG reads the annotation for a method. Otherwise {@code
+   *     null}.
    */
   default void transform(
       IConfigurationAnnotation annotation,
@@ -59,26 +70,33 @@ public interface IAnnotationTransformer extends ITestNGListener {
   }
 
   /**
-   * Transform an IDataProvider annotation.
+   * Changes a {@code @DataProvider} annotation. The default does nothing.
    *
-   * @param annotation The &#64;DataProvider annotation
-   * @param method The method annotated with the IDataProvider annotation.
+   * @param annotation the annotation to change.
+   * @param method the method that has the annotation.
    */
   default void transform(IDataProviderAnnotation annotation, Method method) {
     // not implemented
   }
 
   /**
-   * Transform an IFactory annotation.
+   * Changes a {@code @Factory} annotation. The default does nothing.
    *
-   * @param annotation The annotation factory
-   * @param method The method annotated with the IFactory annotation, or {@code null} when the
-   *     annotation was found on a constructor.
+   * @param annotation the annotation to change.
+   * @param method the method that has the annotation, or {@code null} when the annotation is on a
+   *     constructor.
    */
   default void transform(IFactoryAnnotation annotation, @Nullable Method method) {
     // not implemented
   }
 
+  /**
+   * Changes a {@code @Listeners} annotation. The default does nothing.
+   *
+   * @param annotation the annotation to change.
+   * @param testClass the class that TestNG reads the annotation for. The annotation can be on a
+   *     superclass or an interface of that class.
+   */
   default void transform(IListenersAnnotation annotation, Class<?> testClass) {
     // not implemented
   }

@@ -67,7 +67,7 @@ import org.testng.internal.collections.Pair;
  * <p>When the transformer is enabled, the finder passes each new object to it before it keeps the
  * object. The transformer can change only the {@link Test}, configuration, {@link DataProvider},
  * {@link Factory} and {@link Listeners} annotations. It gets each object once, when the finder
- * creates it; a later lookup that returns the kept object does not call it again (GITHUB-2730).
+ * creates it. A later lookup that returns the kept object does not call it again. See GITHUB-2730.
  */
 public class JDK15AnnotationFinder implements IAnnotationFinder {
 

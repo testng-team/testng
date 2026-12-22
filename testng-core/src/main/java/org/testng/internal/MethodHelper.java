@@ -150,8 +150,8 @@ public class MethodHelper {
 
   /**
    * Returns the methods in {@code incoming} that one {@code dependsOnMethods} value of {@code m}
-   * names (GITHUB-3201). {@link #findDependedUponMethods(ITestNGMethod, ITestNGMethod[])} returns
-   * the methods of all the values.
+   * names. See GITHUB-3201. {@link #findDependedUponMethods(ITestNGMethod, ITestNGMethod[])}
+   * returns the methods of all the values.
    *
    * @param m the method.
    * @param incoming the methods to search.
@@ -173,8 +173,8 @@ public class MethodHelper {
    * match. This is the one candidate matcher for a value: {@link #findDependedUponMethods} applies
    * the missing-dependency reporting to what it returns, and the group closure of {@link
    * MethodGroupsHelper#findGroupTransitiveClosure} adds what it returns to a run filtered by
-   * groups, so a value names the same methods there that it brings into a run with no filter
-   * (GITHUB-3679).
+   * groups, so a value names the same methods there that it brings into a run with no filter. See
+   * GITHUB-3679.
    *
    * <p>It reports no missing dependency: a value that names no method yields an empty list.
    *
@@ -462,7 +462,7 @@ public class MethodHelper {
   /**
    * Tells if {@code alwaysRun} lets a configuration method run after an earlier method failed or
    * was skipped. That is what {@code alwaysRun} does on an {@code @After} method. On a
-   * {@code @Before} method, it only makes TestNG ignore the group filters (GITHUB-1622).
+   * {@code @Before} method, it only makes TestNG ignore the group filters. See GITHUB-1622.
    *
    * <p>The role comes from {@code method}, not from the annotation. TestNG merges all the
    * configuration annotations of one Java method into one annotation object. So a method with
@@ -865,13 +865,14 @@ public class MethodHelper {
   }
 
   /**
-   * Nested-class methods stay out of regex {@code dependsOnMethods} matching (GITHUB-141), but a
-   * nested test class must still see its own siblings (GITHUB-3222), including methods inherited
-   * onto that nested class. From another class, a value names a method of a nested test class with
-   * the binary name of that class, such as {@code com.example.Outer$Inner.method} (GITHUB-3626).
-   * When the class of the dependant extends the nested class, the nested class stays out, and the
-   * value names the method of the class of the dependant. {@code BaseTestMethod} qualifies an
-   * unqualified value with the class that declares the method, which can be that nested class.
+   * Nested-class methods stay out of regex {@code dependsOnMethods} matching, but a nested test
+   * class must still see its own siblings, including methods inherited onto that nested class. From
+   * another class, a value names a method of a nested test class with the binary name of that
+   * class, such as {@code com.example.Outer$Inner.method}. See GITHUB-141, GITHUB-3222 and
+   * GITHUB-3626. When the class of the dependant extends the nested class, the nested class stays
+   * out, and the value names the method of the class of the dependant. {@code BaseTestMethod}
+   * qualifies an unqualified value with the class that declares the method, which can be that
+   * nested class.
    */
   private static boolean canBeNamedBy(
       String dependency, ITestNGMethod candidate, ITestNGMethod dependant) {
