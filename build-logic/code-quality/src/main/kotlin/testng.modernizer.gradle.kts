@@ -25,8 +25,6 @@ pluginManager.withPlugin("java") {
             "java/util/Collections.emptySet:()Ljava/util/Set;",
             // List.of(Object) rejects a null element. singletonList accepts it.
             "java/util/Collections.singletonList:(Ljava/lang/Object;)Ljava/util/List;",
-            // String.formatted does the same as String.format. The change is only a matter of style.
-            "java/lang/String.format:(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
         )
         // Audit mode: the plugin logs each violation as a warning. The build goes on.
         failOnViolations.set(buildParameters.failOnModernizer)
