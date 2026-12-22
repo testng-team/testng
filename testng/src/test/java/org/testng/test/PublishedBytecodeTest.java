@@ -37,8 +37,14 @@ public class PublishedBytecodeTest {
 
     assertThat(versions).containsEntry("org/testng/TestNG.class", expected);
     assertThat(versions.keySet())
+        .as("the assertion classes are in testng-asserts")
         .noneMatch(name -> name.startsWith("org/testng/asserts/"))
-        .doesNotContain("org/testng/Assert.class", "org/testng/internal/EclipseInterface.class");
+        .noneMatch(name -> name.startsWith("org/testng/internal/junit/"))
+        .doesNotContain(
+            "org/testng/Assert.class",
+            "org/testng/AssertJUnit.class",
+            "org/testng/FileAssert.class",
+            "org/testng/internal/EclipseInterface.class");
     assertThat(versions)
         .allSatisfy((name, major) -> assertThat(major).isLessThanOrEqualTo(expected));
   }
