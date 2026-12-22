@@ -28,7 +28,13 @@ import org.testng.ISuite;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
+import org.testng.TestNG;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.reporters.samples.FailingAfterSuiteSample;
+import org.testng.xml.XmlClass;
+import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 
 /** What the JUnit XML listener writes, and what it does when producing its report fails. */
 public class JUnitXMLReporterTest {
@@ -452,6 +458,85 @@ public class JUnitXMLReporterTest {
     ITestResult result = result(context, name, false, status);
     when(result.getMethod().isAfterSuiteConfiguration()).thenReturn(true);
     return result;
+  }
+
+  @Test(
+      description =
+          "GITHUB-3827: the end of the run releases the reports of the finished tests, so that an"
+              + " instance used again does not keep them")
+  public void theEndOfTheRunReleasesTheReportsOfTheFinishedTests() throws IOException {
+    Path dir = Files.createTempDirectory("testng-junit-xml-");
+    ITestContext t1 = context("T1", dir);
+    ITestContext t2 = context("T2", dir);
+    JUnitXMLReporter reporter = new JUnitXMLReporter();
+    for (ITestContext context : new ITestContext[] {t1, t2}) {
+      reporter.onStart(context);
+      reporter.onTestSuccess(result(context, "a" + context.getName(), true, ITestResult.SUCCESS));
+      reporter.onFinish(context);
+    }
+    // Until the run ends, a late result still goes to the report of its test.
+    reporter.onConfigurationFailure(result(t1, "tearDownClass", false, ITestResult.FAILURE));
+    assertThat(read(dir, "T1.xml")).contains("name=\"aT1\"", "name=\"tearDownClass\"");
+    assertThat(reporter.keptReportCount()).isEqualTo(2);
+
+    reporter.onExecutionFinish();
+
+    assertThat(reporter.keptReportCount()).isZero();
+  }
+
+  @DataProvider
+  public static Object[][] sharedInstances() {
+    // With the default listeners on, TestNG keeps one test listener of each class in a <test>, and
+    // the instance that it adds there hides a shared instance of the same class. A subclass is not
+    // hidden.
+    return new Object[][] {{false, new JUnitXMLReporter()}, {true, new JUnitXMLReporter() {}}};
+  }
+
+  @Test(
+      dataProvider = "sharedInstances",
+      description =
+          "GITHUB-3827: a shared instance keeps no report after the run, with and without the"
+              + " default listeners, and writes the late @AfterSuite result")
+  public void aSharedInstanceKeepsNoReportAfterTheRun(
+      boolean useDefaultListeners, JUnitXMLReporter reporter) throws IOException {
+    Path dir = Files.createTempDirectory("testng-junit-xml-");
+    XmlSuite xmlSuite = new XmlSuite();
+    xmlSuite.setName("shared");
+    for (String name : new String[] {"T1", "T2"}) {
+      XmlTest xmlTest = new XmlTest(xmlSuite);
+      xmlTest.setName(name);
+      xmlTest.setXmlClasses(Collections.singletonList(new XmlClass(FailingAfterSuiteSample.class)));
+    }
+    TestNG testng = new TestNG();
+    testng.setUseDefaultListeners(useDefaultListeners);
+    testng.setOutputDirectory(dir.toString());
+    testng.setXmlSuites(Collections.singletonList(xmlSuite));
+    testng.addListener(reporter);
+
+    testng.run();
+
+    assertThat(reporter.keptReportCount()).isZero();
+    if (useDefaultListeners) {
+      // The instance that TestNG adds to each <test> then writes the same file names.
+      return;
+    }
+    String reports;
+    try (Stream<Path> files = Files.list(dir.resolve("shared"))) {
+      reports =
+          files
+              .filter(file -> file.toString().endsWith(".xml"))
+              .map(JUnitXMLReporterTest::readFile)
+              .collect(Collectors.joining());
+    }
+    assertThat(reports).contains("tearDownSuite");
+  }
+
+  private static String readFile(Path file) {
+    try {
+      return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   @Test(description = "An Error while the report is produced costs the report, not the run")

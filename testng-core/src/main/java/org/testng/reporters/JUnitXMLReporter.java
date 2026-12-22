@@ -13,9 +13,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.testng.IExecutionListener;
 import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
@@ -40,9 +40,12 @@ import org.testng.log4testng.Logger;
  * next report while another test of the instance runs, and else to the report of its own test. A
  * result with no test context goes to the next report. Each result goes to exactly one report.
  *
+ * <p>When the run ends, the instance lets go of the reports of the finished tests, so that an
+ * instance that is used again for another run does not keep them.
+ *
  * @author <a href='mailto:the[dot]mindstorm[at]gmail[dot]com'>Alex Popescu</a>
  */
-public class JUnitXMLReporter implements IResultListener2 {
+public class JUnitXMLReporter implements IResultListener2, IExecutionListener {
   private static final Logger LOG = Logger.getLogger(JUnitXMLReporter.class);
   private static final Pattern ENTITY = Pattern.compile("&[a-zA-Z]+;.*");
   private static final Pattern LESS = Pattern.compile("<");
@@ -117,8 +120,9 @@ public class JUnitXMLReporter implements IResultListener2 {
   // The tests that started and did not finish yet.
   private final Set<ITestContext> m_started = new HashSet<>();
   // The reports of the finished tests, for the results that come after the report of their test.
-  // Weak, so that the contexts of a long run can go.
-  private final Map<ITestContext, Report> m_reports = new WeakHashMap<>();
+  // A report holds its results, and each result holds its context, so a weak map would never let
+  // an entry go. onExecutionFinish removes them instead.
+  private final Map<ITestContext, Report> m_reports = new HashMap<>();
   // The results for the next report: those with no test context, and the late results of a
   // @BeforeSuite or @AfterSuite method while another test of this instance still runs.
   private TestResults m_unbound = new TestResults();
@@ -225,6 +229,27 @@ public class JUnitXMLReporter implements IResultListener2 {
       m_unbound = new TestResults();
     }
     generateReport(context);
+  }
+
+  /**
+   * Lets go of the reports of the finished tests. TestNG calls this when the run ends, after the
+   * {@code @AfterSuite} methods of every suite, so no late result can come for those tests any
+   * more. TestNG keeps one execution listener of each class, and an instance from {@code -listener}
+   * or {@code TestNG.addListener} is registered before the instances that it adds to each {@code
+   * <test>}, so the shared instance is the one that gets this call.
+   */
+  @Override
+  public void onExecutionFinish() {
+    synchronized (m_resultsLock) {
+      m_reports.clear();
+    }
+  }
+
+  /** The number of finished tests whose reports this instance still keeps, for the tests. */
+  int keptReportCount() {
+    synchronized (m_resultsLock) {
+      return m_reports.size();
+    }
   }
 
   /** @see org.testng.IConfigurationListener#onConfigurationFailure(org.testng.ITestResult) */
