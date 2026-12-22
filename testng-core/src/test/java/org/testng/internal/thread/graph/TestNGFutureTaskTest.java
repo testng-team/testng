@@ -93,6 +93,12 @@ public class TestNGFutureTaskTest {
                   interrupted.set(true);
                 }
               }
+              // await() returns normally when the latch opens just after the interruption, and then
+              // leaves the flag set. The interruption comes before cancel() returns, so before
+              // the latch opens.
+              if (Thread.interrupted()) {
+                interrupted.set(true);
+              }
             });
     RecordingCallback callback = new RecordingCallback();
     TestNGFutureTask<String> task = new TestNGFutureTask<>(worker, callback);

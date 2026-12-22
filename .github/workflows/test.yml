@@ -24,9 +24,9 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     env:
-      # Ask matrix.mjs to produce 9 jobs. The java_version axis has 8 values (11, 17, 21, 25, 26,
-      # 27 and the EA 28/29), so this leaves one row of slack for the other axes to pair against.
-      MATRIX_JOBS: 9
+      # Ask matrix.mjs to produce 8 jobs. The java_version axis has 6 values (21, 25, 26, 27 and the
+      # EA 28/29), so this leaves two rows of slack for the other axes to pair against.
+      MATRIX_JOBS: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +55,7 @@ jobs:
           distribution: temurin
           architecture: x64
       # The gate is the Gradle task itself, so this is reproducible locally with
-      # ./gradlew rewriteDryRun -PfailOnRewriteDryRun=true
+      # ./gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteDryRun -PfailOnRewriteDryRun=true
       - name: Check the OpenRewrite recipes leave nothing to do
         uses: burrunan/gradle-cache-action@404534c34a2faa40430357a3183522a845b04f3b # v3
         with:
@@ -64,8 +64,9 @@ jobs:
           # LST -- skipping them is most of this job's runtime. Error Prone is a javac plugin
           # that OpenRewrite never sees, and the build matrix already runs it.
           # Pass JVM options to Gradle itself, rather than as a project property.
+          # OpenRewrite needs --no-parallel to resolve types; build.gradle.kts explains why.
           arguments: |
-            --no-daemon
+            --no-parallel --no-daemon
             -Dorg.gradle.jvmargs=-Xmx3g
             rewriteDryRun
             -x compileTestJava
@@ -80,7 +81,7 @@ jobs:
         run: |
           patch=build/reports/rewrite/rewrite.patch
           [ -s "$patch" ] || exit 0
-          echo "::error::OpenRewrite would still change these files. Run './gradlew rewriteRun', then './gradlew autostyleApply', review the diff and commit it."
+          echo "::error::OpenRewrite would still change these files. Run './gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteRun', then './gradlew autostyleApply', review the diff and commit it."
           git apply --stat "$patch"
           echo "The full patch is attached as the 'rewrite-patch' artifact."
       - name: Upload the patch
@@ -146,9 +147,9 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           # Install multiple Java versions:
-          # - Test version (11, 17, 21, 25, 26, or 27): used to run TestNG tests
+          # - Test version (21, 25, 26, or 27): used to run TestNG tests
           # - Java 25: runs Gradle and builds TestNG (jdkBuildVersion=25); Gradle 9 runs on JDK 25.
-          #   Kept last so it becomes JAVA_HOME. TestNG artifacts still target Java 11.
+          #   Kept last so it becomes JAVA_HOME. TestNG artifacts target Java 21.
           java-version: |
             ${{ matrix.non_ea_java_version }}
             25
@@ -161,7 +162,7 @@ jobs:
         with:
           script: |
             console.log('The following command might help reproducing CI results, use Java ${{ matrix.java_version }}')
-            console.log('TZ="${{ matrix.tz }}" ./gradlew build ${{ matrix.extraGradleArgs }} -Ptestng.test.extra.jvmargs="${{ matrix.testExtraJvmArgs }}" -PtestDisableCaching="${{ matrix.testDisableCaching }}"')
+            console.log('TZ="${{ matrix.tz }}" ./gradlew build -PjdkTestVersion=${{ matrix.java_version }} ${{ matrix.extraGradleArgs }} -Ptestng.test.extra.jvmargs="${{ matrix.testExtraJvmArgs }}" -PtestDisableCaching="${{ matrix.testDisableCaching }}"')
       - name: 'Generate unique build id'
         id: build_id
         run: echo "unique_id=$(date +%s)" >> $GITHUB_OUTPUT

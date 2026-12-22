@@ -264,8 +264,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   private static boolean isMalformedFileSystemBasedSystemId(String systemId) {
     try {
-
-      URL url = new URL(URLDecoder.decode(systemId, StandardCharsets.UTF_8).trim());
+      // URLDecoder reads a plus sign as a space, but in a URL path it is a plus sign.
+      String escaped = systemId.replace("+", "%2B");
+      URL url = new URL(URLDecoder.decode(escaped, StandardCharsets.UTF_8).trim());
       if ("file".equals(url.getProtocol())) {
         File file = new File(url.getFile());
         boolean isDirectory = file.isDirectory();

@@ -39,23 +39,17 @@ testng/
 
 ## Java Version Requirements
 
-TestNG's build uses **three different Java versions** for different purposes:
+The build uses a different Java version for each purpose:
 
-| Purpose | Java Version | Configured By | Why? |
-|---------|--------------|---------------|------|
-| **Running Gradle** | Java 25 | Default JDK on system | Latest LTS, runs Gradle 9, required by nmcp plugin (needs 17+) |
-| **Compiling Code** | Java 25 | `jdkBuildVersion=25` | Latest LTS toolchain for compilation |
-| **Target Bytecode** | Java 11 | `targetJavaVersion=11` | TestNG artifacts are Java 11 compatible |
-| **Running Tests** | Java 11/17/21/25/26/27, plus 28/29 (EA) | `jdkTestVersion=X` | Verify compatibility across Java versions |
+| Purpose | Java version | Configured by |
+|---------|--------------|---------------|
+| **Running Gradle** | `<BUILD_VERSION>` | Default JDK on your system |
+| **Compiling code** | `<BUILD_VERSION>` | `jdkBuildVersion` in `gradle.properties` |
+| **Target bytecode** | `<TARGET_VERSION>` | `targetJavaVersion` in `gradle.properties` |
+| **Running tests** | `<TEST_VERSION>`, by default `<TARGET_VERSION>` | `-PjdkTestVersion=<TEST_VERSION>` |
 
-### Why Java 25 is Used for ALL Builds
-
-* Gradle 9 runs on JDK 25.
-* The `com.gradleup.nmcp.aggregation` plugin (used for Maven Central publishing) requires Java 17+.
-* We use Java 25 (latest LTS) for modern tooling and features.
-* This plugin is applied in the root `build.gradle.kts`, which means it's loaded during Gradle's configuration phase for **every** build command, not just publishing tasks.
-
-**Result:** You must use Java 25 to run any Gradle command, including `./gradlew build`, `./gradlew test`, etc.
+[JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md) explains these roles and shows where
+to read the current numbers. Replace each name in angle brackets before you run a command of this guide.
 
 ## Build Parameters
 
@@ -65,9 +59,8 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 
 ```bash
 # Java Versions
--PjdkBuildVersion=25          # JDK version for building (default: 25)
--PtargetJavaVersion=11        # Target bytecode version (default: 11)
--PjdkTestVersion=11           # JDK version for running tests (default: buildJdk)
+# gradle.properties sets jdkBuildVersion and targetJavaVersion, so do not pass them
+-PjdkTestVersion=<TEST_VERSION>  # JDK version for running tests (default: targetJavaVersion)
 
 # Publishing
 -Prelease=true                # Create release version (no -SNAPSHOT)
@@ -83,7 +76,7 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 -PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
 -PskipApiCompatibility=true   # Skip the japicmp API compatibility check
 -PfailOnApiCompatibility=false # Only report API incompatibilities (default: true, fail)
--PapiBaselineVersion=7.12.0   # Release the API is compared with (default: 7.12.0)
+-PapiBaselineVersion=7.13.0   # Release the API is compared with (default: 7.13.0)
 ```
 
 ### Viewing All Parameters
@@ -100,18 +93,18 @@ Gradle toolchains allow using different Java versions for different tasks, even 
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│ Gradle Process (runs with Java 25)                     │
+│ Gradle Process (runs with the build JDK)               │
 │                                                        │
 │  ┌──────────────────────────────────────────┐          │
 │  │ Task: compileJava                        │          │
-│  │ Toolchain: Java 25 (jdkBuildVersion)     │          │
-│  │ Output: Java 11 bytecode (--release=11)  │          │
+│  │ Toolchain: jdkBuildVersion               │          │
+│  │ Output: --release=targetJavaVersion      │          │
 │  └──────────────────────────────────────────┘          │
 │                                                        │
 │  ┌──────────────────────────────────────────┐          │
 │  │ Task: test                               │          │
-│  │ Toolchain: Java 11 (jdkTestVersion)      │          │
-│  │ Spawns: New JVM process with Java 11     │          │
+│  │ Toolchain: jdkTestVersion                │          │
+│  │ Spawns: a new JVM process                │          │
 │  └──────────────────────────────────────────┘          │
 │                                                        │
 └────────────────────────────────────────────────────────┘
@@ -129,7 +122,7 @@ java {
 }
 
 tasks.configureEach<JavaCompile> {
-    options.release.set(buildParameters.targetJavaVersion)  // Targets Java 11
+    options.release.set(buildParameters.targetJavaVersion)  // Targets the oldest supported version
 }
 
 tasks.configureEach<Test> {
@@ -141,9 +134,9 @@ tasks.configureEach<Test> {
 
 ### What This Means
 
-- **Gradle runs with:** The default Java on your system (must be 25)
-- **Code compiles with:** Java 25 toolchain (via `jdkBuildVersion`)
-- **Code targets:** Java 11 bytecode (via `targetJavaVersion` and `--release=11`)
+- **Gradle runs with:** The default Java on your system
+- **Code compiles with:** The build JDK toolchain (via `jdkBuildVersion`)
+- **Code targets:** The oldest supported version (via `targetJavaVersion` and `--release`)
 - **Tests run with:** Configurable Java version (via `jdkTestVersion`)
 
 ## Build Logic Plugins
@@ -284,7 +277,7 @@ The test workflow uses a matrix strategy to test across multiple Java versions, 
 
 The matrix is generated by `.github/workflows/matrix.mjs`:
 
-- **Java versions**: 11, 17, 21, 25, 26, 27, plus 28 and 29 (EA)
+- **Java versions**: the supported LTS releases, the later releases, and early-access builds
 - **Java distributions**: Corretto, Liberica, Microsoft, Oracle, Temurin, Zulu
 - **Operating systems**: Ubuntu, Windows, macOS
 - **Timezones**: America/New_York, Pacific/Chatham, UTC
@@ -292,24 +285,24 @@ The matrix is generated by `.github/workflows/matrix.mjs`:
 
 #### How Multi-Version Testing Works
 
-For each matrix job (e.g., testing Java 11):
+For each matrix job:
 
 ```yaml
-- name: Set up Java ${{ matrix.non_ea_java_version }} (test) and 25 (Gradle + build)
+- name: Set up Java ${{ matrix.non_ea_java_version }} (test) and <BUILD_VERSION> (Gradle + build)
   uses: actions/setup-java@v5
   with:
     java-version: |
-      ${{ matrix.non_ea_java_version }}  # e.g., 11
-      25                                  # Always install Java 25
+      ${{ matrix.non_ea_java_version }}
+      <BUILD_VERSION>  # Always install the build JDK
     distribution: ${{ matrix.java_distribution }}
 ```
 
 **Key points:**
 
-1. **Two Java versions are installed**: The matrix version (e.g., 11) AND Java 25
-2. **Java 25 is listed last**, so it becomes the default
-3. **Gradle runs with Java 25** (latest LTS)
-4. **Tests run with the matrix version** (via `-PjdkTestVersion=11`)
+1. **Two Java versions are installed**: The matrix version and the build JDK
+2. **The build JDK is listed last**, so it becomes the default
+3. **Gradle runs with the build JDK**
+4. **Tests run with the matrix version** (via `jdkTestVersion`)
 
 ```yaml
 - name: Test
@@ -317,7 +310,7 @@ For each matrix job (e.g., testing Java 11):
   with:
     arguments: build
     properties: |
-      jdkBuildVersion=25              # Compile with Java 25
+      jdkBuildVersion=<BUILD_VERSION>  # Compile with the build JDK
       jdkTestVersion=${{ matrix.java_version }}  # Test with matrix version
 ```
 
@@ -326,11 +319,11 @@ For each matrix job (e.g., testing Java 11):
 Manually triggered workflow for publishing releases:
 
 ```yaml
-- name: Set up JDK 25
+- name: Set up JDK <BUILD_VERSION>
   uses: actions/setup-java@v5
   with:
     distribution: 'temurin'
-    java-version: 25  # Latest LTS
+    java-version: <BUILD_VERSION>
 
 - name: Publish to Central Portal
   run: |
@@ -363,7 +356,7 @@ Automatically publishes snapshots on every push to master:
 ./gradlew build -x test
 
 # Build with specific Java version for tests
-./gradlew build -PjdkTestVersion=11
+./gradlew build -PjdkTestVersion=<TEST_VERSION>
 
 # Clean build
 ./gradlew clean build
@@ -375,8 +368,8 @@ Automatically publishes snapshots on every push to master:
 # Run all tests
 ./gradlew test
 
-# Run tests with Java 11
-./gradlew test -PjdkTestVersion=11
+# Run tests with another Java version
+./gradlew test -PjdkTestVersion=<TEST_VERSION>
 
 # Run specific test class
 ./gradlew :testng-core:test --tests "test.SimpleBaseTest"
@@ -460,7 +453,7 @@ it on its own and uploads the reports as the `japicmp-report` artifact.
 `testng.api-compatibility.gradle.kts` lists the accepted breaks, each with a comment naming its
 PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
 its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
-that class. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
+that class. The list starts empty for each new baseline. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
 accepted when `CHANGELOG.md` records it under *Possible backward incompatible changes*.
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
@@ -485,20 +478,17 @@ accepted when `CHANGELOG.md` records it under *Possible backward incompatible ch
 
 **Problem:** You're running Gradle with Java 11 or earlier.
 
-**Solution:** Use Java 25 to run Gradle:
+**Solution:** Use the build JDK to run Gradle:
 
 ```bash
 # Check your Java version
 java -version
 
 # If using mise (recommended)
-mise use java@temurin-25
-
-# If using SDKMAN
-sdk use java 25.0.3-tem
+mise use java@temurin-<BUILD_VERSION>
 
 # If using jenv
-jenv local 25
+jenv local <BUILD_VERSION>
 ```
 
 ### "Could not find matching toolchain"
@@ -511,8 +501,8 @@ jenv local 25
 # Enable auto-download in gradle.properties
 org.gradle.java.installations.auto-download=true
 
-# Or install manually and let Gradle detect it
-sdk install java 11.0.12-tem
+# Or install the version that the error message names, and let Gradle detect it
+mise install java@temurin-<VERSION_IN_THE_ERROR>
 ```
 
 ### Tests fail with different Java version
@@ -522,7 +512,7 @@ sdk install java 11.0.12-tem
 **Solution:** Test locally with the same Java version:
 
 ```bash
-./gradlew test -PjdkTestVersion=11
+./gradlew test -PjdkTestVersion=<TEST_VERSION>
 ```
 
 ## Additional Resources

@@ -1476,6 +1476,7 @@ org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
 org.testng.xml.XmlTestTest#testXMLClassesInCloneMethod	PASS 1
 org.testng.xml.XmlValidationTest#aDoctypeFoundBeforeTheParseIsEnoughToReportViolations	PASS 1
+org.testng.xml.XmlValidationTest#aLocalDtdIsUsedWhenItsDirectoryHasAPlusSign	PASS 1
 org.testng.xml.XmlValidationTest#anExternalDoctypeIsStillDetectedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anInternalSubsetIsMissedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anUndeclaredPrefixIsRejectedOnlyWhereTheSchemaApplies	PASS 1

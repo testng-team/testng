@@ -127,7 +127,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
     StringBuilder result =
         new StringBuilder(
             "[Worker thread:"
-                + Thread.currentThread().getId()
+                + Thread.currentThread().threadId()
                 + " priority:"
                 + getPriority()
                 + " ");
@@ -146,7 +146,7 @@ public class TestMethodWorker implements IWorker<ITestNGMethod> {
    */
   @Override
   public void run() {
-    this.currentThreadId = Thread.currentThread().getId();
+    this.currentThreadId = Thread.currentThread().threadId();
     if (RuntimeBehavior.enforceThreadAffinity()
         && doesTaskHavePreRequisites()
         && currentThreadId != threadIdToRunOn) {

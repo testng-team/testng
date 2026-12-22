@@ -114,7 +114,7 @@ public class ResourceAwareIterator<T extends @Nullable Object> implements Closea
     closed = true;
     try {
       resource.close();
-    } catch (VirtualMachineError | ThreadDeath fatal) {
+    } catch (VirtualMachineError fatal) {
       // The JVM can be in a bad state after such an error, so the error goes to the caller, and
       // stops the run.
       throw fatal;

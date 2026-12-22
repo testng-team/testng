@@ -15,6 +15,17 @@ Next release: 8.0.0.
 ### Fixed
 
 - [GITHUB-421](https://github.com/testng-team/testng/issues/421): The JUnit reports in junitreports/TEST-\*.xml now list test cases that start in the same millisecond in a fixed order. The sort by start time left such results in hash order. Quick tests, the rows of a data provider, and a failed `@BeforeClass` method with the tests that it skips often share a millisecond. Such results now follow the order in which TestNG runs the kinds of methods: `@BeforeSuite`, `@BeforeTest`, `@BeforeClass`, `@BeforeGroups` and `@BeforeMethod`, then the test methods, then the after methods in the reverse order. Test methods follow the order in which their `<test>` tags ended, then the order of `ITestContext.getAllTestMethods()`, then the order of the data provider's rows. Configuration methods of one kind follow their names, as TestNG runs those of one class by default. JUnitReportsTest gives the results one start time, then checks a dependency chain, the same class in two `<test>` tags, the eight rows of a data provider, and a failed `@BeforeClass` method with the test that it skips and three failed `@AfterClass(alwaysRun = true)` methods (Jyotheeswara Reddy Gottam)
+### Changed
+
+- [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
+
+#### Possible backward incompatible changes
+
+- TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
+
+### Fixed
+
+- A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
 
