@@ -68,6 +68,25 @@ public class XmlSuiteTest extends SimpleBaseTest {
   }
 
   @Test
+  public void refreshesClassesAfterEditingIncludesInPlace() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    assertThat(classNames(pkg)).contains("test.pkg2.Test1");
+    pkg.getInclude().add("no\\.match");
+    assertThat(classNames(pkg)).isEmpty();
+  }
+
+  @Test
+  public void refreshesClassesAfterReusingEditedExcludes() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    List<String> excludes = new ArrayList<>();
+    pkg.setExclude(excludes);
+    assertThat(classNames(pkg)).contains("test.pkg2.Test1");
+    excludes.add(".*");
+    pkg.setExclude(excludes);
+    assertThat(classNames(pkg)).isEmpty();
+  }
+
+  @Test
   public void keepsRemovedClassesOutWhenSettingsAreUnchanged() {
     XmlPackage pkg = new XmlPackage("test.pkg2");
     assertThat(pkg.getXmlClasses().removeIf(cls -> "test.pkg2.Test1".equals(cls.getName())))
