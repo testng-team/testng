@@ -85,6 +85,15 @@ public class ArgumentFileTest {
     assertThat(cli.suiteFiles).containsExactly("a.xml");
   }
 
+  /** Only {@code --} without quotes ends the options, so {@code -groups} still takes its value. */
+  @Test
+  public void aQuotedEndOfOptionsIsASuiteFile() {
+    CliOptions cli = parse("\"--\"", "-groups", "@smoke", "a.xml");
+
+    assertThat(cli.groups).isEqualTo("@smoke");
+    assertThat(cli.suiteFiles).containsExactly("--", "a.xml");
+  }
+
   @Test
   public void aMissingFileIsRejected() {
     assertThatThrownBy(() -> parse("@" + directory.resolve("missing.txt")))

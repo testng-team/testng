@@ -54,7 +54,7 @@ final class ArgumentFiles {
       }
       result.add(arg);
       String name = withoutQuotes(arg);
-      onlySuiteFiles |= "--".equals(name);
+      onlySuiteFiles |= "--".equals(arg);
       // The value of an option can start with @, as in "-groups @smoke".
       if (!onlySuiteFiles && optionsWithValue.contains(name) && !remaining.isEmpty()) {
         result.add(remaining.pop());
