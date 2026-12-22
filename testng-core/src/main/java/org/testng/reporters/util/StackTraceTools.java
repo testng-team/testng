@@ -2,11 +2,13 @@ package org.testng.reporters.util;
 
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestNGMethod;
+import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.Utils;
 
 /**
- * Finds the frame of a test method in a stack trace, and the frames below it. It looks for the name
- * of the test class, so it does not find a test method that the test class inherits (GITHUB-3868).
+ * Finds the frame of a test method in a stack trace, and the frames below it. A frame matches the
+ * name of the test class or the name of the class that declares the method, so a test method that
+ * the test class inherits is found as well (GITHUB-3868).
  *
  * @author Paul Mendelson
  * @since 5.3
@@ -18,9 +20,10 @@ public final class StackTraceTools {
   }
 
   /**
-   * Finds the frame of a test method. A frame matches when it has the name of the test class and
-   * the name of the method. When more than one frame matches, it takes the one with the highest
-   * index, which is the frame nearest the bottom of the stack.
+   * Finds the frame of a test method. A frame matches when it has the name of the test class, or
+   * the name of the class that declares the method, and the name of the method. When more than one
+   * frame matches, it takes the one with the highest index, which is the frame nearest the bottom
+   * of the stack.
    *
    * @param stack the stack trace. Index 0 is the top of the stack.
    * @param method the test method.
@@ -33,8 +36,14 @@ public final class StackTraceTools {
       return -1;
     }
     String cname = Utils.requireTestClassOf(method).getName();
+    // The frame of an inherited test method carries the name of the class that
+    // declares the method, not the name of the test class that inherits it.
+    ConstructorOrMethod constructorOrMethod = method.getConstructorOrMethod();
+    String declaringClassName =
+        constructorOrMethod == null ? null : constructorOrMethod.getDeclaringClass().getName();
     for (int x = stack.length - 1; x >= 0; x--) {
-      if (cname.equals(stack[x].getClassName())
+      String frameClassName = stack[x].getClassName();
+      if ((cname.equals(frameClassName) || frameClassName.equals(declaringClassName))
           && method.getMethodName().equals(stack[x].getMethodName())) {
         return x;
       }
