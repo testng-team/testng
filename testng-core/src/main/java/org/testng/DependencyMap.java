@@ -127,7 +127,7 @@ public class DependencyMap {
                         || hasInstance(fromMethod, m))
             .findFirst();
     if (found.isPresent()) {
-      return found.get();
+      return found.orElseThrow();
     }
 
     throw new TestNGException(
@@ -166,8 +166,8 @@ public class DependencyMap {
     if (first.isEmpty() || second.isEmpty()) {
       return false;
     }
-    Object[] firstParams = first.get().getParameters();
-    Object[] secondParams = second.get().getParameters();
+    Object[] firstParams = first.orElseThrow().getParameters();
+    Object[] secondParams = second.orElseThrow().getParameters();
     if (firstParams.length == 0 || secondParams.length == 0) {
       return false;
     }
