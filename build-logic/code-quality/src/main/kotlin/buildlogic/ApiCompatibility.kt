@@ -101,10 +101,16 @@ data class AcceptedApiBreak(
     val element: String = "class",
     val notDeprecatedReason: String? = null,
 ) : Serializable {
-    /** Whether this entry accepts [incompatibility]. `CLASS_REMOVED` assumes that the class is removed. */
-    fun accepts(incompatibility: ApiIncompatibility): Boolean = when {
+    /**
+     * Whether this entry matches [incompatibility]. `CLASS_REMOVED` covers every break of a class,
+     * so it matches only breaks of the [removedClasses]: never a regression of a class still there.
+     */
+    fun matches(incompatibility: ApiIncompatibility, removedClasses: Set<String>): Boolean = when {
         change == "CLASS_REMOVED" ->
-            incompatibility.className == className || incompatibility.className.startsWith("$className$")
+            element == "class" &&
+                className in removedClasses &&
+                incompatibility.className in removedClasses &&
+                (incompatibility.className == className || incompatibility.className.startsWith("$className$"))
         else ->
             incompatibility.className == className &&
                 incompatibility.element == element &&
@@ -339,12 +345,14 @@ class ApiCompatibilitySummary(
     override fun execute(task: Task) {
         val xml = xmlReport.get().asFile
         val found = readApiIncompatibilities(xml)
-        // CLASS_REMOVED covers every break of the class, so it must not apply to a class that is
-        // still there: it would accept the regressions of that class.
         val removedClasses = found.filter { it.change == "CLASS_REMOVED" }.map { it.className }.toSet()
-        val applicable = acceptedBreaks.filter { it.change != "CLASS_REMOVED" || it.className in removedClasses }
-        val (accepted, incompatibilities) = found.partition { each -> applicable.any { it.accepts(each) } }
         val deprecated = DeprecatedElements.of(baselineJars)
+        // An entry without the reason it needs accepts nothing: the reports must not list its break
+        // as accepted when the gate refuses it.
+        val (justified, unjustified) = acceptedBreaks.partition {
+            !it.notDeprecatedReason.isNullOrBlank() || deprecated.contains(it.className, it.element)
+        }
+        val (accepted, incompatibilities) = found.partition { each -> justified.any { it.matches(each, removedClasses) } }
         val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock Markdown report writes no results when no class changed; the
         // summary then goes before its footer.
@@ -376,11 +384,9 @@ class ApiCompatibilitySummary(
                 add("$binary binary and $source source incompatibilities, see ${markdown.toURI()}")
             }
             for (entry in acceptedBreaks) {
-                if (entry !in applicable || accepted.none(entry::accepts)) {
+                if (found.none { entry.matches(it, removedClasses) }) {
                     add("accepted break not found, remove it or correct it: $entry")
-                } else if (entry.notDeprecatedReason.isNullOrBlank() &&
-                    !deprecated.contains(entry.className, entry.element)
-                ) {
+                } else if (entry in unjustified) {
                     add("accepted break of an element that the baseline does not deprecate, set notDeprecatedReason: $entry")
                 }
             }

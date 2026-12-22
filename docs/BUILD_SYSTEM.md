@@ -461,7 +461,7 @@ empty for each new baseline. An entry names a class, a japicmp change type and t
 - For a member, the entry also gives the `element`, written as in `report.md`.
 - `CLASS_REMOVED` covers the whole class: its members, its supertypes and its nested classes.
 - When the baseline does not deprecate the element, the entry must set `notDeprecatedReason`. Users
-  got no warning, so the break needs a justification.
+  got no warning, so the break needs a justification. Without it, the entry accepts nothing.
 - An entry that matches no break fails the task. A typo or a stale entry does not stay unnoticed.
 
 The `Deprecated in baseline` column of the report tells a planned removal from an accident. The

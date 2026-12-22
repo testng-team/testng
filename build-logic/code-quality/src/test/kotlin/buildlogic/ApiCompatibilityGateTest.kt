@@ -167,7 +167,8 @@ class ApiCompatibilityGateTest {
         val entry = """AcceptedApiBreak("fixture.Api", "METHOD_REMOVED", "#1", element = "method removed()""""
 
         val refused = runGate(v1, v2, accepted = "$entry)")
-        assertEquals(refused.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, refused.result.output)
+        refused.assertFailed(binary = 1, source = 1)
+        assertEquals(refused.summaryRows(REMOVED), 2, refused.markdown)
         assertTrue(refused.result.output.contains("does not deprecate, set notDeprecatedReason: fixture.Api"), refused.result.output)
         assertTrue(refused.markdown.contains("| METHOD_REMOVED | no |\n"), refused.markdown)
 
@@ -201,6 +202,30 @@ class ApiCompatibilityGateTest {
         )
         gate.assertFailed(binary = 1, source = 1)
         assertEquals(gate.summaryRows(REMOVED), 2, gate.markdown)
+        assertTrue(gate.result.output.contains("accepted break not found"), gate.result.output)
+    }
+
+    @Test
+    fun acceptedClassRemovalDoesNotCoverAClassThatIsStillThere() {
+        // Old$Extra is nested in Api, not in Old: only its name starts like a class nested in Old.
+        val extra = "public static class Old\$Extra { public void kept() {}"
+        val gate = runGate(
+            v1 = "public class Api { @Deprecated public static class Old {} $extra public void removed() {} } }",
+            v2 = "public class Api { $extra } }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", "CLASS_REMOVED", "#1")""",
+        )
+        gate.assertFailed(binary = 1, source = 1)
+        assertEquals(gate.summaryRows(REMOVED.copy(className = "fixture.Api\$Old\$Extra")), 2, gate.markdown)
+    }
+
+    @Test
+    fun acceptedClassRemovalCannotNameAMember() {
+        val gate = runGate(
+            v1 = "public class Api { public static class Old { @Deprecated public void gone() {} } }",
+            v2 = "public class Api { }",
+            accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", "CLASS_REMOVED", "#1", element = "method gone()")""",
+        )
+        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, gate.result.output)
         assertTrue(gate.result.output.contains("accepted break not found"), gate.result.output)
     }
 
