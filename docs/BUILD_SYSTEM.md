@@ -431,6 +431,9 @@ build JDK. So it does not suggest an API that the target version does not have. 
 test classes and the test harness modules (`testng-test-kit`, `testng-test-osgi`). `check` depends
 on the task, so CI runs it.
 
+The task leaves out the rules against `Collections.emptyList()` and its variants, and against
+`String.format`. `testng.modernizer.gradle.kts` in `build-logic/code-quality` lists them with the reasons.
+
 The task runs in audit mode. It logs each violation as a warning on the console. The warning gives
 the source file, the line and the suggested replacement. The build continues.
 `build/reports/modernizer/report.txt` holds only the count. A run that Gradle takes from the cache
