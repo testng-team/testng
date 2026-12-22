@@ -162,7 +162,7 @@ jobs:
         with:
           script: |
             console.log('The following command might help reproducing CI results, use Java ${{ matrix.java_version }}')
-            console.log('TZ="${{ matrix.tz }}" ./gradlew build ${{ matrix.extraGradleArgs }} -Ptestng.test.extra.jvmargs="${{ matrix.testExtraJvmArgs }}" -PtestDisableCaching="${{ matrix.testDisableCaching }}"')
+            console.log('TZ="${{ matrix.tz }}" ./gradlew build -PjdkTestVersion=${{ matrix.java_version }} ${{ matrix.extraGradleArgs }} -Ptestng.test.extra.jvmargs="${{ matrix.testExtraJvmArgs }}" -PtestDisableCaching="${{ matrix.testDisableCaching }}"')
       - name: 'Generate unique build id'
         id: build_id
         run: echo "unique_id=$(date +%s)" >> $GITHUB_OUTPUT
