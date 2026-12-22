@@ -188,6 +188,42 @@ public class JUnitReportsTest extends SimpleBaseTest {
   }
 
   @Test(description = "GITHUB-421")
+  public void testCasesOfTwoTestTagsThatStartInTheSameMillisecondFollowTheRunOrder()
+      throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    // Both <test> tags run the same class, so the report of the class holds the results of both.
+    XmlSuite xmlSuite = createXmlSuite("suite");
+    createXmlTest(xmlSuite, "first", RunOrderSample.class);
+    createXmlTest(xmlSuite, "second", RunOrderSample.class);
+    TestNG tng = create(outputDir, xmlSuite);
+    // The report names a test case after its method, so add the <test> tag to tell them apart.
+    LocalJUnitReportReporter reportReporter =
+        new LocalJUnitReportReporter() {
+          @Override
+          protected String getTestName(ITestResult tr) {
+            return tr.getTestContext().getName() + "." + tr.getMethod().getMethodName();
+          }
+        };
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    tng.addListener(listener);
+    tng.addListener(new SameStartTimeListener());
+    tng.addListener(reportReporter);
+    tng.run();
+    List<String> invoked = new ArrayList<>();
+    List<String> expected = new ArrayList<>();
+    for (String test : List.of("first", "second")) {
+      for (String method :
+          List.of("golf", "charlie", "hotel", "alpha", "foxtrot", "bravo", "echo", "delta")) {
+        invoked.add(method);
+        expected.add(test + "." + method);
+      }
+    }
+    assertThat(listener.getInvokedMethodNames()).isEqualTo(invoked);
+    Testsuite suite = reportReporter.getTestsuite(RunOrderSample.class.getName());
+    assertThat(testCaseNames(suite)).isEqualTo(expected);
+  }
+
+  @Test(description = "GITHUB-421")
   public void dataProviderRowsThatStartInTheSameMillisecondFollowTheirOrder() throws IOException {
     Path outputDir = TestHelper.createRandomDirectory();
     TestNG tng = createTests(outputDir, "suite", DataProviderRowsSample.class);

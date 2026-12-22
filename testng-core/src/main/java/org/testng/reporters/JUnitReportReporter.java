@@ -53,9 +53,10 @@ public class JUnitReportReporter implements IReporter {
   // priority by start time, as testng-results.xml does. The results come from hash sets. Without
   // the start time, their order is random. See GITHUB-421. A start time has only millisecond
   // resolution, and quick tests often share one. Results that start in the same millisecond follow
-  // the order of ITestContext.getAllTestMethods(), then the order of their data provider rows. A
-  // method interceptor can run the methods in another order, and TestRunner keeps that order to
-  // itself.
+  // the order of ISuite.getResults(), then of ITestContext.getAllTestMethods(). So the results of
+  // one class in two <test> tags do not mix. Then such results follow the order of their data
+  // provider rows. A method interceptor can run the methods in another order, and TestRunner keeps
+  // that order to itself.
   private static Comparator<ITestResult> reportOrder(Map<ITestNGMethod, Integer> methodOrder) {
     return Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
         .thenComparingLong(ITestResult::getStartMillis)
@@ -77,9 +78,8 @@ public class JUnitReportReporter implements IReporter {
       addMapping(mapping, suite.getExcludedMethods());
       for (ISuiteResult sr : suiteResults.values()) {
         ITestContext tc = sr.getTestContext();
-        ITestNGMethod[] methods = tc.getAllTestMethods();
-        for (int i = 0; i < methods.length; i++) {
-          methodOrder.putIfAbsent(methods[i], i);
+        for (ITestNGMethod method : tc.getAllTestMethods()) {
+          methodOrder.putIfAbsent(method, methodOrder.size());
         }
         addResults(tc.getPassedTests().getAllResults(), results);
         addResults(tc.getFailedTests().getAllResults(), results);
