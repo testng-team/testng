@@ -45,7 +45,7 @@ public final class Utils {
   };
   public static final char CHAR_REPLACEMENT = '_';
   public static final char UNICODE_REPLACEMENT = 0xFFFD;
-  private static final String FORMAT = String.format("[%s]", Utils.class.getSimpleName());
+  private static final String FORMAT = "[%s]".formatted(Utils.class.getSimpleName());
 
   private static final Logger LOG = Logger.getLogger(Utils.class);
 

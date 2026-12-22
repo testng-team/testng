@@ -184,9 +184,8 @@ public class TestResult implements ITestResult, IInvocationStatus {
       return;
     }
     System.err.println(
-        String.format(
-            "Warning: [%s] implementation on class [%s] returned null. Defaulting to method name",
-            ITest.class.getName(), instance.getClass().getName()));
+        "Warning: [%s] implementation on class [%s] returned null. Defaulting to method name"
+            .formatted(ITest.class.getName(), instance.getClass().getName()));
   }
 
   /**

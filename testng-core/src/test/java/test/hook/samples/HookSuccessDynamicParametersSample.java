@@ -2,9 +2,9 @@ package test.hook.samples;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.inject.Named;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
-import javax.inject.Named;
 import org.testng.IHookCallBack;
 import org.testng.IHookable;
 import org.testng.ITestResult;

@@ -15,7 +15,10 @@ pluginManager.withPlugin("io.github.andygoossens.modernizer") {
 val osgiConsumer = sourceSets.create("osgiConsumer") {
     compileClasspath = rootProject.configurations.detachedConfiguration(
         rootProject.dependencies.create("org.testng:testng:${buildParameters.apiBaselineVersion}"),
-    ).apply { isTransitive = false }
+    ).apply { isTransitive = false } + rootProject.configurations.detachedConfiguration(
+        // GuiceConsumer uses the Guice version that TestNG builds with, not that of the baseline.
+        rootProject.dependencies.create("com.google.inject:guice:7.0.0"),
+    )
 }
 
 // The two manifest styles a consumer of 7.12.0 may have. 7.12.0 exported its packages without a
@@ -53,6 +56,12 @@ val standaloneConsumerJar = consumerBundle(
     "standaloneConsumerJar",
     "testng.osgi.consumer.standalone",
     "Import-Package" to "org.testng;split=asserts,org.testng.asserts",
+)
+val guiceConsumerJar = consumerBundle(
+    "guiceConsumerJar",
+    "testng.osgi.consumer.guice",
+    "Import-Package" to
+        "org.testng,org.testng.annotations,com.google.inject,com.google.inject.binder,jakarta.inject",
 )
 // </editor-fold>
 
@@ -97,9 +106,6 @@ dependencies {
     testImplementation("org.apache.felix:org.apache.felix.framework:7.0.5")
     testRuntimeOnly("org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance:1.0_6") {
         because("Guice requires org.aopalliance.intercept package in osgi, however, aopalliance:aopalliance has no osgi headers")
-    }
-    testRuntimeOnly("org.apache.servicemix.bundles:org.apache.servicemix.bundles.javax-inject:1_3") {
-        because("Guice 6 imports javax.inject in osgi, however, javax.inject:javax.inject:1 has no osgi headers")
     }
     testRuntimeOnly("com.google.errorprone:error_prone_annotations:2.50.0") {
         because("It is needed for Guava, only recent version of error_prone_annotations have osgi headers")
@@ -163,6 +169,8 @@ tasks.withType<Test>().configureEach {
     val importPackageConsumer = importPackageConsumerJar.flatMap { it.archiveFile }
     val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
     val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
+    val guiceConsumer = guiceConsumerJar.flatMap { it.archiveFile }
+    inputs.file(guiceConsumer).withPropertyName("guiceConsumer")
     inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
     inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
@@ -171,6 +179,9 @@ tasks.withType<Test>().configureEach {
     val frameworkBundles = setOf(
         "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
+        "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
+        "com.google.guava:failureaccess",
+        "org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance",
     )
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts
@@ -179,6 +190,7 @@ tasks.withType<Test>().configureEach {
     })
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
+            "-Dtestng.osgi.consumer.guiceJar=${guiceConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",

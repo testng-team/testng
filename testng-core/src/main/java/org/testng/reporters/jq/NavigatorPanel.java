@@ -109,12 +109,12 @@ public class NavigatorPanel extends BasePanel {
     // The counts. The total counts the failed, skipped and passed test results.
     int total = failed + skipped + passed;
     String stats =
-        String.format(
-            "%s, %s %s %s",
-            pluralize(total, "method"),
-            maybe(failed, "failed", ", "),
-            maybe(skipped, "skipped", ", "),
-            maybe(passed, "passed", ""));
+        "%s, %s %s %s"
+            .formatted(
+                pluralize(total, "method"),
+                maybe(failed, "failed", ", "),
+                maybe(skipped, "skipped", ", "),
+                maybe(passed, "passed", ""));
     header.push(D, C, "suite-section-content");
     header.push("ul");
     header.push("li");

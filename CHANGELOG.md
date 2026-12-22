@@ -16,14 +16,17 @@ Next release: 8.0.0.
 
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
 - [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): The command line now uses JCommander 3.0 instead of 2.0. Argument files, such as @command.txt, still accept several arguments on one line. JCommander 3 splits a line only once, so TestNG now reads these files itself. Two spaces between two arguments in such a file no longer add an empty argument. The usage text has one more blank line before its options (Julien Herr)
+- [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): TestNG now builds and tests its @Guice support with Guice 7.0.0 instead of 6.0.0. Guice 7 reads the annotations of jakarta.inject and no longer those of javax.inject. TestNG itself uses neither package, so @Guice test classes also run with Guice 5.1 or 6.0. The effect on a build is listed under Possible backward incompatible changes below (Julien Herr)
 
 #### Possible backward incompatible changes
 
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 - org.testng:testng now depends on org.jcommander:jcommander 3.0. Code that shares the class path with TestNG and uses JCommander 2 gets version 3. In OSGi, the TestNG bundle imports com.beust.jcommander from version 3.0, so install the JCommander 3 bundle. See GITHUB-3301 under Changed above.
+- With Guice 7, a test class that uses javax.inject.Inject compiles and starts, but Guice leaves its fields null, without an error. Guice also ignores javax.inject.Singleton. Replace javax.inject with jakarta.inject or com.google.inject, or keep Guice 6, which reads both javax.inject and jakarta.inject. A Maven build declares its own Guice version, because Guice is an optional dependency of TestNG, so it moves to Guice 7 only when you change that version. A Gradle build that requires the org.testng:testng-guice capability gets Guice 7 from TestNG. In OSGi, install jakarta.inject-api with Guice 7. See GITHUB-3301 under Changed above.
 
 ### Fixed
 
+- A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
