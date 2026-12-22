@@ -42,6 +42,7 @@ public class PublishedBytecodeTest {
         .noneMatch(name -> name.startsWith("org/testng/internal/junit/"))
         .doesNotContain(
             "org/testng/Assert.class",
+            "org/testng/Assert$ThrowingRunnable.class",
             "org/testng/AssertJUnit.class",
             "org/testng/FileAssert.class",
             "org/testng/internal/EclipseInterface.class");
