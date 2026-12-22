@@ -29,14 +29,21 @@ mise use java@temurin-$(sed -n 's/^jdkBuildVersion=//p' gradle.properties)
 java -version
 ```
 
-### Version of the Snapshot
+### Version of TestNG
 
-The commands of this guide read the version of TestNG from this variable. Set it from the root of the
-repository:
+The commands of this guide read the version of TestNG from these variables. Set them from the root of the
+repository, and again in each new shell:
 
 ```bash
-VERSION="$(sed -n 's/^testng.version=//p' gradle.properties)-SNAPSHOT"
+# The version of a release, built with -Prelease=true
+RELEASE_VERSION="$(sed -n 's/^testng.version=//p' gradle.properties)"
+
+# The version of a snapshot, which is the default build
+VERSION="$RELEASE_VERSION-SNAPSHOT"
 ```
+
+Some commands use `$VERSION` to inspect or remove an artifact. After a release build, use
+`$RELEASE_VERSION` in them instead.
 
 ### Optional: PGP Key for Signing Tests
 
@@ -167,7 +174,7 @@ To enable signing, see the [Testing Artifact Signing](#testing-artifact-signing)
 
 **What this does:**
 - Builds all TestNG modules
-- Creates release artifacts (version WITHOUT `-SNAPSHOT`, e.g., `7.12.0`)
+- Creates release artifacts (version WITHOUT `-SNAPSHOT`, as in `$RELEASE_VERSION`)
 - Signs artifacts (if signing is enabled and configured)
 - Publishes to `~/.m2/repository/org/testng/`
 
@@ -190,12 +197,12 @@ export SIGNING_PGP_PASSPHRASE="your-passphrase"
 
 ```bash
 # Check that .asc signature files were created
-ls -la ~/.m2/repository/org/testng/testng/7.12.0/*.asc
+ls -la ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/*.asc
 
 # Verify a signature
 gpg --verify \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.jar.asc \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.jar
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.jar.asc \
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.jar
 ```
 
 ### Disable Signing
@@ -262,8 +269,8 @@ To remove previously published artifacts:
 # Remove all TestNG artifacts from local Maven
 rm -rf ~/.m2/repository/org/testng/
 
-# Or just the specific version
-rm -rf ~/.m2/repository/org/testng/testng/$VERSION/
+# Or just the specific version. The :? stops the command when VERSION is not set
+rm -rf ~/.m2/repository/org/testng/testng/"${VERSION:?}"/
 ```
 
 ## Verifying Artifacts
@@ -295,17 +302,17 @@ cat ~/.m2/repository/org/testng/testng/$VERSION/testng-$VERSION.pom
 
 ```bash
 # Check that signature files exist
-ls -la ~/.m2/repository/org/testng/testng/7.12.0/*.asc
+ls -la ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/*.asc
 
 # Verify JAR signature
 gpg --verify \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.jar.asc \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.jar
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.jar.asc \
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.jar
 
 # Verify POM signature
 gpg --verify \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.pom.asc \
-  ~/.m2/repository/org/testng/testng/7.12.0/testng-7.12.0.pom
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.pom.asc \
+  ~/.m2/repository/org/testng/testng/$RELEASE_VERSION/testng-$RELEASE_VERSION.pom
 
 # Should output: "Good signature from ..."
 ```
@@ -384,18 +391,14 @@ cat test-private-key.asc | head -5
 
 **Problem:** Gradle can't find the requested Java version.
 
-**Solution:** Install the required Java version:
+**Solution:** Install the version that the error message names. Replace `<VERSION_IN_THE_ERROR>` with it:
 
 ```bash
 # Using mise
-mise use java@temurin-25
+mise install java@temurin-<VERSION_IN_THE_ERROR>
 
-# Using SDKMAN
-sdk install java 25.0.3-tem
-sdk use java 25.0.3-tem
-
-# Or set JAVA_HOME
-export JAVA_HOME=/path/to/java-25
+# Using SDKMAN, which needs an exact identifier from this list
+sdk list java
 ```
 
 ## Quick Reference

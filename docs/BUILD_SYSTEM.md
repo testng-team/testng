@@ -49,7 +49,7 @@ The build uses a different Java version for each purpose:
 | **Running tests** | `<TEST_VERSION>`, by default `<TARGET_VERSION>` | `-PjdkTestVersion=<TEST_VERSION>` |
 
 [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md) explains these roles and shows where
-to read the current numbers.
+to read the current numbers. Replace each name in angle brackets before you run a command of this guide.
 
 ## Build Parameters
 
@@ -501,8 +501,8 @@ jenv local <BUILD_VERSION>
 # Enable auto-download in gradle.properties
 org.gradle.java.installations.auto-download=true
 
-# Or install manually and let Gradle detect it
-mise install java@temurin-<TEST_VERSION>
+# Or install the version that the error message names, and let Gradle detect it
+mise install java@temurin-<VERSION_IN_THE_ERROR>
 ```
 
 ### Tests fail with different Java version

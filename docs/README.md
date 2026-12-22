@@ -85,6 +85,8 @@ Read this documentation when you need to:
 
 ### Building TestNG
 
+Replace each name in angle brackets, such as `<TEST_VERSION>`, before you run a command.
+
 ```bash
 # Clone the repository
 git clone https://github.com/testng-team/testng.git
@@ -122,8 +124,8 @@ cd testng
 ### Java Version Requirements
 
 The build compiles with a recent JDK and targets the oldest Java version that TestNG supports. You can run
-the tests on any version. [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md) explains
-each role and shows where to read the current numbers.
+the tests on that version or a newer one. [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md)
+explains each role and shows where to read the current numbers.
 
 ### Build Parameters
 
@@ -231,12 +233,13 @@ testng/
 # Publish to local Maven repository
 ./gradlew publishToMavenLocal
 
-# Then in another project, use:
+# Then in another project, use the lines below. <VERSION> is testng.version from
+# gradle.properties, plus -SNAPSHOT:
 # repositories {
 #     mavenLocal()
 # }
 # dependencies {
-#     testImplementation("org.testng:testng:<VERSION>-SNAPSHOT")
+#     testImplementation("org.testng:testng:<VERSION>")
 # }
 ```
 
