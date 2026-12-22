@@ -4,11 +4,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -30,51 +27,6 @@ public final class ReflectionRecipes {
 
   private static final Logger LOGGER = Logger.getLogger(ReflectionRecipes.class);
 
-  private static final Map<Class<?>, Class<?>> PRIMITIVE_MAPPING = new HashMap<>();
-
-  /**
-   * The boxed types that widen to each primitive type. The keys are the primitive types of {@link
-   * #PRIMITIVE_MAPPING}, so a lookup does not return null. A primitive type that nothing widens to
-   * maps to an empty list.
-   */
-  private static final Map<Class<?>, List<Class<?>>> ASSIGNABLE_MAPPING = new HashMap<>();
-
-  static {
-    initPrimitiveMapping();
-    initAssignableMapping();
-    // The code above leaves out the primitive types that nothing widens to. Give them an empty
-    // list, so that both maps have the same keys.
-    for (final Class<?> primitive : PRIMITIVE_MAPPING.keySet()) {
-      ASSIGNABLE_MAPPING.putIfAbsent(primitive, Collections.emptyList());
-    }
-  }
-
-  private static void initPrimitiveMapping() {
-    PRIMITIVE_MAPPING.put(boolean.class, Boolean.class);
-    PRIMITIVE_MAPPING.put(byte.class, Byte.class);
-    PRIMITIVE_MAPPING.put(short.class, Short.class);
-    PRIMITIVE_MAPPING.put(int.class, Integer.class);
-    PRIMITIVE_MAPPING.put(long.class, Long.class);
-    PRIMITIVE_MAPPING.put(float.class, Float.class);
-    PRIMITIVE_MAPPING.put(double.class, Double.class);
-    PRIMITIVE_MAPPING.put(char.class, Character.class);
-    PRIMITIVE_MAPPING.put(void.class, Void.class);
-  }
-
-  private static void initAssignableMapping() {
-    ASSIGNABLE_MAPPING.put(
-        double.class,
-        Arrays.asList(
-            Float.class, Long.class, Integer.class, Short.class, Character.class, Byte.class));
-    ASSIGNABLE_MAPPING.put(
-        float.class,
-        Arrays.asList(Long.class, Integer.class, Short.class, Character.class, Byte.class));
-    ASSIGNABLE_MAPPING.put(
-        long.class, Arrays.asList(Integer.class, Short.class, Character.class, Byte.class));
-    ASSIGNABLE_MAPPING.put(int.class, Arrays.asList(Short.class, Character.class, Byte.class));
-    ASSIGNABLE_MAPPING.put(short.class, Arrays.asList(Byte.class));
-  }
-
   private ReflectionRecipes() {
     throw new TestNGException("Service is not meant to have instances");
   }
@@ -88,24 +40,7 @@ public final class ReflectionRecipes {
    * @return {@code true} when the value fits.
    */
   public static boolean isInstanceOf(final Class<?> reference, final @Nullable Object object) {
-    if (object == null) {
-      return !reference.isPrimitive();
-    }
-    boolean isInstanceOf;
-    final boolean directInstance = reference.isInstance(object);
-    if (!directInstance && reference.isPrimitive()) {
-      // Both maps have a key for each primitive type, and the type is primitive. So neither lookup
-      // returns null.
-      isInstanceOf = Objects.requireNonNull(PRIMITIVE_MAPPING.get(reference)).isInstance(object);
-      if (!isInstanceOf) {
-        isInstanceOf =
-            Objects.requireNonNull(ASSIGNABLE_MAPPING.get(reference)).contains(object.getClass());
-      }
-
-    } else {
-      isInstanceOf = directInstance;
-    }
-    return isInstanceOf;
+    return TypeAssignability.isInstanceOf(reference, object);
   }
 
   /**
