@@ -8,7 +8,7 @@ registerOptionalFeatureVariants("guice", buildParameters.targetJavaVersion, task
 
 dependencies {
     api(projects.testngCollections)
-    "guiceApi"(platform("com.google.inject:guice-bom:6.0.0"))
+    "guiceApi"(platform("com.google.inject:guice-bom:7.0.0"))
     "guiceApi"("com.google.inject:guice")
 
     implementation(projects.testngReflectionUtils)
