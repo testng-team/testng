@@ -201,6 +201,13 @@ tasks.test {
     systemProperty("testng.targetJavaVersion", buildParameters.targetJavaVersion)
 }
 
+// ReadmeJavaVersionTest compares the two files.
+tasks.test {
+    inputs.files(rootProject.files("README.md", "gradle.properties"))
+        .withPropertyName("documentedJavaVersion")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // testng-asserts is shaded from Maven, not from a project of this build, so it has no
 // source-folders variant: mergedSourcesJar and mergedJavadoc would leave the assertion classes
 // out. Its published sources jar fills that gap (#3771).
