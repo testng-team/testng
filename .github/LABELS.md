@@ -172,7 +172,6 @@ not make an issue valuable or ready.
 | Label | Description |
 |---|---|
 | `contribution: help wanted` | Ready for a contributor to investigate or implement |
-| `contribution: good first issue` | Deprecated. Do not apply it to any issue |
 
 `contribution: help wanted` is an explicit invitation. Apply it only when all of these are true:
 
@@ -182,9 +181,8 @@ not make an issue valuable or ready.
 
 Remove the label when you assign the issue. Implementation difficulty is not a criterion.
 
-`contribution: good first issue` promoted issues by how easy they looked. That no longer predicts
-the cost of a contribution, because review takes more time than a small implementation. The label
-stays in the repository only until its removal follows [Deleting a label](#deleting-a-label).
+Do not add a label that promotes issues by how easy they look. That does not predict the cost of a
+contribution, because a review can take more time than a small implementation.
 
 ### Readiness has no label of its own
 

@@ -112,11 +112,14 @@ someone else still needs their agreement.
 - Tell the maintainers in the issue when you can no longer work on it. Nobody will hold it against
   you, and someone else can then continue.
 - Open a draft pull request when you want early feedback on the direction.
+- You should keep to about ten open pull requests at a time. Smaller batches give reviewers time and
+  cause fewer merge conflicts. This is advice, not a limit.
 
 ## Pull requests without coordination
 
 Maintainers may defer or decline a pull request that skipped the coordination, whatever its
-technical quality. Review time goes first to the work that the project planned.
+technical quality. Review time goes first to the work that the project planned. This does not apply
+to pull requests that were already open when this rule was added.
 
 ## What maintainers do
 
