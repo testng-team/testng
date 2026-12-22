@@ -97,7 +97,7 @@ the minimum. For TestNG 8 these are Java 21 and Java 25. The minimum does not ch
 
 **What:** The Java version used to run tests
 
-**Configured by:** `-PjdkTestVersion=X` (default: same as build toolchain)
+**Configured by:** `-PjdkTestVersion=X` (default: `targetJavaVersion`)
 
 **Why configurable:** To verify TestNG works correctly on different Java versions
 
@@ -115,7 +115,7 @@ the minimum. For TestNG 8 these are Java 21 and Java 25. The minimum does not ch
 
 ### Scenario 1: Local Development
 
-**You have:** Java 25 installed
+**You have:** Java 25 installed. Gradle downloads Java 21 if it is not on your machine
 
 **You run:** `./gradlew build`
 
@@ -124,7 +124,7 @@ the minimum. For TestNG 8 these are Java 21 and Java 25. The minimum does not ch
 - ✅ Gradle runs with Java 25
 - ✅ Code compiles with Java 25 toolchain
 - ✅ Bytecode targets Java 21
-- ✅ Tests run with Java 25 (default)
+- ✅ Tests run with Java 21 (default)
 
 ### Scenario 2: Testing Java 21 Compatibility
 
@@ -201,11 +201,11 @@ Gradle will automatically download Java 21 and use it for tests.
 ## Quick Command Reference
 
 ```bash
-# Build with default settings (Java 25 for build, Java 25 for tests)
+# Build with default settings (Java 25 for build, Java 21 for tests)
 ./gradlew build
 
-# Build and test with Java 21
-./gradlew build -PjdkTestVersion=21
+# Build and test with Java 25
+./gradlew build -PjdkTestVersion=25
 
 # Build and test with Java 26
 ./gradlew build -PjdkTestVersion=26

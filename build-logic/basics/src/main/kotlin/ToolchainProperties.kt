@@ -14,7 +14,8 @@ val BuildParametersExtension.buildJdk: ToolchainProperties?
 val BuildParametersExtension.buildJdkVersion: Int
     get() = buildJdk?.version ?: JavaVersion.current().majorVersion.toInt()
 
+/** The tests run on the oldest supported Java, unless jdkTestVersion names another version. */
 val BuildParametersExtension.testJdk: ToolchainProperties?
-    get() = jdkTestVersion.orNull?.takeIf { it != 0 }
+    get() = (jdkTestVersion.orNull ?: targetJavaVersion).takeIf { it != 0 }
         ?.let { ToolchainProperties(it, jdkTestVendor.orNull, jdkTestImplementation.orNull) }
         ?: buildJdk

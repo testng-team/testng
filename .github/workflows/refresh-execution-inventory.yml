@@ -53,6 +53,7 @@ jobs:
           properties: |
             updateExecutionInventory=true
             jdkBuildVersion=25
+            jdkTestVersion=25
 
       - name: Open a pull request if it changed
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
