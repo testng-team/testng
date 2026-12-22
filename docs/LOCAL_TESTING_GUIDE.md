@@ -89,13 +89,13 @@ This is the safest way to test - it publishes to your local `~/.m2/repository`:
 
 ```bash
 # Check the local Maven repository
-ls -la ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/
+ls -la ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/
 
 # You should see:
-# - testng-7.12.0-SNAPSHOT.jar
-# - testng-7.12.0-SNAPSHOT.pom
-# - testng-7.12.0-SNAPSHOT-sources.jar
-# - testng-7.12.0-SNAPSHOT-javadoc.jar
+# - testng-8.0.0-SNAPSHOT.jar
+# - testng-8.0.0-SNAPSHOT.pom
+# - testng-8.0.0-SNAPSHOT-sources.jar
+# - testng-8.0.0-SNAPSHOT-javadoc.jar
 ```
 
 ### Option 2: Publish to Project-Local Repository
@@ -111,10 +111,10 @@ This publishes to a local directory within the project (useful for testing witho
 
 ```bash
 # Check the project-local repository (in the testng module's build directory)
-ls -la testng/build/local-maven-repo/org/testng/testng/7.12.0-SNAPSHOT/
+ls -la testng/build/local-maven-repo/org/testng/testng/8.0.0-SNAPSHOT/
 
 # Other modules will have their own local-maven-repo directories
-ls -la testng-core/build/local-maven-repo/org/testng/testng-core/7.12.0-SNAPSHOT/
+ls -la testng-core/build/local-maven-repo/org/testng/testng-core/8.0.0-SNAPSHOT/
 ```
 
 ### Option 3: Test Snapshot Publishing Workflow (Advanced)
@@ -235,7 +235,7 @@ repositories {
 }
 
 dependencies {
-    testImplementation("org.testng:testng:7.12.0-SNAPSHOT")
+    testImplementation("org.testng:testng:8.0.0-SNAPSHOT")
 }
 ```
 
@@ -245,7 +245,7 @@ dependencies {
     <dependency>
         <groupId>org.testng</groupId>
         <artifactId>testng</artifactId>
-        <version>7.12.0-SNAPSHOT</version>
+        <version>8.0.0-SNAPSHOT</version>
         <scope>test</scope>
     </dependency>
 </dependencies>
@@ -260,7 +260,7 @@ To remove previously published artifacts:
 rm -rf ~/.m2/repository/org/testng/
 
 # Or just the specific version
-rm -rf ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/
+rm -rf ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/
 ```
 
 ## Verifying Artifacts
@@ -269,10 +269,10 @@ rm -rf ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/
 
 ```bash
 # List contents of the JAR
-jar tf ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.12.0-SNAPSHOT.jar | head -20
+jar tf ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.jar | head -20
 
 # Check Java version of compiled classes (should be Java 21)
-javap -verbose -cp ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.12.0-SNAPSHOT.jar org.testng.TestNG | grep "major version"
+javap -verbose -cp ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.jar org.testng.TestNG | grep "major version"
 # Should show: major version: 65 (Java 21)
 ```
 
@@ -280,7 +280,7 @@ javap -verbose -cp ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.1
 
 ```bash
 # View the POM file
-cat ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.12.0-SNAPSHOT.pom
+cat ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.pom
 
 # Check for required Maven Central metadata:
 # - name, description, url

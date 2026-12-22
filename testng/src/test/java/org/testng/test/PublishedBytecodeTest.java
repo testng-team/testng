@@ -34,7 +34,7 @@ public class PublishedBytecodeTest {
     File jar = new File(TestNG.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     assertThat(jar.getName()).as("TestNG is loaded from the shaded jar").endsWith(".jar");
 
-    Map<String, Integer> versions = majorVersions(jar);
+    Map<String, Integer> versions = majorVersions(jar, target);
 
     assertThat(versions).containsEntry("org/testng/TestNG.class", expected);
     assertThat(versions).containsKey("org/testng/Assert.class");
@@ -42,15 +42,12 @@ public class PublishedBytecodeTest {
         .allSatisfy((name, major) -> assertThat(major).isLessThanOrEqualTo(expected));
   }
 
-  private static Map<String, Integer> majorVersions(File file) throws IOException {
+  private static Map<String, Integer> majorVersions(File file, int target) throws IOException {
     Map<String, Integer> versions = new TreeMap<>();
     try (JarFile jar = new JarFile(file)) {
       for (JarEntry entry : (Iterable<JarEntry>) jar.stream()::iterator) {
-        // An older JVM ignores module-info.class and the entries under META-INF/versions.
         String name = entry.getName();
-        if (!name.endsWith(".class")
-            || name.endsWith("module-info.class")
-            || name.startsWith("META-INF/versions/")) {
+        if (!name.endsWith(".class") || isForANewerJava(name, target)) {
           continue;
         }
         try (DataInputStream in = new DataInputStream(jar.getInputStream(entry))) {
@@ -61,5 +58,13 @@ public class PublishedBytecodeTest {
       }
     }
     return versions;
+  }
+
+  /** Java N reads the entries under META-INF/versions/M only when M is not greater than N. */
+  private static boolean isForANewerJava(String name, int target) {
+    String prefix = "META-INF/versions/";
+    return name.startsWith(prefix)
+        && Integer.parseInt(name.substring(prefix.length(), name.indexOf('/', prefix.length())))
+            > target;
   }
 }
