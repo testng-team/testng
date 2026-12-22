@@ -29,6 +29,9 @@ class ApiCompatibilityGateTest {
         gate.assertIncompatibilities(
             ApiIncompatibility("fixture.Api", "method removed()", "METHOD_REMOVED", false, false),
         )
+        assertTrue(gate.html.contains("<h2>Binary incompatibilities (1)</h2>"), gate.html)
+        assertTrue(gate.html.contains("<h2>Source incompatibilities (1)</h2>"), gate.html)
+        gate.assertHtmlSummaryAboveTheClasses()
     }
 
     @Test
@@ -156,7 +159,7 @@ class ApiCompatibilityGateTest {
         assertTrue(gate.html.contains("<h2>Source incompatibilities (0)</h2>"), gate.html)
         // No results section to anchor on: the summary goes before the stock footer.
         assertTrue(gate.markdown.indexOf("## Source incompatibilities (0)") < gate.markdown.indexOf("*Generated on"), gate.markdown)
-        assertTrue(gate.html.indexOf("</div>\n</body>") > gate.html.indexOf("Source incompatibilities (0)"), gate.html)
+        gate.assertHtmlSummaryAboveTheClasses()
     }
 
     private class Gate(val result: BuildResult, reports: File) {
@@ -180,6 +183,15 @@ class ApiCompatibilityGateTest {
             for (it in expected) {
                 assertEquals(summaryRows(it), listOf(it.binaryCompatible, it.sourceCompatible).count { ok -> !ok }, markdown)
             }
+        }
+
+        /** The summary is in the page body of index.html, before the filter bar and the classes. */
+        fun assertHtmlSummaryAboveTheClasses() {
+            val positions = listOf(
+                "<body", "<div class=\"incompatibility-summary\"", "Source incompatibilities (",
+                "<div class=\"toolbar\"", "<main class=\"classes\"",
+            ).map { html.indexOf(it) }
+            assertTrue(positions.first() >= 0 && positions == positions.sorted(), "$positions in $html")
         }
 
         /** How many times the summary sections of report.md list [incompatibility]. */
