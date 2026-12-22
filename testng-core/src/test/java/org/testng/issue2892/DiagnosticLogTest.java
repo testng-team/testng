@@ -27,6 +27,8 @@ public class DiagnosticLogTest {
       "[org.testng.ITest] implementation on class ["
           + UnnamedSample.class.getName()
           + "] returned null. Defaulting to method name";
+  private static final String PARAMETERS =
+      "Missing one or more parameters that are being injected by the data provider.";
   private static final String NO_DTD =
       "couldn't find in classpath https://testng.org/testng-1.0.dtd";
 
@@ -38,7 +40,11 @@ public class DiagnosticLogTest {
         "ERROR org.testng.TestNG - Reporter FailingReporter failed",
         "[TestNG] Reporter FailingReporter failed"
       },
-      {"parameters", "WARN org.testng.internal.reflect.ReflectionRecipes - ", ":::WARNING:::\n"},
+      {
+        "parameters",
+        "WARN org.testng.internal.reflect.ReflectionRecipes - " + PARAMETERS,
+        ":::WARNING:::\n" + PARAMETERS
+      },
       {"unnamed", "WARN org.testng.internal.TestResult - " + UNNAMED, "Warning: " + UNNAMED},
       {"threadCount", "WARN org.testng.xml.XmlSuite - " + THREAD_COUNT, THREAD_COUNT},
       {"junit", "WARN org.testng.xml.TestNGContentHandler - " + JUNIT, JUNIT},
