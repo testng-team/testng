@@ -186,9 +186,11 @@ contribution, because a review can take more time than a small implementation.
 
 ### Readiness has no label of its own
 
-Existing metadata already says whether an issue is ready: a milestone, no assignee, and no waiting
+Existing metadata identifies candidates for contribution: a milestone, no assignee, and no waiting
 or blocking `status:`. `status: confirmed` strengthens the signal, because a maintainer validated
-the problem. It does not mean that the solution is agreed. Do not add a "ready" label.
+the problem. None of this proves that an issue is ready to implement, or that the solution is agreed.
+The discussion in the issue and the confirmation of a maintainer establish that. Do not add a
+"ready" label.
 
 [CONTRIBUTING.md](CONTRIBUTING.md#choosing-an-issue) tells contributors how to use these signals and
 holds the searches. Update those searches when you rename a label that they contain.

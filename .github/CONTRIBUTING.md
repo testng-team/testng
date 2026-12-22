@@ -51,8 +51,9 @@ full review, so prefer an issue that the project already plans and that is ready
 
 ## Where to look
 
-Start with the [issues that look ready](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22).
+Start with the [candidate issues](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22).
 This search lists open, unassigned issues that have a milestone and no waiting or blocking status.
+The discussion and a maintainer's confirmation tell you whether a candidate is ready to implement.
 Then narrow the list:
 
 1. Prefer the next release: open the first of the
@@ -98,9 +99,12 @@ the alternatives that you considered.
 You can send these pull requests directly:
 
 - A typo, a broken link, or a small documentation correction.
-- A small, self-contained correction with an obvious cause that does not change the public API.
+- A small, self-contained correction that clearly does not change behavior, such as a wrong comment
+  or a misspelled local variable.
 - An urgent fix, such as a broken build on `master`. Say in the pull request why it is urgent.
 - An automated dependency update.
+
+A functional fix follows the coordination steps above, even when it is small, unless it is urgent.
 
 These exceptions cover the coordination only. The
 [acceptance criteria](#pull-request-acceptance-criteria) still apply. An issue that is assigned to
@@ -112,8 +116,8 @@ someone else still needs their agreement.
 - Tell the maintainers in the issue when you can no longer work on it. Nobody will hold it against
   you, and someone else can then continue.
 - Open a draft pull request when you want early feedback on the direction.
-- You should keep to about ten open pull requests at a time. Smaller batches give reviewers time and
-  cause fewer merge conflicts. This is advice, not a limit.
+- Prefer completing your open pull requests and addressing their pending reviews before you open
+  more. This gives reviewers time and causes fewer merge conflicts.
 
 ## Pull requests without coordination
 
@@ -142,16 +146,15 @@ tool. AI tools are welcome, and you do not have to declare them. You stay respon
 - Address the review feedback.
 - Follow the contribution through until it is merged or closed, or say that you have to stop.
 
-Read your own diff before you ask for a review. Maintainers must not have to discover what a change
-does, or whether it works, on your behalf. They may close a pull request that its author cannot
-explain.
+Read your own diff before you ask for a review. Explain what the change does, and give enough
+evidence for a reviewer to evaluate it. A clear explanation lets maintainers spend their time on the
+decisions that need them. Maintainers may close a pull request that its author cannot explain.
 
 ## License
 
 TestNG uses the [Apache License 2.0](../LICENSE.txt). Under section 5 of that license, a
 contribution that you submit has the same terms, unless you state otherwise. Submit only work that
-you have the right to contribute, whichever tool produced it. The project asks for no separate
-contributor agreement or sign-off.
+you have the right to contribute, whichever tool produced it.
 
 # Working with the codebase
 
