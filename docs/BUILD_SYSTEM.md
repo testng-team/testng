@@ -83,7 +83,7 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 -PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
 -PskipApiCompatibility=true   # Skip the japicmp API compatibility check
 -PfailOnApiCompatibility=false # Only report API incompatibilities (default: true, fail)
--PapiBaselineVersion=7.12.0   # Release the API is compared with (default: 7.12.0)
+-PapiBaselineVersion=7.13.0   # Release the API is compared with (default: 7.13.0)
 ```
 
 ### Viewing All Parameters
@@ -460,7 +460,7 @@ it on its own and uploads the reports as the `japicmp-report` artifact.
 `testng.api-compatibility.gradle.kts` lists the accepted breaks, each with a comment naming its
 PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
 its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
-that class. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
+that class. The list starts empty for each new baseline. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
 accepted when `CHANGELOG.md` records it under *Possible backward incompatible changes*.
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in

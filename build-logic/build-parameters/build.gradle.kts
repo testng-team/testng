@@ -89,7 +89,7 @@ buildParameters {
         description.set("Fail japicmp on binary or source incompatibilities with apiBaselineVersion (false: report only)")
     }
     string("apiBaselineVersion") {
-        defaultValue.set("7.12.0")
+        defaultValue.set("7.13.0")
         description.set("Released TestNG version the API compatibility checks compare against")
     }
     bool("release") {
