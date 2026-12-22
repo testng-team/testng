@@ -32,7 +32,10 @@ dependencies {
     implementation(projects.testngRunnerApi)
     testImplementation("org.testng:testng-asserts:1.0.1")
     testImplementation(projects.testngTestKit)
-    testImplementation(projects.testngReporters)
+    testImplementation(projects.testngReporters) {
+        // This module is on the class path as directories already; its jar would be a second copy.
+        exclude(group = "org.testng", module = "testng-core")
+    }
     // The binding src/test/resources/simplelogger.properties configures; without it slf4j is NOP
     // here and a report a listener logs as lost is lost in silence. The same one testng-core-api
     // and testng-yaml already use, and what the forked children of the memory suite read.
