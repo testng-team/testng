@@ -10,7 +10,9 @@ incompatible changes*, in the section of the release that ships it.
 
 ## [Unreleased]
 
-Next release: 7.13.0.
+Next release: 8.0.0.
+
+## [7.13.0] - 2026-12-22
 
 ### Added
 
@@ -2417,7 +2419,8 @@ https://beust.com/posts/announcing-testng-1-0/
 - Inheritance of methods
 - ExpectedException is now called ExpectedExceptions
 
-[Unreleased]: https://github.com/testng-team/testng/compare/7.12.0...HEAD
+[Unreleased]: https://github.com/testng-team/testng/compare/v7.13.0...HEAD
+[7.13.0]: https://github.com/testng-team/testng/compare/7.12.0...v7.13.0
 [7.12.0]: https://github.com/testng-team/testng/compare/7.11.0...7.12.0
 [7.11.0]: https://github.com/testng-team/testng/compare/7.10.2...7.11.0
 [7.10.2]: https://github.com/testng-team/testng/compare/7.10.1...7.10.2
