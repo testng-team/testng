@@ -144,8 +144,8 @@ public class PackageUtils {
       return null;
     }
     try {
-      return Path.of(fragment).toFile().getCanonicalPath();
-    } catch (IOException | InvalidPathException e) {
+      return new File(fragment).getCanonicalPath();
+    } catch (IOException e) {
       // The entry as written can still match.
       return null;
     }
@@ -187,7 +187,7 @@ public class PackageUtils {
       return true;
     }
 
-    String fileName = Processor.decodeFile(url);
+    String fileName = UrlUtils.decode(url.getFile());
     // The file part of a jar URL starts with the URL of the archive, as in
     // "file:/repo/tests.jar!/org/acme/". Without the scheme, an absolute entry matches it the same
     // way it matches a directory.

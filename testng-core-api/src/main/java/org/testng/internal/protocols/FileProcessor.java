@@ -2,6 +2,7 @@ package org.testng.internal.protocols;
 
 import java.net.URL;
 import java.util.List;
+import org.testng.internal.UrlUtils;
 
 class FileProcessor extends Processor {
 
@@ -11,7 +12,7 @@ class FileProcessor extends Processor {
         input.getPackageWithoutWildCards(),
         input.getIncluded(),
         input.getExcluded(),
-        decodeFile(url),
+        UrlUtils.toPath(url),
         input.isRecursive());
   }
 }

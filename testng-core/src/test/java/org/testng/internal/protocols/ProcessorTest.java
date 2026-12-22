@@ -1,0 +1,190 @@
+package org.testng.internal.protocols;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static test.TestHelper.createRandomDirectory;
+
+import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.testng.SkipException;
+import org.testng.TestNGException;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+import org.testng.xml.XmlPackage;
+
+public class ProcessorTest {
+
+  @DataProvider(name = "directoryNames")
+  public Object[][] directoryNames() {
+    return new Object[][] {{"plain"}, {"a+b"}, {"a b"}, {"100% %20"}};
+  }
+
+  @Test(dataProvider = "directoryNames")
+  public void aFileUrlFindsTheClasses(String directoryName) throws Exception {
+    Path directory = directoryWithClasses(directoryName);
+
+    assertThat(scan(directory.toUri().toURL(), true))
+        .containsExactlyInAnyOrder("acme.First", "acme.sub.Second");
+    assertThat(scan(directory.toUri().toURL(), false)).containsExactly("acme.First");
+  }
+
+  @Test(description = "A class loader can have a URL with a space, as File.toURL() makes it")
+  public void aFileUrlWithoutEscapesFindsTheClasses() throws Exception {
+    Path directory = directoryWithClasses("a b");
+
+    assertThat(scan(urlWithoutEscapes(directory), false)).containsExactly("acme.First");
+  }
+
+  @Test(
+      dataProvider = "directoryNames",
+      description = "Equinox gives the URL of the file as File.toURL() makes it")
+  public void anEclipseBundleFindsTheClasses(String directoryName) throws Exception {
+    Path directory = directoryWithClasses(directoryName);
+
+    assertThat(scan(bundleUrl(new EclipseConnection(urlWithoutEscapes(directory))), false))
+        .containsExactly("acme.First");
+  }
+
+  @Test
+  public void aBundleWithoutAFileHasNoClasses() throws Exception {
+    assertThat(scan(bundleUrl(new EclipseConnection(null)), true)).isEmpty();
+    assertThat(scan(bundleUrl(new OtherConnection()), true)).isEmpty();
+  }
+
+  @Test
+  public void aMissingDirectoryHasNoClasses() throws Exception {
+    Path directory = createRandomDirectory();
+    Path file = Files.createFile(directory.resolve("file"));
+
+    assertThat(scan(directory.resolve("missing").toUri().toURL(), true)).isEmpty();
+    assertThat(scan(file.toUri().toURL(), true)).isEmpty();
+  }
+
+  @Test(description = "The classes found before the failure would be only a part of the tests")
+  public void aDirectoryThatCannotBeReadStopsTheScan() throws Exception {
+    Path unreadable = unreadableDirectory();
+    URL url = unreadable.toUri().toURL();
+
+    for (URL each : List.of(url, bundleUrl(new EclipseConnection(url)))) {
+      assertThatThrownBy(() -> scan(each, true))
+          .isInstanceOf(UnhandledIOException.class)
+          .hasMessageContaining(unreadable.toString())
+          .hasCauseInstanceOf(FileSystemException.class);
+    }
+  }
+
+  @Test(description = "An Eclipse bundle that cannot give its file is an error, not an empty one")
+  public void aBundleThatCannotBeReadStopsTheScan() throws Exception {
+    URL url = bundleUrl(null);
+
+    assertThatThrownBy(() -> scan(url, true))
+        .isInstanceOf(UnhandledIOException.class)
+        .hasMessageContaining(url.toString());
+  }
+
+  @Test(description = "A suite does not run without the tests that the scan did not find")
+  public void aPackageThatCannotBeReadIsAnError() throws Exception {
+    URL url = unreadableDirectory().toUri().toURL();
+    ClassLoader loader =
+        new ClassLoader(null) {
+          @Override
+          protected Enumeration<URL> findResources(String name) {
+            return Collections.enumeration(List.of(url));
+          }
+        };
+    Thread thread = Thread.currentThread();
+    ClassLoader previous = thread.getContextClassLoader();
+    thread.setContextClassLoader(loader);
+    try {
+      assertThatThrownBy(() -> new XmlPackage("acme.unreadable").getXmlClasses())
+          .isInstanceOf(TestNGException.class)
+          .hasMessageContaining("acme.unreadable")
+          .hasRootCauseInstanceOf(FileSystemException.class);
+    } finally {
+      thread.setContextClassLoader(previous);
+    }
+  }
+
+  private static List<String> scan(URL url, boolean recursive) {
+    Input input =
+        Input.Builder.newBuilder()
+            .forPackageWithoutWildCards("acme")
+            .withRecursive(recursive)
+            .build();
+    return Processor.newInstance(url.getProtocol()).process(input, url);
+  }
+
+  private static Path directoryWithClasses(String name) throws IOException {
+    Path directory = createRandomDirectory().resolve(name);
+    Files.createDirectories(directory.resolve("sub"));
+    Files.createFile(directory.resolve("First.class"));
+    Files.createFile(directory.resolve("notes.txt"));
+    Files.createFile(directory.resolve("sub").resolve("Second.class"));
+    return directory;
+  }
+
+  /**
+   * Returns a symbolic link to itself. Unlike a directory without the read permission, it also
+   * fails for an administrator.
+   */
+  private static Path unreadableDirectory() throws IOException {
+    Path link = createRandomDirectory().resolve("loop");
+    try {
+      return Files.createSymbolicLink(link, link);
+    } catch (IOException | UnsupportedOperationException e) {
+      throw new SkipException("This account cannot create a symbolic link", e);
+    }
+  }
+
+  @SuppressWarnings("deprecation") // The point is that this method does not escape.
+  private static URL urlWithoutEscapes(Path path) throws MalformedURLException {
+    return path.toFile().toURL();
+  }
+
+  private static URL bundleUrl(@Nullable URLConnection connection) throws MalformedURLException {
+    return new URL(
+        null,
+        "bundleresource://1.fwk/acme/",
+        new URLStreamHandler() {
+          @Override
+          protected URLConnection openConnection(URL url) throws IOException {
+            if (connection == null) {
+              throw new IOException("The bundle is closed");
+            }
+            return connection;
+          }
+        });
+  }
+
+  /** Has the method that TestNG looks for in the connections of Equinox. */
+  public static class EclipseConnection extends OtherConnection {
+    private final @Nullable URL file;
+
+    EclipseConnection(@Nullable URL file) throws MalformedURLException {
+      this.file = file;
+    }
+
+    public @Nullable URL getFileURL() {
+      return file;
+    }
+  }
+
+  private static class OtherConnection extends URLConnection {
+    OtherConnection() throws MalformedURLException {
+      super(new URL("file:/"));
+    }
+
+    @Override
+    public void connect() {}
+  }
+}
