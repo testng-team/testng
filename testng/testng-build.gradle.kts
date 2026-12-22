@@ -170,23 +170,27 @@ tasks.check {
 }
 
 val assertionsPath = configurations.create("assertionsPath") {
-    description = "The assertions that a consumer adds next to org.testng:testng"
+    description = "testng-asserts and its dependencies, for ClassPathConsumerTest"
     isCanBeConsumed = false
     isCanBeResolved = true
 }
 
 dependencies {
-    assertionsPath("org.testng:testng-asserts:1.0.1")
+    assertionsPath(libs.testng.asserts)
 }
 
-// ModulePathConsumerTest puts exactly what a build resolves for org.testng:testng on the module
-// path: the published jar and its runtime dependencies (#3771). One test adds testng-asserts.
+// ClassPathConsumerTest adds testng-asserts to the class path, as a consumer does (#3197).
 tasks.test {
     val assertions = assertionsPath.incoming.files
     inputs.files(assertions).withPropertyName("assertionsPath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.assertionsPath=${assertions.joinToString(File.pathSeparator)}")
     })
+}
+
+// ModulePathConsumerTest and ClassPathConsumerTest use exactly what a build resolves for
+// org.testng:testng: the published jar and its runtime dependencies (#3771).
+tasks.test {
     val modulePath = configurations.runtimeClasspath.map { it.files }
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {

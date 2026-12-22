@@ -1,5 +1,7 @@
+import buildlogic.AcceptedApiBreak
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
+import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -56,34 +58,34 @@ val baselineClasspath = rootProject.configurations.detachedConfiguration(
 // mergedJar starts from, with the TestNG modules it shades left out.
 val currentClasspath = configurations.named("shadedDependencyFullRuntimeClasspath")
 
-// Every module mergedJar shades is left out: its classes are compared in the merged jar itself.
-// mergedJars resolves that set, from the same shadedDependenciesFilter that decides what mergedJar
-// shades, so no second rule is kept here.
-val shadedModules = configurations.named("mergedJars").map { merged ->
-    merged.incoming.resolutionResult.allComponents
-        .map { it.id }
-        .filterIsInstance<ModuleComponentIdentifier>()
-        .map { it.moduleIdentifier }
-        .toSet()
-}
-
 val externalDependencies = currentClasspath.map { classpath ->
     classpath.incoming.artifactView {
-        componentFilter { it is ModuleComponentIdentifier && it.moduleIdentifier !in shadedModules.get() }
+        componentFilter { it is ModuleComponentIdentifier }
     }.files
 }
 
-// A consumer that uses the assertions adds testng-asserts next to the merged jar (#3197). This is
-// the version that the tests use.
-val assertionsClasspath = rootProject.configurations.detachedConfiguration(
-    rootProject.dependencies.create("org.testng:testng-asserts:1.0.1"),
-).apply { javaRuntimeLibrary() }
-
-val assertionsJar = assertionsClasspath.incoming.artifactView {
-    componentFilter { it is ModuleComponentIdentifier && it.module == "testng-asserts" }
-}.files
-
 val mergedJarFile = tasks.named<Jar>("mergedJar").flatMap { it.archiveFile }
+
+// The assertion classes moved to org.testng:testng-asserts, with the same names (#3197).
+// PublishedBytecodeTest checks that they stay out of the jar.
+val movedToTestngAsserts = listOf(
+    "org.testng.Assert",
+    "org.testng.AssertJUnit",
+    "org.testng.FileAssert",
+    "org.testng.asserts.Assertion",
+    "org.testng.asserts.IAssert",
+    "org.testng.asserts.IAssertLifecycle",
+    "org.testng.asserts.LoggingAssert",
+    "org.testng.asserts.SoftAssert",
+    "org.testng.internal.EclipseInterface",
+    "org.testng.internal.junit.ArrayAsserts",
+    "org.testng.internal.junit.ArrayComparisonFailure",
+    "org.testng.internal.junit.ComparisonCriteria",
+    "org.testng.internal.junit.ExactComparisonCriteria",
+    "org.testng.internal.junit.InexactComparisonCriteria",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
+}
 
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -94,12 +96,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     // through the archive (7.12.0's AssertJUnit extends org.testng.internal.junit.ArrayAsserts).
     oldArchives.from(baselineJar)
     oldClasspath.from(baselineClasspath)
-    // The assertion classes (org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts,
-    // org.testng.internal.junit, EclipseInterface) are in org.testng:testng-asserts and not in the
-    // merged jar (#3197). The baseline jar holds them, so the two jars are compared with it
-    // together. The report therefore does not show that the classes changed jar.
-    newArchives.from(mergedJarFile, assertionsJar)
-    newClasspath.from(mergedJarFile, externalDependencies, assertionsClasspath)
+    newArchives.from(mergedJarFile)
+    newClasspath.from(mergedJarFile, externalDependencies)
 
     // Every class of both jars is compared, internal and non-exported packages included, so a
     // package nobody exports is not skipped silently. The summary flags the rows whose package
@@ -112,13 +110,13 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         packages = provider { emptyList() },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
-        // No break from the baseline is accepted yet. Add one AcceptedApiBreak per member, or one
+        // The accepted breaks from the baseline. Add one AcceptedApiBreak per member, or one
         // CLASS_REMOVED for a whole class. Do not use methodExcludes, fieldExcludes or
         // classExcludes: they hide the break from the report, and nobody notices a stale entry.
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = emptyList(),
+        acceptedBreaks = movedToTestngAsserts,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

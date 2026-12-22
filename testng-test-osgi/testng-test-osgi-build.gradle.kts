@@ -92,7 +92,7 @@ dependencies {
 
     // testng.jar has no assertion classes and does not depend on testng-asserts (#3197). The tests
     // install that bundle next to it, or on its own, as a consumer may.
-    testRuntimeOnly("org.testng:testng-asserts:1.0.1")
+    testRuntimeOnly(libs.testng.asserts)
     testImplementation("javax:javaee-api:8.0.1") {
         // The dependency was not obvious, logged https://github.com/cbeust/testng/issues/2578
         because("PaxExam uses javax.transaction.NotSupportedException and other classes")

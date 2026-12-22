@@ -1,0 +1,7 @@
+# testng-asserts is released from its own repository. Several modules and the tests use it, so its
+# version is here only.
+[versions]
+testng-asserts = "1.0.1"
+
+[libraries]
+testng-asserts = { module = "org.testng:testng-asserts", version.ref = "testng-asserts" }
