@@ -11,4 +11,5 @@ dependencies {
     // without the optional feature on the classpath, so the dependency stays compile only.
     compileOnly(projects.testngYaml)
     testImplementation(projects.testngTestKit)
+    testImplementation(projects.testngReporters)
 }

@@ -54,6 +54,7 @@ dependencies {
     // would be selected automatically
     shadedDependencyElements("org.testng:testng-asserts:1.0.1")
     shadedDependencyElements(projects.testngCore)
+    shadedDependencyElements(projects.testngReporters)
     // Brings testng-cli as well, so that `java -cp testng.jar org.testng.TestNG` keeps working
     shadedDependencyElements(projects.testngJcommander)
 }

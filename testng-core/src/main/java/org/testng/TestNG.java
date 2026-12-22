@@ -50,17 +50,13 @@ import org.testng.internal.objects.Dispenser;
 import org.testng.internal.objects.IObjectDispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
+import org.testng.internal.reporters.DefaultReporters;
 import org.testng.internal.reporters.ParameterSnapshotReader;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.thread.graph.SuiteWorkerFactory;
 import org.testng.log4testng.Logger;
-import org.testng.reporters.EmailableReporter2;
 import org.testng.reporters.FailedReporter;
-import org.testng.reporters.JUnitReportReporter;
-import org.testng.reporters.PerSuiteXMLReporter;
 import org.testng.reporters.VerboseReporter;
-import org.testng.reporters.XMLReporter;
-import org.testng.reporters.jq.Main;
 import org.testng.thread.IThreadWorkerFactory;
 import org.testng.util.Strings;
 import org.testng.xml.IPostProcessor;
@@ -1438,17 +1434,10 @@ public class TestNG {
       this.exitCodeListener.failIfAllTestsSkipped();
     }
     if (m_useDefaultListeners) {
-      addReporter(Main.class);
       addReporter(FailedReporter.class);
-      if (m_generateResultsPerSuite) {
-        addReporter(PerSuiteXMLReporter.class);
-      } else {
-        addReporter(XMLReporter.class);
+      for (DefaultReporters provider : DefaultReporters.installed()) {
+        provider.suiteReporters(m_generateResultsPerSuite).forEach(this::addReporter);
       }
-      if (RuntimeBehavior.useEmailableReporter()) {
-        addReporter(EmailableReporter2.class);
-      }
-      addReporter(JUnitReportReporter.class);
       if (m_verbose != null && m_verbose > 4) {
         addListener(new VerboseReporter("[TestNG] "));
       }
