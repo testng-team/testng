@@ -53,13 +53,21 @@ final class ArgumentFiles {
         continue;
       }
       result.add(arg);
-      onlySuiteFiles |= "--".equals(arg);
+      String name = withoutQuotes(arg);
+      onlySuiteFiles |= "--".equals(name);
       // The value of an option can start with @, as in "-groups @smoke".
-      if (!onlySuiteFiles && optionsWithValue.contains(arg) && !remaining.isEmpty()) {
+      if (!onlySuiteFiles && optionsWithValue.contains(name) && !remaining.isEmpty()) {
         result.add(remaining.pop());
       }
     }
     return result.toArray(new String[0]);
+  }
+
+  /** JCommander accepts an option name in double quotes, such as {@code "-groups"}. */
+  private static String withoutQuotes(String arg) {
+    String name = arg.trim();
+    boolean quoted = name.length() > 1 && name.startsWith("\"") && name.endsWith("\"");
+    return quoted ? name.substring(1, name.length() - 1) : name;
   }
 
   /** Every option takes one value, except a boolean option that does not declare an arity. */

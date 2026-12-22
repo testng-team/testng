@@ -127,6 +127,13 @@ val generateDependenciesProperties = tasks.register<WriteProperties>("generateDe
     property("${project.group}/${project.name}/version", "${project.version}")
     dependsOn(configurations.testRuntimeClasspath)
     dependsOn(testngRepository)
+    // The versions are added in doFirst, so Gradle does not see them. Without this input, the build
+    // cache returns the file of an older build, and pax-exam installs the versions of that build.
+    inputs.property(
+        "resolvedVersions",
+        configurations.testRuntimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
+            .map { artifacts -> artifacts.map { it.id.componentIdentifier.displayName }.sorted() },
+    )
     doFirst {
         configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts.forEach {
             val prefix = "${it.moduleVersion.id.group}/${it.moduleVersion.id.name}"

@@ -76,6 +76,15 @@ public class ArgumentFileTest {
     assertThat(cli.suiteFiles).containsExactly("a.xml");
   }
 
+  /** JCommander accepts an option name in double quotes. */
+  @Test
+  public void theValueOfAQuotedOptionIsNotAFile() throws IOException {
+    CliOptions cli = parse(argumentFile("quoted.txt", "\"-groups\"  @smoke a.xml"));
+
+    assertThat(cli.groups).isEqualTo("@smoke");
+    assertThat(cli.suiteFiles).containsExactly("a.xml");
+  }
+
   @Test
   public void aMissingFileIsRejected() {
     assertThatThrownBy(() -> parse("@" + directory.resolve("missing.txt")))

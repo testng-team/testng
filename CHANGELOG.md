@@ -15,7 +15,7 @@ Next release: 8.0.0.
 ### Changed
 
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
-- [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): The command line now uses JCommander 3.0 instead of 2.0. Argument files, such as @command.txt, still accept several arguments on one line. JCommander 3 splits a line only once, so TestNG now reads these files itself. The usage text has one more blank line before its options (Julien Herr)
+- [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): The command line now uses JCommander 3.0 instead of 2.0. Argument files, such as @command.txt, still accept several arguments on one line. JCommander 3 splits a line only once, so TestNG now reads these files itself. Two spaces between two arguments in such a file no longer add an empty argument. The usage text has one more blank line before its options (Julien Herr)
 
 #### Possible backward incompatible changes
 
