@@ -2,7 +2,7 @@ package org.testng.reporters.jq;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -276,7 +276,7 @@ public class Model {
    */
   public List<String> getGroups(String name) {
     List<String> result = new ArrayList<>(m_groupsBySuiteName.get(name));
-    Collections.sort(result);
+    result.sort(Comparator.naturalOrder());
     return result;
   }
 
@@ -295,7 +295,7 @@ public class Model {
       return new ArrayList<>();
     }
     List<String> result = new ArrayList<>(methodsByGroup.get(groupName));
-    Collections.sort(result);
+    result.sort(Comparator.naturalOrder());
     return result;
   }
 
@@ -314,7 +314,7 @@ public class Model {
       methods.addAll(methodsByGroup.get(groupName));
     }
     List<String> result = new ArrayList<>(methods);
-    Collections.sort(result);
+    result.sort(Comparator.naturalOrder());
     return result;
   }
 

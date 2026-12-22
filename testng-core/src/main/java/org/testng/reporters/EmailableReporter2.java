@@ -253,7 +253,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
         Optional<TestResult> maxValue =
             suiteResult.testResults.stream().max(Comparator.comparing(TestResult::getDuration));
         if (maxValue.isPresent()) {
-          totalDuration = Math.max(totalDuration, maxValue.get().duration);
+          totalDuration = Math.max(totalDuration, maxValue.orElseThrow().duration);
         }
       }
     }

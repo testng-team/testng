@@ -1,6 +1,6 @@
 package org.testng.reporters.jq;
 
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import org.testng.ISuite;
 import org.testng.reporters.XMLStringBuffer;
@@ -33,7 +33,7 @@ public class GroupPanel extends BaseMultiSuitePanel {
   @Override
   void writeContent(ISuite suite, XMLStringBuffer xsb) {
     List<String> sortedGroups = getModel().getGroups(suite.getName());
-    Collections.sort(sortedGroups);
+    sortedGroups.sort(Comparator.naturalOrder());
     for (String group : sortedGroups) {
       xsb.push(D, C, "test-group");
       xsb.addRequired(S, group, C, "test-group-name");
