@@ -12,6 +12,11 @@ coding agent applies them and reports the evidence that they ask for. A review a
 same criteria before it approves, and follows the review discipline rules there. This file adds
 only the repository details that the policy links to.
 
+**Coordination.** Before you implement an issue, check that the person you work for followed
+[Choosing an issue](.github/CONTRIBUTING.md#choosing-an-issue). Tell them when the issue is assigned
+to someone else, or when the change needs a discussion first. That person
+[answers for the contribution](.github/CONTRIBUTING.md#your-responsibilities), not the tool.
+
 ## Verification
 
 **`./gradlew build -x test` does not compile test sources.** It is a smoke check, never the gate.

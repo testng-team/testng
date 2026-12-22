@@ -35,4 +35,5 @@ labels:
         body: |
           This issue is looking for contributors.
 
-          Please comment below if you are interested.
+          Please comment below if you are interested, and wait for a maintainer to assign it to you before you start.
+          The [contributing guide](https://github.com/testng-team/testng/blob/master/.github/CONTRIBUTING.md#choosing-an-issue) explains how this works.

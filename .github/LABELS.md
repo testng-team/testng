@@ -11,6 +11,7 @@ Every triaged issue must have:
 1. Exactly one `type:` label.
 2. At least one `area:` or `runner:` label when the affected scope is known.
 3. Any applicable `status:`, `platform:`, `aspect:`, or `contribution:` labels.
+4. At most one label from each of `priority:`, `effort:` and `roadmap:`.
 
 Pull requests receive scope labels only. Automated dependency pull requests use `dependency:` labels
 instead of `type:` labels.
@@ -31,12 +32,16 @@ Each prefix represents one classification dimension.
 | `runner:` | Runner or external execution integration | `#1B7C83` |
 | `platform:` | Runtime or operating environment | `#1A7F37` |
 | `aspect:` | Cross-cutting concern | `#BC4C00` |
-| `contribution:` | Contributor accessibility | `#2DA44E` |
+| `priority:` | Importance for the project | [By value](#planning-labels) |
+| `effort:` | Estimated size of the work | `#EDEDED` |
+| `roadmap:` | Commitment to the milestone | [By value](#planning-labels) |
+| `contribution:` | Invitation to external contributors | `#2DA44E` |
 | `resolution:` | Reason an issue was closed | `#57606A` |
 | `dependency:` | Automated dependency pull request | `#5A32A3` |
 
 Use the exact family color unless a documented exception is necessary. Do not create a different
-shade for every label in one family.
+shade for every label in one family. The `priority:` and `roadmap:` families are the documented
+exceptions, because their colors carry an order.
 
 One prefix falls outside these families; see [Tooling markers](#tooling-markers).
 
@@ -143,15 +148,52 @@ Use `aspect:` for concerns that can affect several areas. An aspect combines wit
 | `aspect: regression` | Worked in an earlier version and is now broken |
 | `aspect: security` | Security-related concern |
 
-Use contribution labels to advertise suitable work:
+## Planning labels
+
+Maintainers set these labels together with the milestone. They describe how the project plans the
+work, not whether the issue is ready to implement.
+
+| Label | Description | Color |
+|---|---|---|
+| `priority: high` | High priority | `#B60205` |
+| `priority: medium` | Medium priority | `#D93F0B` |
+| `priority: low` | Low priority | `#FBCA04` |
+| `effort: high` | Large estimated amount of work | `#EDEDED` |
+| `effort: medium` | Medium estimated amount of work | `#EDEDED` |
+| `effort: low` | Small estimated amount of work | `#EDEDED` |
+| `roadmap: committed` | Release objective, subject to the release gates of the milestone | `#0E8A16` |
+| `roadmap: optional` | Candidate for the milestone if capacity and readiness permit | `#C5DEF5` |
+
+`effort:` is a planning estimate. Do not use it to select issues for contributors: a low effort does
+not make an issue valuable or ready.
+
+## Contribution labels
 
 | Label | Description |
 |---|---|
 | `contribution: help wanted` | Ready for a contributor to investigate or implement |
-| `contribution: good first issue` | Small, well-scoped issue suitable for a new contributor |
+| `contribution: good first issue` | Deprecated. Do not apply it to any issue |
 
-Apply `contribution: good first issue` only when the expected outcome, affected files, and
-acceptance criteria are clear.
+`contribution: help wanted` is an explicit invitation. Apply it only when all of these are true:
+
+- The issue states its scope, the expected behavior or outcome, and the acceptance criteria.
+- The issue has a milestone and no assignee.
+- The issue carries no `status:` label other than `status: confirmed`.
+
+Remove the label when you assign the issue. Implementation difficulty is not a criterion.
+
+`contribution: good first issue` promoted issues by how easy they looked. That no longer predicts
+the cost of a contribution, because review takes more time than a small implementation. The label
+stays in the repository only until its removal follows [Deleting a label](#deleting-a-label).
+
+### Readiness has no label of its own
+
+Existing metadata already says whether an issue is ready: a milestone, no assignee, and no waiting
+or blocking `status:`. `status: confirmed` strengthens the signal, because a maintainer validated
+the problem. It does not mean that the solution is agreed. Do not add a "ready" label.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#choosing-an-issue) tells contributors how to use these signals and
+holds the searches. Update those searches when you rename a label that they contain.
 
 ## Resolution labels
 

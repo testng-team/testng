@@ -1,3 +1,19 @@
+# Contributing to TestNG
+
+Thank you for helping TestNG. The project values useful contributions over many contributions:
+maintainers have limited time to review, so coordination before the code saves work for everyone.
+
+| You want to | Read |
+|---|---|
+| Ask a question or report a bug | [Need help?](#need-help) |
+| Find work, or propose a change | [Choosing an issue](#choosing-an-issue) |
+| Know what you answer for, with or without AI tools | [Your responsibilities](#your-responsibilities) |
+| Build and test the code | [Working with the codebase](#working-with-the-codebase) |
+| Get a pull request accepted | [Pull request acceptance criteria](#pull-request-acceptance-criteria) |
+| Report a vulnerability | [Security and confidentiality](#7-security-and-confidentiality), never a public issue |
+
+In this guide, "must" marks a requirement. "Should" and "prefer" mark a recommendation.
+
 # Need help? 
 Before opening a new issue, did you ask your question on
 
@@ -19,40 +35,124 @@ If the problem does not exist with the shell, first check if the issue exists on
 # Which version are you using?
 Always make sure your issue is happening on the latest TestNG version. Bug reports occurring on older versions will not be looked at quickly.
 
-# Have you considered sending a pull request instead of filing an issue?
+# Reporting a bug
 
-The best way to report a bug is to provide the TestNG team with a full test case reproducing the issue.
-Maybe you can write a runnable test case (check the `src/test/` folder for examples) and propose it in a pull request 
-Don't worry if the CI fails because it is the expected behavior.
-This pull request will be a perfect start to find the fix :)
+Search the [existing issues](https://github.com/testng-team/testng/issues?q=is%3Aissue) first. The
+best report contains a small test case that shows the problem. See `testng-core/src/test/` for
+examples. Put the test case in the issue, or link to a repository that contains it.
 
-# Issue labels
+A report is a contribution of its own. You do not need to send a fix with it. If you want to write
+the fix, say so in the issue and follow [Choosing an issue](#choosing-an-issue).
 
-Issues are classified with prefixed labels: `type:` for the nature of the report, `area:` and
-`runner:` for the affected scope, `status:` for what is currently needed to move it forward, and
-`aspect:`, `platform:`, `contribution:` and `resolution:` for everything else.
+# Choosing an issue
 
-Two of them are worth knowing before you start:
+Project value and readiness matter more than how hard an issue looks. A small patch still needs a
+full review, so prefer an issue that the project already plans and that is ready to implement.
 
-* [`contribution: good first issue`](https://github.com/testng-team/testng/labels/contribution%3A%20good%20first%20issue)
-  lists small, well-scoped issues with clear acceptance criteria.
-* [`contribution: help wanted`](https://github.com/testng-team/testng/labels/contribution%3A%20help%20wanted)
-  lists issues that are ready for someone to pick up.
+## Where to look
 
-Maintainers: the full taxonomy, the colors, and the rules for adding, renaming, merging, and
-deleting labels are in [LABELS.md](LABELS.md).
+Start with the [issues that look ready](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22).
+This search lists open, unassigned issues that have a milestone and no waiting or blocking status.
+Then narrow the list:
 
-# We encourage pull requests that:
-  
-  * Add new features to TestNG (or)
-  * Fix bugs in TestNG
-  
-  If your pull request involves fixing SonarQube issues then we would suggest that you please discuss this with the 
-  [TestNG-dev](https://groups.google.com/forum/#!forum/testng-dev) before you spend time working on it.
+1. Prefer the next release: open the first of the
+   [milestones sorted by due date](https://github.com/testng-team/testng/milestones?state=open&sort=due_date&direction=asc).
+2. Look at [release objectives](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22roadmap%3A+committed%22),
+   which carry `roadmap: committed`.
+3. Look at [explicit invitations](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22contribution%3A+help+wanted%22),
+   which carry `contribution: help wanted`.
 
-## Working with the codebase
+Prefer an issue with a clear scope, an expected behavior and acceptance criteria. If one of them is
+missing, helping to define it in the issue is a useful contribution.
 
-### JDK Requirements
+A milestone is a project priority or a target release. It does not promise that the change will ship
+in that release, and it does not mean that the issue is ready to implement. Labels are hints too:
+read the discussion before you decide. [LABELS.md](LABELS.md) defines each label.
+
+## Before you start
+
+1. Read the whole issue, and the issues that it depends on or that block it.
+2. Search the [open pull requests](https://github.com/testng-team/testng/pulls) for the same work.
+3. Comment on the issue to ask for the assignment. When the solution is not obvious, describe your
+   approach and its trade-offs in the same comment.
+4. Wait until a maintainer assigns the issue to you or confirms in a comment. Do not start
+   significant work before that.
+
+You must not work on an issue that is assigned to someone else without a prior agreement. Reach that
+agreement in the issue, with the assignee or with a maintainer.
+
+## Discuss these changes first
+
+These changes need an agreement in an issue before you implement them:
+
+- An issue that is not triaged, or that carries `status: needs discussion`.
+- A new feature, or a change to the public API or to documented behavior.
+- A significant refactoring, or a large cleanup such as a batch of static analysis findings.
+- A change outside the current milestones.
+
+Open an issue when none exists. Describe the problem and the use case before the solution, and name
+the alternatives that you considered.
+
+## Changes that need no coordination
+
+You can send these pull requests directly:
+
+- A typo, a broken link, or a small documentation correction.
+- A small, self-contained correction with an obvious cause that does not change the public API.
+- An urgent fix, such as a broken build on `master`. Say in the pull request why it is urgent.
+- An automated dependency update.
+
+These exceptions cover the coordination only. The
+[acceptance criteria](#pull-request-acceptance-criteria) still apply. An issue that is assigned to
+someone else still needs their agreement.
+
+## While you work
+
+- Keep the issue up to date, above all when the scope or the approach changes.
+- Tell the maintainers in the issue when you can no longer work on it. Nobody will hold it against
+  you, and someone else can then continue.
+- Open a draft pull request when you want early feedback on the direction.
+
+## Pull requests without coordination
+
+Maintainers may defer or decline a pull request that skipped the coordination, whatever its
+technical quality. Review time goes first to the work that the project planned.
+
+## What maintainers do
+
+- Review the assignment requests regularly, so that waiting does not become the main obstacle.
+- Answer a request with an assignment, a question, or a reason to decline.
+- Give the reason when they defer or decline a pull request.
+- Try to contact the assignee of an inactive issue before they reassign it.
+- Try to contact the author of an inactive pull request before they close it or continue the work.
+  Work that continues keeps the credit of the first author.
+
+# Your responsibilities
+
+The same quality standards apply to every contribution, whether you wrote it by hand or with an AI
+tool. AI tools are welcome, and you do not have to declare them. You stay responsible for your work, so you must:
+
+- Understand the problem and the implementation that you submit.
+- Explain the technical decisions and the trade-offs in your own words when a reviewer asks.
+- Verify that the change is correct and compatible, and that it breaks nothing else.
+- Give evidence that a reviewer can reproduce for each claim that you make.
+- Address the review feedback.
+- Follow the contribution through until it is merged or closed, or say that you have to stop.
+
+Read your own diff before you ask for a review. Maintainers must not have to discover what a change
+does, or whether it works, on your behalf. They may close a pull request that its author cannot
+explain.
+
+## License
+
+TestNG uses the [Apache License 2.0](../LICENSE.txt). Under section 5 of that license, a
+contribution that you submit has the same terms, unless you state otherwise. Submit only work that
+you have the right to contribute, whichever tool produced it. The project asks for no separate
+contributor agreement or sign-off.
+
+# Working with the codebase
+
+## JDK Requirements
 
 **Important:** TestNG is built with **JDK 25**, but the compiled artifacts target **Java 21**.
 
@@ -71,19 +171,19 @@ java -version
 
 If you need to install JDK 25, we recommend using [mise](https://mise.jdx.dev/), [SDKMAN!](https://sdkman.io/) or downloading from [Adoptium](https://adoptium.net/).
 
-### List all tasks
+## List all tasks
 
 After cloning the project, run `./gradlew tasks` to list out all the tasks that are available.
 
-### Importing into IntelliJ
+## Importing into IntelliJ
 
 To import the TestNG project into IntelliJ run `./gradlew openIdea`
 
-### Running all tests
+## Running all tests
 
 To run all the test cases (build the code) run `./gradlew test`
 
-### Running tests that belong to a specific module
+## Running tests that belong to a specific module
 
 * First list the sub-modules that are available in the TestNG codebase by running `./gradlew projects`
 * Now you can run tests that belong to any specific module by running `./gradlew :<moduleNameGoesHere>:test`. For e.g., to run tests under the sub-module **testng-asserts** run the command : `./gradlew :testng-asserts:test`
@@ -116,7 +216,7 @@ This will cause git to trigger the code styling automatically right before commi
 
 After that you can quickly check if there were any formatting that was applied using `git status`
 
-### Automated refactoring with OpenRewrite
+## Automated refactoring with OpenRewrite
 
 The codebase makes use of [OpenRewrite](https://docs.openrewrite.org/) for automated refactoring.
 It is a maintenance tool you run on purpose; it is never part of `check` or `build`, so a normal
@@ -186,6 +286,7 @@ reviewer can ask for more when the risk is higher.
 
 ## 1. Scope and issue traceability
 
+- Follow [Choosing an issue](#choosing-an-issue) before you implement the change.
 - Link the issue when one exists. A typo fix, an automated dependency update or a small
   documentation change needs no issue of its own.
 - Use `Fixes #N` only when the pull request resolves all of it.

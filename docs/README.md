@@ -324,5 +324,5 @@ If you have questions about the build system:
 1. Check the documentation in this directory
 2. Search existing [GitHub Issues](https://github.com/testng-team/testng/issues)
 3. Ask in [GitHub Discussions](https://github.com/testng-team/testng/discussions)
-4. Open a new issue with the `build` label
+4. Open a new issue, and say that it concerns the build
 
