@@ -131,7 +131,7 @@ public class FileStringBuffer implements IBuffer {
         }
       } else {
         BufferedWriter bw = new BufferedWriter(fw);
-        try (Reader reader = Files.newBufferedReader(m_file, StandardCharsets.UTF_8)) {
+        try (Reader reader = Files.newBufferedReader(m_file)) {
           copy(reader, bw);
         }
         bw.flush();
