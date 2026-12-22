@@ -103,6 +103,9 @@ recipeList:
   - org.openrewrite.staticanalysis.NoEmptyCollectionWithRawType
   - org.openrewrite.staticanalysis.SimplifyArraysAsList
   - org.openrewrite.staticanalysis.UseMapContainsKey
+  # Collections.sort(list) only calls list.sort(null). The recipe writes that null, and
+  # Comparator.naturalOrder() reads better, so write the comparator when you apply it.
+  - org.openrewrite.staticanalysis.UseListSort
   # Boxing / numerics
   - org.openrewrite.staticanalysis.NoPrimitiveWrappersForToStringOrCompareTo
   - org.openrewrite.staticanalysis.PrimitiveWrapperClassConstructorToValueOf
@@ -121,6 +124,10 @@ recipeList:
   - org.openrewrite.java.migrate.util.OptionalNotPresentToIsEmpty
   - org.openrewrite.java.migrate.util.OptionalNotEmptyToIsPresent
   - org.openrewrite.java.migrate.util.UsePredicateNot
+  # Same result and same exception as get(), with a name that says that it can throw.
+  - org.openrewrite.java.ChangeMethodName:
+      methodPattern: java.util.Optional get()
+      newMethodName: orElseThrow
   - org.openrewrite.java.migrate.UseJavaUtilBase64
   - org.openrewrite.java.migrate.CastArraysAsListToList
 
