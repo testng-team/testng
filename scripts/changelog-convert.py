@@ -306,8 +306,11 @@ def verify(source_lines, parsed):  # noqa: C901
             failures.append(f"issue references lost: {dict(lost)}")
 
     sections = re.findall(r"^## \[([^\]]+)\]", text, re.M)
-    if parsed is not None and len(sections) != len(parsed):
-        failures.append(f"{len(parsed)} sections parsed, {len(sections)} written")
+    # Every version of CHANGES.txt keeps its section. The counts are not compared:
+    # each release since the conversion adds a section that CHANGES.txt never had.
+    gone = [s["version"] for s in parsed or [] if s["version"] not in sections]
+    if gone:
+        failures.append(f"a version of {SRC} has no section: {gone}")
     if not sections or sections[0] != "Unreleased":
         failures.append("the first section is not [Unreleased]")
     duplicated = [v for v, n in Counter(sections).items() if n > 1]

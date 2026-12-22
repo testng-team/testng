@@ -54,6 +54,10 @@ run_case() {
 run_case "a lost issue reference is caught" \
   "s = s.replace('[GITHUB-', 'GONE-', 1)" 1 "--against-source"
 
+# 6.8.21 names no issue, so the missing section is the only thing to report.
+run_case "a lost version section is caught" \
+  "s = s.replace('## [6.8.21]', '## [6.8.21-renamed]', 1)" 1 "--against-source"
+
 run_case "a category outside the six is caught" \
   "s = s.replace('### Fixed', '### Bugfixes', 1)" 1
 
