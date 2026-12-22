@@ -445,10 +445,11 @@ a break in a future testng-asserts release fails this check. Each side carries i
 dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it
-green. The reports are `testng/build/reports/japicmp/index.html`, `report.md` and `report.xml`;
-the first two list binary and source incompatibilities in separate sections, with an
-`OSGi-exported` column that says whether the row's package is in the `Export-Package` header of
-either jar. Either kind fails the task; `-PfailOnApiCompatibility=false` only reports them.
+green. The reports are in `testng/build/reports/japicmp`. Start with `summary.md`: it lists binary and
+source incompatibilities in separate sections, with an `OSGi-exported` column that says whether the
+row's package is in the `Export-Package` header of either jar. `index.html`, `report.md` and
+`report.xml` are japicmp's own reports, unchanged. Either kind fails the task;
+`-PfailOnApiCompatibility=false` only reports them.
 In that mode, the task prints its warning only when it runs. A run that Gradle takes from the
 cache prints nothing, but the reports still list the incompatibilities. Add `--rerun` to see the
 warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
@@ -458,22 +459,31 @@ it on its own and uploads the reports as the `japicmp-report` artifact.
 `testng.api-compatibility.gradle.kts` lists the accepted breaks in `acceptedBreaks`. The list starts
 empty for each new baseline. An entry names a class, a japicmp change type and the pull request:
 
-- For a member, the entry also gives the `element`, written as in `report.md`.
-- `CLASS_REMOVED` covers the whole class: its members, its supertypes and its nested classes.
+- For a member, the entry also gives the `element`: its name and the types of its parameters.
+- `CLASS_REMOVED` covers the whole class: its members, its supertypes and its removed nested classes.
 - When the baseline does not deprecate the element, the entry must set `notDeprecatedReason`. Users
   got no warning, so the break needs a justification. Without it, the entry accepts nothing.
 - A deprecated class is enough warning for its members and its nested classes, even without their own
   `@Deprecated`. The entry then needs no reason, and the report says `yes`. This is a TestNG policy.
 - An entry that matches no break fails the task. A typo or a stale entry does not stay unnoticed.
 
+For example:
+
+```kotlin
+AcceptedApiBreak("org.testng.Old", CLASS_REMOVED, "#1234"),
+AcceptedApiBreak("org.testng.Api", METHOD_REMOVED, "#1234", ApiElement.method("run", "java.lang.String", "int")),
+```
+
 The `Deprecated in baseline` column of the report tells a planned removal from an accident. The
 report lists the accepted breaks in a section of their own. A break in an `org.testng.internal*`
 package exported through OSGi may be accepted when `CHANGELOG.md` records it under
 *Possible backward incompatible changes*.
 
-`compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
-`build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
-`testng.api-compatibility.gradle.kts` next to it.
+`compatibilityTest` compiles against the same `apiBaselineVersion`. In
+`build-logic/code-quality/src/main/kotlin/buildlogic`, `ApiCompatibility.kt` holds the gate settings
+and `AcceptedApiBreaks.kt` the rules. They use the
+[rich report](https://github.com/melix/japicmp-gradle-plugin#custom-reports-and-failure-conditions)
+of the japicmp plugin. `testng.api-compatibility.gradle.kts` holds the wiring.
 
 ### Viewing Configuration
 
