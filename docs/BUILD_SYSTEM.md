@@ -67,7 +67,7 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 # Java Versions
 -PjdkBuildVersion=25          # JDK version for building (default: 25)
 -PtargetJavaVersion=21        # Target bytecode version (default: 21)
--PjdkTestVersion=21           # JDK version for running tests (default: buildJdk)
+-PjdkTestVersion=21           # JDK version for running tests (default: targetJavaVersion)
 
 # Publishing
 -Prelease=true                # Create release version (no -SNAPSHOT)

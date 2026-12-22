@@ -141,7 +141,7 @@ TestNG uses the `org.gradlex.build-parameters` plugin for flexible configuration
 # Java versions
 -PjdkBuildVersion=25          # JDK for building (default: 25)
 -PtargetJavaVersion=21        # Target bytecode (default: 21)
--PjdkTestVersion=21           # JDK for tests (default: buildJdk)
+-PjdkTestVersion=21           # JDK for tests (default: targetJavaVersion)
 
 # Publishing
 -Prelease=true                # Create release version
