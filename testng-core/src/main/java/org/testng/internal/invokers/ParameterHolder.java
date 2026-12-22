@@ -82,8 +82,8 @@ public class ParameterHolder implements AutoCloseable {
    * Stream}. It does nothing when there is no source. Otherwise it calls {@code close()} on the
    * source. TestNG builds the source as a {@link
    * org.testng.internal.collections.ResourceAwareIterator}. That iterator does nothing at a second
-   * call. It only logs a warning for a failure, except a {@code VirtualMachineError} or a {@code
-   * ThreadDeath}, which goes to the caller.
+   * call. It only logs a warning for a failure, except a {@code VirtualMachineError}, which goes to
+   * the caller.
    */
   @Override
   public void close() {
