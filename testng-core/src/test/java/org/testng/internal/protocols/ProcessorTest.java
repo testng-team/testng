@@ -12,11 +12,15 @@ import java.net.URLStreamHandler;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.testng.SkipException;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -134,16 +138,30 @@ public class ProcessorTest {
   }
 
   /**
-   * Returns a symbolic link to itself. Unlike a directory without the read permission, it also
-   * fails for an administrator.
+   * Returns a directory that this account cannot read, also when it is an administrator.
+   *
+   * <p>On Windows, an access rule denies it. A rule does not stop an administrator on the other
+   * systems, so there it is a symbolic link to itself. On Windows, such a link is not a directory.
    */
   private static Path unreadableDirectory() throws IOException {
-    Path link = createRandomDirectory().resolve("loop");
-    try {
-      return Files.createSymbolicLink(link, link);
-    } catch (IOException | UnsupportedOperationException e) {
-      throw new SkipException("This account cannot create a symbolic link", e);
+    Path directory = createRandomDirectory().resolve("unreadable");
+    if (!Files.getFileStore(directory.getParent())
+        .supportsFileAttributeView(AclFileAttributeView.class)) {
+      return Files.createSymbolicLink(directory, directory);
     }
+    Files.createDirectory(directory);
+    AclFileAttributeView view = Files.getFileAttributeView(directory, AclFileAttributeView.class);
+    List<AclEntry> rules = new ArrayList<>(view.getAcl());
+    // The first rule that applies wins.
+    rules.add(
+        0,
+        AclEntry.newBuilder()
+            .setType(AclEntryType.DENY)
+            .setPrincipal(view.getOwner())
+            .setPermissions(AclEntryPermission.LIST_DIRECTORY)
+            .build());
+    view.setAcl(rules);
+    return directory;
   }
 
   @SuppressWarnings("deprecation") // The point is that this method does not escape.
