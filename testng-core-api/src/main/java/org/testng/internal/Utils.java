@@ -3,9 +3,9 @@ package org.testng.internal;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.StringReader;
@@ -15,7 +15,9 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
@@ -88,16 +90,12 @@ public final class Utils {
 
   public static void writeUtf8File(
       @Nullable String outputDir, String fileName, XMLStringBuffer xsb, @Nullable String prefix) {
-    final File outDir = outputDir != null ? new File(outputDir) : new File("").getAbsoluteFile();
-    if (!outDir.exists()) {
-      boolean ignored = outDir.mkdirs();
-    }
-    final File file = new File(outDir, fileName);
     try {
+      final Path file = outputFile(outputDir, fileName);
       try (final OutputStreamWriter w =
           new OutputStreamWriter(
               Files.newOutputStream(
-                  file.toPath(),
+                  file,
                   StandardOpenOption.CREATE,
                   StandardOpenOption.TRUNCATE_EXISTING,
                   StandardOpenOption.WRITE,
@@ -117,13 +115,13 @@ public final class Utils {
         // reporter, which is the case this branch exists for and the one where the stub matters
         // most -- nothing downstream is going to write a better file over it. It also covers the
         // IOException the final flush raises when the disk fills, which the catch below reports.
-        boolean ignored = file.delete();
+        deleteQuietly(file);
         throw writingOut;
       }
     } catch (IOException ex) {
       // Names the file: it was just removed, so this is the only record a report was expected
       // there.
-      LOG.error("Could not write " + file, ex);
+      LOG.error("Could not write " + fileName + " in " + directoryName(outputDir), ex);
     }
   }
 
@@ -137,9 +135,7 @@ public final class Utils {
    * @param sb the file content
    */
   public static void writeUtf8File(@Nullable String outputDir, String fileName, String sb) {
-    final String outDirPath = outputDir != null ? outputDir : "";
-    final File outDir = new File(outDirPath);
-    writeFile(outDir, fileName, escapeUnicode(sb), "UTF-8");
+    writeFile(outputDir, fileName, escapeUnicode(sb), StandardCharsets.UTF_8);
   }
 
   /**
@@ -152,61 +148,27 @@ public final class Utils {
    * @param sb the file content
    */
   public static void writeFile(@Nullable String outputDir, String fileName, String sb) {
-    final String outDirPath = outputDir != null ? outputDir : "";
-    final File outDir = new File(outDirPath);
-    writeFile(outDir, fileName, sb, null);
+    writeFile(outputDir, fileName, sb, Charset.defaultCharset());
   }
 
-  /**
-   * Writes the content of the sb string to the file named filename in outDir. If outDir does not
-   * exist, it is created.
-   *
-   * @param outputFolder the output directory (may not exist). If <tt>null</tt> then current
-   *     directory is used.
-   * @param fileNameParameter the filename
-   * @param sb the file content
-   */
   private static void writeFile(
-      @Nullable File outputFolder, String fileNameParameter, String sb, @Nullable String encoding) {
-    File outDir = outputFolder;
-    String fileName = fileNameParameter;
+      @Nullable String outputDir, String fileName, String sb, Charset charset) {
     try {
-      if (outDir == null) {
-        outDir = new File("").getAbsoluteFile();
+      Path file = outputFile(outputDir, replaceSpecialCharacters(fileName));
+      log(FORMAT, 3, "Attempting to create " + file);
+      deleteQuietly(file);
+      try (BufferedWriter fw = openWriter(file, charset)) {
+        fw.write(sb);
+        log("", 3, "Creating " + file.toAbsolutePath());
       }
-      if (!outDir.exists()) {
-        boolean ignored = outDir.mkdirs();
-      }
-
-      fileName = replaceSpecialCharacters(fileName);
-      File outputFile = new File(outDir, fileName);
-      boolean ignored = outputFile.delete();
-      log(FORMAT, 3, "Attempting to create " + outputFile);
-      log(FORMAT, 3, "  Directory " + outDir + " exists: " + outDir.exists());
-      outputFile.createNewFile();
-      writeFile(outputFile, sb, encoding);
     } catch (IOException e) {
+      String message = "Error while writing " + fileName + " in " + directoryName(outputDir);
       if (getVerbose() > 1) {
-        LOG.error(e.getMessage(), e);
+        LOG.error(message, e);
       } else {
-        log(FORMAT, 1, e.getMessage());
+        log(FORMAT, 1, message + ": " + e);
       }
     }
-  }
-
-  private static void writeFile(File outputFile, String sb, @Nullable String encoding) {
-    try (BufferedWriter fw = openWriter(outputFile, encoding)) {
-      fw.write(sb);
-
-      Utils.log("", 3, "Creating " + outputFile.getAbsolutePath());
-    } catch (IOException ex) {
-      if (getVerbose() > 1) {
-        LOG.error("ERROR WHILE WRITING TO " + outputFile, ex);
-      } else {
-        log(FORMAT, 1, "Error while writing to " + outputFile + ": " + ex.getMessage());
-      }
-    }
-    // ignore
   }
 
   /**
@@ -219,30 +181,59 @@ public final class Utils {
    */
   public static BufferedWriter openWriter(@Nullable String outputDir, String fileNameParameter)
       throws IOException {
-    String fileName = fileNameParameter;
-    String outDirPath = outputDir != null ? outputDir : "";
-    File outDir = new File(outDirPath);
-    if (!outDir.exists()) {
-      boolean ignored = outDir.mkdirs();
-    }
-    fileName = replaceSpecialCharacters(fileName);
-    File outputFile = new File(outDir, fileName);
-    boolean ignored = outputFile.delete();
-    return openWriter(outputFile, null);
+    Path file = outputFile(outputDir, replaceSpecialCharacters(fileNameParameter));
+    deleteQuietly(file);
+    return openWriter(file, Charset.defaultCharset());
   }
 
-  private static BufferedWriter openWriter(File outputFile, @Nullable String encoding)
-      throws IOException {
-    if (!outputFile.exists()) {
-      boolean ignored = outputFile.createNewFile();
+  /** Not {@code Files.newBufferedWriter}: it throws on half of a surrogate pair. */
+  private static BufferedWriter openWriter(Path file, Charset charset) throws IOException {
+    return new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(file), charset));
+  }
+
+  /**
+   * Returns the path of a file in the output directory, and creates that directory if it does not
+   * exist.
+   *
+   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
+   * @param fileName the file name. It stays in the output directory, even if it starts with a
+   *     separator.
+   * @throws IOException if the directory cannot be created, or if the file system rejects a name
+   */
+  private static Path outputFile(@Nullable String outputDir, String fileName) throws IOException {
+    String directoryName = outputDir != null ? outputDir : "";
+    Path directory = toPath(directoryName);
+    if (!Files.isDirectory(directory)) {
+      Files.createDirectories(directory);
     }
-    OutputStreamWriter osw;
-    if (null != encoding) {
-      osw = new OutputStreamWriter(new FileOutputStream(outputFile), Charset.forName(encoding));
-    } else {
-      osw = new OutputStreamWriter(new FileOutputStream(outputFile));
+    // Not directory.resolve(fileName): it drops the directory when the name starts with a
+    // separator.
+    return toPath(directoryName, fileName);
+  }
+
+  /** Reports a name that the file system rejects as an I/O failure, which the callers handle. */
+  private static Path toPath(String first, String... more) throws IOException {
+    try {
+      return Path.of(first, more);
+    } catch (InvalidPathException e) {
+      throw new IOException(e.getMessage(), e);
     }
-    return new BufferedWriter(osw);
+  }
+
+  /**
+   * Deletes the file if it can. The callers go on after a failure: they write over the file, or
+   * they already have the exception to report.
+   */
+  private static void deleteQuietly(Path file) {
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException ignored) {
+      // Nothing to report: see above.
+    }
+  }
+
+  private static String directoryName(@Nullable String outputDir) {
+    return outputDir == null || outputDir.isEmpty() ? "the current directory" : outputDir;
   }
 
   public static void log(String msg) {
@@ -360,12 +351,8 @@ public final class Utils {
       return;
     }
     try (inputStream) {
-      try (FileOutputStream outputStream = new FileOutputStream(file)) {
-        int nread;
-        byte[] buffer = new byte[4096];
-        while (0 < (nread = inputStream.read(buffer))) {
-          outputStream.write(buffer, 0, nread);
-        }
+      try (OutputStream outputStream = Files.newOutputStream(toPath(file.getPath()))) {
+        inputStream.transferTo(outputStream);
       }
     }
   }

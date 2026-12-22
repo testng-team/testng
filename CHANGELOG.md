@@ -24,6 +24,7 @@ Next release: 8.0.0.
 
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
+- The writeFile, writeUtf8File and openWriter methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
 

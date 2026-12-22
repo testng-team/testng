@@ -7,10 +7,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testng.internal.Utils.join;
 import static test.TestHelper.createRandomDirectory;
 
+import java.io.IOException;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.XMLStringBuffer;
@@ -76,6 +78,58 @@ public class UtilsTest {
     Utils.writeUtf8File(directory.toString(), "index.html", new XMLStringBuffer(""), null);
 
     assertThat(occupied).doesNotExist();
+  }
+
+  @DataProvider(name = "currentDirectories")
+  public Object[][] currentDirectories() {
+    return new Object[][] {{null}, {""}};
+  }
+
+  @Test(
+      dataProvider = "currentDirectories",
+      description = "A missing output directory means the current directory, not the root")
+  public void aFileWithoutAnOutputDirectoryGoesToTheCurrentDirectory(String outputDirectory)
+      throws Exception {
+    String name = "UtilsTest-" + UUID.randomUUID() + ".txt";
+    Path expected = Path.of(name);
+    try {
+      Utils.writeUtf8File(outputDirectory, name, "content");
+
+      assertThat(expected).hasContent("content");
+    } finally {
+      Files.deleteIfExists(expected);
+    }
+  }
+
+  @Test
+  public void aFileNameThatStartsWithASeparatorStaysInTheOutputDirectory() throws Exception {
+    Path directory = createRandomDirectory();
+
+    Utils.writeUtf8File(directory.toString(), "/report.xml", new XMLStringBuffer(""), "content");
+
+    assertThat(directory.resolve("report.xml")).exists();
+  }
+
+  @Test(description = "Path rejects some names that File accepts. The callers expect no exception")
+  public void aNameThatTheFileSystemRejectsIsLogged() throws Exception {
+    String directory = createRandomDirectory().toString();
+    String rejected = "report\0.xml";
+
+    Utils.writeFile(directory, rejected, "content");
+    Utils.writeUtf8File(directory, rejected, "content");
+    Utils.writeUtf8File(directory, rejected, new XMLStringBuffer(""), null);
+
+    assertThatThrownBy(() -> Utils.openWriter(directory, rejected)).isInstanceOf(IOException.class);
+    assertThat(Path.of(directory)).isEmptyDirectory();
+  }
+
+  @Test(description = "Half of a surrogate pair does not stop the report")
+  public void aCharacterThatTheCharsetCannotHoldIsReplaced() throws Exception {
+    Path directory = createRandomDirectory();
+
+    Utils.writeFile(directory.toString(), "report.txt", "a\uD800b");
+
+    assertThat(directory.resolve("report.txt")).hasContent("a?b");
   }
 
   /** Raises where a buffer whose temporary file has gone raises, which is on the way out. */
