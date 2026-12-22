@@ -10,7 +10,6 @@ import java.util.List;
 import org.testng.annotations.Test;
 import org.testng.cli.CliOptions;
 import org.testng.cli.CliParseException;
-import test.TestHelper;
 
 /**
  * An argument file holds command line arguments, and {@code @} in front of its path tells TestNG to
@@ -22,7 +21,10 @@ public class ArgumentFileTest {
   private final Path directory;
 
   public ArgumentFileTest() throws IOException {
-    directory = TestHelper.createRandomDirectory();
+    // Relative, because an argument file cannot hold a path with a space, and the temporary folder
+    // of the system can have one.
+    Path parent = Files.createDirectories(Path.of("build", "argument-files"));
+    directory = Files.createTempDirectory(parent, "run-");
   }
 
   private static CliOptions parse(String... argv) {
