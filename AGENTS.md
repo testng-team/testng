@@ -22,18 +22,25 @@ look for a pull request that already does the work:
 ```bash
 gh issue view <N> --repo testng-team/testng --json title,body,state,assignees,milestone,labels,comments
 gh pr list --repo testng-team/testng --state all --search "<N>"
+gh pr list --repo testng-team/testng --state open --search "<words from the issue title>"
 ```
+
+The last search can find a pull request that does not give the issue number.
 
 Then take the first case that matches:
 
-1. The issue is assigned to someone else, and neither they nor a maintainer agreed: stop.
-2. The change [needs no coordination](.github/CONTRIBUTING.md#changes-that-need-no-coordination):
+1. You continue a pull request of the person you work for, and it was open before these rules:
    continue.
-3. The issue is assigned to the person you work for, or a maintainer said yes in a comment: continue.
-4. The person you work for is a maintainer, listed in [CODEOWNERS](.github/CODEOWNERS): continue.
-5. Anything else, or no issue at all: stop.
+2. The issue is assigned to someone else, and neither they nor a maintainer agreed: stop.
+3. The change [needs no coordination](.github/CONTRIBUTING.md#changes-that-need-no-coordination):
+   continue.
+4. The issue is assigned to the person you work for, or a maintainer said yes to that person in a
+   comment: continue.
+5. The person you work for is a maintainer, listed in [CODEOWNERS](.github/CODEOWNERS): continue.
+6. Anything else, or no issue at all: stop.
 
-A milestone, a `contribution: help wanted` label or a missing assignee is not a yes.
+A milestone, a `contribution: help wanted` label or a missing assignee is not a yes. A yes to
+another contributor does not cover the person you work for.
 
 When you stop, tell the person why, and offer to draft the comment or the issue that asks for the
 agreement. Do not post it unless they tell you to. They
