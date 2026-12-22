@@ -29,11 +29,8 @@ class ScriptMethodSelector {
       Object evalResult = engine.eval(expression);
       if (evalResult == null) {
         String msg =
-            String.format(
-                "The "
-                    + engine.getFactory().getLanguageName()
-                    + " expression [%s] evaluated to null.",
-                expression);
+            ("The " + engine.getFactory().getLanguageName() + " expression [%s] evaluated to null.")
+                .formatted(expression);
         throw new TestNGException(msg);
       }
       return (Boolean) evalResult;

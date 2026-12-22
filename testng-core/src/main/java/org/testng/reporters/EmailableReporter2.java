@@ -659,7 +659,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     }
     writer.print("<tr class=\"param\">");
     for (int i = 1; i <= values.size(); i++) {
-      writer.print(String.format("<th>%s #", prefix));
+      writer.print("<th>%s #".formatted(prefix));
       writer.print(i);
       writer.print("</th>");
     }
@@ -680,7 +680,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
       return;
     }
     writer.print("<tr class=\"param\">");
-    writer.print(String.format("<th colspan=3>%s</th>", "Attribute(s)"));
+    writer.print("<th colspan=3>%s</th>".formatted("Attribute(s)"));
     writer.print("</tr>");
     writer.print("<tr class=\"param stripe\">");
     writer.print("<th>#</th><th>Name</th><th>Value(s)</th>");
@@ -688,7 +688,7 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
     int i = 1;
     for (CustomAttribute attribute : attributes) {
       writer.print("<tr>");
-      writer.print("<td>" + String.format("%02d.", i++) + "</td>");
+      writer.print("<td>" + "%02d.".formatted(i++) + "</td>");
       writer.print("<td>" + attribute.name() + "</td>");
       writer.print("<td>" + Utils.escapeHtml(Arrays.toString(attribute.values())) + "</td>");
       writer.print("</tr>");

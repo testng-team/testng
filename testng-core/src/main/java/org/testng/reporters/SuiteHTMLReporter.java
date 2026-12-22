@@ -551,7 +551,7 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateIndex(XmlSuite xmlSuite, ISuite sr) {
 
     String index =
-        String.format("<html><head><title>Results for %s</title></head>%n", sr.getName())
+        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
             + "<frameset cols=\"26%,74%\">\n"
             + "<frame src=\"toc.html\" name=\"navFrame\">\n"
             + "<frame src=\"main.html\" name=\"mainFrame\">\n"
@@ -567,7 +567,7 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateMain(XmlSuite xmlSuite, ISuite sr) {
     String index =
-        String.format("<html><head><title>Results for %s</title></head>%n", sr.getName())
+        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
             + "<body>Select a result on the left-hand pane.</body>"
             + "</html>\n";
 
