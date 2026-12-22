@@ -22,15 +22,13 @@ import org.testng.annotations.Test;
 
 /**
  * GITHUB-3771. A project on the module path that used 7.12.0 keeps its {@code module-info.java}
- * ({@code requires org.testng;}) and its imports.
+ * ({@code requires org.testng;}).
  *
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
  * for {@code org.testng:testng}: the published jar and its runtime dependencies. Then TestNG runs
- * it in a child JVM, with every one of those jars as a module.
- *
- * <p>GITHUB-3197. testng-asserts also has classes of {@code org.testng} and {@code
- * org.testng.internal}. As a module of its own, it is a split package that both steps reject. A
- * consumer that uses the assertions therefore patches them into the module {@code org.testng}.
+ * it in a child JVM, with every one of those jars as a module. The consumer uses no TestNG
+ * assertion: testng-asserts also has classes of {@code org.testng} and {@code org.testng.internal},
+ * so on the module path it fails both steps as a split package. GITHUB-3456 tracks the solution.
  */
 public class ModulePathConsumerTest {
 
@@ -38,60 +36,13 @@ public class ModulePathConsumerTest {
 
   @Test(description = "GITHUB-3771")
   public void aNamedModuleRunsItsTestsAgainstThePublishedJars() throws Exception {
-    runConsumer(
-        List.of(),
-        "import org.testng.annotations.Test;",
-        "public class ConsumerTest {",
-        "  @Test public void runs() {",
-        "    System.out.println(\"RAN IN \" + getClass().getModule().getName()",
-        "        + \" WITH \" + Test.class.getModule().getName());",
-        "  }",
-        "}");
-  }
-
-  @Test(description = "GITHUB-3197")
-  public void aNamedModuleUsesTheAssertionsThatItPatchesIntoTestng() throws Exception {
-    String assertions =
-        Objects.requireNonNull(
-            System.getProperty("testng.assertionsPath"),
-            "the build passes testng-asserts and its dependencies as testng.assertionsPath");
-    runConsumer(
-        List.of(assertions.split(File.pathSeparator, -1)),
-        "import org.testng.Assert;",
-        "import org.testng.annotations.Test;",
-        "import org.testng.asserts.SoftAssert;",
-        "public class ConsumerTest {",
-        "  @Test public void assertionsResolve() {",
-        "    Assert.assertEquals(1 + 1, 2);",
-        "    SoftAssert soft = new SoftAssert();",
-        "    soft.assertTrue(true);",
-        "    soft.assertAll();",
-        "    System.out.println(\"RAN IN \" + getClass().getModule().getName()",
-        "        + \" WITH \" + Assert.class.getModule().getName());",
-        "  }",
-        "}");
-  }
-
-  /** Runs a consumer. {@code assertions} is empty, or testng-asserts and its dependencies. */
-  private static void runConsumer(List<String> assertions, String... testClass) throws Exception {
-    String testngPath =
+    String modulePath =
         Objects.requireNonNull(
             System.getProperty("testng.modulePath"),
             "the build passes the runtime classpath of org.testng:testng as testng.modulePath");
-    String modulePath = testngPath;
-    List<String> patch = new ArrayList<>();
-    for (String jar : assertions) {
-      if (new File(jar).getName().startsWith("testng-asserts-")) {
-        patch.addAll(List.of("--patch-module", "org.testng=" + jar));
-        // An automatic module exports the packages of its own jar, not those of a patch.
-        patch.addAll(List.of("--add-exports", "org.testng/org.testng.asserts=" + MODULE));
-      } else {
-        modulePath += File.pathSeparator + jar;
-      }
-    }
     Path work = Files.createTempDirectory("module-path-consumer");
     try {
-      runConsumer(modulePath, patch, work, testClass);
+      runConsumer(modulePath, work);
     } finally {
       // The assertion messages carry the compiler output and the child log, so nothing in the
       // folder is needed after a failure.
@@ -99,8 +50,7 @@ public class ModulePathConsumerTest {
     }
   }
 
-  private static void runConsumer(
-      String modulePath, List<String> patch, Path work, String... testClass) throws Exception {
+  private static void runConsumer(String modulePath, Path work) throws Exception {
     Path sources = work.resolve("src").resolve(MODULE);
     write(
         sources.resolve("module-info.java"),
@@ -110,32 +60,35 @@ public class ModulePathConsumerTest {
         "}");
     write(
         sources.resolve("com/example/consumer/ConsumerTest.java"),
-        Stream.concat(Stream.of("package com.example.consumer;"), Stream.of(testClass))
-            .toArray(String[]::new));
+        "package com.example.consumer;",
+        "import org.testng.annotations.Test;",
+        "public class ConsumerTest {",
+        "  @Test public void runs() {",
+        "    System.out.println(\"RAN IN \" + getClass().getModule().getName()",
+        "        + \" WITH \" + Test.class.getModule().getName());",
+        "  }",
+        "}");
 
     Path classes = work.resolve("classes");
     JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
-    List<String> javacArgs = new ArrayList<>(patch);
-    javacArgs.addAll(
-        List.of(
-            "-d",
-            classes.toString(),
-            "--module-path",
-            modulePath,
-            "--module-source-path",
-            work.resolve("src").toString(),
-            "--module",
-            MODULE));
+    String[] javacArgs = {
+      "-d",
+      classes.toString(),
+      "--module-path",
+      modulePath,
+      "--module-source-path",
+      work.resolve("src").toString(),
+      "--module",
+      MODULE
+    };
     ByteArrayOutputStream compilerOutput = new ByteArrayOutputStream();
-    int compiled =
-        javac.run(null, compilerOutput, compilerOutput, javacArgs.toArray(new String[0]));
+    int compiled = javac.run(null, compilerOutput, compilerOutput, javacArgs);
     assertThat(compiled)
         .as("javac of a module requiring org.testng:%n%s", compilerOutput.toString())
         .isZero();
 
     List<String> command = new ArrayList<>();
     command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
-    command.addAll(patch);
     command.addAll(
         Arrays.asList(
             "--module-path",

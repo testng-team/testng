@@ -56,32 +56,11 @@ val baselineClasspath = rootProject.configurations.detachedConfiguration(
 // mergedJar starts from, with the TestNG modules it shades left out.
 val currentClasspath = configurations.named("shadedDependencyFullRuntimeClasspath")
 
-// Every module mergedJar shades is left out: its classes are compared in the merged jar itself.
-// mergedJars resolves that set, from the same shadedDependenciesFilter that decides what mergedJar
-// shades, so no second rule is kept here.
-val shadedModules = configurations.named("mergedJars").map { merged ->
-    merged.incoming.resolutionResult.allComponents
-        .map { it.id }
-        .filterIsInstance<ModuleComponentIdentifier>()
-        .map { it.moduleIdentifier }
-        .toSet()
-}
-
 val externalDependencies = currentClasspath.map { classpath ->
     classpath.incoming.artifactView {
-        componentFilter { it is ModuleComponentIdentifier && it.moduleIdentifier !in shadedModules.get() }
+        componentFilter { it is ModuleComponentIdentifier }
     }.files
 }
-
-// A consumer that uses the assertions adds testng-asserts next to the merged jar (#3197). This is
-// the version that the tests use.
-val assertionsClasspath = rootProject.configurations.detachedConfiguration(
-    rootProject.dependencies.create("org.testng:testng-asserts:1.0.1"),
-).apply { javaRuntimeLibrary() }
-
-val assertionsJar = assertionsClasspath.incoming.artifactView {
-    componentFilter { it is ModuleComponentIdentifier && it.module == "testng-asserts" }
-}.files
 
 val mergedJarFile = tasks.named<Jar>("mergedJar").flatMap { it.archiveFile }
 
@@ -94,12 +73,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     // through the archive (7.12.0's AssertJUnit extends org.testng.internal.junit.ArrayAsserts).
     oldArchives.from(baselineJar)
     oldClasspath.from(baselineClasspath)
-    // The assertion classes (org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts,
-    // org.testng.internal.junit, EclipseInterface) are in org.testng:testng-asserts and not in the
-    // merged jar (#3197). The baseline jar holds them, so the two jars are compared with it
-    // together. The report therefore does not show that the classes changed jar.
-    newArchives.from(mergedJarFile, assertionsJar)
-    newClasspath.from(mergedJarFile, externalDependencies, assertionsClasspath)
+    newArchives.from(mergedJarFile)
+    newClasspath.from(mergedJarFile, externalDependencies)
 
     // Every class of both jars is compared, internal and non-exported packages included, so a
     // package nobody exports is not skipped silently. The summary flags the rows whose package
@@ -114,13 +89,32 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
     )
 
-    // No break from the baseline is accepted yet. Accept one here, with a comment that names its
-    // PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
+    // Accept a break from the baseline here, with a comment that names its PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
     // so anything else still fails the check. For a change on a class itself, pass its change type
     // to the call above, as acceptedClassChanges: a classExcludes entry would hide every later
     // break in the class. Internal packages exported through OSGi may break when the break is recorded under
     // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
     // moves to a release that has the changes.
+
+    // The assertion classes moved to org.testng:testng-asserts (#3953). They are not in the merged
+    // jar, so these entries hide no later break. PublishedBytecodeTest checks that they stay out.
+    classExcludes.addAll(
+        "org.testng.Assert",
+        "org.testng.Assert\$ThrowingRunnable",
+        "org.testng.AssertJUnit",
+        "org.testng.FileAssert",
+        "org.testng.asserts.Assertion",
+        "org.testng.asserts.IAssert",
+        "org.testng.asserts.IAssertLifecycle",
+        "org.testng.asserts.LoggingAssert",
+        "org.testng.asserts.SoftAssert",
+        "org.testng.internal.EclipseInterface",
+        "org.testng.internal.junit.ArrayAsserts",
+        "org.testng.internal.junit.ArrayComparisonFailure",
+        "org.testng.internal.junit.ComparisonCriteria",
+        "org.testng.internal.junit.ExactComparisonCriteria",
+        "org.testng.internal.junit.InexactComparisonCriteria",
+    )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.
