@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.ITestObjectFactory;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.Utils;
+import org.testng.log4testng.Logger;
 import org.testng.util.Strings;
 
 /** This class describes the tag &lt;suite&gt; in testng.xml. */
@@ -691,7 +692,10 @@ public class XmlSuite implements Cloneable {
         return Integer.parseInt(s);
       }
     } catch (NumberFormatException nfe) {
-      System.err.println("Parsing System property 'dataproviderthreadcount': " + nfe);
+      String message = "Parsing System property 'dataproviderthreadcount': " + nfe;
+      Logger.getLogger(XmlSuite.class).warn(message);
+      // SLF4J drops the message when no provider is on the class path, so print it too.
+      System.err.println(message);
     }
     return m_dataProviderThreadCount;
   }
@@ -998,9 +1002,11 @@ public class XmlSuite implements Cloneable {
     getPackages().add(new XmlPackage(name));
   }
 
-  public void onMethodSelectorElement(String language, String name, String priority) {
-    System.out.println("Language:" + language);
-  }
+  /**
+   * Does nothing. TestNG does not call this method, and keeps it only so that code compiled against
+   * it still links.
+   */
+  public void onMethodSelectorElement(String language, String name, String priority) {}
 
   /** @return the {@code <groups>} element, or {@code null} if the suite declares none. */
   public @Nullable XmlGroups getGroups() {

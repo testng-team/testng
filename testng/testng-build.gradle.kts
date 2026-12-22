@@ -96,7 +96,7 @@ tasks.mergedJar {
             // runtime with no testng-asserts falls back to the copy here.
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
-                com.beust.jcommander;version="2.0",
+                com.beust.jcommander;version="3.0",
                 org.slf4j;version="2.0",
                 org.assertj.core.api;version="[3.27,4)";resolution:=optional,
                 com.google.inject;version="1.4";resolution:=optional,

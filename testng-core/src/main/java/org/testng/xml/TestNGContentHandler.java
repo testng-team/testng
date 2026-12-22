@@ -239,12 +239,15 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
         }
       }
       // The DTD is not on the classpath, so this code fetches it from the TestNG site over https.
-      System.out.println(
-          "WARNING: couldn't find in classpath "
+      String msg =
+          "couldn't find in classpath "
               + systemId
               + "\n"
               + "Fetching it from "
-              + Parser.HTTPS_TESTNG_DTD_URL);
+              + Parser.HTTPS_TESTNG_DTD_URL;
+      Logger.getLogger(TestNGContentHandler.class).warn(msg);
+      // SLF4J drops the message when no provider is on the class path, so print it too.
+      System.out.println("WARNING: " + msg);
       return m_redirectionAwareResolver.resolveEntity(publicId, Parser.HTTPS_TESTNG_DTD_URL);
     }
     // The system id is not empty, not a TestNG URL, and not a missing local file. It can be a DTD
@@ -1178,7 +1181,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
         "Ability to run JUnit tests via TestNG was deprecated in v7.7.0 and is NOW being removed permanently."
             + " If you would like to run a mixture of TestNG and JUnit tests then please take a look at "
             + " https://github.com/junit-team/testng-engine which is now maintained by the JUnit team";
-    // This message goes to the error console on purpose, so that the user sees it.
+    Logger.getLogger(TestNGContentHandler.class).warn(msg);
+    // This message also goes to the error console on purpose, so that the user sees it even when no
+    // SLF4J provider is on the class path.
     System.err.println(msg);
   }
 }

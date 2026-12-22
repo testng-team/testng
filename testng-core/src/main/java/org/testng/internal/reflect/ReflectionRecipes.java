@@ -17,6 +17,7 @@ import org.testng.ITestResult;
 import org.testng.TestNGException;
 import org.testng.annotations.NoInjection;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.log4testng.Logger;
 import org.testng.xml.XmlTest;
 
 /**
@@ -26,6 +27,8 @@ import org.testng.xml.XmlTest;
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
 public final class ReflectionRecipes {
+
+  private static final Logger LOGGER = Logger.getLogger(ReflectionRecipes.class);
 
   private static final Map<Class<?>, Class<?>> PRIMITIVE_MAPPING = new HashMap<>();
 
@@ -508,6 +511,8 @@ public final class ReflectionRecipes {
       if (block) {
         throw new MethodMatcherException(msg);
       } else {
+        LOGGER.warn(msg);
+        // SLF4J drops the message when no provider is on the class path, so print it too.
         System.err.println(":::WARNING:::\n" + msg);
       }
     }
