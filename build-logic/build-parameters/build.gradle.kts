@@ -31,7 +31,7 @@ buildParameters {
         description.set("Vendor-specific virtual machine implementation to use building JMeter (see https://docs.gradle.org/8.0/userguide/toolchains.html#selecting_toolchains_by_virtual_machine_implementation)")
     }
     integer("jdkTestVersion") {
-        description.set("JDK version to use for testing JMeter. If the value is 0, then the current Java is used. (see https://docs.gradle.org/8.0/userguide/toolchains.html#sec:consuming)")
+        description.set("JDK version to use for testing TestNG. The default is targetJavaVersion. If the value is 0, then the build JDK is used. (see https://docs.gradle.org/8.0/userguide/toolchains.html#sec:consuming)")
     }
     string("jdkTestVendor") {
         description.set("JDK vendor to use testing JMeter (see https://docs.gradle.org/8.0/userguide/toolchains.html#sec:vendors)")
