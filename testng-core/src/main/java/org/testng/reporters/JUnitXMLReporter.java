@@ -2,8 +2,10 @@ package org.testng.reporters;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +24,7 @@ import org.testng.internal.IResultListener2;
 import org.testng.internal.Utils;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.log4testng.Logger;
+import org.testng.xml.XmlTest;
 
 /**
  * A listener that writes a JUnit XML report for each {@code <test>}, when the test finishes. It
@@ -44,6 +47,8 @@ public class JUnitXMLReporter implements IResultListener2 {
   private static final Pattern GREATER = Pattern.compile(">");
   private static final Pattern SINGLE_QUOTE = Pattern.compile("'");
   private static final Pattern QUOTE = Pattern.compile("\"");
+  private static final Pattern TESTSUITE_NAME =
+      Pattern.compile("<testsuite\\b[^>]*\\bname=\"([^\"]*)\"");
   private static final Map<String, Pattern> ATTR_ESCAPES = new HashMap<>();
 
   static {
@@ -133,10 +138,13 @@ public class JUnitXMLReporter implements IResultListener2 {
     } catch (UnknownHostException e) {
       // ignore
     }
-    Set<String> packages = getPackages(context);
-    if (!packages.isEmpty()) {
-      attrs.setProperty(XMLConstants.ATTR_NAME, context.getCurrentXmlTest().getName());
-      //        attrs.setProperty(XMLConstants.ATTR_PACKAGE, packages.iterator().next());
+    // Always write the name, even for a test with no methods: generateFileName reads it back to
+    // tell this test's earlier report from another test's, and an unnamed report would look
+    // unowned and could be replaced by a later test whose name spells its file name. A context
+    // with no name at all keeps the legacy unnamed report instead of failing.
+    String testName = testName(context);
+    if (testName != null) {
+      attrs.setProperty(XMLConstants.ATTR_NAME, testName);
     }
 
     attrs.setProperty(XMLConstants.ATTR_TESTS, Integer.toString(m_allTests.size()));
@@ -152,9 +160,14 @@ public class JUnitXMLReporter implements IResultListener2 {
 
     document.pop();
     try {
-      ReportPathResolver.validateDirectory(context.getOutputDirectory());
-      Utils.writeUtf8File(
-          context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
+      // The lock is on the class, not on this instance: with the default listeners each test
+      // gets its own instance, and two tests that finish in parallel must not pick file names
+      // from the same directory listing before either report is written (GITHUB-3859).
+      synchronized (JUnitXMLReporter.class) {
+        ReportPathResolver.validateDirectory(context.getOutputDirectory());
+        Utils.writeUtf8File(
+            context.getOutputDirectory(), generateFileName(context) + ".xml", document.toXML());
+      }
     } catch (RuntimeException | Error reportFailed) {
       // This class is a listener, not an IReporter. TestNG catches the exceptions of each
       // IReporter, but TestRunner does not catch an exception from onFinish. So an exception here
@@ -202,17 +215,6 @@ public class JUnitXMLReporter implements IResultListener2 {
     attrs.setProperty(XMLConstants.ATTR_CLASSNAME, method.getRealClass().getName());
     attrs.setProperty(XMLConstants.ATTR_TIME, Double.toString(((double) elapsedTimeMillis) / 1000));
     return attrs;
-  }
-
-  private Set<String> getPackages(ITestContext context) {
-    Set<String> result = new HashSet<>();
-    for (ITestNGMethod m : context.getAllTestMethods()) {
-      Package pkg = m.getRealClass().getPackage();
-      if (pkg != null) {
-        result.add(pkg.getName());
-      }
-    }
-    return result;
   }
 
   private void createElement(XMLStringBuffer doc, ITestResult tr) {
@@ -311,6 +313,17 @@ public class JUnitXMLReporter implements IResultListener2 {
    * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
    * share this instance can finish in parallel.
    *
+   * <p>A name is also taken when the directory already holds a report whose file name differs only
+   * in case, such as {@code T.xml} for a test named {@code t}. On a case-insensitive file system
+   * the two names are one file, so the second report would replace the first. With the default
+   * listeners each test gets its own instance, so the names this instance gave cannot see that
+   * collision; the directory listing can. Comparing without case on every file system gives the
+   * same file names on each platform, at the cost of a number after the test name where the file
+   * system would have kept both names (GITHUB-3859). A report with exactly the same file name is
+   * still replaced, so a new run overwrites its own earlier reports, unless that report belongs to
+   * a different test: the number added for {@code t} can spell the name of a later test {@code t0},
+   * whose report must not replace the report of {@code t}.
+   *
    * @param context the context of the test.
    * @return the file name, after {@link ReportPathResolver#component} makes it safe.
    */
@@ -319,10 +332,79 @@ public class JUnitXMLReporter implements IResultListener2 {
         m_fileNames.computeIfAbsent(
             canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
     String fileName = ReportPathResolver.component(context.getName());
-    while (!given.add(fileName)) {
+    while (given.contains(fileName)
+        || hasCaseVariantFile(context.getOutputDirectory(), fileName)
+        || hasReportOfAnotherTest(context.getOutputDirectory(), fileName, testName(context))) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
+    given.add(fileName);
     return fileName;
+  }
+
+  /**
+   * Returns the name that identifies the test in its report: the {@code <test>} name when the
+   * context has one, else the context name, which can be null for a context built without a {@code
+   * <test>} (for example a mock in a unit test).
+   */
+  private static @Nullable String testName(ITestContext context) {
+    XmlTest xmlTest = context.getCurrentXmlTest();
+    if (xmlTest != null && xmlTest.getName() != null) {
+      return xmlTest.getName();
+    }
+    return context.getName();
+  }
+
+  /**
+   * Returns whether the directory holds a file whose name is {@code fileName + ".xml"} in a
+   * different case. A file with exactly that name does not count: replacing it is how a new run
+   * overwrites the report of the same test.
+   */
+  private static boolean hasCaseVariantFile(String directory, String fileName) {
+    String[] names = new File(directory).list();
+    if (names == null) {
+      return false;
+    }
+    String target = fileName + ".xml";
+    for (String name : names) {
+      if (name.equalsIgnoreCase(target) && !name.equals(target)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns whether {@code fileName + ".xml"} already holds the report of a test other than {@code
+   * testName}, judged by the {@code name} attribute of its {@code testsuite} element. A report of
+   * the same test does not count: replacing it is how a new run overwrites its own earlier reports.
+   * A file that cannot be read, or whose header carries no such attribute, counts as another
+   * test's: neither proves the file is this test's own report, so it is not safe to overwrite.
+   */
+  private static boolean hasReportOfAnotherTest(
+      String directory, String fileName, @Nullable String testName) {
+    if (testName == null) {
+      return false;
+    }
+    File file = new File(directory, fileName + ".xml");
+    if (!file.isFile()) {
+      return false;
+    }
+    String head;
+    try (InputStream in = java.nio.file.Files.newInputStream(file.toPath())) {
+      head = new String(in.readNBytes(8192), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return true;
+    }
+    java.util.regex.Matcher matcher = TESTSUITE_NAME.matcher(head);
+    if (!matcher.find()) {
+      return true;
+    }
+    // Compare against the exact form the writer stored: the document escapes the name with
+    // XMLUtils.escape (tab, line feed and carriage return as &#9;, &#10; and &#13;), then
+    // Utils.writeUtf8File applies Utils.escapeUnicode to the whole document, replacing every
+    // undefined character with the replacement character. Applying both, in that order, to the
+    // expected name cannot drift from the writer.
+    return !matcher.group(1).equals(Utils.escapeUnicode(XMLUtils.escape(testName)));
   }
 
   private static String canonicalPath(String directory) {
