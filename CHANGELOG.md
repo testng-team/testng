@@ -10,7 +10,13 @@ incompatible changes*, in the section of the release that ships it.
 
 ## [Unreleased]
 
-Next release: 7.13.0.
+Next release: 8.0.0.
+
+### Fixed
+
+- [GITHUB-421](https://github.com/testng-team/testng/issues/421): The JUnit reports in junitreports/TEST-\*.xml now list test cases that start in the same millisecond in a fixed order. The sort by start time left such results in hash order. Quick tests and the rows of a data provider often share a millisecond. Such results now follow the order in which their `<test>` tags ended, then the order of `ITestContext.getAllTestMethods()`, then the order of the data provider's rows. JUnitReportsTest gives the passed results one start time, then checks a dependency chain, the same class in two `<test>` tags and the eight rows of a data provider (Jyotheeswara Reddy Gottam)
+
+## [7.13.0] - 2026-12-22
 
 ### Added
 
@@ -194,7 +200,6 @@ Next release: 7.13.0.
 - org.testng.internal.Parameters.injectParameters(`Object[]`, Method, ITestContext), the form TestNG's own invoker used until now. It knows nothing of the IParameterResolvers a run registers, so a parameter one of them owns is counted against the data provider row and the method fails on arity with nothing saying resolution was skipped. injectParameters(`Object[]`, ITestNGMethod, ITestContext, Collection) is what TestNG calls (Julien Herr)
 
 ### Fixed
-- [GITHUB-421](https://github.com/testng-team/testng/issues/421): The JUnit reports in junitreports/TEST-\*.xml now list test cases that start in the same millisecond in a fixed order. The sort by start time left such results in hash order. Quick tests and the rows of a data provider often share a millisecond. Such results now follow the order in which their `<test>` tags ended, then the order of `ITestContext.getAllTestMethods()`, then the order of the data provider's rows. JUnitReportsTest gives the passed results one start time, then checks a dependency chain, the same class in two `<test>` tags and the eight rows of a data provider (Jyotheeswara Reddy Gottam)
 - [GITHUB-1830](https://github.com/testng-team/testng/issues/1830): The result summary that TestNG prints at verbose 1 or more now ends with `Ignored: N` when the run leaves out N test methods, such as the methods of an excluded group or disabled methods. Before, the summary did not show them, while testng-results.xml and the two JUnit reports count them. The summary does not count them in `Total tests run`. JUnitReportExcludedMethodsTest checks the summary for each way to leave out a test method
 
 - [GITHUB-3836](https://github.com/testng-team/testng/issues/3836): When the thread that waits for the methods of a `<test>` is interrupted, for example by the suite time-out under parallel="tests", TestNG now cancels the work of that `<test>` only: the methods that run are interrupted, the methods that have not started are skipped, and a shared global pool keeps running. The methods used to keep running. org.testng.timeout.issue3836.Issue3836Test also checks that time-out="0" means no time-out, which the fix for GITHUB-3787 brought on the dedicated and the global thread pool, with a time-out on the suite and on the `<test>`, for methods with a timeOut or an invocationTimeOut and a threadPoolSize that ignore interruption, and for timed configuration methods that skip
@@ -2418,7 +2423,8 @@ https://beust.com/posts/announcing-testng-1-0/
 - Inheritance of methods
 - ExpectedException is now called ExpectedExceptions
 
-[Unreleased]: https://github.com/testng-team/testng/compare/7.12.0...HEAD
+[Unreleased]: https://github.com/testng-team/testng/compare/v7.13.0...HEAD
+[7.13.0]: https://github.com/testng-team/testng/compare/7.12.0...v7.13.0
 [7.12.0]: https://github.com/testng-team/testng/compare/7.11.0...7.12.0
 [7.11.0]: https://github.com/testng-team/testng/compare/7.10.2...7.11.0
 [7.10.2]: https://github.com/testng-team/testng/compare/7.10.1...7.10.2

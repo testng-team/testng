@@ -64,6 +64,7 @@ versions were never written down and have no section there. The announcements be
 release as it was sent to the [testng-users](https://groups.google.com/g/testng-users) mailing list,
 where a single release is otherwise hard to find.
 
+* [7.13.0](https://groups.google.com/g/testng-users/c/iZ8zbR3mnL4)
 * [7.12.0](https://groups.google.com/g/testng-users/c/KLK7I7jagTQ)
 * [7.11.0](https://groups.google.com/g/testng-users/c/2z_tdavjZbA)
 * [7.10.0](https://groups.google.com/g/testng-users/c/6DmFaKUjIxY)
