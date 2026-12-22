@@ -56,9 +56,9 @@ val baselineClasspath = rootProject.configurations.detachedConfiguration(
 // mergedJar starts from, with the TestNG modules it shades left out.
 val currentClasspath = configurations.named("shadedDependencyFullRuntimeClasspath")
 
-// Every module mergedJar shades is left out, testng-asserts included (#3771): its classes are
-// compared in the merged jar itself. mergedJars resolves that set, from the same
-// shadedDependenciesFilter that decides what mergedJar shades, so no second rule is kept here.
+// Every module mergedJar shades is left out: its classes are compared in the merged jar itself.
+// mergedJars resolves that set, from the same shadedDependenciesFilter that decides what mergedJar
+// shades, so no second rule is kept here.
 val shadedModules = configurations.named("mergedJars").map { merged ->
     merged.incoming.resolutionResult.allComponents
         .map { it.id }
@@ -73,6 +73,16 @@ val externalDependencies = currentClasspath.map { classpath ->
     }.files
 }
 
+// A consumer that uses the assertions adds testng-asserts next to the merged jar (#3197). This is
+// the version that the tests use.
+val assertionsClasspath = rootProject.configurations.detachedConfiguration(
+    rootProject.dependencies.create("org.testng:testng-asserts:1.0.1"),
+).apply { javaRuntimeLibrary() }
+
+val assertionsJar = assertionsClasspath.incoming.artifactView {
+    componentFilter { it is ModuleComponentIdentifier && it.module == "testng-asserts" }
+}.files
+
 val mergedJarFile = tasks.named<Jar>("mergedJar").flatMap { it.archiveFile }
 
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
@@ -85,10 +95,11 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     oldArchives.from(baselineJar)
     oldClasspath.from(baselineClasspath)
     // The assertion classes (org.testng.Assert, AssertJUnit, FileAssert, org.testng.asserts,
-    // org.testng.internal.junit, EclipseInterface) are maintained in org.testng:testng-asserts
-    // since #3287 and shaded into the merged jar (#3771), so they stay under the gate here.
-    newArchives.from(mergedJarFile)
-    newClasspath.from(mergedJarFile, externalDependencies)
+    // org.testng.internal.junit, EclipseInterface) are in org.testng:testng-asserts and not in the
+    // merged jar (#3197). The baseline jar holds them, so the two jars are compared with it
+    // together. The report therefore does not show that the classes changed jar.
+    newArchives.from(mergedJarFile, assertionsJar)
+    newClasspath.from(mergedJarFile, externalDependencies, assertionsClasspath)
 
     // Every class of both jars is compared, internal and non-exported packages included, so a
     // package nobody exports is not skipped silently. The summary flags the rows whose package

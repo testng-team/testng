@@ -15,10 +15,12 @@ Next release: 8.0.0.
 ### Changed
 
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
+- [GITHUB-3197](https://github.com/testng-team/testng/issues/3197): testng.jar no longer holds the assertion classes, and org.testng:testng no longer depends on AssertJ. The classes are in org.testng:testng-asserts, with the same names and packages. The migration is listed under Possible backward incompatible changes below (Julien Herr)
 
 #### Possible backward incompatible changes
 
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
+- To use org.testng.Assert, AssertJUnit, FileAssert or org.testng.asserts, add a dependency on org.testng:testng-asserts. Your imports do not change. On the command line, add the jars of testng-asserts, AssertJ and Byte Buddy to the class path. On the module path, testng-asserts cannot be a module next to org.testng, because the two jars share packages: use --patch-module org.testng=testng-asserts-1.0.1.jar at compile time and at run time. For SoftAssert and the rest of org.testng.asserts, also use --add-exports org.testng/org.testng.asserts=your.module. In OSGi, install the org.testng.asserts bundle, then refresh the TestNG bundle if it is already resolved. See GITHUB-3197 under Changed above.
 
 ### Fixed
 

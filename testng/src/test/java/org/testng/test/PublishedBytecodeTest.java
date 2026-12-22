@@ -14,9 +14,8 @@ import org.testng.TestNG;
 import org.testng.annotations.Test;
 
 /**
- * GITHUB-3652. The published jar runs on the oldest supported Java release. The jar also holds
- * classes that this build does not compile, such as the ones of testng-asserts, so {@code
- * --release} alone does not prove it.
+ * GITHUB-3652. The published jar runs on the oldest supported Java release. GITHUB-3197: it holds
+ * no assertion class, because those are in testng-asserts.
  */
 public class PublishedBytecodeTest {
 
@@ -37,7 +36,9 @@ public class PublishedBytecodeTest {
     Map<String, Integer> versions = majorVersions(jar, target);
 
     assertThat(versions).containsEntry("org/testng/TestNG.class", expected);
-    assertThat(versions).containsKey("org/testng/Assert.class");
+    assertThat(versions.keySet())
+        .noneMatch(name -> name.startsWith("org/testng/asserts/"))
+        .doesNotContain("org/testng/Assert.class", "org/testng/internal/EclipseInterface.class");
     assertThat(versions)
         .allSatisfy((name, major) -> assertThat(major).isLessThanOrEqualTo(expected));
   }
