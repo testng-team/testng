@@ -16,6 +16,7 @@ Next release: 8.0.0.
 
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
 - [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): TestNG now builds and tests its @Guice support with Guice 7.0.0 instead of 6.0.0. Guice 7 reads the annotations of jakarta.inject and no longer those of javax.inject. TestNG itself uses neither package, so @Guice test classes also run with Guice 5.1 or 6.0. The effect on a build is listed under Possible backward incompatible changes below (Julien Herr)
+- [GITHUB-2892](https://github.com/testng-team/testng/issues/2892): TestNG now also sends six diagnostics to its logger, which it only printed before: a reporter that throws (with its stack trace), a DTD that is not on the class path, a junit attribute in a suite file, data provider parameters that do not match the method, a dataproviderthreadcount property that is not a number, and an ITest that returns a null name. The console output stays the same, so a run without an SLF4J provider loses no message. XmlSuite.onMethodSelectorElement, which TestNG does not call, no longer prints the language (Julien Herr)
 
 #### Possible backward incompatible changes
 

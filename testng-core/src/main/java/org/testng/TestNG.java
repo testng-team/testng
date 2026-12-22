@@ -1726,7 +1726,11 @@ public class TestNG {
             2,
             "Time taken by " + reporter + ": " + (System.currentTimeMillis() - start) + " ms");
       } catch (Exception ex) {
-        System.err.println("[TestNG] Reporter " + reporter + " failed");
+        String message = "Reporter " + reporter + " failed";
+        LOGGER.error(message, ex);
+        // SLF4J drops the message when no provider is on the class path. The user must still learn
+        // that a report is missing.
+        System.err.println("[TestNG] " + message);
         ex.printStackTrace(System.err);
       }
     }

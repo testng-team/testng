@@ -1,0 +1,85 @@
+package org.testng.issue2892;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+import org.testng.issue2892.samples.DiagnosticRun;
+import org.testng.issue2892.samples.UnnamedSample;
+import test.TestHelper;
+
+/**
+ * TestNG logs its diagnostics, and also prints them for a user who has no SLF4J provider.
+ *
+ * <p>The provider of the test class path reads its configuration once per Java virtual machine
+ * (JVM). So each run happens in a child JVM, which sends the log to a file of its own.
+ */
+public class DiagnosticLogTest {
+
+  private static final String JUNIT =
+      "Ability to run JUnit tests via TestNG was deprecated in v7.7.0 and is NOW being removed";
+  private static final String THREAD_COUNT =
+      "Parsing System property 'dataproviderthreadcount': java.lang.NumberFormatException";
+  private static final String UNNAMED =
+      "[org.testng.ITest] implementation on class ["
+          + UnnamedSample.class.getName()
+          + "] returned null. Defaulting to method name";
+  private static final String NO_DTD =
+      "couldn't find in classpath https://testng.org/testng-1.0.dtd";
+
+  @DataProvider
+  public Object[][] diagnostics() {
+    return new Object[][] {
+      {
+        "reporter",
+        "ERROR org.testng.TestNG - Reporter FailingReporter failed",
+        "[TestNG] Reporter FailingReporter failed"
+      },
+      {"parameters", "WARN org.testng.internal.reflect.ReflectionRecipes - ", ":::WARNING:::\n"},
+      {"unnamed", "WARN org.testng.internal.TestResult - " + UNNAMED, "Warning: " + UNNAMED},
+      {"threadCount", "WARN org.testng.xml.XmlSuite - " + THREAD_COUNT, THREAD_COUNT},
+      {"junit", "WARN org.testng.xml.TestNGContentHandler - " + JUNIT, JUNIT},
+      {"dtd", "WARN org.testng.xml.TestNGContentHandler - " + NO_DTD, "WARNING: " + NO_DTD},
+    };
+  }
+
+  @Test(dataProvider = "diagnostics", description = "GITHUB-2892")
+  public void aDiagnosticIsLoggedAndPrinted(String scenario, String logged, String printed)
+      throws Exception {
+    Run run = run(scenario);
+    assertThat(run.log).as("log").contains(logged);
+    // The download message is the one diagnostic that goes to standard output.
+    assertThat("dtd".equals(scenario) ? run.stdout : run.stderr).as("console").contains(printed);
+  }
+
+  @Test(description = "GITHUB-2892")
+  public void theStackTraceOfAFailedReporterIsLoggedAndPrinted() throws Exception {
+    Run run = run("reporter");
+    String trace = "java.lang.IllegalStateException: the report is lost";
+    String frame = "\tat " + DiagnosticRun.FailingReporter.class.getName() + ".generateReport(";
+    assertThat(run.log).contains(trace, frame);
+    assertThat(run.stderr).contains(trace, frame);
+  }
+
+  private static Run run(String scenario) throws Exception {
+    Path log = Files.createTempFile("issue2892", ".log");
+    try {
+      TestHelper.ForkResult result =
+          TestHelper.runTestNG(
+              DiagnosticRun.class,
+              List.of(
+                  "-Dorg.slf4j.simpleLogger.logFile=" + log,
+                  "-Ddataproviderthreadcount=" + ("threadCount".equals(scenario) ? "many" : "")),
+              List.of(scenario));
+      assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+      return new Run(Files.readString(log), result.stdout, result.stderr);
+    } finally {
+      Files.deleteIfExists(log);
+    }
+  }
+
+  private record Run(String log, String stdout, String stderr) {}
+}
