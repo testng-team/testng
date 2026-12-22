@@ -53,10 +53,9 @@ Read this documentation when you need to:
   - Common build commands and troubleshooting
 
 - **[JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md)** - Quick reference for Java version usage
-  - Why TestNG requires Java 25 to build
+  - Which JDK builds TestNG, and which Java can run it
   - How toolchains enable multi-version testing
-  - Common scenarios and FAQ
-  - Visual diagrams and examples
+  - Which Java version each command uses
 
 - **[WRITING_STYLE.md](WRITING_STYLE.md)** - How we write javadoc, comments and issues, and what checks it
   - Where the rules live, and why there is only one copy
@@ -81,10 +80,12 @@ Read this documentation when you need to:
 
 ### Prerequisites
 
-- **Java 25** installed (required to run Gradle)
+- The **build JDK**: `jdkBuildVersion` in `gradle.properties`
 - **Git** for version control
 
 ### Building TestNG
+
+Replace each name in angle brackets, such as `<TEST_VERSION>`, before you run a command.
 
 ```bash
 # Clone the repository
@@ -99,7 +100,7 @@ cd testng
 ./gradlew build -x test
 
 # Run tests with specific Java version
-./gradlew test -PjdkTestVersion=21
+./gradlew test -PjdkTestVersion=<TEST_VERSION>
 ```
 
 ### Common Tasks
@@ -122,16 +123,9 @@ cd testng
 
 ### Java Version Requirements
 
-TestNG's build uses **three different Java versions**:
-
-1. **Gradle Runtime**: Java 25 (required by Gradle 9 and the nmcp plugin)
-2. **Build Toolchain**: Java 25 (for compilation)
-3. **Target Bytecode**: Java 21 (for compatibility)
-4. **Test Runtime**: Configurable (21, 25, 26, 27, plus 28 and 29 EA)
-
-**Result:** TestNG artifacts work on Java 21+, but you need Java 25 to build.
-
-See [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md) for details.
+The build compiles with a recent JDK and targets the oldest Java version that TestNG supports. You can run
+the tests on that version or a newer one. [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md)
+explains each role and shows where to read the current numbers.
 
 ### Build Parameters
 
@@ -139,9 +133,8 @@ TestNG uses the `org.gradlex.build-parameters` plugin for flexible configuration
 
 ```bash
 # Java versions
--PjdkBuildVersion=25          # JDK for building (default: 25)
--PtargetJavaVersion=21        # Target bytecode (default: 21)
--PjdkTestVersion=21           # JDK for tests (default: targetJavaVersion)
+# gradle.properties sets jdkBuildVersion and targetJavaVersion, so do not pass them
+-PjdkTestVersion=<TEST_VERSION>  # JDK for tests (default: targetJavaVersion)
 
 # Publishing
 -Prelease=true                # Create release version
@@ -172,27 +165,27 @@ testng/
 
 ### Setting Up Development Environment
 
-1. **Install Java 25**
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/testng-team/testng.git
+   cd testng
+   ```
+
+2. **Install the build JDK**
    ```bash
    # Using mise (recommended)
-   mise use java@temurin-25
-
-   # Using SDKMAN
-   sdk install java 25.0.3-tem
-   sdk use java 25.0.3-tem
+   mise use java@temurin-$(sed -n 's/^jdkBuildVersion=//p' gradle.properties)
 
    # Verify
    java -version
    ```
 
-2. **Clone and build**
+3. **Build**
    ```bash
-   git clone https://github.com/testng-team/testng.git
-   cd testng
    ./gradlew build
    ```
 
-3. **Import into IDE**
+4. **Import into IDE**
    - IntelliJ IDEA: Open the project directory
    - Eclipse: Import as Gradle project
 
@@ -208,8 +201,8 @@ testng/
 # Specific test class
 ./gradlew :testng-core:test --tests "test.SimpleBaseTest"
 
-# With Java 21
-./gradlew test -PjdkTestVersion=21
+# With another Java version
+./gradlew test -PjdkTestVersion=<TEST_VERSION>
 
 # With extra JVM args
 ./gradlew test -Ptestng.test.extra.jvmargs="-Xmx2g"
@@ -240,12 +233,13 @@ testng/
 # Publish to local Maven repository
 ./gradlew publishToMavenLocal
 
-# Then in another project, use:
+# Then in another project, use the lines below. <VERSION> is testng.version from
+# gradle.properties, plus -SNAPSHOT:
 # repositories {
 #     mavenLocal()
 # }
 # dependencies {
-#     testImplementation("org.testng:testng:8.0.0-SNAPSHOT")
+#     testImplementation("org.testng:testng:<VERSION>")
 # }
 ```
 
@@ -291,7 +285,7 @@ Snapshots are automatically published on every push to master via GitHub Actions
 ### Common Issues
 
 1. **"Nmcp requires Java 17+"**
-   - Solution: Use Java 25 to run Gradle
+   - Solution: Use the build JDK to run Gradle
    - Check: `java -version`
 
 2. **"Could not find matching toolchain"**
@@ -300,7 +294,7 @@ Snapshots are automatically published on every push to master via GitHub Actions
 
 3. **Tests fail with different Java version**
    - Solution: Test locally with the same version
-   - Example: `./gradlew test -PjdkTestVersion=21`
+   - Example: `./gradlew test -PjdkTestVersion=<TEST_VERSION>`
 
 4. **Build fails in CI but works locally**
    - Check: Are you using the same Java version?
