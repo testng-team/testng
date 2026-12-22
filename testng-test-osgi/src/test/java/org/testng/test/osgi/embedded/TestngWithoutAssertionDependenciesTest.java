@@ -57,6 +57,14 @@ public class TestngWithoutAssertionDependenciesTest {
     }
   }
 
+  /** The reporters come from a module of their own, which the TestNG bundle includes (#3025). */
+  @Test
+  public void consumersGetTheDefaultReports() throws Exception {
+    for (Bundle consumer : new Bundle[] {requireBundleConsumer, importPackageConsumer}) {
+      run(consumer, "testng.osgi.consumer.ReportsConsumer");
+    }
+  }
+
   @Test
   public void anAssertionNeedsAssertJ() {
     assertThatThrownBy(

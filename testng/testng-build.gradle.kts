@@ -197,6 +197,11 @@ tasks.test {
     })
 }
 
+// The samples are classes that a test runs, and some fail on purpose.
+tasks.test {
+    exclude("**/samples/**")
+}
+
 // PublishedBytecodeTest checks the class files of the published jar against it (#3652).
 tasks.test {
     systemProperty("testng.targetJavaVersion", buildParameters.targetJavaVersion)

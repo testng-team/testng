@@ -814,9 +814,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
               suiteRunner);
 
       if (useDefaultListeners) {
-        for (DefaultReporters provider : DefaultReporters.installed()) {
-          provider.testListeners().forEach(testRunner::addListener);
-        }
+        DefaultReporters.installed().testListeners().forEach(testRunner::addListener);
 
         // TODO: TestNG adds these reporters only when the default listeners are on. Maven 2 runs
         // its own reporters, and these would also create directories and files there. Do users

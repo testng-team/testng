@@ -16,13 +16,12 @@ Next release: 8.0.0.
 
 - [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
 - [GITHUB-3301](https://github.com/testng-team/testng/issues/3301): TestNG now builds and tests its @Guice support with Guice 7.0.0 instead of 6.0.0. Guice 7 reads the annotations of jakarta.inject and no longer those of javax.inject. TestNG itself uses neither package, so @Guice test classes also run with Guice 5.1 or 6.0. The effect on a build is listed under Possible backward incompatible changes below (Julien Herr)
-- [GITHUB-3025](https://github.com/testng-team/testng/issues/3025): The HTML, XML and JUnit reporters moved out of testng-core into a testng-reporters module. testng.jar still has the same classes and writes the same reports. testng-core keeps the console reporters and FailedReporter, and finds the other default reporters through the ServiceLoader. FailedReporter now runs before the HTML report instead of after it (Julien Herr)
+- [GITHUB-3025](https://github.com/testng-team/testng/issues/3025): The HTML, XML and JUnit reporters moved out of testng-core into a testng-reporters module. testng.jar still has the same classes and writes the same reports. testng-core keeps the console reporters and FailedReporter, and loads the other default reporters by name. FailedReporter now runs before the HTML report instead of after it (Julien Herr)
 
 #### Possible backward incompatible changes
 
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 - With Guice 7, a test class that uses javax.inject.Inject compiles and starts, but Guice leaves its fields null, without an error. Guice also ignores javax.inject.Singleton. Replace javax.inject with jakarta.inject or com.google.inject, or keep Guice 6, which reads both javax.inject and jakarta.inject. A Maven build declares its own Guice version, because Guice is an optional dependency of TestNG, so it moves to Guice 7 only when you change that version. A Gradle build that requires the org.testng:testng-guice capability gets Guice 7 from TestNG. In OSGi, install jakarta.inject-api with Guice 7. See GITHUB-3301 under Changed above.
-- A build that repackages testng.jar must keep META-INF/services/org.testng.internal.reporters.DefaultReporters. Without that entry, TestNG logs a warning and writes no HTML, XML or JUnit report. See GITHUB-3025 under Changed above.
 
 ### Fixed
 

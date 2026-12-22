@@ -320,9 +320,9 @@ public class TestNG {
    * <p>The default listeners include reporters such as these:
    *
    * <ul>
-   *   <li>{@link org.testng.reporters.TestHTMLReporter}
-   *   <li>{@link org.testng.reporters.JUnitXMLReporter}
-   *   <li>{@link org.testng.reporters.XMLReporter}
+   *   <li>{@code org.testng.reporters.TestHTMLReporter}
+   *   <li>{@code org.testng.reporters.JUnitXMLReporter}
+   *   <li>{@code org.testng.reporters.XMLReporter}
    * </ul>
    *
    * @param useDefaultListeners whether to add the default listeners.
@@ -1435,9 +1435,9 @@ public class TestNG {
     }
     if (m_useDefaultListeners) {
       addReporter(FailedReporter.class);
-      for (DefaultReporters provider : DefaultReporters.installed()) {
-        provider.suiteReporters(m_generateResultsPerSuite).forEach(this::addReporter);
-      }
+      DefaultReporters.installed()
+          .suiteReporters(m_generateResultsPerSuite)
+          .forEach(this::addReporter);
       if (m_verbose != null && m_verbose > 4) {
         addListener(new VerboseReporter("[TestNG] "));
       }

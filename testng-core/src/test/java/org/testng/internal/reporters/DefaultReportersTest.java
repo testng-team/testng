@@ -27,6 +27,8 @@ import org.testng.reporters.jq.Main;
 /** Checks which default reporters TestNG adds, with and without the testng-reporters module. */
 public class DefaultReportersTest {
 
+  private static final String NO_EMAILABLE_REPORTER = "noEmailableReporter";
+
   @DataProvider
   public Object[][] resultFiles() {
     return new Object[][] {{false, XMLReporter.class}, {true, PerSuiteXMLReporter.class}};
@@ -37,13 +39,8 @@ public class DefaultReportersTest {
       boolean resultsPerSuite, Class<? extends IReporter> xmlReporter) throws IOException {
     Path output = Files.createTempDirectory("default-reporters");
     TestNG testng = new TestNG();
-    testng.setVerbose(0);
-    testng.setOutputDirectory(output.toString());
     testng.setGenerateResultsPerSuite(resultsPerSuite);
-    // META-INF/services of the test resources registers this listener, which is also a reporter.
-    testng.setListenersToSkipFromBeingWiredInViaServiceLoaders(TestListenerFor1232.class.getName());
-    testng.setTestClasses(new Class<?>[] {FailingSample.class});
-    testng.run();
+    run(testng, output);
 
     assertThat(testng.getReporters().stream().map(Object::getClass))
         .containsExactlyInAnyOrder(
@@ -52,6 +49,37 @@ public class DefaultReportersTest {
             xmlReporter,
             EmailableReporter2.class,
             JUnitReportReporter.class);
+  }
+
+  @Test(description = "GITHUB-3025")
+  public void theEmailableReporterCanBeTurnedOff() throws IOException {
+    String before = System.getProperty(NO_EMAILABLE_REPORTER);
+    System.setProperty(NO_EMAILABLE_REPORTER, "true");
+    try {
+      Path output = Files.createTempDirectory("no-emailable-reporter");
+      TestNG testng = run(new TestNG(), output);
+
+      assertThat(testng.getReporters().stream().map(Object::getClass))
+          .containsExactlyInAnyOrder(
+              FailedReporter.class, Main.class, XMLReporter.class, JUnitReportReporter.class);
+      assertThat(output.resolve("emailable-report.html")).doesNotExist();
+    } finally {
+      if (before == null) {
+        System.clearProperty(NO_EMAILABLE_REPORTER);
+      } else {
+        System.setProperty(NO_EMAILABLE_REPORTER, before);
+      }
+    }
+  }
+
+  @Test(description = "GITHUB-3025")
+  public void aRunWithoutTheDefaultListenersWritesNoReport() throws IOException {
+    Path output = Files.createTempDirectory("no-default-listeners");
+    TestNG testng = run(new TestNG(false), output);
+
+    assertThat(testng.getStatus()).isEqualTo(1);
+    assertThat(testng.getReporters()).isEmpty();
+    assertThat(filesIn(output)).isEmpty();
   }
 
   @Test(description = "GITHUB-3025")
@@ -75,10 +103,24 @@ public class DefaultReportersTest {
       Thread.currentThread().setContextClassLoader(before);
     }
 
-    try (Stream<Path> files = Files.walk(output)) {
-      assertThat(files.filter(Files::isRegularFile).map(output::relativize))
-          .containsExactlyInAnyOrder(
-              Path.of("testng-failed.xml"), Path.of("Command line suite", "testng-failed.xml"));
+    assertThat(filesIn(output))
+        .containsExactlyInAnyOrder(
+            Path.of("testng-failed.xml"), Path.of("Command line suite", "testng-failed.xml"));
+  }
+
+  private static TestNG run(TestNG testng, Path output) {
+    testng.setVerbose(0);
+    testng.setOutputDirectory(output.toString());
+    // META-INF/services of the test resources registers this listener, which is also a reporter.
+    testng.setListenersToSkipFromBeingWiredInViaServiceLoaders(TestListenerFor1232.class.getName());
+    testng.setTestClasses(new Class<?>[] {FailingSample.class});
+    testng.run();
+    return testng;
+  }
+
+  private static List<Path> filesIn(Path directory) throws IOException {
+    try (Stream<Path> files = Files.walk(directory)) {
+      return files.filter(Files::isRegularFile).map(directory::relativize).toList();
     }
   }
 

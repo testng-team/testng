@@ -11,8 +11,7 @@ import org.testng.reporters.jq.Main;
 /**
  * Supplies the HTML, XML and JUnit reporters of a default run.
  *
- * <p>TestNG finds this class with {@link java.util.ServiceLoader}. It is for the use of TestNG
- * only.
+ * <p>{@link DefaultReporters} loads this class by its name. It is for the use of TestNG only.
  */
 public final class BuiltInReporters implements DefaultReporters {
 
