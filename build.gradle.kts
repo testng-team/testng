@@ -37,9 +37,27 @@ rewrite {
     )
 
     // rewriteDryRun is a manual maintenance task by default. CI turns this on so the gate is
-    // the Gradle task itself, which means ./gradlew rewriteDryRun -PfailOnRewriteDryRun=true
-    // reproduces the CI check exactly.
+    // the Gradle task itself, so the command in .github/CONTRIBUTING.md reproduces the CI check.
     failOnDryRunResults = buildParameters.failOnRewriteDryRun
+
+    // By default the plugin logs these two problems and goes on. A source file that does not parse,
+    // or a recipe that does not load, is then left out, and the check passes without it.
+    throwOnParseFailures = true
+    failOnInvalidActiveRecipes = true
+}
+
+// The rewrite tasks belong to the root project and resolve the classpaths of the subprojects while
+// they run. Gradle refuses that in a parallel build. The plugin only logs the refusal, and parses
+// the sources without the types of the project and its dependencies. No option of the plugin turns
+// that into a failure, so stop here, before the build compiles anything.
+gradle.taskGraph.whenReady {
+    val rewriteTask = listOf(":rewriteDryRun", ":rewriteRun").firstOrNull { hasTask(it) }
+    if (rewriteTask != null && gradle.startParameter.isParallelProjectExecutionEnabled) {
+        throw GradleException(
+            "$rewriteTask cannot resolve the project classpaths in a parallel build. " +
+                "Run it again with --no-parallel -Dorg.gradle.jvmargs=-Xmx3g."
+        )
+    }
 }
 
 val String.v: String get() = rootProject.extra["$this.version"] as String

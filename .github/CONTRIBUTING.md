@@ -122,16 +122,21 @@ The codebase makes use of [OpenRewrite](https://docs.openrewrite.org/) for autom
 It is a maintenance tool you run on purpose; it is never part of `check` or `build`, so a normal
 build never invokes it.
 
-To see what the recipes would change without touching your working tree, run
-`./gradlew rewriteDryRun`. It writes a patch to `build/reports/rewrite/rewrite.patch`. **Read that
-patch before applying it** -- recipes are not always semantics-preserving, and at least one had to
-be dropped from our list because it silently broke a `NaN` comparison.
-
-To apply the recipes run `./gradlew rewriteRun`, and then **always** run `./gradlew autostyleApply`
-afterwards, as two separate commands:
+To see what the recipes would change without touching your working tree, run:
 
 ```bash
-./gradlew rewriteRun
+./gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteDryRun
+```
+
+It writes a patch to `build/reports/rewrite/rewrite.patch`. **Read that patch before applying it** --
+recipes are not always semantics-preserving, and at least one had to be dropped from our list because
+it silently broke a `NaN` comparison.
+
+To apply the recipes run `rewriteRun`, and then **always** run `autostyleApply` afterwards, as two
+separate commands:
+
+```bash
+./gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteRun
 ./gradlew autostyleApply
 ```
 
@@ -139,8 +144,17 @@ OpenRewrite does not emit google-java-format output, so Autostyle has to have th
 `autostyleCheck` will fail. Do not combine the two into a single Gradle invocation: task ordering
 between them is not constrained and Gradle may interleave them.
 
-CI runs `./gradlew rewriteDryRun -PfailOnRewriteDryRun=true`, which fails when the recipes still
-have work to do. That exact command reproduces the check locally.
+CI adds `-PfailOnRewriteDryRun=true` to the first command, which then fails when the recipes still
+have work to do. The same command reproduces the check locally.
+
+Both options matter:
+
+- `--no-parallel`: in a parallel build, OpenRewrite cannot resolve the classpath of any module, and it
+  parses the sources without their types. The build stops with a message when you forget it.
+- `-Dorg.gradle.jvmargs=-Xmx3g`: with the types, OpenRewrite needs more than the default heap of the
+  Gradle daemon.
+
+Both tasks also fail when a source file does not parse, or when a recipe is not valid.
 
 The active recipes are listed in [`rewrite.yml`](../rewrite.yml) at the root of the repository. It
 is a hand-picked list rather than one of OpenRewrite's bundled composite recipes; the file explains

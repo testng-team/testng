@@ -31,13 +31,12 @@
 #
 # Scope: src/main only. See the exclusion() block in build.gradle.kts.
 #
-# Known limitation, worth knowing before adding a type-aware recipe here: with
-# org.gradle.parallel=true (set in gradle.properties), rewrite-gradle-plugin 7.38.0 fails to
-# resolve every subproject classpath -- "Resolution of the configuration ':testng-core:
-# runtimeClasspath' was attempted without an exclusive lock", visible only under --info -- and
-# parsing then falls back to JDK types alone. Every recipe below is either syntactic or matches a
-# JDK type, so the list is unaffected, but a MethodMatcher on an org.testng.* type silently
-# matches nothing. Measured on one such pattern: 0 files in parallel, 135 with --no-parallel.
+# Always pass --no-parallel. gradle.properties sets org.gradle.parallel=true, and then the plugin
+# cannot resolve the classpath of any subproject: "Resolution of the configuration ':testng-core:
+# runtimeClasspath' was attempted without an exclusive lock". The plugin logs that and goes on with
+# JDK types alone, so a recipe that matches an org.testng.* type finds nothing, and some lambdas do
+# not parse. build.gradle.kts stops the build in that case. With --no-parallel, OpenRewrite resolves
+# the types of every module, so a type-aware recipe works here.
 #
 ---
 # Import layout, declared so OpenRewrite agrees with the google-java-format output that
