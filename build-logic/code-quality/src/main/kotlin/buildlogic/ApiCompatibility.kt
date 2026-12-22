@@ -186,7 +186,8 @@ fun apiIncompatibilitySummaryHtml(
     osgiExportedPackages: List<String>? = null,
 ): String = buildString {
     val osgi = osgiExportedPackages?.toSet()
-    append("<div class=\"incompatibility-summary\">\n")
+    // The report lays its sections out in a grid, which a long signature would widen past the page.
+    append("<div class=\"incompatibility-summary\" style=\"min-width: 0; overflow-wrap: anywhere\">\n")
     for ((title, selected) in sections(incompatibilities)) {
         append("<h2>${title.escapeHtml()} (${selected.size})</h2>\n")
         if (selected.isEmpty()) {

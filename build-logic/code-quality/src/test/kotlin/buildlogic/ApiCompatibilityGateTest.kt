@@ -188,7 +188,7 @@ class ApiCompatibilityGateTest {
         /** The summary is in the page body of index.html, before the filter bar and the classes. */
         fun assertHtmlSummaryAboveTheClasses() {
             val positions = listOf(
-                "<body", "<div class=\"incompatibility-summary\">", "Source incompatibilities (",
+                "<body", "<div class=\"incompatibility-summary\"", "Source incompatibilities (",
                 "<div class=\"toolbar\"", "<main class=\"classes\"",
             ).map { html.indexOf(it) }
             assertTrue(positions.first() >= 0 && positions == positions.sorted(), "$positions in $html")
