@@ -4,20 +4,27 @@ import java.util.List;
 import org.testng.xml.XmlSuite;
 
 /**
- * Implementations of this interface will gain access to the {@link XmlSuite} object and thus let
- * users be able to alter a suite or a test based on their own needs. This listener can be added
- * ONLY via the following two ways :
+ * A listener that can change the suites before TestNG runs them. It gets the {@link XmlSuite}
+ * objects, so it can change a suite or a {@code <test>}.
  *
- * <ol>
- *   <li>&lt;<code>listeners</code>&gt; tag in a suite file.
- *   <li>via Service loaders
- * </ol>
+ * <p>TestNG calls this listener before it runs the suites. So the listener must reach TestNG before
+ * the run, in one of these ways:
  *
- * <p><b>Note: </b>This listener <b><u>will NOT be invoked</u></b> if it is wired in via the &#064;
- * <code>Listeners</code> annotation.
+ * <ul>
+ *   <li>the {@code <listeners>} tag of a suite file;
+ *   <li>the {@code -listener} option;
+ *   <li>{@code TestNG.addListener};
+ *   <li>{@link java.util.ServiceLoader}.
+ * </ul>
+ *
+ * <p>TestNG does not call this listener when only a {@code @Listeners} annotation names it.
  */
 public interface IAlterSuiteListener extends ITestNGListener {
-  /** @param suites - The list of {@link XmlSuite}s that are part of the current execution. */
+  /**
+   * Changes the suites of the run. The default does nothing.
+   *
+   * @param suites the suites of the run.
+   */
   default void alter(List<XmlSuite> suites) {
     // not implemented
   }

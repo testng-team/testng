@@ -1,24 +1,26 @@
 package org.testng;
 
 /**
- * A listener used to monitor when a TestNG run starts and ends. When implementation of this
- * listener is wired into TestNG, TestNG will ensure that
+ * A listener that TestNG calls when a run starts and when it ends.
  *
- * <ul>
- *   <li>{@link IExecutionListener#onExecutionStart()} gets invoked before TestNG proceeds with
- *       invoking any other listener.
- *   <li>{@link IExecutionListener#onExecutionFinish()} gets invoked at the very last (after report
- *       generation phase), before TestNG exits the JVM.
- * </ul>
+ * <p>TestNG keeps one listener of each class. It ignores a second listener of the same class.
  */
 public interface IExecutionListener extends ITestNGListener {
 
-  /** Invoked before the TestNG run starts. */
+  /**
+   * Called when a run starts. For a listener that TestNG has before the run, TestNG calls this
+   * method before it runs the suites. For a listener that a {@code @Listeners} annotation names,
+   * TestNG calls it when it reads the annotation.
+   */
   default void onExecutionStart() {
     // not implemented
   }
 
-  /** Invoked once all the suites have been run. */
+  /**
+   * Called when a run ends, after TestNG runs the suites and writes the reports. TestNG can skip
+   * this method when the run ends with an exception. For example, when this method of one listener
+   * throws, TestNG does not call it on the listeners after that one (GITHUB-3904).
+   */
   default void onExecutionFinish() {
     // not implemented
   }

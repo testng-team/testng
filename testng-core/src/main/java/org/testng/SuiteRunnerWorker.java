@@ -91,6 +91,9 @@ public class SuiteRunnerWorker implements IWorker<ISuite> {
       if (counts.m_retries > 0) {
         bufLog.append(", Retries: ").append(counts.m_retries);
       }
+      if (counts.m_ignored > 0) {
+        bufLog.append(", Ignored: ").append(counts.m_ignored);
+      }
       if (counts.m_confFailures > 0 || counts.m_confSkips > 0) {
         bufLog
             .append("\nConfiguration Failures: ")
@@ -152,13 +155,16 @@ class SuiteResultCounts {
   int m_confFailures = 0;
   int m_confSkips = 0;
   int m_retries = 0;
+  int m_ignored = 0;
   private static final String SKIPPED = "skipped";
   private static final String RETRIED = "retried";
 
   /**
    * Adds the results of a suite, and of its child suites, to these counts.
    *
-   * <p>A skipped test that TestNG retried counts as a retry, not as a skip.
+   * <p>A skipped test that TestNG retried counts as a retry, not as a skip. A test method that the
+   * run leaves out counts as ignored, and not in the total. The reporters of testng-results.xml and
+   * of the JUnit reports count it the same way (GITHUB-1830).
    *
    * @param xmlSuite the suite.
    * @param suiteRunnerMap the map that gives the runner of each suite.
@@ -187,6 +193,7 @@ class SuiteResultCounts {
       m_confFailures += ctx.getFailedConfigurations().size();
       m_confSkips += ctx.getSkippedConfigurations().size();
       m_passes += passes;
+      m_ignored += (int) ctx.getExcludedMethods().stream().filter(ITestNGMethod::isTest).count();
       m_total += passes + failed + skipped + retried;
     }
 

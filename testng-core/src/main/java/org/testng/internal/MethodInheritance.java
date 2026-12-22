@@ -62,8 +62,8 @@ public class MethodInheritance {
     // After this sort, of two methods whose classes are a supertype and a subtype, the one that
     // must run first comes first. Methods of unrelated classes get no dependency between them.
     // Grouping the methods by class hierarchy first would miss a pair when a class joins two
-    // hierarchies, such as a class that extends one class and implements an interface
-    // (GITHUB-3693).
+    // hierarchies, such as a class that extends one class and implements an interface.
+    // See GITHUB-3693.
     List<ITestNGMethod> sorted = new ArrayList<>(Arrays.asList(methods));
     sortMethodsByInheritance(sorted, before);
 
@@ -134,7 +134,7 @@ public class MethodInheritance {
   /**
    * Tells if {@code target} is a predecessor of {@code from}, direct or not, through {@code
    * dependsOnMethods} or {@code dependsOnGroups}. A check of the direct predecessors only would
-   * miss a chain that mixes the two. A new dependency could then close a cycle (GITHUB-2432).
+   * miss a chain that mixes the two. A new dependency could then close a cycle. See GITHUB-2432.
    */
   private static boolean canReach(
       ITestNGMethod from, ITestNGMethod target, ITestNGMethod[] methods) {

@@ -69,7 +69,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
    * Creates an instance of the given class. It returns null for a @Factory constructor, because the
    * factory creates the instances. An exception from a @Parameters constructor, such as an
    * IllegalArgumentException for a value that the constructor cannot take, becomes a
-   * TestNGException (GITHUB-3807). On the other paths, when there is no instance and create is
+   * TestNGException. See GITHUB-3807. On the other paths, when there is no instance and create is
    * true, it throws a TestNGException.
    */
   static <T> @Nullable T createInstance(
@@ -192,9 +192,9 @@ class SimpleObjectDispenser implements IObjectDispenser {
     // Find an instance of the enclosing class. When it is not a test class, create one. When it is
     // a test class, use the first instance that IObject.objects returns. IObject.objects can
     // create that instance. For an instance from a @Factory, it returns an IParameterInfo in place
-    // of the instance, and this passes the IParameterInfo on (GITHUB-3808). When it returns none,
-    // look up the public constructor of the enclosing class that takes an instance of the same
-    // class. The call passes no arguments to it.
+    // of the instance. This takes the instance out of the IParameterInfo. See GITHUB-3808. When
+    // IObject.objects returns none, look up the public constructor of the enclosing class that
+    // takes an instance of the same class. The call passes no arguments to it.
     IClass enclosingIClass = classes.get(ec);
     if (enclosingIClass == null) {
       return factory.newInstance(ec);
