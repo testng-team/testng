@@ -199,7 +199,7 @@ public class XmlMethodSelector implements IMethodSelector {
     for (XmlInclude include : includeList) {
       wanted.addAll(include.getFactoryInstances());
     }
-    return wanted.isEmpty() || wanted.contains(instance.get().getIndex());
+    return wanted.isEmpty() || wanted.contains(instance.orElseThrow().getIndex());
   }
 
   private static boolean assignable(Class<?> sourceClass, Class<?> targetClass) {

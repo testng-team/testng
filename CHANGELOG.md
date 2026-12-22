@@ -14,7 +14,11 @@ Next release: 8.0.0.
 
 ### Changed
 
-- [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17 (Julien Herr)
+- [GITHUB-3652](https://github.com/testng-team/testng/issues/3652): TestNG now requires Java 21. The published classes are Java 21 bytecode, so an older JVM rejects them with UnsupportedClassVersionError, and the Gradle module metadata asks for Java 21. Java 21 and Java 25 are the supported releases. Stay on TestNG 7 to run on Java 11 or 17. The new minimum is listed under Possible backward incompatible changes below (Julien Herr)
+
+#### Possible backward incompatible changes
+
+- TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 
 ## [7.13.0] - 2026-12-22
 
