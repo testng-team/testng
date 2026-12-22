@@ -120,31 +120,87 @@ class ApiCompatibilityGateTest {
     }
 
     @Test
-    fun acceptedClassChangePassesTheGate() {
+    fun acceptedClassChangePassesTheGateAndIsListed() {
         val gate = runGate(
-            v1 = "public class Api { public void kept() {} }",
-            v2 = "public final class Api { public void kept() {} }",
+            v1 = "@Deprecated public class Api { public void kept() {} }",
+            v2 = "@Deprecated public final class Api { public void kept() {} }",
+            accepted = """AcceptedApiBreak("fixture.Api", "CLASS_NOW_NOT_EXTENDABLE", "#1")""",
             expectFailure = false,
         )
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
-        // japicmp still reports the change; only the gate's summary leaves it out.
-        assertEquals(gate.incompatibilities, listOf(NOT_EXTENDABLE), gate.xml)
-        assertEquals(gate.summaryRows(NOT_EXTENDABLE), 0, gate.markdown)
-        assertTrue(gate.markdown.contains("## Binary incompatibilities (0)"), gate.markdown)
-        assertTrue(gate.markdown.contains("## Source incompatibilities (0)"), gate.markdown)
+        gate.assertAccepted(NOT_EXTENDABLE)
     }
 
     @Test
-    fun removedMethodInAClassWithAnAcceptedChangeFailsTheGate() {
+    fun otherBreakInAClassWithAnAcceptedChangeFailsTheGate() {
         val gate = runGate(
-            v1 = "public class Api { public void kept() {} public void removed() {} }",
-            v2 = "public final class Api { public void kept() {} }",
+            v1 = "@Deprecated public class Api { public void kept() {} public void removed() {} }",
+            v2 = "@Deprecated public final class Api { public void kept() {} }",
+            accepted = """AcceptedApiBreak("fixture.Api", "CLASS_NOW_NOT_EXTENDABLE", "#1")""",
         )
         gate.assertFailed(binary = 1, source = 1)
-        val removed = ApiIncompatibility("fixture.Api", "method removed()", "METHOD_REMOVED", false, false)
-        assertEquals(gate.incompatibilities.toSet(), setOf(NOT_EXTENDABLE, removed), gate.xml)
+        assertEquals(gate.incompatibilities.toSet(), setOf(NOT_EXTENDABLE, REMOVED), gate.xml)
         assertEquals(gate.summaryRows(NOT_EXTENDABLE), 0, gate.markdown)
-        assertEquals(gate.summaryRows(removed), 2, gate.markdown)
+        assertEquals(gate.summaryRows(REMOVED), 2, gate.markdown)
+    }
+
+    @Test
+    fun acceptedRemovalOfADeprecatedMethodPassesTheGate() {
+        val gate = runGate(
+            v1 = "public class Api { public void kept() {} @Deprecated public void removed(java.util.Map.Entry<String, int[]> e, String... s) {} }",
+            v2 = "public class Api { public void kept() {} }",
+            accepted = """AcceptedApiBreak("fixture.Api", "METHOD_REMOVED", "#1",
+                element = "method removed(java.util.Map\${'$'}Entry, java.lang.String[])")""",
+            expectFailure = false,
+        )
+        gate.assertAccepted(
+            ApiIncompatibility(
+                "fixture.Api", "method removed(java.util.Map\$Entry, java.lang.String[])", "METHOD_REMOVED", false, false,
+            ),
+        )
+        assertTrue(gate.markdown.contains("| METHOD_REMOVED | yes |\n"), gate.markdown)
+    }
+
+    @Test
+    fun acceptedRemovalOfAMethodThatWasNotDeprecatedNeedsAReason() {
+        val v1 = "public class Api { public void kept() {} public void removed() {} }"
+        val v2 = "public class Api { public void kept() {} }"
+        val entry = """AcceptedApiBreak("fixture.Api", "METHOD_REMOVED", "#1", element = "method removed()""""
+
+        val refused = runGate(v1, v2, accepted = "$entry)")
+        assertEquals(refused.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, refused.result.output)
+        assertTrue(refused.result.output.contains("does not deprecate, set notDeprecatedReason: fixture.Api"), refused.result.output)
+        assertTrue(refused.markdown.contains("| METHOD_REMOVED | no |\n"), refused.markdown)
+
+        runGate(v1, v2, accepted = """$entry, notDeprecatedReason = "nobody calls it")""", expectFailure = false)
+            .assertAccepted(REMOVED)
+    }
+
+    @Test
+    fun acceptedClassRemovalCoversTheWholeClassAndNothingElse() {
+        val v1 = "public class Api { public void kept() {} public void removed() {} " +
+            "@Deprecated public static class Old extends java.util.ArrayList<String> implements Runnable " +
+            "{ public int field; public void run() {} public static class Inner { public void call() {} } } }"
+        val old = """AcceptedApiBreak("fixture.Api\${'$'}Old", "CLASS_REMOVED", "#1")"""
+
+        val passing = runGate(v1, "public class Api { public void kept() {} public void removed() {} }", old, expectFailure = false)
+        assertEquals(passing.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        val classes = passing.incompatibilities.map { it.className }.toSet()
+        assertEquals(classes, setOf("fixture.Api\$Old", "fixture.Api\$Old\$Inner"), passing.xml)
+
+        val failing = runGate(v1, "public class Api { public void kept() {} }", old)
+        failing.assertFailed(binary = 1, source = 1)
+        assertEquals(failing.summaryRows(REMOVED), 2, failing.markdown)
+    }
+
+    @Test
+    fun acceptedBreakThatMatchesNothingFailsTheGate() {
+        val api = "public class Api { public void kept() {} }"
+        val gate = runGate(api, api, accepted = """AcceptedApiBreak("fixture.Api", "METHOD_REMOVED", "#1", element = "method typo()")""")
+        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, gate.result.output)
+        assertTrue(
+            gate.result.output.contains("accepted break not found, remove it or correct it: fixture.Api, method typo(), METHOD_REMOVED (#1)"),
+            gate.result.output,
+        )
     }
 
     @Test
@@ -185,6 +241,17 @@ class ApiCompatibilityGateTest {
             }
         }
 
+        /** The gate passes, japicmp still reports [expected], and report.md lists it as accepted only. */
+        fun assertAccepted(expected: ApiIncompatibility) {
+            assertEquals(result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+            assertEquals(incompatibilities, listOf(expected), xml)
+            assertEquals(summaryRows(expected), 0, markdown)
+            assertTrue(markdown.contains("## Binary incompatibilities (0)"), markdown)
+            assertTrue(markdown.contains("## Source incompatibilities (0)"), markdown)
+            assertTrue(markdown.substringAfter("## Accepted breaks (1)").lines().any { it.startsWith(expected.row()) }, markdown)
+            assertTrue(html.contains("<h2>Accepted breaks (1)</h2>"), html)
+        }
+
         /** The summary is in the page body of index.html, before the filter bar and the classes. */
         fun assertHtmlSummaryAboveTheClasses() {
             val positions = listOf(
@@ -194,22 +261,23 @@ class ApiCompatibilityGateTest {
             assertTrue(positions.first() >= 0 && positions == positions.sorted(), "$positions in $html")
         }
 
-        /** How many times the summary sections of report.md list [incompatibility]. */
-        fun summaryRows(incompatibility: ApiIncompatibility): Int {
-            val row = "| `${incompatibility.className}` | `${incompatibility.element}` | ${incompatibility.change} |"
-            return markdown.lines().count { line -> line == row }
-        }
+        /** How many times the binary and source sections of report.md list [incompatibility]. */
+        fun summaryRows(incompatibility: ApiIncompatibility): Int =
+            markdown.substringBefore("## Accepted breaks").lines().count { it.startsWith(incompatibility.row()) }
+
+        private fun ApiIncompatibility.row() = "| `$className` | `$element` | $change |"
     }
 
     /**
-     * Builds `fixture.Api` from [v1] and [v2] into two jars, then runs the blocking gate on them.
+     * Builds `fixture.Api` from [v1] and [v2] into two jars, then runs the blocking gate on them,
+     * with [accepted] as the Kotlin source of its accepted breaks.
      * The fixture directory is deleted once its reports are read.
      */
-    private fun runGate(v1: String, v2: String, expectFailure: Boolean = true): Gate {
+    private fun runGate(v1: String, v2: String, accepted: String = "", expectFailure: Boolean = true): Gate {
         val project = Files.createTempDirectory("api-compatibility-gate").toFile()
         try {
             File(project, "settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
-            File(project, "build.gradle.kts").writeText(BUILD_SCRIPT)
+            File(project, "build.gradle.kts").writeText(BUILD_SCRIPT.replace("ACCEPTED", accepted))
             for ((version, source) in listOf("v1" to v1, "v2" to v2)) {
                 File(project, "src/$version/java/fixture/Api.java").apply { parentFile.mkdirs() }
                     .writeText("package fixture;\n\n$source\n")
@@ -229,11 +297,12 @@ class ApiCompatibilityGateTest {
     }
 
     private companion object {
-        // The fixture build accepts this change on fixture.Api.
         val NOT_EXTENDABLE = ApiIncompatibility("fixture.Api", "class", "CLASS_NOW_NOT_EXTENDABLE", false, false)
+        val REMOVED = ApiIncompatibility("fixture.Api", "method removed()", "METHOD_REMOVED", false, false)
 
         val BUILD_SCRIPT =
             """
+            import buildlogic.AcceptedApiBreak
             import buildlogic.configureApiCompatibilityGate
             import me.champeau.gradle.japicmp.JapicmpTask
 
@@ -267,7 +336,7 @@ class ApiCompatibilityGateTest {
                     blocking = true,
                     packages = provider { emptyList() },
                     reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
-                    acceptedClassChanges = mapOf("fixture.Api" to "CLASS_NOW_NOT_EXTENDABLE"),
+                    acceptedBreaks = listOf(ACCEPTED),
                 )
             }
             """.trimIndent()

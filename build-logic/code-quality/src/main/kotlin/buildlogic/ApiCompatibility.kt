@@ -1,13 +1,21 @@
 package buildlogic
 
+import java.io.DataInputStream
 import java.io.File
+import java.io.Serializable
 import java.util.jar.JarFile
+import javassist.bytecode.AnnotationsAttribute
+import javassist.bytecode.AttributeInfo
+import javassist.bytecode.ClassFile
+import javassist.bytecode.Descriptor
+import javassist.bytecode.MethodInfo
 import javax.xml.parsers.DocumentBuilderFactory
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.Task
 import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
 import org.w3c.dom.Element
@@ -37,17 +45,16 @@ import org.w3c.dom.Node
  * @param reportDirectory where `index.html`, `report.md` and `report.xml` are written.
  * @param osgiExportedPackages packages exported through OSGi `Export-Package`; when given, each
  *   summary row says whether its class's package is one of them. Null leaves the column out.
- * @param acceptedClassChanges class-level changes that the gate accepts, as the class name mapped
- *   to the japicmp change type, for example `CLASS_NOW_NOT_EXTENDABLE`. The gate still checks the
- *   members of these classes, and every other change on the class itself. A `classExcludes` entry
- *   would take the whole class out of the comparison.
+ * @param acceptedBreaks breaks that the gate accepts. Every other break still fails. An entry that
+ *   matches no break fails too, so the list cannot go stale. The summary lists what it accepted. A
+ *   `methodExcludes` or `classExcludes` entry would hide the break from the report instead.
  */
 fun JapicmpTask.configureApiCompatibilityGate(
     blocking: Boolean,
     packages: Provider<List<String>>,
     reportDirectory: Provider<Directory>,
     osgiExportedPackages: Provider<List<String>>? = null,
-    acceptedClassChanges: Map<String, String> = emptyMap(),
+    acceptedBreaks: List<AcceptedApiBreak> = emptyList(),
 ) {
     accessModifier.set("protected")
     ignoreMissingClasses.set(false)
@@ -62,7 +69,7 @@ fun JapicmpTask.configureApiCompatibilityGate(
     // The summary action is not an input of the task by itself, so a cached report-only run must
     // not satisfy a blocking one.
     inputs.property("failOnIncompatibility", blocking)
-    inputs.property("acceptedClassChanges", acceptedClassChanges)
+    inputs.property("acceptedBreaks", acceptedBreaks)
 
     htmlOutputFile.set(reportDirectory.map { it.file("index.html") })
     mdOutputFile.set(reportDirectory.map { it.file("report.md") })
@@ -71,9 +78,85 @@ fun JapicmpTask.configureApiCompatibilityGate(
     doLast(
         "summarise and gate API incompatibilities",
         ApiCompatibilitySummary(
-            xmlOutputFile, mdOutputFile, htmlOutputFile, blocking, osgiExportedPackages, acceptedClassChanges,
+            xmlOutputFile, mdOutputFile, htmlOutputFile, oldArchives, blocking, osgiExportedPackages, acceptedBreaks,
         ),
     )
+}
+
+/**
+ * One break from the baseline that the gate accepts.
+ *
+ * @param className the binary name of the class, `$` separated for a nested class.
+ * @param change the japicmp change type, for example `METHOD_REMOVED`. `CLASS_REMOVED` covers the
+ *   whole class: its members, its supertypes and its nested classes.
+ * @param pullRequest the pull request that makes the break, for example `#1234`.
+ * @param element the element as the summary writes it, for example `method run(java.lang.String, int)`.
+ * @param notDeprecatedReason why the break is accepted although the baseline does not deprecate the
+ *   element. The gate requires it in that case: users got no warning.
+ */
+data class AcceptedApiBreak(
+    val className: String,
+    val change: String,
+    val pullRequest: String,
+    val element: String = "class",
+    val notDeprecatedReason: String? = null,
+) : Serializable {
+    /** Whether this entry accepts [incompatibility]. */
+    fun accepts(incompatibility: ApiIncompatibility): Boolean = when {
+        change == "CLASS_REMOVED" ->
+            incompatibility.className == className || incompatibility.className.startsWith("$className$")
+        else ->
+            incompatibility.className == className &&
+                incompatibility.element == element &&
+                incompatibility.change == change
+    }
+
+    override fun toString() = "$className, $element, $change ($pullRequest)"
+
+    private companion object {
+        const val serialVersionUID = 1L
+    }
+}
+
+/**
+ * The elements that a jar marks `@Deprecated`, read from the bytecode. The japicmp report cannot
+ * answer: with `onlyModified`, it leaves out an annotation that did not change.
+ */
+class DeprecatedElements private constructor(private val elements: Set<Pair<String, String>>) {
+    /** Whether [element] of [className], that class, or a class that encloses it is deprecated. */
+    fun contains(className: String, element: String): Boolean =
+        (className to element) in elements ||
+            generateSequence(className) { it.substringBeforeLast('$', "").ifEmpty { null } }
+                .any { (it to "class") in elements }
+
+    companion object {
+        /** Reads every class of [jars]. */
+        fun of(jars: Iterable<File>) = DeprecatedElements(jars.flatMapTo(mutableSetOf(), ::read))
+
+        private fun read(jar: File): List<Pair<String, String>> = JarFile(jar).use { file ->
+            file.entries().asSequence()
+                .filter { it.name.endsWith(".class") && !it.name.startsWith("META-INF/") }
+                .map { entry -> file.getInputStream(entry).use { ClassFile(DataInputStream(it.buffered())) } }
+                .flatMap { type -> type.deprecatedElements().map { type.name to it } }
+                .toList()
+        }
+
+        private fun ClassFile.deprecatedElements() = buildList {
+            if (attributes.areDeprecated()) add("class")
+            fields.filter { it.attributes.areDeprecated() }.mapTo(this) { "field ${it.name}" }
+            methods.filter { it.attributes.areDeprecated() }.mapTo(this) { describe(it) }
+        }
+
+        // The same text as Element.describe() gives for the report.
+        private fun ClassFile.describe(method: MethodInfo): String {
+            val parameters = Descriptor.toString(method.descriptor).replace(",", ", ")
+            val simpleName = name.substringAfterLast('.').substringAfterLast('$')
+            return if (method.isConstructor) "constructor $simpleName$parameters" else "method ${method.name}$parameters"
+        }
+
+        private fun List<AttributeInfo>.areDeprecated() = filterIsInstance<AnnotationsAttribute>()
+            .any { it.getAnnotation("java.lang.Deprecated") != null }
+    }
 }
 
 /**
@@ -152,25 +235,35 @@ private fun Element.describe(): String = when (tagName) {
  *
  * @param osgiExportedPackages when given, each row says whether its class's package is one of
  *   them, in an `OSGi-exported` column; when null, the column is left out.
+ * @param deprecated when given, each row says whether the baseline deprecates its element, in a
+ *   `Deprecated in baseline` column; when null, the column is left out.
+ * @param accepted the breaks that the gate accepts, listed in a section of their own when any.
  */
 fun apiIncompatibilitySummaryMarkdown(
     incompatibilities: List<ApiIncompatibility>,
     osgiExportedPackages: List<String>? = null,
+    deprecated: DeprecatedElements? = null,
+    accepted: List<ApiIncompatibility> = emptyList(),
 ): String = buildString {
     val osgi = osgiExportedPackages?.toSet()
-    for ((title, selected) in sections(incompatibilities)) {
+    for ((title, selected) in sections(incompatibilities, accepted)) {
         append("## $title (${selected.size})\n\n")
         if (selected.isEmpty()) {
             append("None.\n\n")
             continue
         }
         append("| Type | Element | Change |")
-        append(if (osgi == null) "\n" else " OSGi-exported |\n")
-        append("|------|---------|--------|")
-        append(if (osgi == null) "\n" else "---------------|\n")
+        if (osgi != null) append(" OSGi-exported |")
+        if (deprecated != null) append(" Deprecated in baseline |")
+        append("\n|------|---------|--------|")
+        if (osgi != null) append("---------------|")
+        if (deprecated != null) append("------------------------|")
+        append("\n")
         for (it in selected) {
             append("| `${it.className}` | `${it.element}` | ${it.change} |")
-            append(if (osgi == null) "\n" else " ${it.exportedFlag(osgi)} |\n")
+            if (osgi != null) append(" ${it.exportedFlag(osgi)} |")
+            if (deprecated != null) append(" ${it.deprecatedFlag(deprecated)} |")
+            append("\n")
         }
         append("\n")
     }
@@ -179,27 +272,33 @@ fun apiIncompatibilitySummaryMarkdown(
 /**
  * The binary and source sections, as HTML.
  *
- * @param osgiExportedPackages as for [apiIncompatibilitySummaryMarkdown].
+ * The parameters are those of [apiIncompatibilitySummaryMarkdown].
  */
 fun apiIncompatibilitySummaryHtml(
     incompatibilities: List<ApiIncompatibility>,
     osgiExportedPackages: List<String>? = null,
+    deprecated: DeprecatedElements? = null,
+    accepted: List<ApiIncompatibility> = emptyList(),
 ): String = buildString {
     val osgi = osgiExportedPackages?.toSet()
     // The report lays its sections out in a grid, which a long signature would widen past the page.
     append("<div class=\"incompatibility-summary\" style=\"min-width: 0; overflow-wrap: anywhere\">\n")
-    for ((title, selected) in sections(incompatibilities)) {
+    for ((title, selected) in sections(incompatibilities, accepted)) {
         append("<h2>${title.escapeHtml()} (${selected.size})</h2>\n")
         if (selected.isEmpty()) {
             append("<p>None.</p>\n")
             continue
         }
         append("<table>\n<tr><th>Type</th><th>Element</th><th>Change</th>")
-        append(if (osgi == null) "</tr>\n" else "<th>OSGi-exported</th></tr>\n")
+        if (osgi != null) append("<th>OSGi-exported</th>")
+        if (deprecated != null) append("<th>Deprecated in baseline</th>")
+        append("</tr>\n")
         for (it in selected) {
             append("<tr><td><code>${it.className.escapeHtml()}</code></td>")
             append("<td><code>${it.element.escapeHtml()}</code></td><td>${it.change.escapeHtml()}</td>")
-            append(if (osgi == null) "</tr>\n" else "<td>${it.exportedFlag(osgi)}</td></tr>\n")
+            if (osgi != null) append("<td>${it.exportedFlag(osgi)}</td>")
+            if (deprecated != null) append("<td>${it.deprecatedFlag(deprecated)}</td>")
+            append("</tr>\n")
         }
         append("</table>\n")
     }
@@ -210,9 +309,13 @@ fun apiIncompatibilitySummaryHtml(
 private fun ApiIncompatibility.exportedFlag(exported: Set<String>) =
     if (className.substringBeforeLast('.', "") in exported) "yes" else "no"
 
-private fun sections(incompatibilities: List<ApiIncompatibility>) = listOf(
+private fun ApiIncompatibility.deprecatedFlag(deprecated: DeprecatedElements) =
+    if (deprecated.contains(className, element)) "yes" else "no"
+
+private fun sections(incompatibilities: List<ApiIncompatibility>, accepted: List<ApiIncompatibility>) = listOfNotNull(
     "Binary incompatibilities" to incompatibilities.filter { !it.binaryCompatible },
     "Source incompatibilities" to incompatibilities.filter { !it.sourceCompatible },
+    ("Accepted breaks" to accepted).takeIf { accepted.isNotEmpty() },
 )
 
 private fun String.escapeHtml() =
@@ -227,15 +330,16 @@ class ApiCompatibilitySummary(
     private val xmlReport: Provider<RegularFile>,
     private val markdownReport: Provider<RegularFile>,
     private val htmlReport: Provider<RegularFile>,
+    private val baselineJars: FileCollection,
     private val blocking: Boolean,
     private val osgiExportedPackages: Provider<List<String>>? = null,
-    private val acceptedClassChanges: Map<String, String> = emptyMap(),
+    private val acceptedBreaks: List<AcceptedApiBreak> = emptyList(),
 ) : Action<Task> {
     override fun execute(task: Task) {
         val xml = xmlReport.get().asFile
-        val incompatibilities = readApiIncompatibilities(xml).filterNot {
-            it.element == "class" && acceptedClassChanges[it.className] == it.change
-        }
+        val (accepted, incompatibilities) = readApiIncompatibilities(xml)
+            .partition { found -> acceptedBreaks.any { it.accepts(found) } }
+        val deprecated = DeprecatedElements.of(baselineJars)
         val osgi = osgiExportedPackages?.get()
         // With onlyModified, the stock Markdown report writes no results when no class changed; the
         // summary then goes before its footer.
@@ -246,7 +350,7 @@ class ApiCompatibilitySummary(
             markdown.readText().insertBefore(
                 "\n## Results",
                 "\n___\n".takeIf { unchanged },
-                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities, osgi),
+                "\n" + apiIncompatibilitySummaryMarkdown(incompatibilities, osgi, deprecated, accepted),
             )
         )
         val html = htmlReport.get().asFile
@@ -256,16 +360,30 @@ class ApiCompatibilitySummary(
                 // changed: the summary goes above it, because the filters do not apply to it.
                 "<div class=\"toolbar\"",
                 null,
-                apiIncompatibilitySummaryHtml(incompatibilities, osgi),
+                apiIncompatibilitySummaryHtml(incompatibilities, osgi, deprecated, accepted),
             )
         )
 
         val binary = incompatibilities.count { !it.binaryCompatible }
         val source = incompatibilities.count { !it.sourceCompatible }
-        if (binary + source == 0) {
+        val problems = buildList {
+            if (binary + source > 0) {
+                add("$binary binary and $source source incompatibilities, see ${markdown.toURI()}")
+            }
+            for (entry in acceptedBreaks) {
+                if (accepted.none(entry::accepts)) {
+                    add("accepted break not found, remove it or correct it: $entry")
+                } else if (entry.notDeprecatedReason.isNullOrBlank() &&
+                    !deprecated.contains(entry.className, entry.element)
+                ) {
+                    add("accepted break of an element that the baseline does not deprecate, set notDeprecatedReason: $entry")
+                }
+            }
+        }
+        if (problems.isEmpty()) {
             return
         }
-        val message = "$binary binary and $source source incompatibilities, see ${markdown.toURI()}"
+        val message = problems.joinToString("\n")
         if (blocking) {
             throw GradleException("API compatibility check failed: $message")
         }

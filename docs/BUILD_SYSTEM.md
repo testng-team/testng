@@ -454,11 +454,21 @@ cache prints nothing, but the reports still list the incompatibilities. Add `--r
 warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
 `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
 it on its own and uploads the reports as the `japicmp-report` artifact.
-`testng.api-compatibility.gradle.kts` lists the accepted breaks, each with a comment naming its
-PR. A break on a member is excluded one member at a time. A break on a class itself is accepted by
-its change type, for example `CLASS_NOW_NOT_EXTENDABLE`, so the gate still checks the members of
-that class. The list starts empty for each new baseline. No package and no change type is excluded as a whole. A break in an `org.testng.internal*` package exported through OSGi may be
-accepted when `CHANGELOG.md` records it under *Possible backward incompatible changes*.
+
+`testng.api-compatibility.gradle.kts` lists the accepted breaks in `acceptedBreaks`. The list starts
+empty for each new baseline. An entry names a class, a japicmp change type and the pull request:
+
+- For a member, the entry also gives the `element`, written as in `report.md`.
+- `CLASS_REMOVED` covers the whole class: its members, its supertypes and its nested classes.
+- When the baseline does not deprecate the element, the entry must set `notDeprecatedReason`. Users
+  got no warning, so the break needs a justification.
+- An entry that matches no break fails the task. A typo or a stale entry does not stay unnoticed.
+
+The `Deprecated in baseline` column of the report tells a planned removal from an accident. The
+report lists the accepted breaks in a section of their own. A break in an `org.testng.internal*`
+package exported through OSGi may be accepted when `CHANGELOG.md` records it under
+*Possible backward incompatible changes*.
+
 `compatibilityTest` compiles against the same `apiBaselineVersion`. The gate settings are in
 `build-logic/code-quality/src/main/kotlin/buildlogic/ApiCompatibility.kt`, the wiring in
 `testng.api-compatibility.gradle.kts` next to it.
