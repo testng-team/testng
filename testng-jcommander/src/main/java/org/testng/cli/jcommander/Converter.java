@@ -54,7 +54,7 @@ public class Converter {
   private void run(String[] args) throws IOException {
     JCommander jc = new JCommander(this);
     try {
-      ArgumentFiles.parse(jc, args);
+      jc.parse(args);
       File f = new File(m_outputDirectory);
       if (!f.exists()) {
         f.mkdir();
