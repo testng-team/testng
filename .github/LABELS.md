@@ -150,8 +150,8 @@ Use `aspect:` for concerns that can affect several areas. An aspect combines wit
 
 ## Planning labels
 
-Maintainers set these labels together with the milestone. They describe how the project plans the
-work, not whether the issue is ready to implement.
+Maintainers use these labels to plan releases, together with the milestone. They do not say whether an
+issue is ready to work on.
 
 | Label | Description | Color |
 |---|---|---|
@@ -164,8 +164,8 @@ work, not whether the issue is ready to implement.
 | `roadmap: committed` | Release objective, subject to the release gates of the milestone | `#0E8A16` |
 | `roadmap: optional` | Candidate for the milestone if capacity and readiness permit | `#C5DEF5` |
 
-`effort:` is a planning estimate. Do not use it to select issues for contributors: a low effort does
-not make an issue valuable or ready.
+`effort:` is only our estimate. Do not use it to pick issues for contributors, because a small issue
+is not always a useful one, or a ready one.
 
 ## Contribution labels
 
@@ -173,27 +173,27 @@ not make an issue valuable or ready.
 |---|---|
 | `contribution: help wanted` | Ready for a contributor to investigate or implement |
 
-`contribution: help wanted` is an explicit invitation. Apply it only when all of these are true:
+With `contribution: help wanted`, we tell contributors that we would like their help on this issue.
+Before you apply it, check that someone from outside the project could start from what is written:
 
-- The issue states its scope, the expected behavior or outcome, and the acceptance criteria.
+- The issue says what should change, what the result should be, and how we will accept it.
 - The issue has a milestone and no assignee.
-- The issue carries no `status:` label other than `status: confirmed`.
+- The issue has no `status:` label, or only `status: confirmed`.
 
-Remove the label when you assign the issue. Implementation difficulty is not a criterion.
+When you assign the issue, remove the label. How hard the issue looks does not matter here.
 
-Do not add a label that promotes issues by how easy they look. That does not predict the cost of a
-contribution, because a review can take more time than a small implementation.
+We used to promote easy issues with a label of their own. Please do not bring it back. An issue that
+looks easy can still take a long time to review.
 
-### Readiness has no label of its own
+### Why there is no "ready" label
 
-Existing metadata identifies candidates for contribution: a milestone, no assignee, and no waiting
-or blocking `status:`. `status: confirmed` strengthens the signal, because a maintainer validated
-the problem. None of this proves that an issue is ready to implement, or that the solution is agreed.
-The discussion in the issue and the confirmation of a maintainer establish that. Do not add a
-"ready" label.
+A milestone, no assignee, and no waiting or blocking `status:` make an issue a good candidate.
+`status: confirmed` helps too, because it means that a maintainer has checked the problem. But labels
+cannot tell you whether we agree on the solution. Only the discussion and a maintainer's answer can,
+so a "ready" label would promise too much.
 
-[CONTRIBUTING.md](CONTRIBUTING.md#choosing-an-issue) tells contributors how to use these signals and
-holds the searches. Update those searches when you rename a label that they contain.
+[CONTRIBUTING.md](CONTRIBUTING.md#choosing-an-issue) explains this to contributors and holds the
+searches. If you rename a label that they use, update them too.
 
 ## Resolution labels
 

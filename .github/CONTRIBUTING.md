@@ -1,18 +1,23 @@
 # Contributing to TestNG
 
-Thank you for helping TestNG. The project values useful contributions over many contributions:
-maintainers have limited time to review, so coordination before the code saves work for everyone.
+Thank you for wanting to help TestNG!
+
+TestNG is looked after by a small group of maintainers, and every change needs one of them to review
+it. Writing code has become fast. Reviewing it has not. So before you write a lot of code, please
+talk to us. We can tell you whether the change fits, and you avoid work that we cannot merge.
+
+This page is long, so go straight to the part you need:
 
 | You want to | Read |
 |---|---|
 | Ask a question or report a bug | [Need help?](#need-help) |
-| Find work, or propose a change | [Choosing an issue](#choosing-an-issue) |
-| Know what you answer for, with or without AI tools | [Your responsibilities](#your-responsibilities) |
+| Find something to work on | [Choosing an issue](#choosing-an-issue) |
+| Know what we expect from you, with or without AI tools | [Your responsibilities](#your-responsibilities) |
 | Build and test the code | [Working with the codebase](#working-with-the-codebase) |
-| Get a pull request accepted | [Pull request acceptance criteria](#pull-request-acceptance-criteria) |
+| Get your pull request merged | [Pull request acceptance criteria](#pull-request-acceptance-criteria) |
 | Report a vulnerability | [Security and confidentiality](#7-security-and-confidentiality), never a public issue |
 
-In this guide, "must" marks a requirement. "Should" and "prefer" mark a recommendation.
+When we write "must", we mean it as a rule. The rest is advice.
 
 # Need help? 
 Before opening a new issue, did you ask your question on
@@ -37,125 +42,127 @@ Always make sure your issue is happening on the latest TestNG version. Bug repor
 
 # Reporting a bug
 
-Search the [existing issues](https://github.com/testng-team/testng/issues?q=is%3Aissue) first. The
-best report contains a small test case that shows the problem. See `testng-core/src/test/` for
-examples. Put the test case in the issue, or link to a repository that contains it.
+Please search the [existing issues](https://github.com/testng-team/testng/issues?q=is%3Aissue) first,
+because someone may have reported the same bug.
 
-A report is a contribution of its own. You do not need to send a fix with it. If you want to write
-the fix, say so in the issue and follow [Choosing an issue](#choosing-an-issue).
+What helps us most is a small test that shows the problem. Put it in the issue, or link to a
+repository that contains it. You can find examples in `testng-core/src/test/`.
+
+A good bug report is already a real contribution, so you do not need to fix the bug as well. If you
+would like to, tell us in the issue, then read on.
 
 # Choosing an issue
 
-Project value and readiness matter more than how hard an issue looks. A small patch still needs a
-full review, so prefer an issue that the project already plans and that is ready to implement.
+You may be used to projects that point newcomers to easy issues. We do not, because even a small
+patch needs a full review. We would rather help you find an issue that matters to the project and
+that is clear enough to start.
 
 ## Where to look
 
-Start with the [candidate issues](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22).
-This search lists open, unassigned issues that have a milestone and no waiting or blocking status.
-The discussion and a maintainer's confirmation tell you whether a candidate is ready to implement.
-Then narrow the list:
+These [candidate issues](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22) are a good place to start.
+They are planned, nobody is working on them, and nothing is known to block them. From there:
 
-1. Prefer the next release: open the first of the
-   [milestones sorted by due date](https://github.com/testng-team/testng/milestones?state=open&sort=due_date&direction=asc).
-2. Look at [release objectives](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22roadmap%3A+committed%22),
-   which carry `roadmap: committed`.
-3. Look at [explicit invitations](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22contribution%3A+help+wanted%22),
-   which carry `contribution: help wanted`.
+- To help with the next release, open the first of the
+  [milestones sorted by due date](https://github.com/testng-team/testng/milestones?state=open&sort=due_date&direction=asc).
+- To work on what we most want in a release, look at the
+  [release objectives](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22roadmap%3A+committed%22).
+- To find issues where we are asking for help, look at
+  [help wanted](https://github.com/testng-team/testng/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+milestone%3A%2A+-label%3A%22status%3A+needs+triage%22+-label%3A%22status%3A+needs+discussion%22+-label%3A%22status%3A+needs+reproducer%22+-label%3A%22status%3A+waiting+for+reporter%22+-label%3A%22status%3A+blocked%22+label%3A%22contribution%3A+help+wanted%22).
 
-Prefer an issue with a clear scope, an expected behavior and acceptance criteria. If one of them is
-missing, helping to define it in the issue is a useful contribution.
+Pick an issue that says what should change and how we will know that it works. If that part is
+missing, you can help by working it out with us in the comments.
 
-A milestone is a project priority or a target release. It does not promise that the change will ship
-in that release, and it does not mean that the issue is ready to implement. Labels are hints too:
-read the discussion before you decide. [LABELS.md](LABELS.md) defines each label.
+A milestone tells you what we would like to ship, and roughly when. It is not a promise, and it does
+not mean that the issue is ready. The discussion usually tells you more than the labels do. If you
+wonder what a label means, see [LABELS.md](LABELS.md).
 
 ## Before you start
 
-1. Read the whole issue, and the issues that it depends on or that block it.
-2. Search the [open pull requests](https://github.com/testng-team/testng/pulls) for the same work.
-3. Comment on the issue to ask for the assignment. When the solution is not obvious, describe your
-   approach and its trade-offs in the same comment.
-4. Wait until a maintainer assigns the issue to you or confirms in a comment. Do not start
-   significant work before that.
+Read the whole discussion, including any issue that it depends on. Then check the
+[open pull requests](https://github.com/testng-team/testng/pulls), in case someone has already
+started.
 
-You must not work on an issue that is assigned to someone else without a prior agreement. Reach that
-agreement in the issue, with the assignee or with a maintainer.
+If the issue is free, leave a comment to say that you would like to take it. When there is more than
+one way to solve it, tell us which one you have in mind and why. A few sentences are enough.
 
-## Discuss these changes first
+Then wait for a maintainer to assign the issue to you, or to say yes in a comment. You must have that
+answer before you start any significant work. If the issue is already assigned to someone else, you
+must first agree with that person, or with a maintainer, in the issue.
 
-These changes need an agreement in an issue before you implement them:
+## Changes to discuss first
 
-- An issue that is not triaged, or that carries `status: needs discussion`.
-- A new feature, or a change to the public API or to documented behavior.
-- A significant refactoring, or a large cleanup such as a batch of static analysis findings.
-- A change outside the current milestones.
+Some changes need a conversation before any code, because we may not want them, or may want them done
+differently:
 
-Open an issue when none exists. Describe the problem and the use case before the solution, and name
-the alternatives that you considered.
+- New features, and changes to the public API or to documented behavior.
+- Large refactoring work and cleanups, such as fixing a batch of static analysis warnings.
+- Issues that we have not triaged yet, or that carry `status: needs discussion`.
+- Anything outside the current milestones.
+
+If there is no issue yet, open one. Start with the problem you have, then tell us about your solution
+and the other options you thought of.
 
 ## Changes that need no coordination
 
-You can send these pull requests directly:
+You do not need to ask us before you send:
 
-- A typo, a broken link, or a small documentation correction.
-- A small, self-contained correction that clearly does not change behavior, such as a wrong comment
-  or a misspelled local variable.
-- An urgent fix, such as a broken build on `master`. Say in the pull request why it is urgent.
+- A fix for a typo, a broken link, or a small mistake in the documentation.
+- A small correction that clearly does not change behavior, such as a wrong comment.
+- An urgent fix, for example when the build on `master` is broken. Tell us why it is urgent.
 - An automated dependency update.
 
-Any other functional fix follows the coordination steps above, even when it is small.
+Any other bug fix needs a quick check with us first, even a small one, because a small change can
+still break someone's tests. If the issue is assigned to someone, talk to them in every case.
 
-The coordination rules do not apply to a pull request that was already open when they were added.
-
-These exceptions cover the coordination only. The
-[acceptance criteria](#pull-request-acceptance-criteria) still apply. An issue that is assigned to
-someone else still needs their agreement.
+These pull requests still have to meet the
+[acceptance criteria](#pull-request-acceptance-criteria). If your pull request was already open when
+we added these coordination rules, they do not apply to it.
 
 ## While you work
 
-- Keep the issue up to date, above all when the scope or the approach changes.
-- Tell the maintainers in the issue when you can no longer work on it. Nobody will hold it against
-  you, and someone else can then continue.
-- Open a draft pull request when you want early feedback on the direction.
-- Prefer completing your open pull requests and addressing their pending reviews before you open
-  more. This gives reviewers time and causes fewer merge conflicts.
+Let us know in the issue if your plan changes. If you run out of time, tell us that too. It happens
+to everyone, and it lets someone else continue.
 
-## Pull requests without coordination
+You can open a draft pull request early if you want to know whether you are on the right track. If
+you already have pull requests open, please finish those and answer their reviews before you open
+more. They will be merged sooner, and with fewer conflicts.
 
-Maintainers may defer or decline a pull request that skipped the coordination, whatever its
-technical quality. Review time goes first to the work that the project planned.
+## If you did not ask first
 
-## What maintainers do
+We may postpone or decline a pull request that nobody discussed with us, even when the code is good.
+We do not like doing that, but we review the planned work first.
 
-- Review the assignment requests regularly, so that waiting does not become the main obstacle.
-- Answer a request with an assignment, a question, or a reason to decline.
-- Give the reason when they defer or decline a pull request.
-- Try to contact the assignee of an inactive issue before they reassign it.
-- Try to contact the author of an inactive pull request before they close it or continue the work.
-  Work that continues keeps the credit of the first author.
+## What you can expect from us
+
+We ask you to wait for an answer, so we owe you one. As maintainers, we:
+
+- Go through the requests for assignment regularly, and answer yes, no, or with a question.
+- Tell you why when we postpone or decline your work.
+- Try to reach you before we give an inactive issue to someone else.
+- Try to reach you before we close or take over an inactive pull request. If we continue your work,
+  you keep the credit for it.
 
 # Your responsibilities
 
-The same quality standards apply to every contribution, whether you wrote it by hand or with an AI
-tool. AI tools are welcome, and you do not have to declare them. You stay responsible for your work, so you must:
+You are welcome to use AI tools, and you do not have to tell us. We ask the same of everyone,
+because a reviewer needs to talk to someone who knows the change. When you send a pull request, you
+must:
 
-- Understand the problem and the implementation that you submit.
-- Explain the technical decisions and the trade-offs in your own words when a reviewer asks.
-- Verify that the change is correct and compatible, and that it breaks nothing else.
-- Give evidence that a reviewer can reproduce for each claim that you make.
-- Address the review feedback.
-- Follow the contribution through until it is merged or closed, or say that you have to stop.
+- Understand the problem, and understand the code that you send.
+- Be able to explain your choices in your own words.
+- Check that the change works, stays compatible, and breaks nothing else.
+- Back up what you claim with something that we can run ourselves.
+- Answer the review, and stay with the pull request until it is merged or closed. If you have to
+  stop, tell us.
 
-Read your own diff before you ask for a review. Explain what the change does, and give enough
-evidence for a reviewer to evaluate it. A clear explanation lets maintainers spend their time on the
-decisions that need them. Maintainers may close a pull request that its author cannot explain.
+Before you ask for a review, read your own diff as if someone else had written it. Then tell us what
+it does and how you know that it works. If you cannot explain a change, we may close it.
 
 ## License
 
-TestNG uses the [Apache License 2.0](../LICENSE.txt). Under section 5 of that license, a
-contribution that you submit has the same terms, unless you state otherwise. Submit only work that
-you have the right to contribute, whichever tool produced it.
+TestNG uses the [Apache License 2.0](../LICENSE.txt). When you send us a contribution, it comes under
+the same license, unless you say otherwise. That is section 5 of the license. Please send only work
+that you have the right to share, whichever tool you used to write it.
 
 # Working with the codebase
 
