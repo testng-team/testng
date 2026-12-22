@@ -24,7 +24,7 @@ tasks.withType<GroovyCompile>().configureEach {
 dependencies {
     api(projects.testngCoreApi)
 
-    "guiceApi"(platform("com.google.inject:guice-bom:6.0.0"))
+    "guiceApi"(platform("com.google.inject:guice-bom:7.0.0"))
     "guiceApi"("com.google.inject:guice")
 
     implementation(projects.testngCollections)

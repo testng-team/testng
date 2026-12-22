@@ -1,8 +1,8 @@
 package test.guice.issue2343.modules;
 
 import com.google.inject.AbstractModule;
+import jakarta.inject.Singleton;
 import java.util.Objects;
-import javax.inject.Singleton;
 import test.guice.issue2343.Person;
 
 public final class ParentModule extends AbstractModule {

@@ -1,9 +1,9 @@
 package test.guice.issue2355;
 
 import com.google.inject.AbstractModule;
+import jakarta.inject.Singleton;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.inject.Singleton;
 import test.guice.issue2343.Person;
 
 public final class AnotherParentModule extends AbstractModule {
