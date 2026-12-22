@@ -244,7 +244,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
 
   /**
    * A worker that is rejected, or cancelled before it starts, still retires its methods from class
-   * completion and group bookkeeping, so the class teardown of the other method runs.
+   * completion and group bookkeeping. The class teardown and the teardown of the shared group then
+   * run once, after the last accepted method.
    */
   @Test(dataProvider = "cancelInsteadOfReject", timeOut = 30_000)
   public void aRejectedMethodCompletesClassAndGroupBookkeeping(boolean cancelInsteadOfReject) {
@@ -262,9 +263,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     testng.run();
 
     assertThat(factory.rejections()).isEqualTo(1);
-    assertThat(listener.getPassedTests())
-        .singleElement()
-        .satisfies(result -> assertThat(result.getName()).isEqualTo("accepted"));
+    assertThat(names(listener.getPassedTests())).containsExactlyInAnyOrder("opener", "accepted");
     assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
     assertThat(find(listener.getSkippedTests(), "rejected").getThrowable())
         .isInstanceOf(
@@ -272,7 +271,10 @@ public class RejectedWorkerTest extends SimpleBaseTest {
                 ? TestNGFutureTask.CancelledBeforeStartException.class
                 : RejectedExecutionException.class);
     assertThat(RejectedLifecycleSample.afterClassRuns()).isEqualTo(1);
-    // No method of the group started, so nothing set it up and its teardown does not run.
+    assertThat(RejectedLifecycleSample.EVENTS)
+        .startsWith("accepted")
+        .containsExactlyInAnyOrder("accepted", "after-shared-group", "after-class");
+    // No method of rejected-group started, so nothing set it up and its teardown does not run.
     assertThat(RejectedLifecycleSample.afterGroupsRuns()).isZero();
   }
 
@@ -345,8 +347,8 @@ public class RejectedWorkerTest extends SimpleBaseTest {
 
   /**
    * A method that is rejected, or cancelled before it starts, leaves its group however many
-   * invocations it has. The teardown of the group runs once, whether that method or the accepted
-   * one is the last of the group.
+   * invocations it has. The teardown of the group runs once, after the accepted method. That holds
+   * whether the rejected method or the accepted one is the last of the group.
    */
   @Test(dataProvider = "repeatedRejections", timeOut = 30_000)
   public void aRejectedMethodWithSeveralInvocationsLeavesItsGroup(
@@ -372,6 +374,7 @@ public class RejectedWorkerTest extends SimpleBaseTest {
                 : RejectedExecutionException.class);
     assertThat(counters.beforeGroups).hasValue(1);
     assertThat(counters.afterGroups).as("teardown of the group").hasValue(1);
+    assertThat(counters.events).containsExactly("accepted", "after-groups");
   }
 
   @DataProvider

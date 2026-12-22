@@ -18,7 +18,9 @@ public class RejectedRepeatedLastSample {
   }
 
   @Test(groups = "shared")
-  public void accepted() {}
+  public void accepted() {
+    COUNTERS.events.add("accepted");
+  }
 
   @Test(groups = "shared", invocationCount = 2, dependsOnMethods = "accepted")
   public void rejected() {}
@@ -26,5 +28,6 @@ public class RejectedRepeatedLastSample {
   @AfterGroups("shared")
   public void afterGroups() {
     COUNTERS.afterGroups.incrementAndGet();
+    COUNTERS.events.add("after-groups");
   }
 }
