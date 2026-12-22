@@ -600,8 +600,7 @@ public class DefaultXmlWeaver implements IWeaveXml {
         continue;
       }
       if (para.getValue() == null) {
-        Utils.log(
-            String.format("Skipping parameter [%s] since it has a null value", para.getKey()));
+        Utils.log("Skipping parameter [%s] since it has a null value".formatted(para.getKey()));
         continue;
       }
       // BUGFIX: TESTNG-27

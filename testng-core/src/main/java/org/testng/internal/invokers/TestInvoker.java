@@ -657,9 +657,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
             Arrays.stream(methods)
                 .map(tm -> tm.getQualifiedName() + "() on instance " + lazySafeInstanceLabel(tm))
                 .collect(Collectors.joining("\n"));
-        return String.format(
-            "Method %s() on instance %s depends on not successfully finished methods \n[%s]",
-            testMethod.getQualifiedName(), lazySafeInstanceLabel(testMethod), methodsInfo);
+        return "Method %s() on instance %s depends on not successfully finished methods \n[%s]"
+            .formatted(
+                testMethod.getQualifiedName(), lazySafeInstanceLabel(testMethod), methodsInfo);
       }
     }
 

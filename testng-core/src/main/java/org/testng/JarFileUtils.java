@@ -117,7 +117,7 @@ class JarFileUtils {
       }
 
       if (Strings.isNullOrEmpty(suitePath)) {
-        Utils.log("TestNG", 1, String.format("Not found '%s' in '%s'.", xmlPathInJar, jarFile));
+        Utils.log("TestNG", 1, "Not found '%s' in '%s'.".formatted(xmlPathInJar, jarFile));
         return false;
       }
 
@@ -136,7 +136,7 @@ class JarFileUtils {
             suites.addAll(testNamesMatcher.getSuitesMatchingTestNames());
             addedSuite = true;
           } else {
-            Utils.error(String.format("None of '%s' found in '%s'.", testNames, suite));
+            Utils.error("None of '%s' found in '%s'.".formatted(testNames, suite));
           }
         }
       }

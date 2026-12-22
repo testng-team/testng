@@ -125,7 +125,7 @@ public class TimesPanel extends BaseMultiSuitePanel {
     xsb.pop("script");
     long time = maxTime(suite);
     xsb.addRequired(
-        S, String.format("Total running time: %s", prettyDuration(time)), C, "suite-total-time");
+        S, "Total running time: %s".formatted(prettyDuration(time)), C, "suite-total-time");
     xsb.push(D, "id", "times-div-" + suiteToTag(suite));
     xsb.pop(D);
     xsb.pop(D);
