@@ -21,7 +21,7 @@ public class ReadmeJavaVersionTest {
     try (Reader reader = Files.newBufferedReader(ROOT.resolve("gradle.properties"))) {
       properties.load(reader);
     }
-    String major = properties.getProperty("testng.version").split("\\.")[0];
+    String major = properties.getProperty("testng.version").replaceFirst("\\..*", "");
     String java = properties.getProperty("targetJavaVersion");
 
     assertThat(ROOT.resolve("README.md"))
