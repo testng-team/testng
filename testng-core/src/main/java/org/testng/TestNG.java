@@ -1728,8 +1728,9 @@ public class TestNG {
       } catch (Exception ex) {
         String message = "Reporter " + reporter + " failed";
         LOGGER.error(message, ex);
-        // SLF4J drops the message when no provider is on the class path. The user must still learn
-        // that a report is missing.
+        // Print it too, on purpose. SLF4J drops the message when no provider is on the class path,
+        // and the user must still learn that a report is missing. A provider that writes to the
+        // console shows the message twice.
         System.err.println("[TestNG] " + message);
         ex.printStackTrace(System.err);
       }

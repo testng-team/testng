@@ -1,4 +1,5 @@
 org.testng.issue2892.DiagnosticLogTest#aDiagnosticIsLoggedAndPrinted	PASS 6
+org.testng.issue2892.DiagnosticLogTest#aFailedReporterIsPrintedWithoutAnSlf4jProvider	PASS 1
 org.testng.issue2892.DiagnosticLogTest#theStackTraceOfAFailedReporterIsLoggedAndPrinted	PASS 1
 org.testng.reporters.issue1259.JqReportMemoryTest#aReportLargerThanTheHeapIsGeneratedWithoutExhaustingIt	PASS 1
 org.testng.reporters.issue1259.JqReportMemoryTest#anAbsentChildLogIsNotAnError	PASS 1

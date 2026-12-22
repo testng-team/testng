@@ -1,17 +1,17 @@
 package org.testng.issue2892.samples;
 
 import java.io.ByteArrayInputStream;
-import java.io.File;
+import java.io.InputStream;
 import java.net.URL;
-import java.net.URLClassLoader;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.testng.IReporter;
 import org.testng.ISuite;
 import org.testng.TestNG;
+import org.testng.xml.TestNGContentHandler;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.internal.Parser;
 import test.dataprovider.issue128.GitHub128Sample;
@@ -38,7 +38,7 @@ public class DiagnosticRun {
         new Parser(new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8))).parse();
         break;
       case "dtd":
-        resolveTheDtdWithoutItsResource();
+        resolveTheDtd();
         break;
       default:
         throw new IllegalArgumentException(args[0]);
@@ -55,43 +55,27 @@ public class DiagnosticRun {
     testng.run();
   }
 
-  /**
-   * Loads TestNG again, in a class loader that hides the DTD from the first lookup. TestNG then
-   * reports that it downloads the DTD. The download code looks on the class path once more, and
-   * finds the DTD there, so this run needs no network.
-   */
-  private static void resolveTheDtdWithoutItsResource() throws Exception {
-    String[] entries =
-        System.getProperty("java.class.path").split(Pattern.quote(File.pathSeparator), -1);
-    URL[] urls = new URL[entries.length];
-    for (int i = 0; i < entries.length; i++) {
-      urls[i] = Path.of(entries[i]).toUri().toURL();
-    }
-    try (URLClassLoader loader = new HidingClassLoader(urls)) {
-      Thread.currentThread().setContextClassLoader(ClassLoader.getPlatformClassLoader());
-      Class<?> handler = loader.loadClass("org.testng.xml.TestNGContentHandler");
-      Object instance = handler.getConstructor(String.class, boolean.class).newInstance("s", false);
-      handler
-          .getMethod("resolveEntity", String.class, String.class)
-          .invoke(instance, null, "https://testng.org/testng-1.0.dtd");
-    }
+  /** Resolves the DTD of a suite file. The stub answers the download, so no network is needed. */
+  private static void resolveTheDtd() throws Exception {
+    URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new Stub() : null);
+    new TestNGContentHandler("suite.xml", false)
+        .resolveEntity(null, "https://testng.org/testng-1.0.dtd");
   }
 
-  private static final class HidingClassLoader extends URLClassLoader {
-
-    private boolean hidden;
-
-    private HidingClassLoader(URL[] urls) {
-      super(urls, ClassLoader.getPlatformClassLoader());
-    }
+  /** Answers each request with an empty document. */
+  private static final class Stub extends URLStreamHandler {
 
     @Override
-    public @Nullable URL getResource(String name) {
-      if (!hidden && name.equals(Parser.TESTNG_DTD)) {
-        hidden = true;
-        return null;
-      }
-      return super.getResource(name);
+    protected URLConnection openConnection(URL url) {
+      return new URLConnection(url) {
+        @Override
+        public void connect() {}
+
+        @Override
+        public InputStream getInputStream() {
+          return InputStream.nullInputStream();
+        }
+      };
     }
   }
 

@@ -2,13 +2,18 @@ package org.testng.issue2892;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.issue2892.samples.DiagnosticRun;
 import org.testng.issue2892.samples.UnnamedSample;
+import org.testng.xml.internal.Parser;
 import test.TestHelper;
 
 /**
@@ -70,12 +75,32 @@ public class DiagnosticLogTest {
     assertThat(run.stderr).contains(trace, frame);
   }
 
+  @Test(description = "GITHUB-2892")
+  public void aFailedReporterIsPrintedWithoutAnSlf4jProvider() throws Exception {
+    String classPath =
+        classPathWithout(entry -> entry.getFileName().toString().startsWith("slf4j-simple"));
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(DiagnosticRun.class, classPath, List.of(), List.of("reporter"));
+    assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+    assertThat(result.stderr)
+        .contains(
+            "No SLF4J providers were found",
+            "[TestNG] Reporter FailingReporter failed",
+            "java.lang.IllegalStateException: the report is lost",
+            "\tat " + DiagnosticRun.FailingReporter.class.getName() + ".generateReport(");
+  }
+
   private static Run run(String scenario) throws Exception {
+    // Without the directory that holds the DTD, TestNG has to download the DTD.
+    String classPath =
+        classPathWithout(
+            entry -> "dtd".equals(scenario) && Files.exists(entry.resolve(Parser.TESTNG_DTD)));
     Path log = Files.createTempFile("issue2892", ".log");
     try {
       TestHelper.ForkResult result =
           TestHelper.runTestNG(
               DiagnosticRun.class,
+              classPath,
               List.of(
                   "-Dorg.slf4j.simpleLogger.logFile=" + log,
                   "-Ddataproviderthreadcount=" + ("threadCount".equals(scenario) ? "many" : "")),
@@ -85,6 +110,13 @@ public class DiagnosticLogTest {
     } finally {
       Files.deleteIfExists(log);
     }
+  }
+
+  private static String classPathWithout(Predicate<Path> excluded) {
+    return Pattern.compile(File.pathSeparator, Pattern.LITERAL)
+        .splitAsStream(System.getProperty("java.class.path"))
+        .filter(entry -> !excluded.test(Path.of(entry)))
+        .collect(Collectors.joining(File.pathSeparator));
   }
 
   private record Run(String log, String stdout, String stderr) {}

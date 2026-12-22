@@ -1003,15 +1003,10 @@ public class XmlSuite implements Cloneable {
   }
 
   /**
-   * Does nothing. TestNG does not call this method.
-   *
-   * @param language the language of the selector.
-   * @param name the name of the selector.
-   * @param priority the priority of the selector.
+   * Does nothing. TestNG does not call this method, and keeps it only so that code compiled against
+   * it still links.
    */
-  public void onMethodSelectorElement(String language, String name, String priority) {
-    // Nothing to do.
-  }
+  public void onMethodSelectorElement(String language, String name, String priority) {}
 
   /** @return the {@code <groups>} element, or {@code null} if the suite declares none. */
   public @Nullable XmlGroups getGroups() {
