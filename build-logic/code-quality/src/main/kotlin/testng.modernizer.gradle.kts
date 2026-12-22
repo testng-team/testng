@@ -17,12 +17,13 @@ pluginManager.withPlugin("java") {
         // Test fixtures use legacy APIs on purpose. The audit reads only production classes.
         includeTestClasses.set(false)
         exclusions.addAll(
-            // List.of(), Map.of() and Set.of() throw a NullPointerException for contains(null). These
-            // methods return false. A caller that gets such a collection from TestNG can depend on it.
+            // The collections of List.of(), Map.of() and Set.of() throw a NullPointerException for
+            // contains(null) or containsKey(null). The empty collections below return false. A caller
+            // that gets such a collection from TestNG can depend on it.
             "java/util/Collections.emptyList:()Ljava/util/List;",
             "java/util/Collections.emptyMap:()Ljava/util/Map;",
             "java/util/Collections.emptySet:()Ljava/util/Set;",
-            // List.of(Object) also rejects a null element.
+            // List.of(Object) rejects a null element. singletonList accepts it.
             "java/util/Collections.singletonList:(Ljava/lang/Object;)Ljava/util/List;",
             // String.formatted does the same as String.format. The change is only a matter of style.
             "java/lang/String.format:(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;",
