@@ -2155,7 +2155,7 @@ public class TestRunner
         .map(ClassBasedWrapper::wrap)
         .distinct()
         .map(ClassBasedWrapper::unWrap)
-        .collect(Collectors.toUnmodifiableList());
+        .toList();
   }
 
   private void logFailedTest(

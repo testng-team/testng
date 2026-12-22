@@ -6,6 +6,6 @@ import org.testng.annotations.Test;
 public class TestSampleB {
   @Test
   public void aa() {
-    Reporter.log(Long.toString(Thread.currentThread().getId()));
+    Reporter.log(Long.toString(Thread.currentThread().threadId()));
   }
 }

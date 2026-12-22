@@ -14,7 +14,7 @@ public class PerformanceUtils {
     try {
       Method method = THREAD_MX_BEAN.getClass().getMethod("getThreadAllocatedBytes", long.class);
       method.setAccessible(true);
-      method.invoke(THREAD_MX_BEAN, Thread.currentThread().getId());
+      method.invoke(THREAD_MX_BEAN, Thread.currentThread().threadId());
       return method;
     } catch (Throwable e) {
       return null;
@@ -31,7 +31,7 @@ public class PerformanceUtils {
       throw new IllegalStateException(
           "Method getThreadAllocatedBytes(long) is not found in ThreadMXBean " + THREAD_MX_BEAN);
     }
-    long selfId = Thread.currentThread().getId();
+    long selfId = Thread.currentThread().threadId();
 
     try {
       return (long) GET_THREAD_ALLOCATED_BYTES.invoke(THREAD_MX_BEAN, selfId);

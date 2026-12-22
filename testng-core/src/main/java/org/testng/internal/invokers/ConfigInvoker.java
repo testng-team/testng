@@ -65,7 +65,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
 
     RecordedFailure(long sequence) {
       this.sequence = sequence;
-      this.thread = Thread.currentThread().getId();
+      this.thread = Thread.currentThread().threadId();
     }
   }
 
@@ -297,7 +297,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       @Nullable RecordedFailure failure, long ignoredFailureMark) {
     return failure != null
         && (failure.sequence > ignoredFailureMark
-            || failure.thread != Thread.currentThread().getId());
+            || failure.thread != Thread.currentThread().threadId());
   }
 
   /**
@@ -952,7 +952,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     Object objectToAdd = instance == null ? NULL_OBJECT : instance;
     instances
         .computeIfAbsent(objectToAdd, k -> new ConcurrentHashMap<>())
-        .put(Thread.currentThread().getId(), newRecordedFailure());
+        .put(Thread.currentThread().threadId(), newRecordedFailure());
   }
 
   /**

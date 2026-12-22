@@ -121,6 +121,11 @@ recipeList:
   - org.openrewrite.java.migrate.util.OptionalNotPresentToIsEmpty
   - org.openrewrite.java.migrate.util.OptionalNotEmptyToIsPresent
   - org.openrewrite.java.migrate.util.UsePredicateNot
+  # Java 21 API equivalents. Thread.getId() is deprecated since Java 19, because a subclass can
+  # override it. threadId() is final and returns the same number for every other thread.
+  - org.openrewrite.java.ChangeMethodName:
+      methodPattern: java.lang.Thread getId()
+      newMethodName: threadId
   - org.openrewrite.java.migrate.UseJavaUtilBase64
   - org.openrewrite.java.migrate.CastArraysAsListToList
 
