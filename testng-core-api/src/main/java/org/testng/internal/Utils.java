@@ -19,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
@@ -199,14 +198,16 @@ public final class Utils {
             .newEncoder()
             .onMalformedInput(CodingErrorAction.REPLACE)
             .replaceWith(String.valueOf(UNICODE_REPLACEMENT).getBytes(StandardCharsets.UTF_8));
-    OutputStream out =
-        Files.newOutputStream(
-            file,
-            StandardOpenOption.CREATE,
-            StandardOpenOption.TRUNCATE_EXISTING,
-            StandardOpenOption.WRITE,
-            LinkOption.NOFOLLOW_LINKS);
-    return new BufferedWriter(new OutputStreamWriter(out, encoder));
+    return new BufferedWriter(new OutputStreamWriter(openStream(file), encoder));
+  }
+
+  private static OutputStream openStream(Path file) throws IOException {
+    return Files.newOutputStream(
+        file,
+        StandardOpenOption.CREATE,
+        StandardOpenOption.TRUNCATE_EXISTING,
+        StandardOpenOption.WRITE,
+        LinkOption.NOFOLLOW_LINKS);
   }
 
   /** Returns the path of a file in the output directory, and creates the missing directories. */
@@ -342,7 +343,9 @@ public final class Utils {
         LOG.error("Couldn't find resource on the class path: " + resourceName);
         return;
       }
-      Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
+      try (OutputStream out = openStream(file)) {
+        inputStream.transferTo(out);
+      }
     }
   }
 

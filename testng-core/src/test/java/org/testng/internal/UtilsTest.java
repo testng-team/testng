@@ -203,12 +203,7 @@ public class UtilsTest {
   public void aSymbolicLinkIsNotFollowed(FileWriterMethod method) throws Exception {
     Path directory = createRandomDirectory();
     Path target = Files.writeString(directory.resolve("target.txt"), "target");
-    Path link = directory.resolve("report.xml");
-    try {
-      Files.createSymbolicLink(link, target);
-    } catch (IOException | UnsupportedOperationException e) {
-      throw new SkipException("This account cannot create a symbolic link", e);
-    }
+    Path link = createLink(directory.resolve("report.xml"), target);
 
     writeAndExpectAFailure(method, directory, "report.xml");
 
@@ -225,6 +220,27 @@ public class UtilsTest {
 
     try (InputStream resource = Utils.class.getResourceAsStream("/testng.css")) {
       assertThat(file).hasBinaryContent(resource.readAllBytes());
+    }
+  }
+
+  @Test(description = "The link points to nothing, so the style sheet looks missing")
+  public void aResourceDoesNotReplaceASymbolicLink() throws Exception {
+    Path directory = createRandomDirectory();
+    Path target = directory.resolve("target.css");
+    Path link = createLink(directory.resolve("testng.css"), target);
+
+    assertThatThrownBy(() -> Utils.writeResourceToFile(link, "testng.css", Utils.class))
+        .isInstanceOf(IOException.class);
+
+    assertThat(link).isSymbolicLink();
+    assertThat(target).doesNotExist();
+  }
+
+  private static Path createLink(Path link, Path target) {
+    try {
+      return Files.createSymbolicLink(link, target);
+    } catch (IOException | UnsupportedOperationException e) {
+      throw new SkipException("This account cannot create a symbolic link", e);
     }
   }
 
