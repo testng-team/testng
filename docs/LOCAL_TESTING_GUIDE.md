@@ -16,25 +16,27 @@ This guide explains how to test publishing snapshots, releases, and artifact sig
 
 ### Required Java Version
 
-You need **Java 25** installed to run any Gradle command:
+Use the build JDK to run Gradle. The repository-root `gradle.properties` names its version:
 
 ```bash
-# Check your Java version
-java -version
-# Should show Java 25
+# Print the version of the build JDK
+sed -n 's/^jdkBuildVersion=//p' gradle.properties
 
 # If using mise (recommended)
-mise use java@temurin-25
+mise use java@temurin-$(sed -n 's/^jdkBuildVersion=//p' gradle.properties)
 
-# If using SDKMAN
-sdk install java 25.0.3-tem
-sdk use java 25.0.3-tem
-
-# If using jenv
-jenv local 25
+# Check your Java version
+java -version
 ```
 
-**Note:** The build reads `jdkBuildVersion` from the repository-root `gradle.properties`, which is the single source of truth for the JDK used to build TestNG.
+### Version of the Snapshot
+
+The commands of this guide read the version of TestNG from this variable. Set it from the root of the
+repository:
+
+```bash
+VERSION="$(sed -n 's/^testng.version=//p' gradle.properties)-SNAPSHOT"
+```
 
 ### Optional: PGP Key for Signing Tests
 
@@ -89,13 +91,13 @@ This is the safest way to test - it publishes to your local `~/.m2/repository`:
 
 ```bash
 # Check the local Maven repository
-ls -la ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/
+ls -la ~/.m2/repository/org/testng/testng/$VERSION/
 
 # You should see:
-# - testng-8.0.0-SNAPSHOT.jar
-# - testng-8.0.0-SNAPSHOT.pom
-# - testng-8.0.0-SNAPSHOT-sources.jar
-# - testng-8.0.0-SNAPSHOT-javadoc.jar
+# - testng-$VERSION.jar
+# - testng-$VERSION.pom
+# - testng-$VERSION-sources.jar
+# - testng-$VERSION-javadoc.jar
 ```
 
 ### Option 2: Publish to Project-Local Repository
@@ -111,10 +113,10 @@ This publishes to a local directory within the project (useful for testing witho
 
 ```bash
 # Check the project-local repository (in the testng module's build directory)
-ls -la testng/build/local-maven-repo/org/testng/testng/8.0.0-SNAPSHOT/
+ls -la testng/build/local-maven-repo/org/testng/testng/$VERSION/
 
 # Other modules will have their own local-maven-repo directories
-ls -la testng-core/build/local-maven-repo/org/testng/testng-core/8.0.0-SNAPSHOT/
+ls -la testng-core/build/local-maven-repo/org/testng/testng-core/$VERSION/
 ```
 
 ### Option 3: Test Snapshot Publishing Workflow (Advanced)
@@ -225,7 +227,8 @@ The `publishToMavenLocal` task is the most useful for local testing. It publishe
 
 ### Using Published Artifacts in Another Project
 
-After publishing to `~/.m2/repository`, use them in another project:
+After publishing to `~/.m2/repository`, use them in another project. Replace `<VERSION>` with the output
+of `echo $VERSION`:
 
 **Gradle (`build.gradle.kts`):**
 ```kotlin
@@ -235,7 +238,7 @@ repositories {
 }
 
 dependencies {
-    testImplementation("org.testng:testng:8.0.0-SNAPSHOT")
+    testImplementation("org.testng:testng:<VERSION>")
 }
 ```
 
@@ -245,7 +248,7 @@ dependencies {
     <dependency>
         <groupId>org.testng</groupId>
         <artifactId>testng</artifactId>
-        <version>8.0.0-SNAPSHOT</version>
+        <version><VERSION></version>
         <scope>test</scope>
     </dependency>
 </dependencies>
@@ -260,7 +263,7 @@ To remove previously published artifacts:
 rm -rf ~/.m2/repository/org/testng/
 
 # Or just the specific version
-rm -rf ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/
+rm -rf ~/.m2/repository/org/testng/testng/$VERSION/
 ```
 
 ## Verifying Artifacts
@@ -269,18 +272,17 @@ rm -rf ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/
 
 ```bash
 # List contents of the JAR
-jar tf ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.jar | head -20
+jar tf ~/.m2/repository/org/testng/testng/$VERSION/testng-$VERSION.jar | head -20
 
-# Check Java version of compiled classes (should be Java 21)
-javap -verbose -cp ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.jar org.testng.TestNG | grep "major version"
-# Should show: major version: 65 (Java 21)
+# Check the class-file version. Java N writes major version N + 44, and N is targetJavaVersion
+javap -verbose -cp ~/.m2/repository/org/testng/testng/$VERSION/testng-$VERSION.jar org.testng.TestNG | grep "major version"
 ```
 
 ### Verify POM Metadata
 
 ```bash
 # View the POM file
-cat ~/.m2/repository/org/testng/testng/8.0.0-SNAPSHOT/testng-8.0.0-SNAPSHOT.pom
+cat ~/.m2/repository/org/testng/testng/$VERSION/testng-$VERSION.pom
 
 # Check for required Maven Central metadata:
 # - name, description, url
@@ -314,13 +316,7 @@ gpg --verify \
 
 **Problem:** You're running Gradle with Java 11 or earlier.
 
-**Solution:** Use Java 25:
-
-```bash
-java -version              # Should show Java 25
-mise use java@temurin-25   # If using mise
-sdk use java 25.0.3-tem    # If using SDKMAN
-```
+**Solution:** Use the build JDK. See [Required Java Version](#required-java-version).
 
 ### "Cannot perform signing task ... signing.secretKeyRingFile"
 
