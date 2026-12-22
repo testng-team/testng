@@ -38,7 +38,7 @@ public class JCommanderCliRunner extends AbstractCliRunner {
   protected CliOptions parse(String[] argv) {
     JCommanderOptions options = new JCommanderOptions();
     try {
-      ArgumentFiles.parse(new JCommander(options), argv);
+      new JCommander(options).parse(argv);
     } catch (ParameterException ex) {
       throw new CliParseException(ex.getMessage(), ex);
     }

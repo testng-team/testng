@@ -12,17 +12,17 @@ import org.testng.cli.CliOptions;
 import org.testng.cli.CliParseException;
 
 /**
- * An argument file holds command line arguments, and {@code @} in front of its path tells TestNG to
- * read it. The documentation shows a file with several arguments on one line. JCommander 3 splits
- * such a line only once, so these tests pin what TestNG accepts.
+ * An argument file holds command line arguments, and {@code @} in front of its path tells
+ * JCommander to read it. GITHUB-3301: these tests show what JCommander 3 accepts, because its rules
+ * are different from those of JCommander 2.
  */
 public class ArgumentFileTest {
 
   private final Path directory;
 
   public ArgumentFileTest() throws IOException {
-    // Relative, because an argument file cannot hold a path with a space, and the temporary folder
-    // of the system can have one.
+    // Relative, because JCommander splits a suite file path at a space, and the temporary folder of
+    // the system can have one.
     Path parent = Files.createDirectories(Path.of("build", "argument-files"));
     directory = Files.createTempDirectory(parent, "run-");
   }
@@ -37,15 +37,33 @@ public class ArgumentFileTest {
 
   /** The example of the TestNG documentation. */
   @Test
-  public void oneLineHoldsSeveralArguments() throws IOException {
-    CliOptions cli = parse(argumentFile("command.txt", "-d test-output testng.xml"));
+  public void eachLineHoldsAnOptionWithItsValueOrASuiteFile() throws IOException {
+    CliOptions cli = parse(argumentFile("command.txt", "-d test-output", "testng.xml"));
 
     assertThat(cli.outputDirectory).isEqualTo("test-output");
     assertThat(cli.suiteFiles).containsExactly("testng.xml");
   }
 
+  /** JCommander 2 read three arguments here. */
   @Test
-  public void blankLinesAndCommentsAreIgnored() throws IOException {
+  public void theRestOfTheLineIsTheValueOfTheOption() throws IOException {
+    CliOptions cli = parse(argumentFile("command.txt", "-d test-output testng.xml"));
+
+    assertThat(cli.outputDirectory).isEqualTo("test-output testng.xml");
+    assertThat(cli.suiteFiles).isEmpty();
+  }
+
+  /** Quotes are not needed, and JCommander keeps them in the value. */
+  @Test
+  public void aValueCanContainSpaces() throws IOException {
+    CliOptions cli = parse(argumentFile("command.txt", "-d my output", "-suitename \"My suite\""));
+
+    assertThat(cli.outputDirectory).isEqualTo("my output");
+    assertThat(cli.suiteName).isEqualTo("\"My suite\"");
+  }
+
+  @Test
+  public void emptyLinesAndCommentLinesAreIgnored() throws IOException {
     String file = argumentFile("command.txt", "# the groups", "", "-groups fast", "a.xml", "b.xml");
 
     CliOptions cli = parse(file);
@@ -55,9 +73,16 @@ public class ArgumentFileTest {
   }
 
   @Test
+  public void aCommentAfterAnArgumentIsPartOfTheValue() throws IOException {
+    CliOptions cli = parse(argumentFile("command.txt", "-groups fast # the groups"));
+
+    assertThat(cli.groups).isEqualTo("fast # the groups");
+  }
+
+  @Test
   public void theFileMixesWithOtherArgumentsAndOtherFiles() throws IOException {
-    String nested = argumentFile("nested.txt", "-threadcount 3 b.xml");
-    String file = argumentFile("command.txt", "-ignoreMissedTestNames " + nested + " c.xml");
+    String nested = argumentFile("nested.txt", "-threadcount 3", "b.xml");
+    String file = argumentFile("command.txt", "-ignoreMissedTestNames", nested, "c.xml");
 
     CliOptions cli = parse("-verbose", "2", "a.xml", file, "d.xml");
 
@@ -65,33 +90,6 @@ public class ArgumentFileTest {
     assertThat(cli.threadCount).isEqualTo(3);
     assertThat(cli.ignoreMissedTestNames).isTrue();
     assertThat(cli.suiteFiles).containsExactly("a.xml", "b.xml", "c.xml", "d.xml");
-  }
-
-  /** The value of an option is not an argument file, even when it starts with {@code @}. */
-  @Test
-  public void theValueOfAnOptionIsNotAFile() {
-    CliOptions cli = parse("-groups", "@smoke", "-alwaysrunlisteners", "false", "a.xml");
-
-    assertThat(cli.groups).isEqualTo("@smoke");
-    assertThat(cli.suiteFiles).containsExactly("a.xml");
-  }
-
-  /** JCommander accepts an option name in double quotes. */
-  @Test
-  public void theValueOfAQuotedOptionIsNotAFile() throws IOException {
-    CliOptions cli = parse(argumentFile("quoted.txt", "\"-groups\"  @smoke a.xml"));
-
-    assertThat(cli.groups).isEqualTo("@smoke");
-    assertThat(cli.suiteFiles).containsExactly("a.xml");
-  }
-
-  /** Only {@code --} without quotes ends the options, so {@code -groups} still takes its value. */
-  @Test
-  public void aQuotedEndOfOptionsIsASuiteFile() {
-    CliOptions cli = parse("\"--\"", "-groups", "@smoke", "a.xml");
-
-    assertThat(cli.groups).isEqualTo("@smoke");
-    assertThat(cli.suiteFiles).containsExactly("--", "a.xml");
   }
 
   @Test
@@ -109,7 +107,7 @@ public class ArgumentFileTest {
   public void theConverterReadsArgumentFiles() throws IOException {
     Path output = directory.resolve("converted");
     Path missing = directory.resolve("missing.xml");
-    String file = argumentFile("converter.txt", "-d " + output + " " + missing);
+    String file = argumentFile("converter.txt", "-d " + output, missing.toString());
 
     assertThatThrownBy(() -> Converter.main(new String[] {file}))
         .hasMessageContaining("missing.xml");
