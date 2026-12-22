@@ -271,9 +271,9 @@ rm -rf ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/
 # List contents of the JAR
 jar tf ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.12.0-SNAPSHOT.jar | head -20
 
-# Check Java version of compiled classes (should be Java 11)
+# Check Java version of compiled classes (should be Java 21)
 javap -verbose -cp ~/.m2/repository/org/testng/testng/7.12.0-SNAPSHOT/testng-7.12.0-SNAPSHOT.jar org.testng.TestNG | grep "major version"
-# Should show: major version: 55 (Java 11)
+# Should show: major version: 65 (Java 21)
 ```
 
 ### Verify POM Metadata

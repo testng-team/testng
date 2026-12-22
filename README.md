@@ -5,9 +5,9 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 
 ### Requirements
 
-**TestNG requires Java 11 or higher** to run. The library is compiled to target Java 11 bytecode, ensuring compatibility with Java 11+.
+**TestNG 8 requires Java 21 or higher** to run. TestNG 7 runs on Java 11 or higher.
 
-> **Note for contributors:** Building TestNG from source requires JDK 21 or higher. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
+> **Note for contributors:** Building TestNG from source requires JDK 25. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
 
 ### Script-based method selection
 

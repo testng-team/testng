@@ -99,7 +99,7 @@ cd testng
 ./gradlew build -x test
 
 # Run tests with specific Java version
-./gradlew test -PjdkTestVersion=11
+./gradlew test -PjdkTestVersion=21
 ```
 
 ### Common Tasks
@@ -126,10 +126,10 @@ TestNG's build uses **three different Java versions**:
 
 1. **Gradle Runtime**: Java 25 (required by Gradle 9 and the nmcp plugin)
 2. **Build Toolchain**: Java 25 (for compilation)
-3. **Target Bytecode**: Java 11 (for compatibility)
+3. **Target Bytecode**: Java 21 (for compatibility)
 4. **Test Runtime**: Configurable (11, 17, 21, 25, 26, 27, plus 28 and 29 EA)
 
-**Result:** TestNG artifacts work on Java 11+, but you need Java 25 to build.
+**Result:** TestNG artifacts work on Java 21+, but you need Java 25 to build.
 
 See [JAVA_VERSIONS_QUICK_REFERENCE.md](JAVA_VERSIONS_QUICK_REFERENCE.md) for details.
 
@@ -140,8 +140,8 @@ TestNG uses the `org.gradlex.build-parameters` plugin for flexible configuration
 ```bash
 # Java versions
 -PjdkBuildVersion=25          # JDK for building (default: 25)
--PtargetJavaVersion=11        # Target bytecode (default: 11)
--PjdkTestVersion=11           # JDK for tests (default: buildJdk)
+-PtargetJavaVersion=21        # Target bytecode (default: 21)
+-PjdkTestVersion=21           # JDK for tests (default: buildJdk)
 
 # Publishing
 -Prelease=true                # Create release version
@@ -208,8 +208,8 @@ testng/
 # Specific test class
 ./gradlew :testng-core:test --tests "test.SimpleBaseTest"
 
-# With Java 11
-./gradlew test -PjdkTestVersion=11
+# With Java 21
+./gradlew test -PjdkTestVersion=21
 
 # With extra JVM args
 ./gradlew test -Ptestng.test.extra.jvmargs="-Xmx2g"
@@ -300,7 +300,7 @@ Snapshots are automatically published on every push to master via GitHub Actions
 
 3. **Tests fail with different Java version**
    - Solution: Test locally with the same version
-   - Example: `./gradlew test -PjdkTestVersion=11`
+   - Example: `./gradlew test -PjdkTestVersion=21`
 
 4. **Build fails in CI but works locally**
    - Check: Are you using the same Java version?
