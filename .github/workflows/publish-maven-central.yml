@@ -34,7 +34,7 @@ jobs:
     # JDK 25 is used for:
     # 1. Running Gradle 9 and building TestNG (jdkBuildVersion=25 in build-parameters)
     # 2. Running the nmcp plugin (requires Java 17+)
-    # Note: TestNG artifacts still target Java 11 (targetJavaVersion=11)
+    # Note: TestNG artifacts target Java 21 (targetJavaVersion=21)
     - name: Set up JDK 25
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:

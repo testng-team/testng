@@ -225,9 +225,6 @@ matrix.generateRow({java_version: eaJava});
 The matrix builder also defines constraints:
 
 ```javascript
-// Oracle JDK is only available for certain Java versions
-matrix.imply({java_distribution: {value: 'oracle'}}, {java_version: v => v === eaJava || v >= <MIN_ORACLE_VERSION>});
-
 // Early Access Java must use Oracle distribution
 matrix.imply({java_version: eaJava}, {java_distribution: {value: 'oracle'}})
 
@@ -634,12 +631,8 @@ if (v.java_distribution !== 'semeru' && Math.random() > 0.5) {
     jvmArgs.push('-XX:+UnlockDiagnosticVMOptions');
     jvmArgs.push('-XX:+StressGCM');  // Randomize instruction scheduling
     jvmArgs.push('-XX:+StressLCM');
-    if (v.java_version >= 16) {
-        jvmArgs.push('-XX:+StressIGVN');
-    }
-    if (v.java_version >= <MIN_VERSION_FOR_STRESS_CCP>) {
-        jvmArgs.push('-XX:+StressCCP');
-    }
+    jvmArgs.push('-XX:+StressIGVN');
+    jvmArgs.push('-XX:+StressCCP');
 }
 ```
 
