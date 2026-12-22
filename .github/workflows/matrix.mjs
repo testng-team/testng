@@ -24,9 +24,11 @@ matrix.addAxis({
   ]
 });
 
-// LTS releases: the only versions an ltsOnly distribution publishes
-const ltsJava = ['11', '17', '21', '25'];
-// GA feature releases that are not LTS
+// LTS releases: the versions that TestNG 8 supports officially, and the only ones that an ltsOnly
+// distribution publishes. The oldest one is targetJavaVersion.
+const ltsJava = ['21', '25'];
+// GA feature releases that are not LTS. They, and the early-access ones, show early what a later
+// Java release breaks. They are not part of the support policy.
 const nonLtsJava = ['26', '27'];
 // Early-access JDKs (not yet released). Verify they are downloadable before adding.
 const eaJava = ['28', '29'];
@@ -79,8 +81,6 @@ matrix.setNamePattern(['java_version', 'java_distribution', 'hash', 'os', 'tz', 
 
 // EA JDKs are only published on jdk.java.net (the "oracle" distribution here)
 matrix.imply({java_version: eaJava}, {java_distribution: {value: 'oracle'}});
-// Oracle JDK is only supported for JDK 21 and later
-matrix.imply({java_distribution: {value: 'oracle'}}, {java_version: v => eaJava.includes(v) || v >= 21});
 // Some vendors publish LTS releases only, so they must never be paired with a non-LTS version
 matrix.imply({java_distribution: {ltsOnly: true}}, {java_version: ltsJava});
 // Semeru uses OpenJ9 jit which has no option for making hash codes the same
@@ -142,16 +142,12 @@ include.forEach(v => {
     // Randomize instruction scheduling in LCM
     // share/opto/c2_globals.hpp
     jvmArgs.push('-XX:+StressLCM');
-    if (v.java_version >= 16) {
-      // Randomize worklist traversal in IGVN
-      // share/opto/c2_globals.hpp
-      jvmArgs.push('-XX:+StressIGVN');
-    }
-    if (v.java_version >= 17) {
-      // Randomize worklist traversal in CCP
-      // share/opto/c2_globals.hpp
-      jvmArgs.push('-XX:+StressCCP');
-    }
+    // Randomize worklist traversal in IGVN
+    // share/opto/c2_globals.hpp
+    jvmArgs.push('-XX:+StressIGVN');
+    // Randomize worklist traversal in CCP
+    // share/opto/c2_globals.hpp
+    jvmArgs.push('-XX:+StressCCP');
   }
   v.testExtraJvmArgs = jvmArgs.join(' ');
   delete v.hash;

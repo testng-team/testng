@@ -54,15 +54,15 @@ deleting labels are in [LABELS.md](LABELS.md).
 
 ### JDK Requirements
 
-**Important:** TestNG is built with **JDK 25**, but the compiled artifacts target **Java 11**.
+**Important:** TestNG is built with **JDK 25**, but the compiled artifacts target **Java 21**.
 
-- **For users**: TestNG can run on Java 11 or higher
+- **For users**: TestNG can run on Java 21 or higher
 - **For contributors**: you need JDK 25 installed to build TestNG
 
 This is because:
 1. The Gradle build toolchain uses JDK 25 (`jdkBuildVersion=25` in `gradle.properties`)
 2. The publishing plugins (nmcp) require Java 17+
-3. The compiled bytecode targets Java 11 (`targetJavaVersion=11` in `gradle.properties`)
+3. The compiled bytecode targets Java 21 (`targetJavaVersion=21` in `gradle.properties`)
 
 To check your Java version, run:
 ```bash

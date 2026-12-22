@@ -51,8 +51,9 @@ run_case() {
 }
 
 # --against-source reads CHANGES.txt out of history, so this case names the flag.
+# The edit starts at 7.12.0, because CHANGES.txt does not have the references of later releases.
 run_case "a lost issue reference is caught" \
-  "s = s.replace('[GITHUB-', 'GONE-', 1)" 1 "--against-source"
+  "i = s.index('## [7.12.0]'); s = s[:i] + s[i:].replace('[GITHUB-', 'GONE-', 1)" 1 "--against-source"
 
 # 6.8.21 names no issue, so the missing section is the only thing to report.
 run_case "a lost version section is caught" \

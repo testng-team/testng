@@ -14,7 +14,7 @@ buildParameters {
     }
     integer("targetJavaVersion") {
         // Overridable via the root gradle.properties (single source of truth).
-        defaultValue.set(11)
+        defaultValue.set(21)
         mandatory.set(true)
         description.set("Java version for source and target compatibility")
     }

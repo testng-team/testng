@@ -196,6 +196,11 @@ tasks.test {
     })
 }
 
+// PublishedBytecodeTest checks the class files of the published jar against it (#3652).
+tasks.test {
+    systemProperty("testng.targetJavaVersion", buildParameters.targetJavaVersion)
+}
+
 // testng-asserts is shaded from Maven, not from a project of this build, so it has no
 // source-folders variant: mergedSourcesJar and mergedJavadoc would leave the assertion classes
 // out. Its published sources jar fills that gap (#3771).
