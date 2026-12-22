@@ -1,10 +1,10 @@
-package org.testng.xml.issue1668;
+package org.testng.script.samples;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.testng.annotations.Test;
 
-public class TestClassSample {
+public class Issue1668Sample {
   @Test
   public void testMethod() {
     assertThat(true).isTrue();

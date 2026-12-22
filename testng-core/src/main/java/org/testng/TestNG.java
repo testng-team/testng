@@ -2246,6 +2246,9 @@ public class TestNG {
   /**
    * Sets whether this object runs the {@code <script>} method selectors of its suites.
    *
+   * <p>To run them, TestNG also needs the {@code org.testng:testng-script} artifact and a script
+   * engine for the language. Adding these does not turn script selection on.
+   *
    * <p>This setting wins over the {@code testng.script.selection.enabled} system property. Without
    * this call, the property decides, and when it is not set, script selection is off. TestNG reads
    * the setting at the start of each run. So a change during a run takes effect at the next run. A

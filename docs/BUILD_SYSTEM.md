@@ -35,6 +35,7 @@ testng/
 ├── testng-api/               # Public API
 ├── testng/                   # Main distribution (merged jar)
 ├── testng-cli/               # Command line, published on its own
+├── testng-script/            # Script-based method selection, published on its own
 └── [other modules]/
 ```
 

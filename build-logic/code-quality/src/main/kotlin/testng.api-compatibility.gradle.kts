@@ -129,6 +129,13 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         "org.testng.cli.jcommander.JCommanderOptions",
     )
 
+    // The code that runs scripts moved to org.testng:testng-script (#3746), so the return type is no
+    // longer the package-private ScriptMethodSelector, which no caller outside the package could name.
+    methodExcludes.addAll(
+        "org.testng.internal.ScriptSelectorFactory#getScriptSelector(org.testng.xml.XmlScript)",
+        "org.testng.internal.ScriptSelectorFactory#getScriptSelector(org.testng.xml.XmlScript,boolean)",
+    )
+
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.
     val skipped = skip

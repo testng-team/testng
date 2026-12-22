@@ -220,7 +220,8 @@ before `org.testng.internal.thread`.
 ## Layout
 
 Modules are listed in `settings.gradle.kts`; `:testng` is published as a shaded jar
-merging the internal modules, and `:testng-cli` as a jar of its own that depends on it.
+merging the internal modules, and `:testng-cli` and `:testng-script` as jars of their own that
+depend on it.
 `docs/BUILD_SYSTEM.md` describes the structure.
 
 Before writing documentation, read what is already in `docs/` and `.github/`. Most build topics are

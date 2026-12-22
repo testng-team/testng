@@ -213,7 +213,8 @@ After the workflow completes:
 
 4. **Find your deployment**:
 
-   - You should see a deployment for `org.testng:testng` and `org.testng:testng-cli`
+   - You should see a deployment for `org.testng:testng`, `org.testng:testng-cli` and
+     `org.testng:testng-script`
    - Status will be "PENDING" or "VALIDATED"
 
 5. **Review the deployment**:

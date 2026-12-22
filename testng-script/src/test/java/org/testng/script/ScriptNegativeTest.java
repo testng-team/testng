@@ -1,4 +1,4 @@
-package test.methodselectors;
+package org.testng.script;
 
 import java.util.Collections;
 import org.testng.TestNG;

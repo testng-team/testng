@@ -39,7 +39,6 @@ dependencies {
     testImplementation("org.apache.groovy:groovy-all:5.0.7") {
         exclude("org.testng", "testng")
     }
-    testImplementation("org.apache-extras.beanshell:bsh:2.0b6")
     testImplementation("org.mockito:mockito-core:5.23.0")
     testImplementation("org.xmlunit:xmlunit-assertj:2.13.0")
     testImplementation("in.jlibs:jlibs-core:3.0.1")
