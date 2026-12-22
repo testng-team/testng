@@ -22,10 +22,11 @@ import org.testng.annotations.Test;
  * A bundle written against TestNG 7.12.0 keeps working with this build, imports and manifest
  * unchanged (#3643).
  *
- * <p>The consumers are bundles of their own, compiled against the released 7.12.0 jar, with the
- * manifests such a consumer has: one imports the packages, the other requires the bundle. Each one
- * hands a test class it ships to TestNG and checks the outcome through a listener, so annotation
- * discovery, the run and the assertions all go through the consumer's own wiring.
+ * <p>The consumers are bundles of their own, compiled against the {@code apiBaselineVersion} jar,
+ * with the manifests that a consumer of 7.12.0 has: one imports the packages, the other requires
+ * the bundle. Each one hands a test class it ships to TestNG and checks the outcome through a
+ * listener, so annotation discovery, the run and the assertions all go through the consumer's own
+ * wiring.
  */
 public class MigratedConsumerTest {
   private static final String CONSUMER_CLASS = "testng.osgi.consumer.AssertionsConsumer";

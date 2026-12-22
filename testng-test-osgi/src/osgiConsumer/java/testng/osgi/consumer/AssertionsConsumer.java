@@ -11,9 +11,10 @@ import org.testng.TestNG;
  * What an OSGi test bundle written for TestNG 7.12.0 does: it hands a test class of its own to
  * TestNG and reads the outcome back through a listener.
  *
- * <p>Compiled against the released 7.12.0 jar and packaged once per manifest style a consumer of
- * 7.12.0 may have, neither of which may change in 7.13.0 (#3643). The class is loaded through its
- * own bundle, so only that manifest decides what it and TestNG's run of {@link SampleTest} can see.
+ * <p>Compiled against the {@code apiBaselineVersion} jar and packaged once per manifest style a
+ * consumer of 7.12.0 may have. Both manifests must keep working (#3643). The class is loaded
+ * through its own bundle, so only that manifest decides what it and TestNG's run of {@link
+ * SampleTest} can see.
  */
 public class AssertionsConsumer implements Runnable {
 
