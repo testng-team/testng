@@ -80,24 +80,28 @@ public abstract class Processor {
       return new ArrayList<>();
     }
     Utils.log(CLS_NAME, 4, "Looking for test classes in the directory: " + dir);
-    List<String> classes = new ArrayList<>();
-    try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
-      for (Path file : files) {
-        String fileName = file.getFileName().toString();
-        boolean isDirectory = Files.isDirectory(file);
-        if (isDirectory && recursive) {
-          classes.addAll(
-              findClassesInDirPackage(
-                  makeFullClassName(packageName, fileName), included, excluded, file, true));
-        } else if (!isDirectory && (fileName.endsWith(".class") || fileName.endsWith(".groovy"))) {
-          String className = fileName.substring(0, fileName.lastIndexOf('.'));
-          Utils.log(
-              CLS_NAME, 4, "Found class " + className + ", seeing it if it's included or excluded");
-          classes.addAll(includeOrExcludeClass(packageName, className, included, excluded));
-        }
-      }
+    // Read the whole directory first, so that the recursion does not keep it open.
+    List<Path> files = new ArrayList<>();
+    try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+      entries.forEach(files::add);
     } catch (IOException | DirectoryIteratorException e) {
       Utils.log(CLS_NAME, 4, "Could not read the directory " + dir + ": " + e);
+      return new ArrayList<>();
+    }
+    List<String> classes = new ArrayList<>();
+    for (Path file : files) {
+      String fileName = file.getFileName().toString();
+      boolean isDirectory = Files.isDirectory(file);
+      if (isDirectory && recursive) {
+        classes.addAll(
+            findClassesInDirPackage(
+                makeFullClassName(packageName, fileName), included, excluded, file, true));
+      } else if (!isDirectory && (fileName.endsWith(".class") || fileName.endsWith(".groovy"))) {
+        String className = fileName.substring(0, fileName.lastIndexOf('.'));
+        Utils.log(
+            CLS_NAME, 4, "Found class " + className + ", seeing it if it's included or excluded");
+        classes.addAll(includeOrExcludeClass(packageName, className, included, excluded));
+      }
     }
     return classes;
   }
