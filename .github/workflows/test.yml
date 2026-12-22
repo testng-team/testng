@@ -55,7 +55,7 @@ jobs:
           distribution: temurin
           architecture: x64
       # The gate is the Gradle task itself, so this is reproducible locally with
-      # ./gradlew rewriteDryRun -PfailOnRewriteDryRun=true
+      # ./gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteDryRun -PfailOnRewriteDryRun=true
       - name: Check the OpenRewrite recipes leave nothing to do
         uses: burrunan/gradle-cache-action@404534c34a2faa40430357a3183522a845b04f3b # v3
         with:
@@ -64,8 +64,9 @@ jobs:
           # LST -- skipping them is most of this job's runtime. Error Prone is a javac plugin
           # that OpenRewrite never sees, and the build matrix already runs it.
           # Pass JVM options to Gradle itself, rather than as a project property.
+          # OpenRewrite needs --no-parallel to resolve types; build.gradle.kts explains why.
           arguments: |
-            --no-daemon
+            --no-parallel --no-daemon
             -Dorg.gradle.jvmargs=-Xmx3g
             rewriteDryRun
             -x compileTestJava
@@ -80,7 +81,7 @@ jobs:
         run: |
           patch=build/reports/rewrite/rewrite.patch
           [ -s "$patch" ] || exit 0
-          echo "::error::OpenRewrite would still change these files. Run './gradlew rewriteRun', then './gradlew autostyleApply', review the diff and commit it."
+          echo "::error::OpenRewrite would still change these files. Run './gradlew --no-parallel -Dorg.gradle.jvmargs=-Xmx3g rewriteRun', then './gradlew autostyleApply', review the diff and commit it."
           git apply --stat "$patch"
           echo "The full patch is attached as the 'rewrite-patch' artifact."
       - name: Upload the patch
