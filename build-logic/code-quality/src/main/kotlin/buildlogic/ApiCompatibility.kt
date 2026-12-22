@@ -236,8 +236,8 @@ class ApiCompatibilitySummary(
             it.element == "class" && acceptedClassChanges[it.className] == it.change
         }
         val osgi = osgiExportedPackages?.get()
-        // With onlyModified, the stock reports write no results nor table of contents when no
-        // class changed; the summary then goes before their footer.
+        // With onlyModified, the stock Markdown report writes no results when no class changed; the
+        // summary then goes before its footer.
         val unchanged = !hasChangedClasses(xml)
 
         val markdown = markdownReport.get().asFile
@@ -251,8 +251,10 @@ class ApiCompatibilitySummary(
         val html = htmlReport.get().asFile
         html.writeText(
             html.readText().insertBefore(
-                "<div class=\"toc\"",
-                "</body>".takeIf { unchanged },
+                // The search and filter bar, which the stock report writes even when no class
+                // changed: the summary goes above it, because the filters do not apply to it.
+                "<div class=\"toolbar\"",
+                null,
                 apiIncompatibilitySummaryHtml(incompatibilities, osgi),
             )
         )

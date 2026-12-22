@@ -15,7 +15,7 @@ dependencies {
     constraints {
         // The plugin's last release (0.4.6) still depends on the 0.23.1 engine. Its worker runs
         // on the plugin's own classpath, so raising the engine here is what the task really runs.
-        api("com.github.siom79.japicmp:japicmp:0.28.0") {
+        api("com.github.siom79.japicmp:japicmp:1.0.0") {
             because("the japicmp engine is released far more often than the Gradle plugin")
         }
     }
@@ -33,7 +33,7 @@ dependencies {
     // Nothing to declare for ApiCompatibilityGateTest: `kotlin-dsl` applies `java-gradle-plugin`,
     // which already adds gradleTestKit() here and writes the plugin-under-test metadata that
     // GradleRunner.withPluginClasspath() reads (this project's runtime classpath, so the japicmp
-    // plugin with its 0.28.0 engine and the gate itself).
+    // plugin with its raised engine and the gate itself).
 }
 
 tasks.withType<Test>().configureEach {
