@@ -19,6 +19,9 @@ This page and the other guides use these names for them:
 | `<TARGET_VERSION>` | The oldest Java version that can run TestNG | `targetJavaVersion` in `gradle.properties` |
 | `<TEST_VERSION>` | The JDK that runs the tests | You choose it. The default is `<TARGET_VERSION>` |
 
+Replace each name in angle brackets before you run a command. A shell reads `<` as a redirection, so the
+command fails with the name in it.
+
 The CI tests more versions than the supported ones. `.github/workflows/matrix.mjs` lists them.
 
 ## The roles
@@ -60,7 +63,8 @@ what breaks on the oldest supported Java. To choose another version, set `jdkTes
 ./gradlew test -PjdkTestVersion=<TEST_VERSION>
 ```
 
-If the JDK is not on your machine, Gradle downloads it.
+If the JDK is not on your machine, Gradle downloads it, unless you set
+`org.gradle.java.installations.auto-download` to `false`.
 
 ## Which version is used when
 
