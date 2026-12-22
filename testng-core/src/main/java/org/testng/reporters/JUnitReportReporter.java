@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.testng.IReporter;
 import org.testng.ISuite;
@@ -49,19 +50,50 @@ import org.testng.xml.XmlSuite;
  */
 public class JUnitReportReporter implements IReporter {
 
+  // The kinds of methods, in the order in which TestNG runs them for a class.
+  private static final List<Predicate<ITestNGMethod>> RUN_ORDER =
+      List.of(
+          ITestNGMethod::isBeforeSuiteConfiguration,
+          ITestNGMethod::isBeforeTestConfiguration,
+          ITestNGMethod::isBeforeClassConfiguration,
+          ITestNGMethod::isBeforeGroupsConfiguration,
+          ITestNGMethod::isBeforeMethodConfiguration,
+          ITestNGMethod::isTest,
+          ITestNGMethod::isAfterMethodConfiguration,
+          ITestNGMethod::isAfterGroupsConfiguration,
+          ITestNGMethod::isAfterClassConfiguration,
+          ITestNGMethod::isAfterTestConfiguration,
+          ITestNGMethod::isAfterSuiteConfiguration);
+
   // Order the results by priority first. See GITHUB-1262. Then order the results with the same
   // priority by start time, as testng-results.xml does. The results come from hash sets. Without
   // the start time, their order is random. See GITHUB-421. A start time has only millisecond
-  // resolution, and quick tests often share one. Results that start in the same millisecond follow
-  // the order of ISuite.getResults(), then of ITestContext.getAllTestMethods(). So the results of
-  // one class in two <test> tags do not mix. Then such results follow the order of their data
-  // provider rows. A method interceptor can run the methods in another order, and TestRunner keeps
-  // that order to itself.
+  // resolution, and quick tests often share one, as do a failed @BeforeClass method and the tests
+  // that it skips. Results that start in the same millisecond follow RUN_ORDER. Test methods then
+  // follow the order of ISuite.getResults(), then of ITestContext.getAllTestMethods(). So the
+  // results of one class in two <test> tags do not mix. Configuration methods of one kind follow
+  // their names, as TestNG runs those of one class by default. Then the results of one method
+  // follow the order of their data provider rows. A method interceptor can run the methods in
+  // another order, and TestRunner keeps that order to itself. A configuration result does not
+  // record the test method that it ran for. So the failed before and after method configurations
+  // of several test methods come before and after all of those test methods, and the failures of
+  // one configuration method keep the order of the hash sets.
   private static Comparator<ITestResult> reportOrder(Map<ITestNGMethod, Integer> methodOrder) {
     return Comparator.<ITestResult>comparingInt(result -> result.getMethod().getPriority())
         .thenComparingLong(ITestResult::getStartMillis)
+        .thenComparingInt(result -> kind(result.getMethod()))
         .thenComparingInt(result -> methodOrder.getOrDefault(result.getMethod(), Integer.MAX_VALUE))
+        .thenComparing(result -> result.getMethod().getMethodName())
         .thenComparingInt(ITestResult::getParameterIndex);
+  }
+
+  private static int kind(ITestNGMethod method) {
+    for (int i = 0; i < RUN_ORDER.size(); i++) {
+      if (RUN_ORDER.get(i).test(method)) {
+        return i;
+      }
+    }
+    return RUN_ORDER.size();
   }
 
   @Override

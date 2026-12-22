@@ -42,6 +42,7 @@ import test.InvokedMethodNameListener;
 import test.SimpleBaseTest;
 import test.TestHelper;
 import test.junitreports.issue2124.TestClassSample;
+import test.junitreports.issue421.ConfigurationOrderSample;
 import test.junitreports.issue421.DataProviderRowsSample;
 import test.junitreports.issue421.ParallelRunSample;
 import test.junitreports.issue421.RunOrderSample;
@@ -221,6 +222,26 @@ public class JUnitReportsTest extends SimpleBaseTest {
     assertThat(listener.getInvokedMethodNames()).isEqualTo(invoked);
     Testsuite suite = reportReporter.getTestsuite(RunOrderSample.class.getName());
     assertThat(testCaseNames(suite)).isEqualTo(expected);
+  }
+
+  @Test(description = "GITHUB-421")
+  public void failedConfigurationsThatStartInTheSameMillisecondFollowTheRunOrder()
+      throws IOException {
+    Path outputDir = TestHelper.createRandomDirectory();
+    TestNG tng = createTests(outputDir, "suite", ConfigurationOrderSample.class);
+    InvokedMethodNameListener listener = new InvokedMethodNameListener();
+    LocalJUnitReportReporter reportReporter = new LocalJUnitReportReporter();
+    tng.addListener(listener);
+    tng.addListener(new SameStartTimeListener());
+    tng.addListener(reportReporter);
+    tng.run();
+    assertThat(listener.getInvokedMethodNames())
+        .containsExactly("openResources", "test", "closeDatabase", "closeFiles", "closeServer");
+    assertThat(listener.getSkippedMethodNames()).containsExactly("test");
+    Testsuite suite = reportReporter.getTestsuite(ConfigurationOrderSample.class.getName());
+    assertThat(testCaseNames(suite)).isEqualTo(listener.getInvokedMethodNames());
+    assertThat(suite.getErrors()).isEqualTo(4);
+    assertThat(suite.getSkipped()).isEqualTo(1);
   }
 
   @Test(description = "GITHUB-421")
