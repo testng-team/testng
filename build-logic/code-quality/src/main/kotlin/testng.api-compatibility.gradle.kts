@@ -140,6 +140,36 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     onlyIf("skipApiCompatibility is false") { !skipped }
 }
 
+// The classes of movedToTestngCli, as a consumer of testng-cli gets them: the same gate compares
+// them with the release that still had them in testng.jar. Only the two command line packages
+// count, because the check above covers the rest of that jar.
+fun testngCli() = project.dependencies.create(project(":testng-cli")) as ModuleDependency
+
+val cliJar = configurations.detachedConfiguration(testngCli()).apply {
+    isTransitive = false
+    javaRuntimeLibrary()
+}
+val cliClasspath = configurations.detachedConfiguration(testngCli()).apply { javaRuntimeLibrary() }
+
+val japicmpCli = tasks.register<JapicmpTask>("japicmpCli") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Compares the API of testng-cli with the same classes of TestNG $baselineVersion"
+
+    oldArchives.from(baselineJar)
+    oldClasspath.from(baselineClasspath)
+    newArchives.from(cliJar)
+    newClasspath.from(cliClasspath)
+
+    configureApiCompatibilityGate(
+        blocking = blocking,
+        packages = provider { listOf("org.testng.cli", "org.testng.cli.jcommander") },
+        reportDirectory = layout.buildDirectory.dir("reports/japicmp-cli"),
+    )
+
+    val skipped = skip
+    onlyIf("skipApiCompatibility is false") { !skipped }
+}
+
 tasks.named("check") {
-    dependsOn(japicmp)
+    dependsOn(japicmp, japicmpCli)
 }

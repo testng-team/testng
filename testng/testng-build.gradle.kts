@@ -148,8 +148,15 @@ val cliPath = configurations.create("cliPath") {
     isCanBeResolved = true
 }
 
+val snakeyamlPath = configurations.create("snakeyamlPath") {
+    description = "What a consumer adds to testng-cli for YAML, for CommandLineConsumerTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     assertionsPath(libs.testng.asserts)
+    snakeyamlPath("org.yaml:snakeyaml:2.6")
     cliPath(projects.testngCli)
 }
 
@@ -162,7 +169,16 @@ tasks.test {
     })
 }
 
-// ModulePathConsumerTest and ClassPathConsumerTest start TestNG from the command line. They use
+// CommandLineConsumerTest converts suite files, with and without SnakeYAML (#2736).
+tasks.test {
+    val snakeyaml = snakeyamlPath.incoming.files
+    inputs.files(snakeyaml).withPropertyName("snakeyamlPath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.snakeyamlPath=${snakeyaml.joinToString(File.pathSeparator)}")
+    })
+}
+
+// The consumer tests for the class path, the module path and the command line use
 // exactly what a build resolves for org.testng:testng-cli: that jar, the published testng.jar and
 // their runtime dependencies (#3771).
 tasks.test {

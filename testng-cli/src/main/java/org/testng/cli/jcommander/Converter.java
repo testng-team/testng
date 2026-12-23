@@ -21,6 +21,9 @@ import org.testng.xml.internal.Parser;
 /**
  * Convert XML files to YAML and vice versa.
  *
+ * <p>YAML needs {@code org.yaml:snakeyaml} on the class path. It is an optional dependency of
+ * TestNG, so {@code testng-cli} does not bring it. Add it next to {@code testng-cli}.
+ *
  * <p>Moved out of the {@code org.testng} package in 7.13, when the command line front end was
  * extracted from {@code testng-core}.
  *
