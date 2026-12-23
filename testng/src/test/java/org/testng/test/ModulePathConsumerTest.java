@@ -101,7 +101,7 @@ public class ModulePathConsumerTest {
             "--add-modules",
             "ALL-MODULE-PATH",
             "--module",
-            "org.testng/org.testng.TestNG",
+            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
             "-d",
             work.resolve("test-output").toString(),
             "-testclass",

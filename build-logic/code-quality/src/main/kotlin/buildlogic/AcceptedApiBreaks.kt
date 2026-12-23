@@ -240,7 +240,8 @@ class ApiCompatibilitySummary : RichReportRenderer {
             val message = messages.joinToString("\n")
             // The plugin would fail on an error too, right after this. But plugin 0.4.6 builds its
             // message with a method that engine 1.0.0 no longer has (JApiCmpArchive.getFile() returning
-            // a File), so the user would only see a NoSuchMethodError.
+            // a File), so the user would only see a NoSuchMethodError. Remove this throw when the
+            // plugin has a fix: https://github.com/melix/japicmp-gradle-plugin/issues/95
             if (violations.any { it.severity == Severity.error }) {
                 throw GradleException("API compatibility check failed: $message")
             }

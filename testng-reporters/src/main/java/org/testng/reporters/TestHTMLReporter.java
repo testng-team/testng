@@ -14,7 +14,6 @@ import org.testng.ITestListener;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.Reporter;
-import org.testng.TestRunner;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.Utils;
 import org.testng.internal.reporters.ParameterSnapshots;
@@ -416,6 +415,7 @@ public class TestHTMLReporter implements ITestListener {
 
       writer
           .append("<html>\n<head>\n")
+          .append(HtmlHelper.CHARSET)
           .append("<title>TestNG:  ")
           .append(testContext.getName())
           .append("</title>\n")
@@ -506,11 +506,8 @@ public class TestHTMLReporter implements ITestListener {
 
       writer.append("</body>\n</html>");
     } catch (IOException e) {
-      if (TestRunner.getVerbose() > 1) {
-        Logger.getLogger(TestRunner.class).error(e.getMessage(), e);
-      } else {
-        log(e.getMessage());
-      }
+      Logger.getLogger(TestHTMLReporter.class)
+          .error("Could not write the report of " + testContext.getName(), e);
     }
   }
 
