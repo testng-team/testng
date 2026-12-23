@@ -6,12 +6,10 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
@@ -44,22 +42,6 @@ public class CommandLineConsumerTest {
         Files.delete(path);
       }
     }
-  }
-
-  /** {@code MissingJCommanderTest} covers a runner that is there but fails to load. */
-  @Test(description = "GITHUB-2736")
-  public void withoutTheCliArtifactTheMessageNamesIt() throws Exception {
-    String testngOnly =
-        Arrays.stream(property("testng.modulePath").split(File.pathSeparator, -1))
-            .filter(jar -> !new File(jar).getName().matches("(testng-cli|jcommander)-.*"))
-            .collect(Collectors.joining(File.pathSeparator));
-
-    Result result = java(testngOnly, "org.testng.TestNG", "suite.xml");
-
-    assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output)
-        .contains("Add the org.testng:testng-cli dependency")
-        .doesNotContain("Exception in thread");
   }
 
   /** SnakeYAML is an optional dependency of TestNG, so {@code testng-cli} does not bring it. */

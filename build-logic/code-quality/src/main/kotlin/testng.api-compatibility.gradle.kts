@@ -134,6 +134,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
         acceptedBreaks = movedToTestngAsserts + movedToTestngCli + listOf(
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
                 "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
                 ApiElement.method("writeFile", "java.lang.String", "java.lang.String", "java.lang.String"),

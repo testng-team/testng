@@ -23,21 +23,6 @@ import org.testng.xml.XmlTest;
 public class TestHelper {
 
   /**
-   * Runs the TestNG command line in a child process and captures its output.
-   *
-   * <p>The child uses UTF-8 for its default charset and captured output. These options override
-   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
-   *
-   * @param jvmArgs the child JVM options.
-   * @param args the TestNG command line arguments.
-   * @return the exit status and captured output.
-   */
-  public static ForkResult runTestNG(List<String> jvmArgs, List<String> args)
-      throws IOException, InterruptedException {
-    return runTestNG(TestNG.class, jvmArgs, args);
-  }
-
-  /**
    * Runs the given Java main class with the TestNG class path and captures its output.
    *
    * <p>The child uses UTF-8 for its default charset and captured output. These options override
