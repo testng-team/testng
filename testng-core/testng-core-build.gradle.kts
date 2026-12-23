@@ -30,7 +30,7 @@ dependencies {
     implementation(projects.testngCollections)
     implementation(projects.testngReflectionUtils)
     implementation(projects.testngRunnerApi)
-    testImplementation("org.testng:testng-asserts:1.0.1")
+    testImplementation(libs.testng.asserts)
     testImplementation(projects.testngTestKit)
     testImplementation(projects.testngReporters) {
         // This module is on the class path as directories already; its jar would be a second copy.
