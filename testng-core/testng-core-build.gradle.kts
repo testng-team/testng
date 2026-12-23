@@ -30,7 +30,7 @@ dependencies {
     implementation(projects.testngCollections)
     implementation(projects.testngReflectionUtils)
     implementation(projects.testngRunnerApi)
-    testImplementation("org.testng:testng-asserts:1.0.1")
+    testImplementation(libs.testng.asserts)
     testImplementation(projects.testngTestKit)
     // The binding src/test/resources/simplelogger.properties configures; without it slf4j is NOP
     // here and a report a listener logs as lost is lost in silence. The same one testng-core-api

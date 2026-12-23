@@ -439,10 +439,8 @@ warnings of different modules apart.
 `:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
 every class of both jars, internal and non-exported packages included. The assertion classes
-(`org.testng.Assert`, `AssertJUnit`, `FileAssert`, `org.testng.asserts`, `org.testng.internal.junit`)
-are maintained in `org.testng:testng-asserts` since #3287 and shaded into the merged jar (#3771), so
-a break in a future testng-asserts release fails this check. Each side carries its own
-dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
+are in `org.testng:testng-asserts` and not in the merged jar (#3197), so the accepted breaks
+list them. Each side carries its own dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it
 green. The reports are in `testng/build/reports/japicmp`. Start with `summary.md`: it lists binary and
