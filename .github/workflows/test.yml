@@ -99,7 +99,7 @@ jobs:
         id: japicmp
         if: ${{ !cancelled() && steps.java.outcome == 'success' }}
         run: >-
-          ./gradlew --no-daemon :testng:japicmp
+          ./gradlew --no-daemon --continue :testng:japicmp :testng:japicmpCli
           -PjdkBuildVersion=25
           -PskipErrorProne=true
           -Porg.gradle.java.installations.auto-download=false
@@ -108,7 +108,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: japicmp-report
-          path: testng/build/reports/japicmp/**
+          path: testng/build/reports/japicmp*/**
           if-no-files-found: error
 
   build:

@@ -88,6 +88,7 @@ nmcpAggregation {
 // objects to the dependency handler, and that notation is removed in Gradle 10.
 dependencies {
     nmcpAggregation(project(":testng"))
+    nmcpAggregation(project(":testng-cli"))
 }
 
 // Guard against the list above drifting: a project that starts publishing without being aggregated

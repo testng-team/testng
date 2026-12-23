@@ -15,7 +15,7 @@ plugins {
 // Binary and source compatibility of the published jar against the last release. What the gate
 // checks lives in buildlogic/ApiCompatibility.kt; this file only says which jars it compares.
 //
-// Applied to :testng only, the one published module: the jar consumers get is mergedJar, so that
+// Applied to :testng only: the jar consumers get is mergedJar, so that
 // is what is compared, not the per-module jars it is merged from.
 //
 // Blocking by default: any incompatibility left unexcluded fails the task.
@@ -89,6 +89,21 @@ val movedToTestngAsserts = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
 }
 
+// The command line classes moved to org.testng:testng-cli, with the same names (#2736).
+// PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
+// removed: org.testng.cli.jcommander.Converter replaces it.
+val movedToTestngCli = listOf(
+    "org.testng.cli.AbstractCliRunner",
+    "org.testng.cli.CliConfigurer",
+    "org.testng.cli.CliOptions",
+    "org.testng.cli.CliParseException",
+    "org.testng.cli.jcommander.Converter",
+    "org.testng.cli.jcommander.JCommanderCliRunner",
+    "org.testng.cli.jcommander.JCommanderOptions",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
+} + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -118,7 +133,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + listOf(
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
@@ -138,6 +153,36 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
     onlyIf("skipApiCompatibility is false") { !skipped }
 }
 
+// The classes of movedToTestngCli, as a consumer of testng-cli gets them: the same gate compares
+// them with the release that still had them in testng.jar. Only the two command line packages
+// count, because the check above covers the rest of that jar.
+fun testngCli() = project.dependencies.create(project(":testng-cli")) as ModuleDependency
+
+val cliJar = configurations.detachedConfiguration(testngCli()).apply {
+    isTransitive = false
+    javaRuntimeLibrary()
+}
+val cliClasspath = configurations.detachedConfiguration(testngCli()).apply { javaRuntimeLibrary() }
+
+val japicmpCli = tasks.register<JapicmpTask>("japicmpCli") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Compares the API of testng-cli with the same classes of TestNG $baselineVersion"
+
+    oldArchives.from(baselineJar)
+    oldClasspath.from(baselineClasspath)
+    newArchives.from(cliJar)
+    newClasspath.from(cliClasspath)
+
+    configureApiCompatibilityGate(
+        blocking = blocking,
+        packages = provider { listOf("org.testng.cli", "org.testng.cli.jcommander") },
+        reportDirectory = layout.buildDirectory.dir("reports/japicmp-cli"),
+    )
+
+    val skipped = skip
+    onlyIf("skipApiCompatibility is false") { !skipped }
+}
+
 tasks.named("check") {
-    dependsOn(japicmp)
+    dependsOn(japicmp, japicmpCli)
 }

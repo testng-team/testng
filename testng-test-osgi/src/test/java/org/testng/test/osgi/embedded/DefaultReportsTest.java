@@ -1,6 +1,5 @@
 package org.testng.test.osgi.embedded;
 
-import static org.testng.test.osgi.embedded.OsgiFramework.JCOMMANDER;
 import static org.testng.test.osgi.embedded.OsgiFramework.REQUIRE_BUNDLE_CONSUMER;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
 import static org.testng.test.osgi.embedded.OsgiFramework.run;
@@ -21,7 +20,6 @@ public class DefaultReportsTest {
   @BeforeClass
   public void startFramework() throws Exception {
     framework = OsgiFramework.start();
-    framework.installAndStart(JCOMMANDER);
     framework.installAndStart(TESTNG);
     consumer = framework.installAndStart(REQUIRE_BUNDLE_CONSUMER);
   }

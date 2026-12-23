@@ -35,6 +35,7 @@ testng/
 ├── testng-api/               # Public API
 ├── testng-reporters/         # HTML, XML and JUnit reporters
 ├── testng/                   # Main distribution (merged jar)
+├── testng-cli/               # Command line, published on its own
 └── [other modules]/
 ```
 
@@ -414,8 +415,8 @@ Automatically publishes snapshots on every push to master:
 # List legacy API usages in production classes
 ./gradlew --no-parallel modernizer --rerun
 
-# Compare the published jar's API with the last release
-./gradlew :testng:japicmp
+# Compare the published API with the last release
+./gradlew :testng:japicmp :testng:japicmpCli
 ```
 
 The `modernizer` task runs [Gradle Modernizer](https://github.com/andygoossens/gradle-modernizer-plugin).
@@ -440,8 +441,8 @@ warnings of different modules apart.
 `:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
 every class of both jars, internal and non-exported packages included. The assertion classes
-are in `org.testng:testng-asserts` and not in the merged jar (#3197), so the accepted breaks
-list them. Each side carries its own dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
+are in `org.testng:testng-asserts` and not in the merged jar (#3197), and the command line classes
+are in `org.testng:testng-cli` (#2736), so the accepted breaks list them. Each side carries its own dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it
 green. The reports are in `testng/build/reports/japicmp`. Start with `summary.md`: it lists binary and
@@ -454,6 +455,10 @@ cache prints nothing, but the reports still list the incompatibilities. Add `--r
 warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun`.
 `check` runs it, so every `build` job of the CI matrix does too; the `rewrite` job also runs
 it on its own and uploads the reports as the `japicmp-report` artifact.
+
+`:testng:japicmpCli` runs the same gate on the command line classes that moved to
+`org.testng:testng-cli`. It compares the packages `org.testng.cli` and `org.testng.cli.jcommander` of
+that jar with the baseline `testng.jar`. The reports are in `testng/build/reports/japicmp-cli`.
 
 `testng.api-compatibility.gradle.kts` lists the accepted breaks in `acceptedBreaks`. The list starts
 empty for each new baseline. An entry names a class, a japicmp change type and the pull request:

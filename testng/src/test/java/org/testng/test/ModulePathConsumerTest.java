@@ -25,10 +25,11 @@ import org.testng.annotations.Test;
  * ({@code requires org.testng;}).
  *
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
- * for {@code org.testng:testng}: the published jar and its runtime dependencies. Then TestNG runs
- * it in a child JVM, with every one of those jars as a module. The consumer uses no TestNG
- * assertion: testng-asserts also has classes of {@code org.testng} and {@code org.testng.internal},
- * so on the module path it fails both steps as a split package. GITHUB-3456 tracks the solution.
+ * for {@code org.testng:testng-cli}: that jar, the published {@code testng.jar} and their runtime
+ * dependencies. Then TestNG runs it in a child JVM, with every one of those jars as a module. The
+ * consumer uses no TestNG assertion: testng-asserts also has classes of {@code org.testng} and
+ * {@code org.testng.internal}, so on the module path it fails both steps as a split package.
+ * GITHUB-3456 tracks the solution.
  */
 public class ModulePathConsumerTest {
 
@@ -39,7 +40,7 @@ public class ModulePathConsumerTest {
     String modulePath =
         Objects.requireNonNull(
             System.getProperty("testng.modulePath"),
-            "the build passes the runtime classpath of org.testng:testng as testng.modulePath");
+            "the build passes the runtime classpath of org.testng:testng-cli as testng.modulePath");
     Path work = Files.createTempDirectory("module-path-consumer");
     try {
       runConsumer(modulePath, work);
@@ -96,7 +97,7 @@ public class ModulePathConsumerTest {
             "--add-modules",
             "ALL-MODULE-PATH",
             "--module",
-            "org.testng/org.testng.cli.jcommander.JCommanderCliRunner",
+            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
             "-d",
             work.resolve("test-output").toString(),
             "-testclass",

@@ -1697,7 +1697,7 @@ public class TestNG {
         "Usage: java org.testng.cli.jcommander.JCommanderCliRunner [options] <testng.xml> ...\n"
             + "Detailed command line help requires an "
             + ITestNGCliRunner.class.getName()
-            + " implementation on the classpath; the org.testng:testng jar bundles one.");
+            + " implementation on the classpath; org.testng:testng-cli provides one.");
   }
 
   private void generateReports(List<ISuite> suiteRunners) {
