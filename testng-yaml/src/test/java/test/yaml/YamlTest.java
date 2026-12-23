@@ -18,13 +18,13 @@ import java.util.List;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import org.testng.internal.Yaml;
-import org.testng.internal.YamlParser;
 import org.testng.xml.SuiteXmlParser;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 import org.testng.xml.internal.Parser;
 import org.testng.xml.internal.XmlSuiteUtils;
+import org.testng.yaml.Yaml;
+import org.testng.yaml.YamlParser;
 import test.SimpleBaseTest;
 
 public class YamlTest extends SimpleBaseTest {

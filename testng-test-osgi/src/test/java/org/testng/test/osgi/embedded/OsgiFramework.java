@@ -40,6 +40,8 @@ final class OsgiFramework implements AutoCloseable {
   static final String JCOMMANDER = BUNDLE + "org.jcommander:jcommander";
   static final String TESTNG = BUNDLE + "org.testng:testng";
   static final String TESTNG_CLI = BUNDLE + "org.testng:testng-cli";
+  static final String TESTNG_YAML = BUNDLE + "org.testng:testng-yaml";
+  static final String SNAKEYAML = BUNDLE + "org.yaml:snakeyaml";
   static final String TESTNG_ASSERTS = BUNDLE + "org.testng:testng-asserts";
   static final String ASSERTJ = BUNDLE + "org.assertj:assertj-core";
   static final String BYTE_BUDDY = BUNDLE + "net.bytebuddy:byte-buddy";

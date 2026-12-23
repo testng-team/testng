@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
 import org.jspecify.annotations.Nullable;
+import org.testng.TestNGException;
 import org.testng.xml.IFileParser;
 import org.testng.xml.IPostProcessor;
 import org.testng.xml.ISuiteParser;
@@ -126,6 +127,13 @@ public class Parser {
       }
     }
 
+    if (hasFileScheme(fileName) && (fileName.endsWith(".yaml") || fileName.endsWith(".yml"))) {
+      // The XML parser would report a syntax error, which does not name the missing dependency.
+      throw new TestNGException(
+          "No parser found for the YAML suite file "
+              + fileName
+              + ". Add the org.testng:testng-yaml dependency.");
+    }
     return DEFAULT_FILE_PARSER;
   }
 
@@ -170,13 +178,13 @@ public class Parser {
         InputStream inputStream = null;
         XmlSuite currentXmlSuite;
         try {
+          IFileParser<XmlSuite> fileParser = getParser(currentFile);
           if (hasFileScheme(currentFile)) {
             File currFile = new File(currentFile);
             parentFile = currFile.getParentFile();
             inputStream = m_inputStream != null ? m_inputStream : new FileInputStream(currFile);
           }
 
-          IFileParser<XmlSuite> fileParser = getParser(currentFile);
           currentXmlSuite = fileParser.parse(currentFile, inputStream, m_loadClasses);
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();

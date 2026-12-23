@@ -4,7 +4,7 @@
 
   <test name="YAML">
     <classes>
-      <class name="org.testng.internal.YamlSchemaTest"/>
+      <class name="org.testng.yaml.YamlSchemaTest"/>
       <class name="test.yaml.YamlTest"/>
       <class name="test.yaml.YamlRoundTripTest"/>
     </classes>

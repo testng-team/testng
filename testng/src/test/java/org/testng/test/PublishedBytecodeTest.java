@@ -50,6 +50,10 @@ public class PublishedBytecodeTest {
         .as("the command line classes are in testng-cli")
         .noneMatch(name -> name.startsWith("org/testng/cli/"))
         .doesNotContain("org/testng/Converter.class");
+    assertThat(versions.keySet())
+        .as("the YAML classes are in testng-yaml")
+        .noneMatch(name -> name.startsWith("org/testng/yaml/"))
+        .noneMatch(name -> name.startsWith("org/testng/internal/Yaml"));
     assertThat(versions)
         .allSatisfy((name, major) -> assertThat(major).isLessThanOrEqualTo(expected));
   }
