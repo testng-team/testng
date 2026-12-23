@@ -43,10 +43,10 @@ public final class UrlUtils {
   }
 
   private static URI toUri(URL url) {
+    if (url.getQuery() != null || url.getRef() != null) {
+      throw new IllegalArgumentException("The URL has a query or a fragment");
+    }
     if ("localhost".equalsIgnoreCase(url.getHost())) {
-      if (url.getQuery() != null || url.getRef() != null) {
-        throw new IllegalArgumentException("The URL has a query or a fragment");
-      }
       return fileUri(decode(url.getPath()));
     }
     try {

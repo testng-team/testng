@@ -77,7 +77,7 @@ public class ProcessorTest {
 
   @DataProvider(name = "urlsOfNoPath")
   public Object[][] urlsOfNoPath() {
-    return new Object[][] {{"?v=1"}, {"#a"}, {" a/100%/"}};
+    return new Object[][] {{"?v=1"}, {"#a"}, {"a b/?v=1"}, {"a b/#a"}, {"a b/100%/"}};
   }
 
   @Test(
