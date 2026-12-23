@@ -1,7 +1,9 @@
 import buildlogic.AcceptedApiBreak
+import buildlogic.ApiElement
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -116,7 +118,10 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts,
+        acceptedBreaks = movedToTestngAsserts + listOf(
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
+        ),
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

@@ -183,6 +183,7 @@ public class RunFailureCommandLineTest {
         TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
+            JCommanderCliRunner.class,
             Arrays.asList("-Duser.language=de", "-Duser.country=DE"),
             Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", malformed, valid));
     assertSoftly(

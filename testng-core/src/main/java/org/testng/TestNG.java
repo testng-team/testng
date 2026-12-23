@@ -568,7 +568,8 @@ public class TestNG {
   public void setThreadCount(int threadCount) {
     if (threadCount < 1) {
       // Throw, and do not stop the JVM. A setter that stops the JVM breaks every program that
-      // embeds TestNG. Only TestNG#main may turn a bad value into an exit code.
+      // embeds TestNG. Only a command line runner may turn a bad value into
+      // an exit code.
       throw new TestNGException(
           "Cannot use a threadCount parameter less than 1; 1 > " + threadCount);
     }
@@ -1142,7 +1143,7 @@ public class TestNG {
   @Deprecated
   public void addListener(Object listener) {
     if (!(listener instanceof ITestNGListener)) {
-      // A setter throws. Only TestNG#main turns a bad value into an exit code.
+      // A setter throws. Only a command line runner turns a bad value into an exit code.
       throw new TestNGException("Listener " + listener + " must implement ITestNGListener");
     }
     addListener((ITestNGListener) listener);
@@ -1691,7 +1692,7 @@ public class TestNG {
   }
 
   private static void usage() {
-    // Use find(), not required(). Printing the usage text must never fail.
+    // The runner can be missing. Printing the usage text must never fail.
     ITestNGCliRunner runner = CliRunners.find();
     if (runner != null) {
       try {
@@ -1704,9 +1705,7 @@ public class TestNG {
     }
     // Print to standard output, as a command line runner does.
     System.out.println(
-        "Usage: java "
-            + TestNG.class.getName()
-            + " [options] <testng.xml> ...\n"
+        "Usage: java org.testng.cli.jcommander.JCommanderCliRunner [options] <testng.xml> ...\n"
             + "Detailed command line help requires an "
             + ITestNGCliRunner.class.getName()
             + " implementation on the classpath; the org.testng:testng jar bundles one.");
@@ -1989,50 +1988,6 @@ public class TestNG {
    */
   protected IConfiguration getConfiguration() {
     return m_configuration;
-  }
-
-  /**
-   * Runs TestNG from the command line, then stops the JVM with the exit status of the run.
-   *
-   * <p>It passes {@code argv} to the {@link ITestNGCliRunner} on the class path. So {@code java -cp
-   * testng.jar org.testng.TestNG suite.xml} still works.
-   *
-   * @param argv the TestNG command line arguments.
-   * @deprecated since 7.13. The command line code is in its own modules. Call {@code
-   *     org.testng.cli.jcommander.JCommanderCliRunner}, or another {@link ITestNGCliRunner},
-   *     directly. Or use the Java API of TestNG. TestNG 8.0 will remove this method.
-   */
-  @Deprecated
-  public static void main(String[] argv) {
-    TestNG testng;
-    try {
-      testng = privateMain(argv, null);
-    } catch (TestNGException ex) {
-      // Usually there is no ITestNGCliRunner on the class path. Report it as any other command
-      // line error, not as an uncaught stack trace.
-      exitWithError(ex.getMessage(), ex.getCause());
-      return;
-    }
-    System.exit(testng.getStatus());
-  }
-
-  /**
-   * Runs TestNG for a command line, without stopping the JVM.
-   *
-   * <p><b>Note</b>: This method is for the use of TestNG only. It is not part of the public API.
-   *
-   * @param argv the TestNG command line arguments.
-   * @param listener a listener that TestNG adds before the run, or {@code null}.
-   * @return the TestNG object that ran.
-   * @throws TestNGException when no {@link ITestNGCliRunner} is on the class path, or when the
-   *     runner cannot use {@code argv}. Since 7.13, a bad command line does not stop the JVM here.
-   *     Only {@link #main(String[])} does that.
-   * @deprecated since 7.13. Use {@link ITestNGCliRunner#run(String[], ITestListener)} on the runner
-   *     of your choice. TestNG 8.0 will remove this method.
-   */
-  @Deprecated
-  public static TestNG privateMain(String[] argv, @Nullable ITestListener listener) {
-    return CliRunners.required().run(argv, listener);
   }
 
   /**
@@ -2709,22 +2664,6 @@ public class TestNG {
     // Trim the message. TestNGException puts a newline in front of every message, which would print
     // an empty line before the error.
     System.err.println(message == null ? "" : message.trim());
-  }
-
-  static void exitWithError(@Nullable String msg) {
-    exitWithError(msg, null);
-  }
-
-  // The cause tells the user what is wrong when a runner is on the class path but fails to load,
-  // for example when jcommander is missing.
-  private static void exitWithError(@Nullable String msg, @Nullable Throwable cause) {
-    printError(msg);
-    if (cause != null) {
-      System.err.println("Caused by: " + cause);
-      printCauses(cause);
-    }
-    usage();
-    System.exit(1);
   }
 
   /**

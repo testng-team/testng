@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.log4testng.Logger;
 
 /**
- * Finds the {@link ITestNGCliRunner} that runs TestNG from the command line.
+ * Finds the {@link ITestNGCliRunner} that prints the command line usage text.
  *
  * <p><b>Note</b>: This class is for the use of TestNG only. It is not part of the public API.
  */
@@ -15,24 +15,7 @@ final class CliRunners {
 
   private static final Logger LOGGER = Logger.getLogger(CliRunners.class);
 
-  private static final String MISSING =
-      "TestNG command line support is not available: no implementation of "
-          + ITestNGCliRunner.class.getName()
-          + " was found on the classpath.\n"
-          + "The org.testng:testng jar bundles one. If TestNG was repackaged, or is consumed as "
-          + "individual modules, make sure a runner and its META-INF/services entry are present "
-          + "(along with its parsing library), or drive TestNG through the org.testng.TestNG Java "
-          + "API instead.";
-
   private static volatile @Nullable ITestNGCliRunner cached;
-
-  /**
-   * The error from the last search that found no runner, or {@code null}.
-   *
-   * <p>A runner that fails to load gives the same empty result as a missing runner. Without this
-   * error, the message would tell the user to add a runner that is already there.
-   */
-  private static volatile @Nullable Throwable lastFailure;
 
   private CliRunners() {}
 
@@ -56,7 +39,6 @@ final class CliRunners {
     // Search the class loader that loaded ITestNGCliRunner first. On a plain class path, this is
     // the application class loader. In OSGi, it is the class loader of the testng.jar bundle. That
     // bundle also holds the runner and its META-INF/services entry, so it works without SPI-Fly.
-    lastFailure = null;
     ClassLoader owner = ITestNGCliRunner.class.getClassLoader();
     local = load(owner);
     if (local == null) {
@@ -75,22 +57,6 @@ final class CliRunners {
     return local;
   }
 
-  /**
-   * Returns the installed runner, or throws when there is none.
-   *
-   * @return the runner.
-   * @throws TestNGException when there is no runner. When a runner failed to load, the exception
-   *     carries that error as its cause.
-   */
-  static ITestNGCliRunner required() {
-    ITestNGCliRunner runner = find();
-    if (runner == null) {
-      Throwable cause = lastFailure;
-      throw cause == null ? new TestNGException(MISSING) : new TestNGException(MISSING, cause);
-    }
-    return runner;
-  }
-
   private static @Nullable ITestNGCliRunner load(ClassLoader loader) {
     try {
       Iterator<ITestNGCliRunner> it = ServiceLoader.load(ITestNGCliRunner.class, loader).iterator();
@@ -100,8 +66,8 @@ final class CliRunners {
       ITestNGCliRunner runner = it.next();
       warnIfAnotherProviderFollows(it, runner);
       return runner;
-    } catch (ServiceConfigurationError | RuntimeException | LinkageError e) {
-      lastFailure = e;
+    } catch (ServiceConfigurationError | RuntimeException | LinkageError ignored) {
+      // A runner that fails to load is the same as no runner: the caller prints a short usage text.
       return null;
     }
   }
