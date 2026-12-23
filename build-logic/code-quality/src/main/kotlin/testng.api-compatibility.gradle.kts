@@ -129,6 +129,14 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ApiElement.method("writeResourceToFile", "java.io.File", "java.lang.String", "java.lang.Class"),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The file is a Path.",
             ),
+            AcceptedApiBreak(
+                "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
+                ApiElement.method(
+                    "findClassesInDirPackage",
+                    "java.lang.String", "java.util.List", "java.util.List", "java.lang.String", "boolean",
+                ),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
+            ),
         ),
     )
 

@@ -33,10 +33,13 @@ public class IssueTest extends SimpleBaseTest {
   private static final int TIMEOUT_MINUTES = 2;
   private static final String JAR = "samples.jar";
   private static final String ZIP = "samples.zip";
+  // Characters that a URL escapes, and a plus sign, which it does not.
+  private static final String SPECIAL_DIRECTORY = "a+b 100% #1";
   private static final String NOT_ON_CLASS_PATH = "not-on-class-path";
   private static final String SAMPLES = DirectorySample.class.getPackage().getName();
   private static final String JAR_SAMPLE = SAMPLES + ".JarSample";
   private static final String ZIP_SAMPLE = SAMPLES + ".ZipSample";
+  private static final String SPECIAL_SAMPLE = SAMPLES + ".SpecialSample";
 
   private Path classes;
   private Path workspace;
@@ -50,7 +53,8 @@ public class IssueTest extends SimpleBaseTest {
    * Puts each sample class in one location only, so the test methods that ran show the locations
    * that the package scan read. {@code DirectorySample} is in the directory of the test classes.
    * The test compiles {@code JarSample} into a .jar archive, {@code ZipSample} into a .zip archive,
-   * and {@code OffClassPathSample} into a directory that is not on the class path of the child.
+   * {@code SpecialSample} into a directory with special characters in its name, and {@code
+   * OffClassPathSample} into a directory that is not on the class path of the child.
    */
   @BeforeClass
   public void prepare() throws Exception {
@@ -60,6 +64,7 @@ public class IssueTest extends SimpleBaseTest {
     workspace = createDirInTempDir("issue573").toPath();
     jar = createArchive(workspace.resolve(JAR), compile("JarSample", "generated"));
     zip = createArchive(workspace.resolve(ZIP), compile("ZipSample", "generated"));
+    compile("SpecialSample", SPECIAL_DIRECTORY);
     compile("OffClassPathSample", NOT_ON_CLASS_PATH);
     suite = createSuite();
     link = createLink();
@@ -102,7 +107,9 @@ public class IssueTest extends SimpleBaseTest {
     // Without the property, the package scan reads every location on the class path.
     entries.add(
         new Object[] {
-          null, here, Arrays.asList(DirectorySample.class.getName(), JAR_SAMPLE, ZIP_SAMPLE)
+          null,
+          here,
+          Arrays.asList(DirectorySample.class.getName(), JAR_SAMPLE, SPECIAL_SAMPLE, ZIP_SAMPLE)
         });
     // These entries matched before GITHUB-573, and still have to.
     entries.add(new Object[] {classes.toString(), here, directorySample});
@@ -111,6 +118,7 @@ public class IssueTest extends SimpleBaseTest {
     entries.add(new Object[] {parentName + "/" + directory, here, directorySample});
     entries.add(new Object[] {JAR, here, jarSample});
     entries.add(new Object[] {ZIP, here, zipSample});
+    entries.add(new Object[] {SPECIAL_DIRECTORY, here, Collections.singletonList(SPECIAL_SAMPLE)});
     // The property filters the class path. The .zip archive is on the class path, but the
     // property does not list it.
     entries.add(
@@ -152,7 +160,9 @@ public class IssueTest extends SimpleBaseTest {
             + File.pathSeparator
             + jar
             + File.pathSeparator
-            + zip);
+            + zip
+            + File.pathSeparator
+            + workspace.resolve(SPECIAL_DIRECTORY));
     command.add(PackageScanLauncher.class.getName());
     command.add(suite.toString());
     command.add(Files.createTempDirectory(workspace, "test-output").toString());
