@@ -95,7 +95,7 @@ val movedToParameterMatcher = listOf("exactMatch", "matchArrayEnding").flatMap {
         AcceptedApiBreak(
             "org.testng.internal.reflect.ReflectionRecipes",
             METHOD_REMOVED,
-            "#PRNUM",
+            "#3967",
             ApiElement.method(method, types, "java.lang.Object[]"),
             notDeprecatedReason = "Internal. The matching rules are in ParameterMatcher",
         )
