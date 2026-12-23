@@ -28,15 +28,15 @@ public final class UrlUtils {
   /**
    * Returns the path of a {@code file:} URL.
    *
-   * @param url the URL. If it is not a correct URI, for example because it has a space, it has no
-   *     escapes: {@link #toPathWithoutEscapes(URL)} reads it.
+   * @param url the URL. It does not have to be a correct URI. For example, a class loader can add a
+   *     package with escapes to a URL with a space.
    * @return the path.
    */
   public static Path toPath(URL url) {
     try {
       return Path.of(url.toURI());
     } catch (URISyntaxException e) {
-      return toPathWithoutEscapes(url);
+      return toPath(url, decode(textAfterScheme(url)));
     }
   }
 
@@ -48,8 +48,15 @@ public final class UrlUtils {
    * @return the path.
    */
   public static Path toPathWithoutEscapes(URL url) {
+    return toPath(url, textAfterScheme(url));
+  }
+
+  private static String textAfterScheme(URL url) {
     // Not getPath(): it stops at a "?" or a "#", which are part of the name here.
-    String path = url.toString().substring("file:".length());
+    return url.toString().substring("file:".length());
+  }
+
+  private static Path toPath(URL url, String path) {
     try {
       return Path.of(new URI("file", null, path, null));
     } catch (URISyntaxException e) {

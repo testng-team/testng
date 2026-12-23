@@ -7,6 +7,7 @@ import static test.TestHelper.createRandomDirectory;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
 import java.nio.file.FileSystemException;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
@@ -47,6 +49,19 @@ public class ProcessorTest {
     Path directory = directoryWithClasses("a b");
 
     assertThat(scan(urlWithoutEscapes(directory), false)).containsExactly("acme.First");
+  }
+
+  @Test(description = "A class loader keeps its own URL as it is, and escapes the package")
+  public void aFileUrlWithASpaceAndAnEscapeFindsTheClasses() throws Exception {
+    Path root = directoryWithClasses("a b");
+    Files.createFile(Files.createDirectory(root.resolve("sub#1")).resolve("Third.class"));
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {urlWithoutEscapes(root)}, null)) {
+      URL url = Objects.requireNonNull(loader.getResource("sub#1"));
+
+      assertThat(url).asString().contains("a b/sub%231");
+      assertThat(scan(url, false)).containsExactly("acme.Third");
+    }
   }
 
   @Test(
