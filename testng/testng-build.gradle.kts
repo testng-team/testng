@@ -46,6 +46,7 @@ dependencies {
     // Note: it is enough to mention key projects here, and testng transitives
     // would be selected automatically
     shadedDependencyElements(projects.testngCore)
+    shadedDependencyElements(projects.testngReporters)
     // Brings testng-cli as well, so that `java -cp testng.jar org.testng.TestNG` keeps working
     shadedDependencyElements(projects.testngJcommander)
 }
@@ -196,6 +197,11 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.get().joinToString(File.pathSeparator)}")
     })
+}
+
+// The samples are classes that a test runs, and some fail on purpose.
+tasks.test {
+    exclude("**/samples/**")
 }
 
 // PublishedBytecodeTest checks the class files of the published jar against it (#3652).
