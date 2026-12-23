@@ -101,15 +101,14 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         packages = provider { emptyList() },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
+        // No break from the baseline is accepted yet. Add one AcceptedApiBreak per member, or one
+        // CLASS_REMOVED for a whole class. Do not use methodExcludes, fieldExcludes or
+        // classExcludes: they hide the break from the report, and nobody notices a stale entry.
+        // Internal packages exported through OSGi may break when the break is recorded under
+        // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
+        // moves to a release that has the changes.
+        acceptedBreaks = emptyList(),
     )
-
-    // No break from the baseline is accepted yet. Accept one here, with a comment that names its
-    // PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
-    // so anything else still fails the check. For a change on a class itself, pass its change type
-    // to the call above, as acceptedClassChanges: a classExcludes entry would hide every later
-    // break in the class. Internal packages exported through OSGi may break when the break is recorded under
-    // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
-    // moves to a release that has the changes.
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
     // cannot serialize.
