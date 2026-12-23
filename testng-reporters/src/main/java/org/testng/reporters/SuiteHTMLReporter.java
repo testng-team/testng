@@ -134,13 +134,15 @@ public class SuiteHTMLReporter implements IReporter {
             .replaceAll("\n", "<br/>");
 
     String sb =
-        "<html><head><title>testng.xml for "
+        "<html><head>"
+            + HtmlHelper.CHARSET
+            + "<title>testng.xml for "
             + xmlSuite.getName()
             + "</title></head><body><tt>"
             + content
             + "</tt></body></html>";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), TESTNG_XML, sb);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), TESTNG_XML, sb);
   }
 
   /**
@@ -149,7 +151,9 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateIndex(List<ISuite> suites) {
     StringBuilder sb = new StringBuilder();
     String title = "Test results";
-    sb.append("<html>\n<head><title>")
+    sb.append("<html>\n<head>")
+        .append(HtmlHelper.CHARSET)
+        .append("<title>")
         .append("</title>")
         .append(HtmlHelper.getCssString("."))
         .append("</head><body>\n")
@@ -241,12 +245,13 @@ public class SuiteHTMLReporter implements IReporter {
     sb.append(suiteBuf);
     sb.append("</table>").append("</body></html>\n");
 
-    Utils.writeFile(outputDirectory(), "index.html", sb.toString());
+    Utils.writeUtf8File(outputDirectory(), "index.html", sb.toString());
   }
 
   private void generateExcludedMethodsReport(XmlSuite xmlSuite, ISuite suite) {
     Collection<ITestNGMethod> excluded = suite.getExcludedMethods();
-    StringBuilder sb2 = new StringBuilder("<h2>Methods that were not run</h2><table>\n");
+    StringBuilder sb2 = new StringBuilder(HtmlHelper.CHARSET);
+    sb2.append("<h2>Methods that were not run</h2><table>\n");
     for (ITestNGMethod method : excluded) {
       sb2.append("<tr><td>").append(method.getQualifiedName());
       String description = method.getDescription();
@@ -257,14 +262,14 @@ public class SuiteHTMLReporter implements IReporter {
     }
     sb2.append("</table>");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), METHODS_NOT_RUN, sb2.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), METHODS_NOT_RUN, sb2.toString());
   }
 
   private void generateReporterOutput(XmlSuite xmlSuite) {
     StringBuilder sb = new StringBuilder();
 
     // Write the Reporter output.
-    sb.append("<h2>Reporter output</h2>").append("<table>");
+    sb.append(HtmlHelper.CHARSET).append("<h2>Reporter output</h2>").append("<table>");
     List<String> output = Reporter.getOutput();
     for (String line : output) {
       sb.append("<tr><td>").append(line).append("</td></tr>\n");
@@ -272,12 +277,13 @@ public class SuiteHTMLReporter implements IReporter {
 
     sb.append("</table>");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), REPORTER_OUTPUT, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), REPORTER_OUTPUT, sb.toString());
   }
 
   private void generateClasses(XmlSuite xmlSuite) {
     StringBuilder sb = new StringBuilder();
-    sb.append("<table border='1'>\n")
+    sb.append(HtmlHelper.CHARSET)
+        .append("<table border='1'>\n")
         .append("<tr>\n")
         .append("<th>Class name</th>\n")
         .append("<th>Method name</th>\n")
@@ -289,7 +295,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     sb.append("</table>\n");
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), CLASSES, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), CLASSES, sb.toString());
   }
 
   private static final String SP = "&nbsp;";
@@ -370,6 +376,7 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateMethodsChronologically(
       XmlSuite xmlSuite, ISuite suite, String outputFileName, boolean alphabetical) {
     try (BufferedWriter bw = Utils.openWriter(getOutputDirectory(xmlSuite), outputFileName)) {
+      bw.append(HtmlHelper.CHARSET);
       bw.append("<h2>Methods run, sorted chronologically</h2>");
       bw.append("<h3>")
           .append(BEFORE)
@@ -469,8 +476,7 @@ public class SuiteHTMLReporter implements IReporter {
       }
       bw.append("</table>\n");
     } catch (IOException e) {
-      Utils.log(
-          "[SuiteHTMLReporter]", 1, "Error writing to " + outputFileName + ": " + e.getMessage());
+      Logger.getLogger(SuiteHTMLReporter.class).error("Could not write " + outputFileName, e);
     }
   }
 
@@ -524,7 +530,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     Map<String, Collection<ITestNGMethod>> groups = suite.getMethodsByGroups();
 
-    sb.append("<h2>Groups used for this test run</h2>");
+    sb.append(HtmlHelper.CHARSET).append("<h2>Groups used for this test run</h2>");
     if (!groups.isEmpty()) {
       sb.append("<table border=\"1\">\n")
           .append("<tr> <td align=\"center\"><b>Group name</b></td>")
@@ -545,20 +551,21 @@ public class SuiteHTMLReporter implements IReporter {
 
       sb.append("</table>\n");
     }
-    Utils.writeFile(getOutputDirectory(xmlSuite), GROUPS, sb.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), GROUPS, sb.toString());
   }
 
   private void generateIndex(XmlSuite xmlSuite, ISuite sr) {
 
     String index =
-        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
+        "<html><head>%s<title>Results for %s</title></head>%n"
+                .formatted(HtmlHelper.CHARSET, sr.getName())
             + "<frameset cols=\"26%,74%\">\n"
             + "<frame src=\"toc.html\" name=\"navFrame\">\n"
             + "<frame src=\"main.html\" name=\"mainFrame\">\n"
             + "</frameset>\n"
             + "</html>\n";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), "index.html", index);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "index.html", index);
   }
 
   private String makeTitle(ISuite suite) {
@@ -567,11 +574,12 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateMain(XmlSuite xmlSuite, ISuite sr) {
     String index =
-        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
+        "<html><head>%s<title>Results for %s</title></head>%n"
+                .formatted(HtmlHelper.CHARSET, sr.getName())
             + "<body>Select a result on the left-hand pane.</body>"
             + "</html>\n";
 
-    Utils.writeFile(getOutputDirectory(xmlSuite), "main.html", index);
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "main.html", index);
   }
 
   /** Writes {@code toc.html}, the table of contents of a suite. */
@@ -597,6 +605,7 @@ public class SuiteHTMLReporter implements IReporter {
     tableOfContents
         .append("<html>\n")
         .append("<head>\n")
+        .append(HtmlHelper.CHARSET)
         .append("<title>")
         .append(name)
         .append("</title>\n")
@@ -703,7 +712,7 @@ public class SuiteHTMLReporter implements IReporter {
     }
 
     tableOfContents.append("</body></html>");
-    Utils.writeFile(getOutputDirectory(xmlSuite), "toc.html", tableOfContents.toString());
+    Utils.writeUtf8File(getOutputDirectory(xmlSuite), "toc.html", tableOfContents.toString());
   }
 
   private String pluralize(int count, String singular) {
@@ -782,7 +791,7 @@ public class SuiteHTMLReporter implements IReporter {
       for (ISuiteResult suiteResult : suiteResults.values()) {
         sb.append(suiteResult.toString());
       }
-      Utils.writeFile(
+      Utils.writeUtf8File(
           getOutputDirectory(xmlSuite),
           ReportPathResolver.component(testContext.getName()) + ".properties",
           sb.toString());

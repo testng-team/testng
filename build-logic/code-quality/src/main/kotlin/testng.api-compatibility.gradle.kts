@@ -137,6 +137,16 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
+                "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
+                ApiElement.method("writeFile", "java.lang.String", "java.lang.String", "java.lang.String"),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. Use writeUtf8File.",
+            ),
+            AcceptedApiBreak(
+                "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
+                ApiElement.method("writeResourceToFile", "java.io.File", "java.lang.String", "java.lang.Class"),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The file is a Path.",
+            ),
+            AcceptedApiBreak(
                 "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
                 ApiElement.method(
                     "findClassesInDirPackage",
