@@ -7,18 +7,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
@@ -159,6 +163,32 @@ public class JarFileUtilsTest {
     assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath()))
         .hasStackTraceContaining("The processor fails");
     assertThat(copies).isNotEmpty().noneMatch(copy -> Files.exists(copy.getParent()));
+  }
+
+  @Test
+  public void aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure() {
+    IllegalStateException first = new IllegalStateException("The processor fails");
+    IPostProcessor failing =
+        parsed -> {
+          // The directory of the copies is above "jarfileutils". Without it, the deletion fails.
+          Path suite = Path.of(requireNonNull(parsed.iterator().next().getFileName()));
+          deleteAll(requireNonNull(requireNonNull(suite.getParent()).getParent()));
+          throw first;
+        };
+    JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath())).isSameAs(first);
+    assertThat(first.getSuppressed()).singleElement().isInstanceOf(NoSuchFileException.class);
+  }
+
+  private static void deleteAll(Path directory) {
+    try (Stream<Path> files = Files.walk(directory)) {
+      for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(file);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @DataProvider

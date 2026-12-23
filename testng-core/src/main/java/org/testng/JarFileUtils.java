@@ -1,5 +1,6 @@
 package org.testng;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -96,15 +97,16 @@ class JarFileUtils {
     Collection<XmlSuite> parsedSuites;
     // The suite can name other suite files of the jar, so the parser needs all of them on the disk.
     Path directory = Files.createTempDirectory("testngXmlPathInJar-");
-    try {
+    // Not a finally block: when the parse and the deletion both fail, the exception of the parse
+    // has to stay, with the other one as suppressed.
+    Closeable copies = () -> delete(directory);
+    try (copies) {
       Path suiteFile = extractSuiteFiles(jarFile, directory, classes);
       if (suiteFile == null) {
         Utils.log("TestNG", 1, "Not found '%s' in '%s'.".formatted(xmlPathInJar, jarFile));
         return false;
       }
       parsedSuites = Parser.parse(suiteFile.toString(), processor);
-    } finally {
-      delete(directory);
     }
 
     boolean addedSuite = false;
