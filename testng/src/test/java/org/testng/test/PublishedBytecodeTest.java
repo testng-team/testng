@@ -46,6 +46,10 @@ public class PublishedBytecodeTest {
             "org/testng/AssertJUnit.class",
             "org/testng/FileAssert.class",
             "org/testng/internal/EclipseInterface.class");
+    assertThat(versions.keySet())
+        .as("the command line classes are in testng-cli")
+        .noneMatch(name -> name.startsWith("org/testng/cli/"))
+        .doesNotContain("org/testng/Converter.class");
     assertThat(versions)
         .allSatisfy((name, major) -> assertThat(major).isLessThanOrEqualTo(expected));
   }

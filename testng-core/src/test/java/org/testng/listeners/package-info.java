@@ -10,7 +10,7 @@
  * static class} to find them. A nested class that carries {@code @Test} methods is reported as a
  * class of its own, so {@code testng-core/execution-inventory.txt} names it.
  *
- * <p>{@code testng-test-kit} and {@code testng-jcommander} hold their own {@code test.listeners}
- * packages. Those belong to other modules and do not move with this one.
+ * <p>{@code testng-test-kit} and {@code testng-cli} hold their own {@code test.listeners} packages.
+ * Those belong to other modules and do not move with this one.
  */
 package org.testng.listeners;

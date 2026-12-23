@@ -1,12 +1,10 @@
 package org.testng.compatibility;
 
-import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
 import org.testng.ConversionUtils;
-import org.testng.Converter;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
@@ -16,21 +14,13 @@ import org.testng.internal.ConstructorOrMethod;
  * Calls the API of the release named by {@code apiBaselineVersion}.
  *
  * <p>When the baseline moves to a release without one of these members, remove that call. Some of
- * them are deprecated, for example {@code Converter}.
+ * them are deprecated, for example {@code ConversionUtils}.
  */
 @SuppressWarnings("deprecation")
 public class LegacyApiConsumer {
 
   public static Object[] wrapDataProvider(Class<?> type, Collection<Object[]> rows) {
     return ConversionUtils.wrapDataProvider(type, rows);
-  }
-
-  public static Object newConverter() {
-    return new Converter();
-  }
-
-  public static void convert(String[] args) throws IOException {
-    Converter.main(args);
   }
 
   public static ITestOrConfiguration configuration() {

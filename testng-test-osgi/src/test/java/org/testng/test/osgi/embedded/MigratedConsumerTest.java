@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.testng.test.osgi.embedded.OsgiFramework.ASSERTJ;
 import static org.testng.test.osgi.embedded.OsgiFramework.BYTE_BUDDY;
 import static org.testng.test.osgi.embedded.OsgiFramework.IMPORT_PACKAGE_CONSUMER;
-import static org.testng.test.osgi.embedded.OsgiFramework.JCOMMANDER;
 import static org.testng.test.osgi.embedded.OsgiFramework.REQUIRE_BUNDLE_CONSUMER;
 import static org.testng.test.osgi.embedded.OsgiFramework.STANDALONE_CONSUMER;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
@@ -39,7 +38,7 @@ public class MigratedConsumerTest {
   @BeforeClass
   public void startFramework() throws Exception {
     framework = OsgiFramework.start();
-    for (String property : new String[] {JCOMMANDER, BYTE_BUDDY, ASSERTJ, TESTNG_ASSERTS, TESTNG}) {
+    for (String property : new String[] {BYTE_BUDDY, ASSERTJ, TESTNG_ASSERTS, TESTNG}) {
       framework.install(property);
     }
     importPackageConsumer = framework.install(IMPORT_PACKAGE_CONSUMER);

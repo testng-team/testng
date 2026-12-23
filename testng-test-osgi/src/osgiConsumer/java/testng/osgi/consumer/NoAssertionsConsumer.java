@@ -6,8 +6,7 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 
 /**
- * Runs {@link NoAssertionsSampleTest} through TestNG, for a runtime that provisions TestNG and
- * JCommander only.
+ * Runs {@link NoAssertionsSampleTest} through TestNG, for a runtime that provisions TestNG only.
  */
 public class NoAssertionsConsumer implements Runnable {
 
