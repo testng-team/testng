@@ -219,8 +219,9 @@ before `org.testng.internal.thread`.
 
 ## Layout
 
-Modules are listed in `settings.gradle.kts`; only `:testng` is published, as a shaded jar merging
-the others. `docs/BUILD_SYSTEM.md` describes the structure.
+Modules are listed in `settings.gradle.kts`; `:testng` is published as a shaded jar
+merging the internal modules, and `:testng-cli` as a jar of its own that depends on it.
+`docs/BUILD_SYSTEM.md` describes the structure.
 
 Before writing documentation, read what is already in `docs/` and `.github/`. Most build topics are
 covered there; a second copy drifts from the first, and this file was itself written as a fifth copy
