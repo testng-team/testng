@@ -46,6 +46,17 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
   }
 
   @Test(description = "GITHUB-3841")
+  public void aSpellingWithADotKeepsItsNamesWhenTheFirstRunCreatesTheDirectory() throws Exception {
+    Path output = TestHelper.createRandomDirectory().resolve("missing").resolve(".");
+    JUnitXMLReporter shared = new JUnitXMLReporter();
+
+    run(output, shared, suite("S", "T"));
+    run(output, shared, suite("S", "T"));
+
+    assertThat(reportedTests(output.resolve("S"))).containsExactly("T", "T");
+  }
+
+  @Test(description = "GITHUB-3841")
   public void twoSpellingsOfOneOutputDirectoryShareTheFileNames() throws Exception {
     Path output = TestHelper.createRandomDirectory();
     JUnitXMLReporter shared = new JUnitXMLReporter();

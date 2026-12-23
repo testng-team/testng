@@ -190,7 +190,9 @@ public final class ReportPathResolver {
       for (Path part : missing) {
         canonical = canonical.resolve(part);
       }
-      return canonical;
+      // A missing part can be "." or "..". Remove them, or the result changes once the directory
+      // exists.
+      return canonical.normalize();
     } catch (IOException e) {
       throw new TestNGException("Cannot resolve report output root: " + root, e);
     }
