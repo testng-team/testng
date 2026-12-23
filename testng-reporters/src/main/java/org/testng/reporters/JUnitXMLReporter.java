@@ -1,9 +1,8 @@
 package org.testng.reporters;
 
-import java.io.File;
-import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,7 +56,7 @@ public class JUnitXMLReporter implements IResultListener2 {
   private Queue<ITestResult> m_allTests = new ConcurrentLinkedDeque<>();
   private Queue<ITestResult> m_configIssues = new ConcurrentLinkedDeque<>();
   // The file names that this instance gave, for each output directory.
-  private final Map<String, Set<String>> m_fileNames = new HashMap<>();
+  private final Map<Path, Set<String>> m_fileNames = new HashMap<>();
   private int m_fileNameIncrementer = 0;
 
   /** Stores the result. */
@@ -307,7 +306,7 @@ public class JUnitXMLReporter implements IResultListener2 {
    * file of its own. See GITHUB-3841. A new instance of this listener starts the names again, so
    * its reports can replace those of an earlier run.
    *
-   * <p>The directory counts by its canonical path, so two spellings of one directory, such as
+   * <p>The directory counts by its normalized path, so two spellings of one directory, such as
    * {@code out} and {@code out/.}, share the names. The method is synchronized because tests that
    * share this instance can finish in parallel.
    *
@@ -317,21 +316,12 @@ public class JUnitXMLReporter implements IResultListener2 {
   private synchronized @Nullable String generateFileName(ITestContext context) {
     Set<String> given =
         m_fileNames.computeIfAbsent(
-            canonicalPath(context.getOutputDirectory()), directory -> new HashSet<>());
+            Path.of(context.getOutputDirectory()).toAbsolutePath().normalize(),
+            directory -> new HashSet<>());
     String fileName = ReportPathResolver.component(context.getName());
     while (!given.add(fileName)) {
       fileName = ReportPathResolver.component(context.getName() + m_fileNameIncrementer++);
     }
     return fileName;
-  }
-
-  private static String canonicalPath(String directory) {
-    File file = new File(directory);
-    try {
-      return file.getCanonicalPath();
-    } catch (IOException e) {
-      // The absolute path still tells most directories apart.
-      return file.getAbsolutePath();
-    }
   }
 }

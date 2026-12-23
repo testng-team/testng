@@ -85,17 +85,14 @@ public class UtilsTest {
         Utils.writeUtf8File(directory, fileName, buffer, null);
       }
     },
-    OPEN_WRITER {
+    CALLBACK {
       @Override
-      void write(@Nullable String directory, String fileName, String text) throws IOException {
-        try (Writer writer = Utils.openWriter(directory, fileName)) {
-          writer.write(text);
-        }
+      void write(@Nullable String directory, String fileName, String text) {
+        Utils.writeUtf8File(directory, fileName, writer -> writer.write(text));
       }
     };
 
-    abstract void write(@Nullable String directory, String fileName, String text)
-        throws IOException;
+    abstract void write(@Nullable String directory, String fileName, String text);
   }
 
   @DataProvider(name = "writers")
@@ -194,7 +191,7 @@ public class UtilsTest {
     Path parent = createRandomDirectory();
     Path directory = parent.resolve("output");
 
-    writeAndExpectAFailure(method, directory, rejected);
+    method.write(directory.toString(), rejected, "text");
 
     assertThat(parent).isEmptyDirectory();
     assertThat(Path.of(REJECTED_FILE)).doesNotExist();
@@ -219,7 +216,7 @@ public class UtilsTest {
     Path directory = createRandomDirectory();
     Path occupied = Files.createDirectory(directory.resolve("index.html"));
 
-    writeAndExpectAFailure(method, directory, "index.html");
+    method.write(directory.toString(), "index.html", "text");
 
     assertThat(occupied).isEmptyDirectory();
   }
@@ -230,7 +227,7 @@ public class UtilsTest {
     Path target = Files.writeString(directory.resolve("target.txt"), "target");
     Path link = createLink(directory.resolve("report.xml"), target);
 
-    writeAndExpectAFailure(method, directory, "report.xml");
+    method.write(directory.toString(), "report.xml", "text");
 
     assertThat(link).isSymbolicLink();
     assertThat(read(target)).isEqualTo("target");
@@ -266,17 +263,6 @@ public class UtilsTest {
       return Files.createSymbolicLink(link, target);
     } catch (IOException | UnsupportedOperationException e) {
       throw new SkipException("This account cannot create a symbolic link", e);
-    }
-  }
-
-  private static void writeAndExpectAFailure(
-      FileWriterMethod method, Path directory, String fileName) throws IOException {
-    if (method == FileWriterMethod.OPEN_WRITER) {
-      assertThatThrownBy(() -> method.write(directory.toString(), fileName, "text"))
-          .isInstanceOf(IOException.class);
-    } else {
-      // The error is logged: a report that TestNG cannot write does not stop the run.
-      method.write(directory.toString(), fileName, "text");
     }
   }
 

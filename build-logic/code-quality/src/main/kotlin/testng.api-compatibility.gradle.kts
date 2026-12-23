@@ -147,6 +147,11 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The file is a Path.",
             ),
             AcceptedApiBreak(
+                "org.testng.internal.Utils", METHOD_REMOVED, "#3997",
+                ApiElement.method("openWriter", "java.lang.String", "java.lang.String"),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. Use writeUtf8File with a callback.",
+            ),
+            AcceptedApiBreak(
                 "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
                 ApiElement.method(
                     "findClassesInDirPackage",
