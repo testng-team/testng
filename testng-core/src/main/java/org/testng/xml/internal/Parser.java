@@ -9,12 +9,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.xml.IFileParser;
@@ -52,18 +52,13 @@ public class Parser {
   public static final String DEFAULT_FILENAME = "testng.xml";
 
   private static final ISuiteParser DEFAULT_FILE_PARSER = new SuiteXmlParser();
-  private static final List<ISuiteParser> PARSERS = new ArrayList<>();
 
-  static {
-    // The context class loader does not always see the parsers next to TestNG. In OSGi, testng-yaml
-    // is a fragment of the TestNG bundle, so only the class loader of that bundle finds its parser.
-    Set<ClassLoader> loaders = new LinkedHashSet<>();
-    loaders.add(Thread.currentThread().getContextClassLoader());
-    loaders.add(ISuiteParser.class.getClassLoader());
-    for (ClassLoader loader : loaders) {
-      ServiceLoader.load(ISuiteParser.class, loader).forEach(PARSERS::add);
-    }
-  }
+  // The context class loader does not always see the parsers next to TestNG. In OSGi, testng-yaml
+  // is
+  // a fragment of the TestNG bundle, so only the class loader of that bundle finds its parser.
+  private static final List<ISuiteParser> PARSERS =
+      loadParsers(
+          Thread.currentThread().getContextClassLoader(), ISuiteParser.class.getClassLoader());
 
   /**
    * The file name of the suite to parse, or {@link #DEFAULT_FILENAME} when the parser was not given
@@ -126,6 +121,21 @@ public class Parser {
     m_loadClasses = loadClasses;
   }
 
+  /**
+   * Loads the parsers that two class loaders find. The parsers of the first one come first. A
+   * parser class that both find is loaded once.
+   */
+  static List<ISuiteParser> loadParsers(@Nullable ClassLoader first, @Nullable ClassLoader second) {
+    List<ServiceLoader.Provider<ISuiteParser>> providers =
+        new ArrayList<>(ServiceLoader.load(ISuiteParser.class, first).stream().toList());
+    Set<Class<?>> known =
+        providers.stream().map(ServiceLoader.Provider::type).collect(Collectors.toSet());
+    ServiceLoader.load(ISuiteParser.class, second).stream()
+        .filter(provider -> !known.contains(provider.type()))
+        .forEach(providers::add);
+    return providers.stream().map(ServiceLoader.Provider::get).toList();
+  }
+
   private static IFileParser getParser(String fileName) {
     for (ISuiteParser parser : PARSERS) {
       if (parser.accept(fileName)) {
@@ -183,11 +193,10 @@ public class Parser {
         File parentFile = null;
         XmlSuite currentXmlSuite;
         try {
-          IFileParser<XmlSuite> fileParser = getParser(currentFile);
+          currentXmlSuite = read(currentFile);
           if (hasFileScheme(currentFile)) {
             parentFile = new File(currentFile).getParentFile();
           }
-          currentXmlSuite = parseFile(fileParser, currentFile);
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
@@ -258,6 +267,20 @@ public class Parser {
     }
   }
 
+  private XmlSuite read(String suite) throws IOException {
+    IFileParser<XmlSuite> parser = getParser(suite);
+    if (!hasFileScheme(suite)) {
+      return parser.parse(suite, null, m_loadClasses);
+    }
+    if (m_inputStream != null) {
+      return parser.parse(suite, m_inputStream, m_loadClasses);
+    }
+    // Not every parser closes the stream. On Windows, nobody can delete the file until then.
+    try (InputStream file = new FileInputStream(suite)) {
+      return parser.parse(suite, file, m_loadClasses);
+    }
+  }
+
   /**
    * Tells whether the last parse failed in a suite that a {@code <suite-file>} tag names.
    *
@@ -283,19 +306,6 @@ public class Parser {
     String scheme = constructedURI.getScheme();
     // A URI with the "file" scheme is a file. A URI with no scheme is a local path.
     return scheme == null || "file".equalsIgnoreCase(scheme);
-  }
-
-  private XmlSuite parseFile(IFileParser<XmlSuite> fileParser, String file) throws IOException {
-    if (!hasFileScheme(file)) {
-      return fileParser.parse(file, null, m_loadClasses);
-    }
-    if (m_inputStream != null) {
-      return fileParser.parse(file, m_inputStream, m_loadClasses);
-    }
-    // Not every parser closes the stream. On Windows, nobody can delete the file until then.
-    try (InputStream inputStream = new FileInputStream(file)) {
-      return fileParser.parse(file, inputStream, m_loadClasses);
-    }
   }
 
   /**

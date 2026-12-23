@@ -123,12 +123,8 @@ class JarFileUtils {
         return false;
       }
 
-      Collection<XmlSuite> parsedSuites;
-      try {
-        parsedSuites = Parser.parse(suitePath, processor);
-      } finally {
-        delete(file);
-      }
+      Collection<XmlSuite> parsedSuites = Parser.parse(suitePath, processor);
+      delete(file);
       boolean addedSuite = false;
       for (XmlSuite suite : parsedSuites) {
         if (testNames == null) {
