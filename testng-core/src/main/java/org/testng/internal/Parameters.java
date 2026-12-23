@@ -725,11 +725,14 @@ public class Parameters {
    * <p>It searches {@code dataProviderClass} when set. For a provider in an abstract factory's
    * hierarchy, it searches the factory class instead. Without {@code dataProviderClass}, it
    * searches the test class. A data provider method that is not static needs an instance. For an
-   * external provider, TestNG creates one. For a local provider, it uses {@code instance}, or tries
-   * to create one.
+   * external provider, TestNG creates a new instance of the provider class. For a local provider,
+   * it uses {@code instance}, or tries to create one.
    *
    * @return the data provider, or {@code null} when there is none.
-   * @throws TestNGException when two data providers have the name.
+   * @throws TestNGException when two data providers have the name, or when TestNG cannot
+   *     instantiate an external provider. An unrelated abstract provider with a non-static method
+   *     fails with {@code Cannot instantiate class <provider class name>} and an {@link
+   *     InstantiationException} cause.
    */
   private static @Nullable IDataProviderMethod findDataProvider(
       ITestObjectFactory objectFactory,
