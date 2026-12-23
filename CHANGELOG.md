@@ -23,6 +23,7 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- When a suite file does not exist, the cause of the exception is a java.nio.file.NoSuchFileException. It was a java.io.FileNotFoundException. An absolute path in a `<suite-file>` is now only that file. TestNG first looked for it below the folder of the parent suite (Julien Herr)
 - A package scan now stops the run with an exception when it cannot read a directory, an entry of a directory, or a jar of the class path. It does the same for a file: URL that is not a path, for example because it has a query. TestNG ran the suite without the tests of that package, with no more than a log line. Give TestNG the permission to read the directory, or remove it from the class path. A directory that does not exist still has no classes (Julien Herr)
 - The findClassesInDirPackage method of org.testng.internal.protocols.Processor takes the directory as a java.nio.file.Path in place of a String. A subclass calls Path.of. The package is internal (Julien Herr)
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
@@ -33,6 +34,8 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- A `<suite-file>` can have a file: URL as its path, such as file:///home/me/child.xml. TestNG read the URL as a relative path and did not find the file (Julien Herr)
+- A suite file can use a local DTD whose path has a number sign, such as file:///home/me/a%231/suite.dtd. TestNG did not find the file, and used its own DTD instead without a message (Julien Herr)
 - A package scan, such as `<package>` in testng.xml, now finds the classes in a directory whose path has a plus sign. It looked for the directory with a space in place of the plus sign, and found no class without a message (Julien Herr)
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)

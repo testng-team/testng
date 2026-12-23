@@ -8,10 +8,12 @@ import static test.SimpleBaseTest.getPathToResource;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import javax.xml.parsers.SAXParser;
@@ -268,8 +270,10 @@ public class XmlValidationTest {
 
   /** Only the local DTD gives a name to this suite, so the parse fails when another DTD is used. */
   @Test
-  public void aLocalDtdIsUsedWhenItsDirectoryHasAPlusSign() throws Exception {
-    Path directory = Files.createTempDirectory("testng+local-dtd");
+  public void aLocalDtdIsUsedWhenItsDirectoryHasSpecialCharacters() throws Exception {
+    Path directory =
+        Files.createTempDirectory(
+            Files.createDirectories(Path.of("build")), "testng+local dtd 100% #1");
     Path dtd = directory.resolve("local.dtd");
     try (AutoCloseable cleanup = () -> deleteAll(dtd, directory)) {
       Files.writeString(
@@ -278,20 +282,23 @@ public class XmlValidationTest {
               + "<!ATTLIST suite name CDATA \"named by the local DTD\">\n"
               + "<!ELEMENT test EMPTY>\n"
               + "<!ATTLIST test name CDATA #REQUIRED>\n");
-      String suite =
-          "<!DOCTYPE suite SYSTEM \""
-              + dtd.toUri()
-              + "\">\n"
-              + "<suite><test name=\"test\"/></suite>";
+      URI relative = Path.of("").toUri().relativize(dtd.toUri());
+      for (String systemId : List.of(dtd.toUri().toString(), "file:" + relative)) {
+        String suite =
+            "<!DOCTYPE suite SYSTEM \""
+                + systemId
+                + "\">\n"
+                + "<suite><test name=\"test\"/></suite>";
 
-      XmlSuite parsed =
-          new SuiteXmlParser()
-              .parse(
-                  "suite.xml",
-                  new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)),
-                  false);
+        XmlSuite parsed =
+            new SuiteXmlParser()
+                .parse(
+                    "suite.xml",
+                    new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)),
+                    false);
 
-      assertThat(parsed.getName()).isEqualTo("named by the local DTD");
+        assertThat(parsed.getName()).as(systemId).isEqualTo("named by the local DTD");
+      }
     }
   }
 
