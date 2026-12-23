@@ -1,11 +1,8 @@
 package org.testng.internal;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -190,7 +187,7 @@ public class PackageUtils {
       return true;
     }
 
-    String fileName = URLDecoder.decode(url.getFile(), UTF_8);
+    String fileName = UrlUtils.decode(url.getFile());
     // The file part of a jar URL starts with the URL of the archive, as in
     // "file:/repo/tests.jar!/org/acme/". Without the scheme, an absolute entry matches it the same
     // way it matches a directory.

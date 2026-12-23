@@ -7,10 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
@@ -34,6 +37,15 @@ public class CommandLineConsumerTest {
             + "<class name=\"example.NotOnTheClasspath\"/></classes></test></suite>");
   }
 
+  @AfterClass(alwaysRun = true)
+  public void deleteWorkDirectory() throws Exception {
+    try (Stream<Path> paths = Files.walk(work)) {
+      for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
+        Files.delete(path);
+      }
+    }
+  }
+
   /** {@code MissingJCommanderTest} covers a runner that is there but fails to load. */
   @Test(description = "GITHUB-2736")
   public void withoutTheCliArtifactTheMessageNamesIt() throws Exception {
@@ -50,7 +62,7 @@ public class CommandLineConsumerTest {
         .doesNotContain("Exception in thread");
   }
 
-  /** SnakeYAML is an optional dependency of TestNG, so testng-cli does not bring it. */
+  /** SnakeYAML is an optional dependency of TestNG, so {@code testng-cli} does not bring it. */
   @Test(description = "GITHUB-2736")
   public void theConverterNeedsSnakeYaml() throws Exception {
     Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");

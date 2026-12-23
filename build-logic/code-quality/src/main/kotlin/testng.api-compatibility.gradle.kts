@@ -3,6 +3,7 @@ import buildlogic.ApiElement
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_GENERICS_CHANGED
 import me.champeau.gradle.japicmp.JapicmpTask
@@ -148,7 +149,16 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + scriptSelectorReturnType,
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + scriptSelectorReturnType + listOf(
+            AcceptedApiBreak(
+                "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
+                ApiElement.method(
+                    "findClassesInDirPackage",
+                    "java.lang.String", "java.util.List", "java.util.List", "java.lang.String", "boolean",
+                ),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
+            ),
+        ),
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

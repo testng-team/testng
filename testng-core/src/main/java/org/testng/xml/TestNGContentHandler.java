@@ -12,8 +12,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -27,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.ITestObjectFactory;
 import org.testng.TestNGException;
 import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.UrlUtils;
 import org.testng.internal.Utils;
 import org.testng.log4testng.Logger;
 import org.testng.util.Strings;
@@ -266,9 +265,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   private static boolean isMalformedFileSystemBasedSystemId(String systemId) {
     try {
-      // URLDecoder reads a plus sign as a space, but in a URL path it is a plus sign.
-      String escaped = systemId.replace("+", "%2B");
-      URL url = new URL(URLDecoder.decode(escaped, StandardCharsets.UTF_8).trim());
+      URL url = new URL(UrlUtils.decode(systemId).trim());
       if ("file".equals(url.getProtocol())) {
         File file = new File(url.getFile());
         boolean isDirectory = file.isDirectory();

@@ -25,6 +25,8 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- A package scan now stops the run with an exception when it cannot read a directory, an entry of a directory, or a jar of the class path. It does the same for a file: URL that is not a path, for example because it has a query. TestNG ran the suite without the tests of that package, with no more than a log line. Give TestNG the permission to read the directory, or remove it from the class path. A directory that does not exist still has no classes (Julien Herr)
+- The findClassesInDirPackage method of org.testng.internal.protocols.Processor takes the directory as a java.nio.file.Path in place of a String. A subclass calls Path.of. The package is internal (Julien Herr)
 - TestNG no longer runs on Java 11 or Java 17. Run the tests on Java 21 or newer, or stay on TestNG 7. See GITHUB-3652 under Changed above.
 - org.testng:testng-cli depends on org.jcommander:jcommander 3.0. Code that shares the class path with it and uses JCommander 2 gets version 3. In OSGi, testng-cli imports com.beust.jcommander from version 3.0, so install the JCommander 3 bundle. See GITHUB-3301 under Changed above.
 - To run TestNG with java org.testng.TestNG, or to use org.testng.cli or org.testng.cli.jcommander, add a dependency on org.testng:testng-cli. It brings org.testng:testng and JCommander. Without it, TestNG.main prints an error and exits with code 1. In OSGi, install testng-cli with the JCommander bundle: it is a fragment of the TestNG bundle, so refresh that bundle if it is already resolved. The deprecated class org.testng.Converter is removed: use org.testng.cli.jcommander.Converter from testng-cli. To read or write YAML suites, still add org.yaml:snakeyaml yourself, because testng-cli does not bring it. Code that got JCommander through org.testng:testng declares it itself. See GITHUB-2736 under Changed above.
@@ -36,6 +38,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- A package scan, such as `<package>` in testng.xml, now finds the classes in a directory whose path has a plus sign. It looked for the directory with a space in place of the plus sign, and found no class without a message (Julien Herr)
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
 
