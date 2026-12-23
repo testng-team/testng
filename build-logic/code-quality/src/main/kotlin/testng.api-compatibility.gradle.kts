@@ -113,6 +113,29 @@ val movedToTestngYaml = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3993", notDeprecatedReason = "Moved to org.testng:testng-yaml, package org.testng.yaml")
 }
 
+// The factory methods of org.testng.collections that 7.13.0 deprecated for removal (#3653).
+// Lists.newArrayList() stays for now: the ReportPortal agent calls it.
+val removedCollectionFactories = listOf(
+    "Lists" to ApiElement.method("newArrayList", "int"),
+    "Lists" to ApiElement.method("newArrayList", "java.lang.Object[]"),
+    "Lists" to ApiElement.method("newArrayList", "java.lang.Object[][]"),
+    "Lists" to ApiElement.method("newArrayList", "java.util.Collection"),
+    "Lists" to ApiElement.method("newArrayList", "java.util.Iterator"),
+    "Lists" to ApiElement.method("newLinkedList"),
+    "Lists" to ApiElement.method("newLinkedList", "java.util.Collection"),
+    "Maps" to ApiElement.method("newConcurrentMap"),
+    "Maps" to ApiElement.method("newHashMap"),
+    "Maps" to ApiElement.method("newHashMap", "java.util.Map"),
+    "Maps" to ApiElement.method("newHashtable"),
+    "Maps" to ApiElement.method("newLinkedHashMap"),
+    "Maps" to ApiElement.method("synchronizedLinkedHashMap"),
+).map { (className, method) ->
+    AcceptedApiBreak("org.testng.collections.$className", METHOD_REMOVED, "#3998", method)
+} + AcceptedApiBreak(
+    "org.testng.collections.Sets", CLASS_REMOVED, "#3998",
+    notDeprecatedReason = "All its methods were deprecated for removal",
+)
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -142,7 +165,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml + listOf(
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
+            removedCollectionFactories + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
