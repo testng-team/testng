@@ -110,11 +110,14 @@ public class UtilsTest {
     return withEachWriter(null, "");
   }
 
+  /** A name that no other file of the current directory has. */
+  private static final String REJECTED_FILE = "UtilsTest-rejected-" + UUID.randomUUID() + ".xml";
+
   @DataProvider(name = "writersWithARejectedName")
   public Object[][] writersWithARejectedName() {
     return withEachWriter(
-        "/report.xml",
-        Path.of("report.xml").toAbsolutePath().toString(),
+        "/" + REJECTED_FILE,
+        Path.of(REJECTED_FILE).toAbsolutePath().toString(),
         "../report.xml",
         "sub/../../report.xml",
         "",
@@ -174,7 +177,7 @@ public class UtilsTest {
     writeAndExpectAFailure(method, directory, rejected);
 
     assertThat(parent).isEmptyDirectory();
-    assertThat(Path.of("report.xml")).doesNotExist();
+    assertThat(Path.of(REJECTED_FILE)).doesNotExist();
   }
 
   @Test(

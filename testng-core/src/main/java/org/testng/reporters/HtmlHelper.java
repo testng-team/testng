@@ -11,6 +11,12 @@ public class HtmlHelper {
   private static final String MY_CSS_FILE_NAME = "my-testng.css";
 
   /**
+   * Tells the browser the charset that {@link Utils} writes the reports in. In a page without a
+   * {@code <head>} tag, it goes first.
+   */
+  static final String CHARSET = "<meta charset=\"UTF-8\">\n";
+
+  /**
    * Returns the HTML {@code <link>} tags for the style sheets in the parent directory.
    *
    * @return the same text as {@code getCssString("..")}.

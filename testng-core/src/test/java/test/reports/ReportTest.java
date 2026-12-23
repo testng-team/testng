@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.stream.Stream;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.Reporter;
@@ -19,6 +20,7 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.FailedReporter;
+import org.testng.reporters.SuiteHTMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
 import org.testng.xml.XmlSuite;
@@ -93,6 +95,73 @@ public class ReportTest extends SimpleBaseTest {
 
     assertThat(exists(f1)).isTrue();
     assertThat(exists(f2)).isTrue();
+  }
+
+  @Test(description = "The files are UTF-8, so a browser must not guess another charset")
+  @SuppressWarnings("deprecation") // SuiteHTMLReporter
+  public void everyHtmlPageDeclaresItsCharset() throws IOException {
+    Path outputDirectory = TestHelper.createRandomDirectory();
+    TestNG tng = create(outputDirectory, createXmlSuite("Suite", "Test", SampleA.class));
+    tng.setUseDefaultListeners(true);
+    tng.addListener(new SuiteHTMLReporter());
+
+    tng.run();
+
+    List<Path> pages;
+    try (Stream<Path> files = Files.walk(outputDirectory)) {
+      pages = files.filter(file -> file.toString().endsWith(".html")).toList();
+    }
+    assertThat(pages)
+        .extracting(page -> page.getFileName().toString())
+        .contains(
+            "Test.html",
+            "emailable-report.html",
+            "index.html",
+            "main.html",
+            "toc.html",
+            SuiteHTMLReporter.CLASSES,
+            SuiteHTMLReporter.GROUPS,
+            SuiteHTMLReporter.METHODS_ALPHABETICAL,
+            SuiteHTMLReporter.METHODS_CHRONOLOGICAL,
+            SuiteHTMLReporter.METHODS_NOT_RUN,
+            SuiteHTMLReporter.REPORTER_OUTPUT,
+            SuiteHTMLReporter.TESTNG_XML);
+    assertThat(pages)
+        .allSatisfy(
+            page ->
+                assertThat(Files.readString(page))
+                    .containsPattern("(?i)<meta [^>]*charset=['\"]?utf-8"));
+  }
+
+  @Test(description = "At a low verbose level, the log had only the message of the exception")
+  public void aPageThatCannotBeWrittenIsLoggedWithTheException() throws Exception {
+    Path directory = TestHelper.createRandomDirectory();
+    Path output = directory.resolve("output");
+    Path log = directory.resolve("log.txt");
+    // A directory with the name of the page, so that the page cannot be written.
+    Files.createDirectories(output.resolve("Suite").resolve("Test.html"));
+
+    // The SLF4J provider reads its configuration once per JVM.
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            QuietRun.class,
+            List.of("-Dorg.slf4j.simpleLogger.logFile=" + log),
+            List.of(output.toString()));
+
+    assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+    assertThat(Files.readString(log))
+        .contains(
+            "ERROR org.testng.reporters.TestHTMLReporter - " + "Could not write the report of Test")
+        .containsPattern("java\\.nio\\.file\\.\\w+Exception: ");
+  }
+
+  public static class QuietRun {
+    public static void main(String[] args) {
+      TestNG tng = create(Path.of(args[0]), createXmlSuite("Suite", "Test", SampleA.class));
+      tng.addListener(new TestHTMLReporter());
+      tng.setVerbose(0);
+      tng.run();
+    }
   }
 
   private static Path getHtmlReportFile(Path outputDir, String suiteName, String testName)

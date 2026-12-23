@@ -134,7 +134,9 @@ public class SuiteHTMLReporter implements IReporter {
             .replaceAll("\n", "<br/>");
 
     String sb =
-        "<html><head><title>testng.xml for "
+        "<html><head>"
+            + HtmlHelper.CHARSET
+            + "<title>testng.xml for "
             + xmlSuite.getName()
             + "</title></head><body><tt>"
             + content
@@ -149,7 +151,9 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateIndex(List<ISuite> suites) {
     StringBuilder sb = new StringBuilder();
     String title = "Test results";
-    sb.append("<html>\n<head><title>")
+    sb.append("<html>\n<head>")
+        .append(HtmlHelper.CHARSET)
+        .append("<title>")
         .append("</title>")
         .append(HtmlHelper.getCssString("."))
         .append("</head><body>\n")
@@ -246,7 +250,8 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateExcludedMethodsReport(XmlSuite xmlSuite, ISuite suite) {
     Collection<ITestNGMethod> excluded = suite.getExcludedMethods();
-    StringBuilder sb2 = new StringBuilder("<h2>Methods that were not run</h2><table>\n");
+    StringBuilder sb2 = new StringBuilder(HtmlHelper.CHARSET);
+    sb2.append("<h2>Methods that were not run</h2><table>\n");
     for (ITestNGMethod method : excluded) {
       sb2.append("<tr><td>").append(method.getQualifiedName());
       String description = method.getDescription();
@@ -264,7 +269,7 @@ public class SuiteHTMLReporter implements IReporter {
     StringBuilder sb = new StringBuilder();
 
     // Write the Reporter output.
-    sb.append("<h2>Reporter output</h2>").append("<table>");
+    sb.append(HtmlHelper.CHARSET).append("<h2>Reporter output</h2>").append("<table>");
     List<String> output = Reporter.getOutput();
     for (String line : output) {
       sb.append("<tr><td>").append(line).append("</td></tr>\n");
@@ -277,7 +282,8 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateClasses(XmlSuite xmlSuite) {
     StringBuilder sb = new StringBuilder();
-    sb.append("<table border='1'>\n")
+    sb.append(HtmlHelper.CHARSET)
+        .append("<table border='1'>\n")
         .append("<tr>\n")
         .append("<th>Class name</th>\n")
         .append("<th>Method name</th>\n")
@@ -370,6 +376,7 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateMethodsChronologically(
       XmlSuite xmlSuite, ISuite suite, String outputFileName, boolean alphabetical) {
     try (BufferedWriter bw = Utils.openWriter(getOutputDirectory(xmlSuite), outputFileName)) {
+      bw.append(HtmlHelper.CHARSET);
       bw.append("<h2>Methods run, sorted chronologically</h2>");
       bw.append("<h3>")
           .append(BEFORE)
@@ -523,7 +530,7 @@ public class SuiteHTMLReporter implements IReporter {
 
     Map<String, Collection<ITestNGMethod>> groups = suite.getMethodsByGroups();
 
-    sb.append("<h2>Groups used for this test run</h2>");
+    sb.append(HtmlHelper.CHARSET).append("<h2>Groups used for this test run</h2>");
     if (!groups.isEmpty()) {
       sb.append("<table border=\"1\">\n")
           .append("<tr> <td align=\"center\"><b>Group name</b></td>")
@@ -550,7 +557,8 @@ public class SuiteHTMLReporter implements IReporter {
   private void generateIndex(XmlSuite xmlSuite, ISuite sr) {
 
     String index =
-        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
+        "<html><head>%s<title>Results for %s</title></head>%n"
+                .formatted(HtmlHelper.CHARSET, sr.getName())
             + "<frameset cols=\"26%,74%\">\n"
             + "<frame src=\"toc.html\" name=\"navFrame\">\n"
             + "<frame src=\"main.html\" name=\"mainFrame\">\n"
@@ -566,7 +574,8 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateMain(XmlSuite xmlSuite, ISuite sr) {
     String index =
-        "<html><head><title>Results for %s</title></head>%n".formatted(sr.getName())
+        "<html><head>%s<title>Results for %s</title></head>%n"
+                .formatted(HtmlHelper.CHARSET, sr.getName())
             + "<body>Select a result on the left-hand pane.</body>"
             + "</html>\n";
 
@@ -596,6 +605,7 @@ public class SuiteHTMLReporter implements IReporter {
     tableOfContents
         .append("<html>\n")
         .append("<head>\n")
+        .append(HtmlHelper.CHARSET)
         .append("<title>")
         .append(name)
         .append("</title>\n")
