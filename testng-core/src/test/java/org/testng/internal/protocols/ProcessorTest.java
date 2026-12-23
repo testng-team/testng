@@ -23,6 +23,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.testng.SkipException;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -97,6 +98,19 @@ public class ProcessorTest {
 
     assertThat(scan(bundleUrl(new EclipseConnection(urlWithoutEscapes(directory))), false))
         .containsExactly("acme.First");
+  }
+
+  @Test(description = "On macOS, javac can write the accent of a name as a character of its own")
+  public void aDecomposedFileNameGivesTheComposedClassNameOnMacOs() throws Exception {
+    if (!System.getProperty("os.name").startsWith("Mac")) {
+      throw new SkipException("Only macOS has such file names for composed class names");
+    }
+    Path directory = createRandomDirectory();
+    Path sub = Files.createDirectory(directory.resolve("e\u0301te\u0301"));
+    Files.createFile(sub.resolve("Cafe\u0301.class"));
+
+    assertThat(scan(directory.toUri().toURL(), true))
+        .containsExactly("acme.\u00e9t\u00e9.Caf\u00e9");
   }
 
   @Test

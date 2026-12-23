@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +18,7 @@ import org.testng.internal.Utils;
 public abstract class Processor {
 
   protected static final String CLS_NAME = Processor.class.getSimpleName();
+  private static final boolean IS_MAC = System.getProperty("os.name", "").startsWith("Mac");
 
   public static Processor newInstance(String protocol) {
     Processor instance;
@@ -53,7 +55,7 @@ public abstract class Processor {
     Utils.log(CLS_NAME, 4, "Looking for test classes in the directory: " + dir);
     List<String> classes = new ArrayList<>();
     for (Path file : list(dir)) {
-      String fileName = file.getFileName().toString();
+      String fileName = nameOf(file);
       if (Files.isDirectory(file)) {
         if (recursive) {
           classes.addAll(
@@ -68,6 +70,16 @@ public abstract class Processor {
       }
     }
     return classes;
+  }
+
+  /**
+   * Returns the name of a file, as a Java name has it. On macOS, {@code javac} can write a file
+   * whose name has an accent as a character of its own (NFD). The class in the file has the
+   * composed form (NFC), and the JVM compares the two.
+   */
+  private static String nameOf(Path file) {
+    String name = file.getFileName().toString();
+    return IS_MAC ? Normalizer.normalize(name, Normalizer.Form.NFC) : name;
   }
 
   /** Reads the whole directory, so that it is closed before the scan goes into a subdirectory. */
