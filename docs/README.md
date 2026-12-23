@@ -157,6 +157,7 @@ testng/
 │   └── publishing/           # Maven publishing
 ├── testng-core/              # Core implementation
 ├── testng-api/               # Public API
+├── testng-reporters/         # HTML, XML and JUnit reporters
 ├── testng/                   # Main distribution
 └── docs/                     # This documentation
 ```

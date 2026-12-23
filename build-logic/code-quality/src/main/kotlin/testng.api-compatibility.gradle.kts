@@ -121,6 +121,14 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         acceptedBreaks = movedToTestngAsserts + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
+            AcceptedApiBreak(
+                "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
+                ApiElement.method(
+                    "findClassesInDirPackage",
+                    "java.lang.String", "java.util.List", "java.util.List", "java.lang.String", "boolean",
+                ),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
+            ),
         ),
     )
 

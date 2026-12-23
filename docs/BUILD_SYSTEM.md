@@ -33,6 +33,7 @@ testng/
 │   └── publishing/           # Maven publishing and signing
 ├── testng-core/              # Core TestNG implementation
 ├── testng-api/               # Public API
+├── testng-reporters/         # HTML, XML and JUnit reporters
 ├── testng/                   # Main distribution (merged jar)
 └── [other modules]/
 ```
