@@ -1,5 +1,7 @@
+import buildlogic.AcceptedApiBreak
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
+import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -64,6 +66,42 @@ val externalDependencies = currentClasspath.map { classpath ->
 
 val mergedJarFile = tasks.named<Jar>("mergedJar").flatMap { it.archiveFile }
 
+// The assertion classes moved to org.testng:testng-asserts, with the same names (#3197).
+// PublishedBytecodeTest checks that they stay out of the jar.
+val movedToTestngAsserts = listOf(
+    "org.testng.Assert",
+    "org.testng.AssertJUnit",
+    "org.testng.FileAssert",
+    "org.testng.asserts.Assertion",
+    "org.testng.asserts.IAssert",
+    "org.testng.asserts.IAssertLifecycle",
+    "org.testng.asserts.LoggingAssert",
+    "org.testng.asserts.SoftAssert",
+    "org.testng.internal.EclipseInterface",
+    "org.testng.internal.junit.ArrayAsserts",
+    "org.testng.internal.junit.ArrayComparisonFailure",
+    "org.testng.internal.junit.ComparisonCriteria",
+    "org.testng.internal.junit.ExactComparisonCriteria",
+    "org.testng.internal.junit.InexactComparisonCriteria",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
+}
+
+// The command line classes moved to org.testng:testng-cli, with the same names (#2736).
+// PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
+// removed: org.testng.cli.jcommander.Converter replaces it.
+val movedToTestngCli = listOf(
+    "org.testng.cli.AbstractCliRunner",
+    "org.testng.cli.CliConfigurer",
+    "org.testng.cli.CliOptions",
+    "org.testng.cli.CliParseException",
+    "org.testng.cli.jcommander.Converter",
+    "org.testng.cli.jcommander.JCommanderCliRunner",
+    "org.testng.cli.jcommander.JCommanderOptions",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
+} + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -87,46 +125,13 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         packages = provider { emptyList() },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp"),
         osgiExportedPackages = oldPackages.zip(newPackages) { old, new -> (old + new).distinct().sorted() },
-    )
-
-    // Accept a break from the baseline here, with a comment that names its PR: one methodExcludes or fieldExcludes entry per member, never a package or a change type,
-    // so anything else still fails the check. For a change on a class itself, pass its change type
-    // to the call above, as acceptedClassChanges: a classExcludes entry would hide every later
-    // break in the class. Internal packages exported through OSGi may break when the break is recorded under
-    // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
-    // moves to a release that has the changes.
-
-    // The assertion classes moved to org.testng:testng-asserts (#3953). They are not in the merged
-    // jar, so these entries hide no later break. PublishedBytecodeTest checks that they stay out.
-    classExcludes.addAll(
-        "org.testng.Assert",
-        "org.testng.Assert\$ThrowingRunnable",
-        "org.testng.AssertJUnit",
-        "org.testng.FileAssert",
-        "org.testng.asserts.Assertion",
-        "org.testng.asserts.IAssert",
-        "org.testng.asserts.IAssertLifecycle",
-        "org.testng.asserts.LoggingAssert",
-        "org.testng.asserts.SoftAssert",
-        "org.testng.internal.EclipseInterface",
-        "org.testng.internal.junit.ArrayAsserts",
-        "org.testng.internal.junit.ArrayComparisonFailure",
-        "org.testng.internal.junit.ComparisonCriteria",
-        "org.testng.internal.junit.ExactComparisonCriteria",
-        "org.testng.internal.junit.InexactComparisonCriteria",
-    )
-
-    // The command line classes moved to org.testng:testng-cli (#2736), under the same rule. The
-    // deprecated org.testng.Converter is removed: org.testng.cli.jcommander.Converter replaces it.
-    classExcludes.addAll(
-        "org.testng.Converter",
-        "org.testng.cli.AbstractCliRunner",
-        "org.testng.cli.CliConfigurer",
-        "org.testng.cli.CliOptions",
-        "org.testng.cli.CliParseException",
-        "org.testng.cli.jcommander.Converter",
-        "org.testng.cli.jcommander.JCommanderCliRunner",
-        "org.testng.cli.jcommander.JCommanderOptions",
+        // The accepted breaks from the baseline. Add one AcceptedApiBreak per member, or one
+        // CLASS_REMOVED for a whole class. Do not use methodExcludes, fieldExcludes or
+        // classExcludes: they hide the break from the report, and nobody notices a stale entry.
+        // Internal packages exported through OSGi may break when the break is recorded under
+        // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
+        // moves to a release that has the changes.
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

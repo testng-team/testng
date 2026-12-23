@@ -24,6 +24,7 @@ import org.testng.TestNGException;
 import org.testng.collections.Lists;
 import org.testng.collections.Objects;
 import org.testng.internal.invokers.IInvocationStatus;
+import org.testng.log4testng.Logger;
 
 /** This class represents the result of a test. */
 public class TestResult implements ITestResult, IInvocationStatus {
@@ -183,9 +184,12 @@ public class TestResult implements ITestResult, IInvocationStatus {
       // the result, for example the skipped result of a method that never runs.
       return;
     }
-    System.err.println(
-        "Warning: [%s] implementation on class [%s] returned null. Defaulting to method name"
-            .formatted(ITest.class.getName(), instance.getClass().getName()));
+    String message =
+        "[%s] implementation on class [%s] returned null. Defaulting to method name"
+            .formatted(ITest.class.getName(), instance.getClass().getName());
+    Logger.getLogger(TestResult.class).warn(message);
+    // SLF4J drops the message when no provider is on the class path, so print it too.
+    System.err.println("Warning: " + message);
   }
 
   /**
