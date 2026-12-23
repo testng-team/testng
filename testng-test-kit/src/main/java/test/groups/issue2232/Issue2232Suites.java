@@ -9,8 +9,8 @@ import org.testng.xml.XmlTest;
 
 /**
  * The GITHUB-2232 suite, shared by the in-process test in {@code testng-core} and the forked one in
- * {@code testng-jcommander}. The scanned package is spelled out rather than derived from the
- * caller, so the two halves cannot drift apart by moving.
+ * {@code testng-cli}. The scanned package is spelled out rather than derived from the caller, so
+ * the two halves cannot drift apart by moving.
  */
 public final class Issue2232Suites {
 

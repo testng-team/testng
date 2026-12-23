@@ -19,10 +19,9 @@ final class CliRunners {
       "TestNG command line support is not available: no implementation of "
           + ITestNGCliRunner.class.getName()
           + " was found on the classpath.\n"
-          + "The org.testng:testng jar bundles one. If TestNG was repackaged, or is consumed as "
-          + "individual modules, make sure a runner and its META-INF/services entry are present "
-          + "(along with its parsing library), or drive TestNG through the org.testng.TestNG Java "
-          + "API instead.";
+          + "Add the org.testng:testng-cli dependency, with its own dependencies. If TestNG was "
+          + "repackaged, keep the META-INF/services entry of the runner. Or drive TestNG through "
+          + "the org.testng.TestNG Java API instead.";
 
   private static volatile @Nullable ITestNGCliRunner cached;
 
@@ -54,8 +53,8 @@ final class CliRunners {
       return local;
     }
     // Search the class loader that loaded ITestNGCliRunner first. On a plain class path, this is
-    // the application class loader. In OSGi, it is the class loader of the testng.jar bundle. That
-    // bundle also holds the runner and its META-INF/services entry, so it works without SPI-Fly.
+    // the application class loader. In OSGi, it is the class loader of the testng.jar bundle. The
+    // testng-cli jar is a fragment of that bundle, so it works without SPI-Fly.
     lastFailure = null;
     ClassLoader owner = ITestNGCliRunner.class.getClassLoader();
     local = load(owner);
