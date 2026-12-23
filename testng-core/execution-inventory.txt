@@ -733,7 +733,7 @@ org.testng.internal.objects.InstanceCreatorTest#testCreateInstance1WithOneArgStr
 org.testng.internal.protocols.ProcessorTest#aBrokenLinkIsNotADirectory	PASS 1
 org.testng.internal.protocols.ProcessorTest#aBundleThatCannotBeReadStopsTheScan	PASS 1
 org.testng.internal.protocols.ProcessorTest#aBundleWithoutAFileHasNoClasses	PASS 1
-org.testng.internal.protocols.ProcessorTest#aDecomposedFileNameGivesTheComposedClassNameOnMacOs	SKIP 1
+org.testng.internal.protocols.ProcessorTest#aDecomposedFileNameGivesTheComposedClassNameOnMacOs	PASS 1
 org.testng.internal.protocols.ProcessorTest#aDirectoryThatCannotBeReadStopsTheScan	PASS 1
 org.testng.internal.protocols.ProcessorTest#aFileUrlFindsTheClasses	PASS 5
 org.testng.internal.protocols.ProcessorTest#aFileUrlThatIsNotAPathStopsTheScan	PASS 5
