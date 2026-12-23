@@ -2,6 +2,7 @@ package org.testng;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -254,6 +256,23 @@ public class JarFileUtilsTest {
     if (expectedClassNames != null) {
       assertThat(classNames).contains(expectedClassNames);
     }
+  }
+
+  /** This module has no YAML parser, like a project without {@code testng-yaml}. */
+  @Test(description = "GITHUB-2736")
+  public void aSelectedYamlSuiteWithoutItsParserIsAnError() throws IOException {
+    File jarFile = File.createTempFile("testng-yaml-suite", ".jar");
+    jarFile.deleteOnExit();
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarFile.toPath()))) {
+      out.putNextEntry(new JarEntry("suite.yaml"));
+      out.write("name: selected\n".getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+    }
+    JarFileUtils utils = newJarFileUtils("suite.yaml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("Add the org.testng:testng-yaml dependency");
   }
 
   private static File jarWithModuleInfoDescriptors() throws IOException {

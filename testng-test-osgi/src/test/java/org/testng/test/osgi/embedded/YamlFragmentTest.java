@@ -5,9 +5,10 @@ import static org.testng.test.osgi.embedded.OsgiFramework.SNAKEYAML;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG_YAML;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.ServiceLoader;
 import org.osgi.framework.Bundle;
@@ -17,7 +18,7 @@ import org.testng.annotations.Test;
 
 /**
  * GITHUB-2736. YAML support is in the testng-yaml jar, a fragment of the TestNG bundle. TestNG
- * starts without it, and its class loader finds the parser once the fragment is attached.
+ * starts without it, and reads YAML suites once the fragment is attached.
  */
 public class YamlFragmentTest {
   private OsgiFramework framework;
@@ -48,26 +49,38 @@ public class YamlFragmentTest {
     framework.refresh(testng);
 
     assertThat(testng.getState()).isEqualTo(Bundle.ACTIVE);
-    assertThat(parsers()).hasSize(1);
-    Object parser = parsers().get(0);
-    assertThat(parser.getClass().getName()).isEqualTo("org.testng.yaml.YamlParser");
-    // Reading a suite needs every snakeyaml package that the fragment imports.
-    Object suite =
-        parser
-            .getClass()
-            .getMethod("parse", String.class, InputStream.class, boolean.class)
-            .invoke(
-                parser,
-                "suite.yaml",
-                new ByteArrayInputStream("name: fragment\n".getBytes(StandardCharsets.UTF_8)),
-                false);
-    assertThat(suite).extracting("name").isEqualTo("fragment");
+    assertThat(parsers()).containsExactly("org.testng.yaml.YamlParser");
+    Path file = Files.createTempFile("fragment", ".yaml");
+    try {
+      Files.writeString(file, "name: fragment\n");
+      assertThat(suiteNames(file)).containsExactly("fragment");
+    } finally {
+      Files.delete(file);
+    }
   }
 
-  private List<Object> parsers() throws ClassNotFoundException {
+  /** Reads the file as a run does, with a context class loader that does not see the fragment. */
+  private List<Object> suiteNames(Path file) throws Exception {
+    Thread thread = Thread.currentThread();
+    ClassLoader context = thread.getContextClassLoader();
+    thread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+    try {
+      Class<?> type = testng.loadClass("org.testng.xml.internal.Parser");
+      Object parser = type.getConstructor(String.class).newInstance(file.toString());
+      List<Object> names = new ArrayList<>();
+      for (Object suite : (Collection<?>) type.getMethod("parse").invoke(parser)) {
+        names.add(suite.getClass().getMethod("getName").invoke(suite));
+      }
+      return names;
+    } finally {
+      thread.setContextClassLoader(context);
+    }
+  }
+
+  private List<String> parsers() throws ClassNotFoundException {
     Class<?> spi = testng.loadClass("org.testng.xml.ISuiteParser");
     return ServiceLoader.load(spi, spi.getClassLoader()).stream()
-        .<Object>map(ServiceLoader.Provider::get)
+        .map(provider -> provider.type().getName())
         .toList();
   }
 }

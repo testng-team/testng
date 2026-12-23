@@ -9,10 +9,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.xml.IFileParser;
@@ -53,9 +55,13 @@ public class Parser {
   private static final List<ISuiteParser> PARSERS = new ArrayList<>();
 
   static {
-    ServiceLoader<ISuiteParser> suiteParserLoader = ServiceLoader.load(ISuiteParser.class);
-    for (ISuiteParser parser : suiteParserLoader) {
-      PARSERS.add(parser);
+    // The context class loader does not always see the parsers next to TestNG. In OSGi, testng-yaml
+    // is a fragment of the TestNG bundle, so only the class loader of that bundle finds its parser.
+    Set<ClassLoader> loaders = new LinkedHashSet<>();
+    loaders.add(Thread.currentThread().getContextClassLoader());
+    loaders.add(ISuiteParser.class.getClassLoader());
+    for (ClassLoader loader : loaders) {
+      ServiceLoader.load(ISuiteParser.class, loader).forEach(PARSERS::add);
     }
   }
 

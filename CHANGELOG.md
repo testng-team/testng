@@ -39,6 +39,8 @@ Next release: 8.0.0.
 
 - A package scan, such as `<package>` in testng.xml, now finds the classes in a directory whose path has a plus sign. It looked for the directory with a space in place of the plus sign, and found no class without a message (Julien Herr)
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
+- When the entry that -xmlpathinjar names has an extension that no suite parser accepts, TestNG now reads it as XML, or names the missing testng-yaml artifact for YAML. It ignored the entry and ran every class of the jar (Julien Herr)
+- TestNG now also looks for suite parsers in the class loader that loaded it, not only in the context class loader. In OSGi, it did not always find its YAML parser (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)
 
 ## [7.13.0] - 2026-12-22
