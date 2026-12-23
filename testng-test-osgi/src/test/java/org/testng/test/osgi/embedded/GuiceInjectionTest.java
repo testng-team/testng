@@ -7,7 +7,6 @@ import static org.testng.test.osgi.embedded.OsgiFramework.GUAVA;
 import static org.testng.test.osgi.embedded.OsgiFramework.GUICE;
 import static org.testng.test.osgi.embedded.OsgiFramework.GUICE_CONSUMER;
 import static org.testng.test.osgi.embedded.OsgiFramework.JAKARTA_INJECT;
-import static org.testng.test.osgi.embedded.OsgiFramework.JCOMMANDER;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
 import static org.testng.test.osgi.embedded.OsgiFramework.providerOf;
 import static org.testng.test.osgi.embedded.OsgiFramework.run;
@@ -31,9 +30,7 @@ public class GuiceInjectionTest {
   public void startFramework() throws Exception {
     framework = OsgiFramework.start();
     for (String property :
-        new String[] {
-          JCOMMANDER, FAILURE_ACCESS, GUAVA, AOP_ALLIANCE, JAKARTA_INJECT, GUICE, TESTNG
-        }) {
+        new String[] {FAILURE_ACCESS, GUAVA, AOP_ALLIANCE, JAKARTA_INJECT, GUICE, TESTNG}) {
       framework.install(property);
     }
     consumer = framework.install(GUICE_CONSUMER);

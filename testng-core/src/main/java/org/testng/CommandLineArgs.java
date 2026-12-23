@@ -8,9 +8,9 @@ import org.testng.xml.XmlSuite;
 /**
  * The values of the TestNG command line options.
  *
- * <p>Since 7.13, the {@code testng-cli} and {@code testng-jcommander} modules hold the command line
- * code. This keeps a command line parsing library out of {@code testng-core}. This class stays,
- * without its JCommander annotations, so that these still work:
+ * <p>Since 7.13, the {@code testng-cli} module holds the command line code. This keeps a command
+ * line parsing library out of {@code testng-core}. This class stays, without its JCommander
+ * annotations, so that these still work:
  *
  * <ul>
  *   <li>{@link TestNG#configure(CommandLineArgs)}.

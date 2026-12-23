@@ -78,6 +78,7 @@ val testngRepository = configurations.create("testngRepository") {
 
 dependencies {
     testngRepository(projects.testng)
+    testngRepository(projects.testngCli)
 
     testImplementation(projects.testng) {
         capabilities {
@@ -89,6 +90,8 @@ dependencies {
             requireFeature("yaml")
         }
     }
+
+    testImplementation(projects.testngCli)
 
     // testng.jar has no assertion classes and does not depend on testng-asserts (#3197). The tests
     // install that bundle next to it, or on its own, as a consumer may.
@@ -177,7 +180,8 @@ tasks.withType<Test>().configureEach {
     // The embedded tests start a framework of their own and install these bundles from their
     // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
-        "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
+        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-asserts",
+        "org.jcommander:jcommander",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
         "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
         "com.google.guava:failureaccess",
@@ -261,8 +265,10 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
             "-Dtestng.org.ops4j.pax.url.mvn.repositories=" +
-                    "file:${testngRepository.singleFile.absolutePath}@snapshots@id=testng-current" +
-                    ",${project.findProperty("osgi.test.mavencentral.url")}@id=central",
+                    testngRepository.files.withIndex().joinToString("") { (index, repository) ->
+                        "file:${repository.absolutePath}@snapshots@id=testng-current-$index,"
+                    } +
+                    "${project.findProperty("osgi.test.mavencentral.url")}@id=central",
             "-Dtestng.org.ops4j.pax.url.mvn.localRepository=file:${paxLocalCacheRepository.get().asFile.absolutePath}@id=pax-repo"
         )
     })

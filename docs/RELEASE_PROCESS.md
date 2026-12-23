@@ -154,7 +154,9 @@ After the workflow completes:
 3. **Verify the release** at:
 
    - https://central.sonatype.com/artifact/org.testng/testng
+   - https://central.sonatype.com/artifact/org.testng/testng-cli
    - https://repo1.maven.org/maven2/org/testng/testng/
+   - https://repo1.maven.org/maven2/org/testng/testng-cli/
 
 #### Step 4: Proceed to Post-Release Activities
 
@@ -213,7 +215,7 @@ After the workflow completes:
 
 4. **Find your deployment**:
 
-   - You should see a deployment for `org.testng:testng`
+   - You should see a deployment for `org.testng:testng` and `org.testng:testng-cli`
    - Status will be "PENDING" or "VALIDATED"
 
 5. **Review the deployment**:
@@ -236,7 +238,9 @@ After the workflow completes:
 2. **Verify the release** at:
 
    - https://central.sonatype.com/artifact/org.testng/testng
+   - https://central.sonatype.com/artifact/org.testng/testng-cli
    - https://repo1.maven.org/maven2/org/testng/testng/
+   - https://repo1.maven.org/maven2/org/testng/testng-cli/
 
 #### Step 5: Proceed to Post-Release Activities
 
