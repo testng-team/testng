@@ -1,7 +1,10 @@
 import buildlogic.AcceptedApiBreak
+import buildlogic.ApiElement
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_GENERICS_CHANGED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -102,6 +105,20 @@ val movedToTestngCli = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
 } + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
 
+// The code that runs scripts moved to org.testng:testng-script (#3746). These two methods returned the
+// package-private ScriptMethodSelector, which moved with it.
+val scriptSelectorReturnType = listOf(
+    ApiElement.method("getScriptSelector", "org.testng.xml.XmlScript"),
+    ApiElement.method("getScriptSelector", "org.testng.xml.XmlScript", "boolean"),
+).flatMap { method ->
+    listOf(METHOD_RETURN_TYPE_CHANGED, METHOD_RETURN_TYPE_GENERICS_CHANGED).map { change ->
+        AcceptedApiBreak(
+            "org.testng.internal.ScriptSelectorFactory", change, "#3962", method,
+            notDeprecatedReason = "Internal, and it returned a class that no other package can name",
+        )
+    }
+}
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -131,14 +148,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli,
-    )
-
-    // The code that runs scripts moved to org.testng:testng-script (#3746), so the return type is no
-    // longer the package-private ScriptMethodSelector, which no caller outside the package could name.
-    methodExcludes.addAll(
-        "org.testng.internal.ScriptSelectorFactory#getScriptSelector(org.testng.xml.XmlScript)",
-        "org.testng.internal.ScriptSelectorFactory#getScriptSelector(org.testng.xml.XmlScript,boolean)",
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + scriptSelectorReturnType,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
