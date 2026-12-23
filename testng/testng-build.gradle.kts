@@ -47,6 +47,7 @@ dependencies {
     // Note: it is enough to mention key projects here, and testng transitives
     // would be selected automatically
     shadedDependencyElements(projects.testngCore)
+    shadedDependencyElements(projects.testngReporters)
 }
 
 tasks.mergedJar {
@@ -170,6 +171,11 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
     })
+}
+
+// The samples are classes that a test runs, and some fail on purpose.
+tasks.test {
+    exclude("**/samples/**")
 }
 
 // PublishedBytecodeTest checks the class files of the published jar against it (#3652).
