@@ -181,17 +181,13 @@ public class Parser {
 
       for (String currentFile : toBeParsed) {
         File parentFile = null;
-        InputStream inputStream = null;
         XmlSuite currentXmlSuite;
         try {
           IFileParser<XmlSuite> fileParser = getParser(currentFile);
           if (hasFileScheme(currentFile)) {
-            File currFile = new File(currentFile);
-            parentFile = currFile.getParentFile();
-            inputStream = m_inputStream != null ? m_inputStream : new FileInputStream(currFile);
+            parentFile = new File(currentFile).getParentFile();
           }
-
-          currentXmlSuite = fileParser.parse(currentFile, inputStream, m_loadClasses);
+          currentXmlSuite = parseFile(fileParser, currentFile);
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
@@ -287,6 +283,19 @@ public class Parser {
     String scheme = constructedURI.getScheme();
     // A URI with the "file" scheme is a file. A URI with no scheme is a local path.
     return scheme == null || "file".equalsIgnoreCase(scheme);
+  }
+
+  private XmlSuite parseFile(IFileParser<XmlSuite> fileParser, String file) throws IOException {
+    if (!hasFileScheme(file)) {
+      return fileParser.parse(file, null, m_loadClasses);
+    }
+    if (m_inputStream != null) {
+      return fileParser.parse(file, m_inputStream, m_loadClasses);
+    }
+    // Not every parser closes the stream. On Windows, nobody can delete the file until then.
+    try (InputStream inputStream = new FileInputStream(file)) {
+      return fileParser.parse(file, inputStream, m_loadClasses);
+    }
   }
 
   /**
