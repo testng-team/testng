@@ -305,6 +305,7 @@
 
   <test name="Reflection">
   <classes>
+    <class name="org.testng.internal.parameters.ParameterMatcherTest" />
     <class name="org.testng.reflect.ReflectionRecipesTest" />
     <class name="org.testng.reflect.TestMethodMatcher" />
     <class name="org.testng.reflect.ExecutableCacheClassLoaderTest" />

@@ -1,7 +1,9 @@
 import buildlogic.AcceptedApiBreak
+import buildlogic.ApiElement
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -87,6 +89,19 @@ val movedToTestngAsserts = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
 }
 
+// The argument matching moved to org.testng.internal.parameters.ParameterMatcher (#3371).
+val movedToParameterMatcher = listOf("exactMatch", "matchArrayEnding").flatMap { method ->
+    listOf("java.lang.reflect.Parameter[]", "java.lang.Class[]").map { types ->
+        AcceptedApiBreak(
+            "org.testng.internal.reflect.ReflectionRecipes",
+            METHOD_REMOVED,
+            "#PRNUM",
+            ApiElement.method(method, types, "java.lang.Object[]"),
+            notDeprecatedReason = "Internal. The matching rules are in ParameterMatcher",
+        )
+    }
+}
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -116,7 +131,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts,
+        acceptedBreaks = movedToTestngAsserts + movedToParameterMatcher,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
