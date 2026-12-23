@@ -11,7 +11,9 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
+import java.nio.file.FileSystem;
 import java.nio.file.FileSystemException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.SkipException;
@@ -107,15 +110,19 @@ public class ProcessorTest {
 
   @Test(description = "On macOS, javac can write the accent of a name as a character of its own")
   public void aDecomposedFileNameGivesTheComposedClassNameOnMacOs() throws Exception {
-    if (!System.getProperty("os.name").startsWith("Mac")) {
-      throw new SkipException("Only macOS has such file names for composed class names");
-    }
-    Path directory = createRandomDirectory();
-    Path sub = Files.createDirectory(directory.resolve("e\u0301te\u0301"));
-    Files.createFile(sub.resolve("Cafe\u0301.class"));
+    boolean isMac = System.getProperty("os.name").startsWith("Mac");
 
-    assertThat(scan(directory.toUri().toURL(), true))
-        .containsExactly("acme.\u00e9t\u00e9.Caf\u00e9");
+    // A zip file can hold these names with any locale. The C locale of Linux rejects them.
+    Path zip = createRandomDirectory().resolve("classes.zip");
+    try (FileSystem files = FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
+      Path directory = files.getPath("/");
+      Path sub = Files.createDirectory(directory.resolve("e\u0301te\u0301"));
+      Files.createFile(sub.resolve("Cafe\u0301.class"));
+
+      assertThat(Processor.findClassesInDirPackage("acme", List.of(), List.of(), directory, true))
+          .containsExactly(
+              isMac ? "acme.\u00e9t\u00e9.Caf\u00e9" : "acme.e\u0301te\u0301.Cafe\u0301");
+    }
   }
 
   @Test
