@@ -97,8 +97,12 @@ public final class ScriptSelectorFactory {
     }
     try {
       return (ScriptSelectors) implementation.getDeclaredConstructor().newInstance();
-    } catch (ReflectiveOperationException e) {
-      throw new TestNGException("Cannot create " + IMPLEMENTATION, e);
+    } catch (ReflectiveOperationException | ClassCastException e) {
+      // A class loader can also find the artifact next to another copy of TestNG.
+      throw new TestNGException(
+          "Cannot use org.testng:testng-script. Use the same version of org.testng:testng-script and"
+              + " org.testng:testng, and load both with the same class loader.",
+          e);
     }
   }
 }

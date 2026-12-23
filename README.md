@@ -27,7 +27,8 @@ Enabling scripts does not sandbox them. Enable this feature only for trusted sui
 Add two artifacts to the test runtime classpath:
 
 - `org.testng:testng-script`, in the same version as `org.testng:testng`. TestNG 8 no longer includes
-  the code that runs scripts. A suite with a script fails without this artifact.
+  the code that runs scripts. A suite with a script fails without this artifact. If your launcher has
+  several class loaders, the one that loads TestNG must also find this artifact.
 - A script engine for the language, such as BeanShell. TestNG brings none.
 
 These two artifacts do not enable scripts. On the module path, also add the `java.scripting` module,
