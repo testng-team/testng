@@ -2,6 +2,7 @@ package org.testng.reporters;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
+import org.testng.SkipException;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.xml.XmlSuite;
@@ -50,6 +52,25 @@ public class JUnitXMLReporterFileNameTest extends SimpleBaseTest {
 
     run(output, shared, suite("S", "T"));
     run(output.resolve("."), shared, suite("S", "T"));
+
+    assertThat(reportedTests(output.resolve("S"))).containsExactly("T", "T");
+  }
+
+  @Test
+  public void aSymbolicLinkToTheOutputDirectorySharesTheFileNames() throws Exception {
+    Path parent = TestHelper.createRandomDirectory();
+    // The first run creates the directory, so its path is not on the disk before.
+    Path output = parent.resolve("output");
+    Path link = parent.resolve("link");
+    JUnitXMLReporter shared = new JUnitXMLReporter();
+
+    run(output, shared, suite("S", "T"));
+    try {
+      Files.createSymbolicLink(link, output);
+    } catch (IOException | UnsupportedOperationException e) {
+      throw new SkipException("This account cannot create a symbolic link", e);
+    }
+    run(link, shared, suite("S", "T"));
 
     assertThat(reportedTests(output.resolve("S"))).containsExactly("T", "T");
   }
