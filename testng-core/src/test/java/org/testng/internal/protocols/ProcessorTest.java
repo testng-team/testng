@@ -64,6 +64,31 @@ public class ProcessorTest {
     }
   }
 
+  @Test(dataProvider = "directoryNames", description = "The host localhost is this computer")
+  public void aFileUrlWithTheLocalHostFindsTheClasses(String directoryName) throws Exception {
+    Path directory = directoryWithClasses(directoryName);
+    URL url = new URL("file", "localhost", directory.toUri().getRawPath());
+
+    assertThat(url).asString().startsWith("file://localhost/");
+    assertThat(scan(url, false)).containsExactly("acme.First");
+  }
+
+  @DataProvider(name = "urlsOfNoPath")
+  public Object[][] urlsOfNoPath() {
+    return new Object[][] {{"?v=1"}, {"#a"}, {" a/100%/"}};
+  }
+
+  @Test(
+      dataProvider = "urlsOfNoPath",
+      description = "A query, a fragment, and an escape that is not correct")
+  public void aFileUrlThatIsNotAPathStopsTheScan(String end) throws Exception {
+    URL url = new URL(createRandomDirectory().toUri() + end);
+
+    assertThatThrownBy(() -> scan(url, true))
+        .isInstanceOf(UnhandledIOException.class)
+        .hasMessageContaining(url.toString());
+  }
+
   @Test(
       dataProvider = "directoryNames",
       description = "Equinox gives the URL of the file as File.toURL() makes it")

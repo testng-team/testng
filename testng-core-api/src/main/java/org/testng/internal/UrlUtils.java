@@ -6,6 +6,7 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import org.testng.internal.protocols.UnhandledIOException;
 
 /** Reads the paths in URLs. */
 public final class UrlUtils {
@@ -31,12 +32,24 @@ public final class UrlUtils {
    * @param url the URL. It does not have to be a correct URI. For example, a class loader can add a
    *     package with escapes to a URL with a space.
    * @return the path.
+   * @throws UnhandledIOException when the URL is not a path, for example because it has a query.
    */
   public static Path toPath(URL url) {
     try {
-      return Path.of(url.toURI());
+      return Path.of(toUri(url));
+    } catch (IllegalArgumentException e) {
+      throw notAPath(url, e);
+    }
+  }
+
+  private static URI toUri(URL url) {
+    if ("localhost".equalsIgnoreCase(url.getHost())) {
+      return fileUri(decode(url.getPath()));
+    }
+    try {
+      return url.toURI();
     } catch (URISyntaxException e) {
-      return toPath(url, decode(textAfterScheme(url)));
+      return fileUri(decode(textAfterScheme(url)));
     }
   }
 
@@ -46,9 +59,14 @@ public final class UrlUtils {
    *
    * @param url the URL.
    * @return the path.
+   * @throws UnhandledIOException when the URL is not a path.
    */
   public static Path toPathWithoutEscapes(URL url) {
-    return toPath(url, textAfterScheme(url));
+    try {
+      return Path.of(fileUri(textAfterScheme(url)));
+    } catch (IllegalArgumentException e) {
+      throw notAPath(url, e);
+    }
   }
 
   private static String textAfterScheme(URL url) {
@@ -56,11 +74,15 @@ public final class UrlUtils {
     return url.toString().substring("file:".length());
   }
 
-  private static Path toPath(URL url, String path) {
+  private static URI fileUri(String path) {
     try {
-      return Path.of(new URI("file", null, path, null));
+      return new URI("file", null, path, null);
     } catch (URISyntaxException e) {
-      throw new IllegalArgumentException("Not the URL of a file: " + url, e);
+      throw new IllegalArgumentException(e);
     }
+  }
+
+  private static UnhandledIOException notAPath(URL url, IllegalArgumentException cause) {
+    return new UnhandledIOException("Not the URL of a directory or a file: " + url, cause);
   }
 }
