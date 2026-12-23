@@ -3,21 +3,21 @@ package org.testng;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Runs TestNG from the command line for {@link TestNG#main(String[])}.
+ * Runs TestNG from the command line.
  *
  * <p>TestNG finds the implementation with {@link java.util.ServiceLoader}. This keeps the command
  * line parsing library out of {@code testng-core}. The {@code org.testng:testng-cli} artifact has
  * the default implementation. The {@code org.testng:testng} jar has none.
  *
- * <p>Other programs can call {@link #run(String[], ITestListener)} directly, not only through
- * {@link TestNG#main(String[])}. So an implementation:
+ * <p>Other programs can call {@link #run(String[], ITestListener)} directly. So an implementation:
  *
  * <ul>
  *   <li>Never stops the JVM.
  *   <li>Prints the usage text only when {@link #usage()} asks for it.
  * </ul>
  *
- * <p>{@link TestNG#main(String[])} decides what happens to the process after a bad command line.
+ * <p>The {@code main} method of the runner class decides what happens to the process after a bad
+ * command line.
  *
  * @since 7.13
  */

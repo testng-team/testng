@@ -2,6 +2,7 @@ package org.testng.cli.jcommander;
 
 import com.beust.jcommander.JCommander;
 import com.beust.jcommander.ParameterException;
+import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.cli.AbstractCliRunner;
 import org.testng.cli.CliOptions;
@@ -26,8 +27,9 @@ public class JCommanderCliRunner extends AbstractCliRunner {
     try {
       status = runner.run(args, null).getStatus();
     } catch (TestNGException ex) {
-      String message = ex.getMessage();
-      System.err.println(message == null ? "" : message.trim());
+      // This also prints the chain of causes, for example the exception of a listener comparator
+      // that TestNG cannot create.
+      new TestNG(false).reportRunFailure(ex);
       runner.usage();
       status = 1;
     }

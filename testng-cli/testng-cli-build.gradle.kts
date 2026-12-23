@@ -21,7 +21,7 @@ tasks.jar {
 
             // A fragment of the TestNG bundle, not a bundle of its own. TestNG finds the runner with
             // ServiceLoader, through the class loader of its bundle. A fragment shares that class
-            // loader, so TestNG.main finds the runner without a service loader mediator.
+            // loader, so TestNG finds the runner without a service loader mediator.
             "Bundle-ManifestVersion" to 2,
             "Bundle-Name" to "TestNG CLI",
             "Bundle-SymbolicName" to "org.testng.cli",

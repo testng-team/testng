@@ -686,7 +686,6 @@ org.testng.internal.TestResultParametersTest#injectedXmlTestIsKeptByReference	PA
 org.testng.internal.TestResultParametersTest#nonCloneableParameterIsKeptByReference	PASS 1
 org.testng.internal.TestResultParametersTest#nullParameterSurvives	PASS 1
 org.testng.internal.UtilsTest#aBufferThatGivesUpPartWayLeavesNoFileBehind	PASS 2
-org.testng.internal.UtilsTest#aFileTheWriterCouldNotBeOpenedOnIsNotLeftBehind	PASS 1
 org.testng.internal.UtilsTest#buildStackTraceShouldBeFailsafe	PASS 1
 org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoin	PASS 1
 org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoinStrings	PASS 1
