@@ -35,6 +35,7 @@ public class ParserTest {
     for (String file :
         List.of(
             "child.xml",
+            "file:child.xml",
             child.toString(),
             child.toUri().toString(),
             XML_FILE_NAME,

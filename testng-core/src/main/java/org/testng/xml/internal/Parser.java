@@ -231,7 +231,8 @@ public class Parser {
     }
     Path path = toPath(m_fileName);
     // With a stream, the path is only a name. The file does not have to exist.
-    return (m_inputStream != null ? path.toAbsolutePath() : path.toRealPath()).toString();
+    boolean onlyAName = m_inputStream != null && !Files.exists(path);
+    return (onlyAName ? path.toAbsolutePath() : path.toRealPath()).toString();
   }
 
   /**
@@ -269,7 +270,11 @@ public class Parser {
   /** Reads a path, or a URI with the {@code file:} scheme. */
   private static Path toPath(String file) {
     URI uri = constructURI(file);
-    return uri != null && uri.getScheme() != null ? Path.of(uri) : Path.of(file);
+    if (uri == null || uri.getScheme() == null) {
+      return Path.of(file);
+    }
+    // A URI such as "file:child.xml" has a relative path, which Path.of(URI) rejects.
+    return uri.isOpaque() ? Path.of(uri.getSchemeSpecificPart()) : Path.of(uri);
   }
 
   /**
