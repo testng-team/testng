@@ -25,6 +25,7 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- When TestNG runs a jar, a suite file whose name in the jar starts with a slash, such as /testng.xml, now stops the run. The specification of the zip format does not allow this name (Julien Herr)
 - org.testng.TestNG no longer has the main and privateMain methods, which were deprecated in 7.13. Replace java org.testng.TestNG testng.xml with java org.testng.cli.jcommander.JCommanderCliRunner testng.xml. The class is in the org.testng:testng-cli artifact. The options and the exit codes stay the same. Replace TestNG.privateMain(args, listener) with new JCommanderCliRunner().run(args, listener). If you have your own ITestNGCliRunner, call that runner directly instead. A run through Maven Surefire or Gradle needs no change. See GITHUB-3653 (Julien Herr)
 - org.testng.internal.Utils no longer has writeFile. Call writeUtf8File, which takes the same parameters. The writeResourceToFile method takes a java.nio.file.Path in place of a java.io.File: call File.toPath(). The writeUtf8File and openWriter methods now take a path relative to the output directory. They reject a name with a root, such as /report.xml, and a name that leaves the directory, such as ../report.xml. They no longer replace characters such as / and : with an underscore. Call replaceSpecialCharacters first if the name can hold them. The package is internal but exported through OSGi (Julien Herr)
 - TestNG now writes over a report file that exists. It deleted some of these files first. So it no longer replaces a file that it cannot write to, or a symbolic link that has the name of the report. It logs an error and leaves both as they are (Julien Herr)
@@ -39,6 +40,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- When TestNG runs a jar, it now always deletes the copies of the suite files of the jar from the temporary directory. The copies stayed when the jar did not have the suite file, or when the run stopped on a suite that is not valid (Julien Herr)
 - The name of a suite can now have a character that the file name encoding of the JVM does not have, such as an accent with the C locale on Linux. The run stopped with an InvalidPathException. The reports of such a suite, test or class now use a hash as the file name, as they do for other special names. A test or class name with an accent gave a file name with a question mark (Julien Herr)
 - The writeUtf8File and openWriter methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
 - A package scan, such as `<package>` in testng.xml, now finds the classes in a directory whose path has a plus sign. It looked for the directory with a space in place of the plus sign, and found no class without a message (Julien Herr)

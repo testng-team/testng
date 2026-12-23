@@ -1,20 +1,21 @@
 package org.testng;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Enumeration;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.Utils;
-import org.testng.util.Strings;
 import org.testng.xml.IPostProcessor;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.internal.Parser;
@@ -69,7 +70,7 @@ class JarFileUtils {
     this.ignoreMissedTestNames = ignoreMissedTestNames;
   }
 
-  List<XmlSuite> extractSuitesFrom(File jarFile) {
+  List<XmlSuite> extractSuitesFrom(Path jarFile) {
     try {
 
       Utils.log("TestNG", 2, "Trying to open jar file:" + jarFile);
@@ -91,67 +92,79 @@ class JarFileUtils {
     return suites;
   }
 
-  private boolean testngXmlExistsInJar(File jarFile, List<String> classes) throws IOException {
-    try (JarFile jf = new JarFile(jarFile)) {
-      Enumeration<JarEntry> entries = jf.entries();
-      File file = java.nio.file.Files.createTempDirectory("testngXmlPathInJar-").toFile();
-      String suitePath = null;
-
-      while (entries.hasMoreElements()) {
-        JarEntry je = entries.nextElement();
-        String jeName = je.getName();
-        if (Parser.canParse(jeName.toLowerCase(Locale.ROOT))) {
-          InputStream inputStream = jf.getInputStream(je);
-          File copyFile = new File(file, jeName);
-          if (!copyFile.toPath().normalize().startsWith(file.toPath().normalize())) {
-            throw new IOException("Bad zip entry");
-          }
-          copyFile.getParentFile().mkdirs();
-          Files.copy(inputStream, copyFile.toPath());
-          if (matchesXmlPathInJar(je)) {
-            suitePath = copyFile.toString();
-          }
-        } else if (isJavaClass(je)) {
-          classes.add(constructClassName(je));
-        }
-      }
-
-      if (Strings.isNullOrEmpty(suitePath)) {
+  private boolean testngXmlExistsInJar(Path jarFile, List<String> classes) throws IOException {
+    Collection<XmlSuite> parsedSuites;
+    // The suite can name other suite files of the jar, so the parser needs all of them on the disk.
+    Path directory = Files.createTempDirectory("testngXmlPathInJar-");
+    try {
+      Path suiteFile = extractSuiteFiles(jarFile, directory, classes);
+      if (suiteFile == null) {
         Utils.log("TestNG", 1, "Not found '%s' in '%s'.".formatted(xmlPathInJar, jarFile));
         return false;
       }
+      parsedSuites = Parser.parse(suiteFile.toString(), processor);
+    } finally {
+      delete(directory);
+    }
 
-      Collection<XmlSuite> parsedSuites = Parser.parse(suitePath, processor);
-      delete(file);
-      boolean addedSuite = false;
-      for (XmlSuite suite : parsedSuites) {
-        if (testNames == null) {
-          suites.add(suite);
+    boolean addedSuite = false;
+    for (XmlSuite suite : parsedSuites) {
+      if (testNames == null) {
+        suites.add(suite);
+        addedSuite = true;
+      } else {
+        TestNamesMatcher testNamesMatcher =
+            new TestNamesMatcher(suite, testNames, ignoreMissedTestNames);
+        boolean validationResult = testNamesMatcher.validateMissMatchedTestNames();
+        if (validationResult) {
+          suites.addAll(testNamesMatcher.getSuitesMatchingTestNames());
           addedSuite = true;
         } else {
-          TestNamesMatcher testNamesMatcher =
-              new TestNamesMatcher(suite, testNames, ignoreMissedTestNames);
-          boolean validationResult = testNamesMatcher.validateMissMatchedTestNames();
-          if (validationResult) {
-            suites.addAll(testNamesMatcher.getSuitesMatchingTestNames());
-            addedSuite = true;
-          } else {
-            Utils.error("None of '%s' found in '%s'.".formatted(testNames, suite));
-          }
+          Utils.error("None of '%s' found in '%s'.".formatted(testNames, suite));
         }
       }
-
-      return addedSuite;
     }
+    return addedSuite;
   }
 
-  private void delete(File f) throws IOException {
-    if (f.isDirectory()) {
-      for (File c : Objects.requireNonNull(f.listFiles())) {
-        delete(c);
+  /**
+   * Copies the suite files of the jar to a directory, and adds the names of its classes to a list.
+   *
+   * @return the copy of the suite file to run, or {@code null} when the jar does not have it.
+   */
+  private @Nullable Path extractSuiteFiles(Path jarFile, Path directory, List<String> classes)
+      throws IOException {
+    Path suiteFile = null;
+    try (JarFile jar = new JarFile(jarFile.toFile())) {
+      for (JarEntry entry : Collections.list(jar.entries())) {
+        if (Parser.canParse(entry.getName().toLowerCase(Locale.ROOT))) {
+          Path copy = directory.resolve(entry.getName()).normalize();
+          if (!copy.startsWith(directory)) {
+            throw new IOException("Bad zip entry");
+          }
+          // The copy is below the directory, so it has a parent.
+          Files.createDirectories(Objects.requireNonNull(copy.getParent()));
+          try (InputStream content = jar.getInputStream(entry)) {
+            Files.copy(content, copy);
+          }
+          if (matchesXmlPathInJar(entry)) {
+            suiteFile = copy;
+          }
+        } else if (isJavaClass(entry)) {
+          classes.add(constructClassName(entry));
+        }
       }
     }
-    Files.deleteIfExists(f.toPath());
+    return suiteFile;
+  }
+
+  private static void delete(Path directory) throws IOException {
+    try (Stream<Path> files = Files.walk(directory)) {
+      // A file comes after its directory, so the reverse order deletes it first.
+      for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(file);
+      }
+    }
   }
 
   private boolean matchesXmlPathInJar(JarEntry je) {

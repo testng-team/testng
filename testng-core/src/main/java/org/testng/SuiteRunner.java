@@ -3,9 +3,9 @@ package org.testng;
 import static org.testng.internal.Utils.isStringBlank;
 
 import com.google.inject.Injector;
-import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -333,7 +333,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
 
   private void setOutputDir(String dir) {
     String resolved = isStringBlank(dir) && useDefaultListeners ? DEFAULT_OUTPUT_DIR : dir;
-    outputDir = null != resolved ? new File(resolved).getAbsolutePath() : null;
+    outputDir = null != resolved ? Path.of(resolved).toAbsolutePath().toString() : null;
   }
 
   private ITestRunnerFactory buildRunnerFactory(Comparator<ITestNGMethod> comparator) {
