@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,8 +44,8 @@ public abstract class Processor {
   /**
    * Returns the classes in a directory. A directory that does not exist has no classes.
    *
-   * @throws UnhandledIOException when a directory cannot be read. The classes that were found until
-   *     then would be only a part of the tests.
+   * @throws UnhandledIOException when a directory or an entry cannot be read. The classes that were
+   *     found until then would be only a part of the tests.
    */
   protected static List<String> findClassesInDirPackage(
       String packageName,
@@ -56,7 +57,7 @@ public abstract class Processor {
     List<String> classes = new ArrayList<>();
     for (Path file : list(dir)) {
       String fileName = nameOf(file);
-      if (Files.isDirectory(file)) {
+      if (isDirectory(file)) {
         if (recursive) {
           classes.addAll(
               findClassesInDirPackage(
@@ -90,6 +91,18 @@ public abstract class Processor {
       return List.of();
     } catch (IOException | UncheckedIOException e) {
       throw new UnhandledIOException("Could not read the directory " + dir, e);
+    }
+  }
+
+  /** Not {@link Files#isDirectory}, which also returns false when the entry cannot be read. */
+  private static boolean isDirectory(Path file) {
+    try {
+      return Files.readAttributes(file, BasicFileAttributes.class).isDirectory();
+    } catch (NoSuchFileException e) {
+      // A symbolic link to nothing, or a file that was deleted after the directory was read.
+      return false;
+    } catch (IOException e) {
+      throw new UnhandledIOException("Could not read the attributes of " + file, e);
     }
   }
 

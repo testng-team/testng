@@ -6,6 +6,7 @@ import static test.TestHelper.createRandomDirectory;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.net.URLConnection;
@@ -83,11 +84,15 @@ public class ProcessorTest {
       dataProvider = "urlsOfNoPath",
       description = "A query, a fragment, and an escape that is not correct")
   public void aFileUrlThatIsNotAPathStopsTheScan(String end) throws Exception {
-    URL url = new URL(createRandomDirectory().toUri() + end);
+    URI directory = createRandomDirectory().toUri();
 
-    assertThatThrownBy(() -> scan(url, true))
-        .isInstanceOf(UnhandledIOException.class)
-        .hasMessageContaining(url.toString());
+    for (URL url :
+        List.of(
+            new URL(directory + end), new URL("file://localhost" + directory.getRawPath() + end))) {
+      assertThatThrownBy(() -> scan(url, true))
+          .isInstanceOf(UnhandledIOException.class)
+          .hasMessageContaining(url.toString());
+    }
   }
 
   @Test(
@@ -139,6 +144,30 @@ public class ProcessorTest {
           .hasMessageContaining(unreadable.toString())
           .hasCauseInstanceOf(FileSystemException.class);
     }
+  }
+
+  @Test(description = "The entry may be a directory with tests")
+  public void anEntryThatCannotBeReadStopsTheScan() throws Exception {
+    Path unreadable = unreadableDirectory();
+    URL url = Objects.requireNonNull(unreadable.getParent()).toUri().toURL();
+
+    assertThatThrownBy(() -> scan(url, true))
+        .isInstanceOf(UnhandledIOException.class)
+        .hasMessageContaining(unreadable.toString())
+        .hasCauseInstanceOf(FileSystemException.class);
+  }
+
+  @Test
+  public void aBrokenLinkIsNotADirectory() throws Exception {
+    Path directory = directoryWithClasses("plain");
+    try {
+      Files.createSymbolicLink(directory.resolve("broken"), directory.resolve("missing"));
+    } catch (IOException | UnsupportedOperationException e) {
+      throw new SkipException("Windows needs a privilege to create a symbolic link", e);
+    }
+
+    assertThat(scan(directory.toUri().toURL(), true))
+        .containsExactlyInAnyOrder("acme.First", "acme.sub.Second");
   }
 
   @Test(description = "An Eclipse bundle that cannot give its file is an error, not an empty one")
