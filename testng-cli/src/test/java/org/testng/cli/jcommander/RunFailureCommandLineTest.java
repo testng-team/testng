@@ -15,6 +15,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.IntSupplier;
 import org.jspecify.annotations.Nullable;
+import org.testng.ITestNGListener;
+import org.testng.ListenerComparator;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
@@ -182,6 +184,7 @@ public class RunFailureCommandLineTest {
         TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
+            JCommanderCliRunner.class,
             Arrays.asList("-Duser.language=de", "-Duser.country=DE"),
             Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", malformed, valid));
     assertSoftly(
@@ -218,6 +221,33 @@ public class RunFailureCommandLineTest {
     TestHelper.ForkResult invalid = forkCli("-not-a-valid-option");
     assertThat(invalid.exitStatus).as("CLI output:%n%s", invalid.stdout).isEqualTo(1);
     assertThat(invalid.stdout + invalid.stderr).contains("-not-a-valid-option");
+  }
+
+  @Test(description = "GITHUB-3653")
+  public void cliMainPrintsTheCauseOfAConfigurationFailure()
+      throws IOException, InterruptedException {
+    String valid =
+        TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            JCommanderCliRunner.class,
+            Collections.emptyList(),
+            Arrays.asList("-listenercomparator", BrokenComparator.class.getName(), valid));
+    assertThat(result.exitStatus).as("CLI output:%n%s", result.stderr).isEqualTo(1);
+    assertThat(result.stderr)
+        .contains("Cannot instantiate class " + BrokenComparator.class.getName())
+        .contains("Caused by: java.lang.IllegalStateException: missing config");
+  }
+
+  public static class BrokenComparator implements ListenerComparator {
+    public BrokenComparator() {
+      throw new IllegalStateException("missing config");
+    }
+
+    @Override
+    public int compare(ITestNGListener left, ITestNGListener right) {
+      return left.getClass().getName().compareTo(right.getClass().getName());
+    }
   }
 
   private static TestHelper.ForkResult forkCli(String argument)

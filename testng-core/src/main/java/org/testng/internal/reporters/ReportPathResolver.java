@@ -3,6 +3,7 @@ package org.testng.internal.reporters;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -49,14 +50,15 @@ public final class ReportPathResolver {
   }
 
   /**
-   * Returns a directory name for the name of a suite or a test. The same name always gives the same
-   * result.
+   * Returns a directory name for the name of a suite or a test. In one JVM, the same name always
+   * gives the same result.
    *
    * <p>{@code isPlainComponent} decides which names stay as they are. For example, such a name uses
-   * only letters, digits and a few punctuation characters, and Windows does not reserve it. Each
-   * other name becomes {@code __testng_}, followed by a SHA-256 hash of the name in hexadecimal.
-   * The hash reads the name as UTF-16 characters, not as UTF-8 bytes. A {@code null} name gives the
-   * same result as the name {@code "null"}.
+   * only letters, digits and a few punctuation characters, Windows does not reserve it, and {@link
+   * #isFileName} accepts it. Each other name becomes {@code __testng_}, followed by a SHA-256 hash
+   * of the name in hexadecimal. The hash reads the name as UTF-16 characters, not as UTF-8 bytes.
+   * The file name encoding of the JVM can be different on another system, and then the result can
+   * be too. A {@code null} name gives the same result as the name {@code "null"}.
    *
    * @param logicalName the name of the suite or the test, or {@code null}.
    * @return the directory name.
@@ -184,6 +186,22 @@ public final class ReportPathResolver {
     }
   }
 
+  /**
+   * Tells whether a file can have a name on this system. For example, with the C locale the file
+   * name encoding of the JVM is ASCII, so a name with an accent cannot be a file name.
+   *
+   * @param name the name.
+   * @return {@code true} if a path can hold the name.
+   */
+  public static boolean isFileName(String name) {
+    try {
+      Path unused = Path.of(name);
+      return true;
+    } catch (InvalidPathException e) {
+      return false;
+    }
+  }
+
   private static boolean isPlainComponent(String name) {
     if (name.isEmpty()
         || ".".equals(name)
@@ -192,7 +210,8 @@ public final class ReportPathResolver {
         || name.endsWith(" ")
         || name.endsWith(".")
         || name.getBytes(StandardCharsets.UTF_8).length > MAX_PLAIN_BYTES
-        || !Normalizer.isNormalized(name, Normalizer.Form.NFC)) {
+        || !Normalizer.isNormalized(name, Normalizer.Form.NFC)
+        || !isFileName(name)) {
       return false;
     }
     String base = name.split("\\.", 2)[0].toUpperCase(Locale.ROOT);

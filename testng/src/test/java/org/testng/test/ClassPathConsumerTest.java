@@ -79,7 +79,7 @@ public class ClassPathConsumerTest {
                   Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                   "-classpath",
                   classPath + File.pathSeparator + work,
-                  "org.testng.TestNG",
+                  "org.testng.cli.jcommander.JCommanderCliRunner",
                   "-d",
                   work.resolve("test-output").toString(),
                   "-testclass",

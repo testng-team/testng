@@ -305,7 +305,10 @@ public class ReportPathSecurityTest {
     assertThat(ReportPathResolver.component("COM\u00b9")).isNotEqualTo("COM\u00b9");
     assertThat(ReportPathResolver.component("LPT\u00b2.xml")).isNotEqualTo("LPT\u00b2.xml");
     assertThat(ReportPathResolver.component("a.")).isNotEqualTo("a.");
-    assertThat(ReportPathResolver.component("caf\u00e9")).isEqualTo("caf\u00e9");
+    // With an ASCII file name encoding, as the C locale gives on Linux, no file can have this name.
+    assertThat(ReportPathResolver.component("caf\u00e9"))
+        .matches(
+            ReportPathResolver.isFileName("caf\u00e9") ? "caf\u00e9" : "__testng_[0-9a-f]{64}");
     assertThat(ReportPathResolver.component("cafe\u0301")).isNotEqualTo("caf\u00e9");
     assertThat(ReportPathResolver.component("A+B")).isEqualTo("A+B");
     assertThat(ReportPathResolver.component("team@domain")).isEqualTo("team@domain");
