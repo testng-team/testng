@@ -16,14 +16,13 @@ import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.internal.invokers.IInvoker;
 import org.testng.internal.invokers.InvokedMethod;
 import org.testng.internal.objects.ObjectFactoryImpl;
+import org.testng.internal.reporters.DefaultReporters;
 import org.testng.internal.reporters.ParameterSnapshotRecorder;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
 import org.testng.internal.thread.ExecutionOutcome;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.log4testng.Logger;
-import org.testng.reporters.JUnitXMLReporter;
-import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -815,8 +814,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
               suiteRunner);
 
       if (useDefaultListeners) {
-        testRunner.addListener(new TestHTMLReporter());
-        testRunner.addListener(new JUnitXMLReporter());
+        DefaultReporters.installed().testListeners().forEach(testRunner::addListener);
 
         // TODO: TestNG adds these reporters only when the default listeners are on. Maven 2 runs
         // its own reporters, and these would also create directories and files there. Do users
