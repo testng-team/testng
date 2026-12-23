@@ -4,6 +4,7 @@ org.testng.CauseChainTest#causesThatPointAtEachOtherArePrintedOnce	PASS 1
 org.testng.DryRunTest#testDryRun	PASS 1
 org.testng.JarFileUtilsTest#aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure	PASS 1
 org.testng.JarFileUtilsTest#aJarPathThatTheSystemRejectsIsAnError	PASS 1
+org.testng.JarFileUtilsTest#aTemporaryDirectoryWithADotInItsPathIsAccepted	PASS 1
 org.testng.JarFileUtilsTest#anEntryOutsideTheDirectoryOfTheCopiesIsRejected	PASS 2
 org.testng.JarFileUtilsTest#ensureThatExceptionAreNotThrown	PASS 1
 org.testng.JarFileUtilsTest#ensureThatExceptionAreThrown	PASS 1

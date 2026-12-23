@@ -34,6 +34,7 @@ import org.testng.xml.IPostProcessor;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
+import test.TestHelper;
 
 public class JarFileUtilsTest {
 
@@ -189,6 +190,30 @@ public class JarFileUtilsTest {
     assertThatThrownBy(() -> utils.extractSuitesFrom("bad\0.jar"))
         .isInstanceOf(TestNGException.class)
         .hasCauseInstanceOf(InvalidPathException.class);
+  }
+
+  @Test
+  public void aTemporaryDirectoryWithADotInItsPathIsAccepted()
+      throws IOException, InterruptedException {
+    // The JVM reads java.io.tmpdir only when it starts, so this needs a new one.
+    Path directory = Path.of(requireNonNull(System.getProperty("java.io.tmpdir")), ".");
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            ExtractSuites.class,
+            List.of("-Djava.io.tmpdir=" + directory),
+            List.of(jar().getPath()));
+
+    assertThat(result.exitStatus).as(result.stderr).isZero();
+    assertThat(result.stdout).contains("Suites: 1");
+  }
+
+  public static class ExtractSuites {
+
+    public static void main(String[] args) {
+      JarFileUtils utils =
+          new JarFileUtils(new FakeProcessor(), "jarfileutils/testng-tests.xml", null);
+      System.out.println("Suites: " + utils.extractSuitesFrom(args[0]).size());
+    }
   }
 
   /** The copy of jarfileutils/testng-tests.xml is two levels below the temporary directory. */
