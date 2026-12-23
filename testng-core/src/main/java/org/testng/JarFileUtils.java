@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -71,13 +72,13 @@ class JarFileUtils {
     this.ignoreMissedTestNames = ignoreMissedTestNames;
   }
 
-  List<XmlSuite> extractSuitesFrom(Path jarFile) {
+  List<XmlSuite> extractSuitesFrom(String jarFile) {
     try {
 
       Utils.log("TestNG", 2, "Trying to open jar file:" + jarFile);
 
       List<String> classes = new ArrayList<>();
-      boolean foundTestngXml = testngXmlExistsInJar(jarFile, classes);
+      boolean foundTestngXml = testngXmlExistsInJar(Path.of(jarFile), classes);
       if (!foundTestngXml) {
         Utils.log(
             "TestNG",
@@ -87,7 +88,7 @@ class JarFileUtils {
         suite.setParallel(this.mode);
         suites.add(suite);
       }
-    } catch (IOException ex) {
+    } catch (IOException | InvalidPathException ex) {
       throw new TestNGException(ex);
     }
     return suites;

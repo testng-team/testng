@@ -12,6 +12,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -124,7 +125,7 @@ public class JarFileUtilsTest {
   public void moduleInfoClassEntriesAreNotTreatedAsTestClasses() throws IOException {
     File jarWithModuleInfo = jarWithModuleInfoDescriptors();
     JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "missing-suite.xml", null);
-    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo.toPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo.getPath());
     List<String> classNames = new ArrayList<>();
     extractClassNames(suites, new ArrayList<>(), classNames);
     assertThat(classNames).containsExactly("org.testng.jarfileutils.org.testng.SampleTest1");
@@ -160,9 +161,9 @@ public class JarFileUtilsTest {
         };
     JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath()))
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().getPath()))
         .hasStackTraceContaining("The processor fails");
-    assertThat(copies).isNotEmpty().noneMatch(copy -> Files.exists(copy.getParent()));
+    assertThat(copies).isNotEmpty().noneMatch(copy -> Files.exists(rootOfTheCopies(copy)));
   }
 
   @Test
@@ -170,15 +171,29 @@ public class JarFileUtilsTest {
     IllegalStateException first = new IllegalStateException("The processor fails");
     IPostProcessor failing =
         parsed -> {
-          // The directory of the copies is above "jarfileutils". Without it, the deletion fails.
+          // Without the directory, the deletion fails.
           Path suite = Path.of(requireNonNull(parsed.iterator().next().getFileName()));
-          deleteAll(requireNonNull(requireNonNull(suite.getParent()).getParent()));
+          deleteAll(rootOfTheCopies(suite));
           throw first;
         };
     JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath())).isSameAs(first);
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().getPath())).isSameAs(first);
     assertThat(first.getSuppressed()).singleElement().isInstanceOf(NoSuchFileException.class);
+  }
+
+  @Test
+  public void aJarPathThatTheSystemRejectsIsAnError() {
+    JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom("bad\0.jar"))
+        .isInstanceOf(TestNGException.class)
+        .hasCauseInstanceOf(InvalidPathException.class);
+  }
+
+  /** The copy of jarfileutils/testng-tests.xml is two levels below the temporary directory. */
+  private static Path rootOfTheCopies(Path suite) {
+    return requireNonNull(requireNonNull(suite.getParent()).getParent());
   }
 
   private static void deleteAll(Path directory) {
@@ -206,7 +221,7 @@ public class JarFileUtilsTest {
       }
       JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
 
-      assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile))
+      assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.toString()))
           .isInstanceOf(TestNGException.class)
           .hasStackTraceContaining("Bad zip entry");
     } finally {
@@ -265,7 +280,7 @@ public class JarFileUtilsTest {
           "org.testng.jarfileutils.org.testng.SampleTest4",
           "org.testng.jarfileutils.org.testng.SampleTest5"
         };
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().getPath());
     assertThat(suites).hasSize(3);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo("testng-tests-suite");
@@ -314,7 +329,7 @@ public class JarFileUtilsTest {
       String @Nullable [] expectedTestNames,
       String @Nullable [] expectedClassNames,
       String expectedSuiteName) {
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().getPath());
     assertThat(suites).hasSize(expectedSuiteTotal);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo(expectedSuiteName);

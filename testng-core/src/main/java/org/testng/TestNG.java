@@ -6,7 +6,6 @@ import static org.testng.internal.Utils.isStringEmpty;
 import static org.testng.internal.Utils.isStringNotEmpty;
 
 import java.net.URLClassLoader;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -542,9 +541,8 @@ public class TestNG {
     }
 
     // There is a jar, and no suite file was given. Look for a suite file inside the jar.
-    Path jarFile =
-        Path.of(
-            Objects.requireNonNull(m_jarPath, "a jar suite is only read once -testjar was given"));
+    String jarFile =
+        Objects.requireNonNull(m_jarPath, "a jar suite is only read once -testjar was given");
 
     JarFileUtils utils =
         new JarFileUtils(
