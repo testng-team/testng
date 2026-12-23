@@ -156,6 +156,26 @@ public class UtilsTest {
     assertThat(read(directory.resolve("sub").resolve("report.xml"))).isEqualTo("text");
   }
 
+  @Test(
+      dataProvider = "writers",
+      description = "Windows denies the creation of the root of a drive, even when it exists")
+  public void theRootOfADriveCanBeTheOutputDirectory(FileWriterMethod method) throws Exception {
+    Path root = Path.of("").toAbsolutePath().getRoot();
+    if (!Files.isWritable(root)) {
+      throw new SkipException("This account cannot write to " + root);
+    }
+    String fileName = "UtilsTest-" + UUID.randomUUID() + ".txt";
+    Path file = root.resolve(fileName);
+
+    try {
+      method.write(root.toString(), fileName, "text");
+
+      assertThat(read(file)).isEqualTo("text");
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
   @Test(dataProvider = "writers")
   public void aShorterTextReplacesTheWholeFile(FileWriterMethod method) throws Exception {
     Path directory = createRandomDirectory();

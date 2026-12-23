@@ -194,6 +194,9 @@ public class JUnitReportReporter implements IReporter {
       // The name of a class, or the name that a subclass returns, can hold characters that are not
       // allowed in a file name.
       String fileName = Utils.replaceSpecialCharacters(getFileName(cls));
+      if (!ReportPathResolver.isFileName(fileName)) {
+        fileName = ReportPathResolver.component(fileName) + ".xml";
+      }
       Utils.writeUtf8File(outputDirectory, fileName, xsb.toXML());
     }
   }

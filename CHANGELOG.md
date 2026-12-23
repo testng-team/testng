@@ -31,6 +31,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- The name of a suite can now have a character that the file name encoding of the JVM does not have, such as an accent with the C locale on Linux. The run stopped with an InvalidPathException. The reports of such a suite, test or class now use a hash as the file name, as they do for other special names. A test or class name with an accent gave a file name with a question mark (Julien Herr)
 - The writeUtf8File and openWriter methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
 - A report no longer loses text without a message when the temporary file of its buffer disappears during the run. TestNG created the file again and wrote only the rest of the report. It now fails with the "A buffer could not be written out" error (Julien Herr)
 - A suite file can use a local DTD whose path has a plus sign, such as file:///home/me/a+b/suite.dtd. TestNG looked for the file with a space in place of the plus sign, did not find it, and used its own DTD instead without a message (Julien Herr)

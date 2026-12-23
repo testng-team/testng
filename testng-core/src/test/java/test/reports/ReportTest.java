@@ -20,6 +20,8 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.FailedReporter;
+import org.testng.reporters.JUnitReportReporter;
+import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.SuiteHTMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
@@ -160,6 +162,47 @@ public class ReportTest extends SimpleBaseTest {
       TestNG tng = create(Path.of(args[0]), createXmlSuite("Suite", "Test", SampleA.class));
       tng.addListener(new TestHTMLReporter());
       tng.setVerbose(0);
+      tng.run();
+    }
+  }
+
+  @Test(description = "With the C locale, a file name cannot have a letter such as \u00fc")
+  public void aNameThatTheLocaleCannotHoldStillHasItsReports() throws Exception {
+    Path directory = TestHelper.createRandomDirectory();
+    Path output = directory.resolve("output");
+    Path log = directory.resolve("log.txt");
+
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            AccentedRun.class,
+            // What the C locale gives on Linux. TestHelper cannot set a locale. The names are
+            // correct file names where this property has no effect, such as on Windows.
+            List.of("-Dsun.jnu.encoding=US-ASCII", "-Dorg.slf4j.simpleLogger.logFile=" + log),
+            List.of(output.toString()));
+
+    assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+    assertThat(Files.readString(log)).isEmpty();
+    try (Stream<Path> files = Files.walk(output)) {
+      assertThat(files.filter(Files::isRegularFile))
+          .extracting(file -> file.getFileName().toString().replaceFirst(".*\\.", ""))
+          .as("the pages of the test, and the report of its class")
+          .containsExactlyInAnyOrder("html", "xml", "xml");
+    }
+  }
+
+  public static class AccentedRun {
+    public static void main(String[] args) {
+      TestNG tng =
+          create(Path.of(args[0]), createXmlSuite("Suite \u00fc", "Test \u00fc", SampleA.class));
+      tng.addListener(new TestHTMLReporter());
+      tng.addListener(new JUnitXMLReporter());
+      tng.addListener(
+          new JUnitReportReporter() {
+            @Override
+            protected String getFileName(Class cls) {
+              return "TEST-\u00fc.xml";
+            }
+          });
       tng.run();
     }
   }

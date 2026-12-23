@@ -225,7 +225,12 @@ public final class Utils {
       throw new IOException("Not a file name relative to the output directory: " + fileName);
     }
     Path file = directory.resolve(name);
-    Files.createDirectories(file.getParent());
+    // The directory is absolute and the name is not empty, so the file has a parent.
+    Path parent = Objects.requireNonNull(file.getParent());
+    // Windows denies the creation of the root of a drive, even when it exists.
+    if (!Files.isDirectory(parent)) {
+      Files.createDirectories(parent);
+    }
     return file;
   }
 
