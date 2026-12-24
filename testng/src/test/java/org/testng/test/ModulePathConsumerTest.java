@@ -26,10 +26,11 @@ import org.testng.annotations.Test;
  *
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
  * for {@code org.testng:testng-cli} and {@code org.testng:testng-yaml}: those jars, the published
- * {@code testng.jar} and their runtime dependencies. Then TestNG runs it in a child JVM, with every
- * one of those jars as a module. The consumer uses no TestNG assertion: testng-asserts also has
- * classes of {@code org.testng} and {@code org.testng.internal}, so on the module path it fails
- * both steps as a split package. GITHUB-3456 tracks the solution.
+ * {@code testng.jar} and their runtime dependencies. Then TestNG runs it in a child JVM, by its
+ * class name and from a YAML suite, with every one of those jars as a module. The consumer uses no
+ * TestNG assertion: testng-asserts also has classes of {@code org.testng} and {@code
+ * org.testng.internal}, so on the module path it fails both steps as a split package. GITHUB-3456
+ * tracks the solution.
  */
 public class ModulePathConsumerTest {
 
@@ -92,20 +93,35 @@ public class ModulePathConsumerTest {
         .as("javac of a module requiring org.testng:%n%s", compilerOutput.toString())
         .isZero();
 
+    runTestNG(modulePath, work, "-testclass", "com.example.consumer.ConsumerTest");
+
+    // ServiceLoader finds the parser in the module org.testng.yaml.
+    Path suite = work.resolve("suite.yaml");
+    write(
+        suite,
+        "name: yaml-suite",
+        "tests:",
+        "  - name: yaml-test",
+        "    classes:",
+        "      - com.example.consumer.ConsumerTest");
+    runTestNG(modulePath, work, suite.toString());
+  }
+
+  private static void runTestNG(String modulePath, Path work, String... arguments)
+      throws Exception {
     List<String> command = new ArrayList<>();
     command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(
         Arrays.asList(
             "--module-path",
-            modulePath + File.pathSeparator + classes.resolve(MODULE),
+            modulePath + File.pathSeparator + work.resolve("classes").resolve(MODULE),
             "--add-modules",
             "ALL-MODULE-PATH",
             "--module",
             "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
             "-d",
-            work.resolve("test-output").toString(),
-            "-testclass",
-            "com.example.consumer.ConsumerTest"));
+            work.resolve("test-output").toString()));
+    command.addAll(Arrays.asList(arguments));
     // The output goes to a file, so a child that hangs cannot block a read: the wait below is
     // what bounds the test.
     Path log = work.resolve("child.log");

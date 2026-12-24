@@ -1493,6 +1493,7 @@ org.testng.xml.XmlTestTest#cloneKeepsTestAttributes	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenBothGroupsHaveNoRun	PASS 1
 org.testng.xml.XmlTestTest#equalsWhenOnlyOneSideHasARun	PASS 1
 org.testng.xml.XmlTestTest#metaGroupsAreMutableWhenTheTestDeclaresNoGroups	PASS 1
+org.testng.xml.XmlTestTest#methodSelectorKeepsItsNegativePriorityInTheXml	PASS 1
 org.testng.xml.XmlTestTest#methodSelectorsWithAbsentAndEmptyScriptsHaveTheSameHashCode	PASS 1
 org.testng.xml.XmlTestTest#methodSelectorsWithMatchingScriptsHaveTheSameHashCode	PASS 1
 org.testng.xml.XmlTestTest#testNameMatchesAny	PASS 1
