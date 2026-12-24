@@ -96,7 +96,7 @@ val movedToTestngAsserts = listOf(
 val reflectionRecipes = AcceptedApiBreak(
     "org.testng.internal.reflect.ReflectionRecipes",
     CLASS_REMOVED,
-    "#4014",
+    "#4015",
     notDeprecatedReason = "Internal, recorded in CHANGELOG.md with the replacement of each method",
 )
 
