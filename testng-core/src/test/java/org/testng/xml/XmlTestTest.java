@@ -121,6 +121,21 @@ public class XmlTestTest extends SimpleBaseTest {
     assertThat(left.hashCode()).isEqualTo(right.hashCode());
   }
 
+  /**
+   * A negative priority changes which methods run, so a suite must not lose it when it is saved.
+   */
+  @Test(description = "GITHUB-3315")
+  public void methodSelectorKeepsItsNegativePriorityInTheXml() {
+    XmlTest test = createXmlTest(createXmlSuite("suite"), "test");
+    XmlMethodSelector selector = new XmlMethodSelector();
+    selector.setName("com.example.Selector");
+    selector.setPriority(-1);
+    test.setMethodSelectors(List.of(selector));
+
+    assertThat(test.toXml("  "))
+        .contains("<selector-class name=\"com.example.Selector\" priority=\"-1\"/>");
+  }
+
   @Test(description = "GITHUB-3385")
   public void equalsWhenBothGroupsHaveNoRun() {
     XmlTest left = createXmlTest(createXmlSuite("suite1"), "test");

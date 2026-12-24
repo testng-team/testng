@@ -127,15 +127,6 @@ public class XmlClass implements Cloneable {
     return Objects.toStringHelper(getClass()).add("class", m_name).toString();
   }
 
-  /**
-   * @deprecated Serialization has moved to {@code DefaultXmlWeaver}. This method always uses the
-   *     default serializer; it never honoured {@code -Dtestng.xml.weaver} and still does not.
-   */
-  @Deprecated
-  public String toXml(String indent) {
-    return DefaultXmlWeaver.asXmlFragment(this, indent);
-  }
-
   public static String listToString(List<Integer> invocationNumbers) {
     StringBuilder result = new StringBuilder();
     int i = 0;

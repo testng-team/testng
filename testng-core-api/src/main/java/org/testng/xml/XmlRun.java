@@ -5,15 +5,6 @@ import java.util.List;
 
 public class XmlRun {
 
-  /**
-   * @deprecated Serialization has moved to {@code DefaultXmlWeaver}. This method always uses the
-   *     default serializer; it never honoured {@code -Dtestng.xml.weaver} and still does not.
-   */
-  @Deprecated
-  public String toXml(String indent) {
-    return DefaultXmlWeaver.asXmlFragment(this, indent);
-  }
-
   private List<String> m_excludes = new ArrayList<>();
 
   public List<String> getExcludes() {
