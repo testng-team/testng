@@ -27,6 +27,7 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- Four deprecated types are removed. Use org.testng.reporters.jq.Main, the default HTML report, in place of org.testng.reporters.SuiteHTMLReporter: its report is index.html, not old/index.html. Implement org.testng.IConfigurationListener in place of org.testng.IConfigurationListener2. The class org.testng.ConversionUtils and the interface org.testng.thread.ITestNGThreadPoolExecutor have no replacement: TestNG did not use them. See GITHUB-3653 (Julien Herr)
 - XmlClass, XmlDefine, XmlDependencies, XmlGroups, XmlInclude, XmlMethodSelector, XmlMethodSelectors, XmlPackage and XmlRun no longer have the deprecated method toXml(String). To write XML, call XmlSuite.toXml() or XmlTest.toXml(String), which do not change. The deprecated method XmlUtils.dumpParameters is removed too: a subclass of DefaultXmlWeaver calls the method of the same name that it inherits. See GITHUB-3653 (Julien Herr)
 - org.testng.collections no longer has the factory methods that 7.13 deprecated for removal. Call the JDK constructor instead, for example new ArrayList&lt;>(elements) in place of Lists.newArrayList(elements), or new HashMap&lt;>() in place of Maps.newHashMap(). The class Sets is removed, because it had no other method. Lists.newArrayList() without a parameter stays for now, still deprecated. The multimap factories of Maps, and Lists.merge and Lists.intersection, do not change. See GITHUB-3653 (Julien Herr)
 - org.testng.TestNG no longer has the main and privateMain methods, which were deprecated in 7.13. Replace java org.testng.TestNG testng.xml with java org.testng.cli.jcommander.JCommanderCliRunner testng.xml. The class is in the org.testng:testng-cli artifact. The options and the exit codes stay the same. Replace TestNG.privateMain(args, listener) with new JCommanderCliRunner().run(args, listener). If you have your own ITestNGCliRunner, call that runner directly instead. A run through Maven Surefire or Gradle needs no change. See GITHUB-3653 (Julien Herr)
@@ -44,7 +45,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
-- When TestNG cannot write a whole HTML page of TestHTMLReporter, or a list of methods of SuiteHTMLReporter, it deletes the page and logs an error. An incomplete page stayed, which looked like a report (Julien Herr)
+- When TestNG cannot write a whole HTML page of TestHTMLReporter, it deletes the page and logs an error. An incomplete page stayed, which looked like a report (Julien Herr)
 - emailable-report.html no longer loses a part of its text when a name or a value has half of a surrogate pair. The report has a question mark in its place (Julien Herr)
 - The name of a suite can now have a character that the file name encoding of the JVM does not have, such as an accent with the C locale on Linux. The run stopped with an InvalidPathException. The reports of such a suite, test or class now use a hash as the file name, as they do for other special names. A test or class name with an accent gave a file name with a question mark (Julien Herr)
 - The writeUtf8File methods of org.testng.internal.Utils now write to the current directory when the output directory is null or empty, as their documentation says. They tried to write to the root of the file system (Julien Herr)
