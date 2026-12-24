@@ -29,6 +29,7 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- When TestNG runs a jar, a suite file whose name in the jar starts with a slash, such as /testng.xml, now stops the run. The specification of the zip format does not allow this name (Julien Herr)
 - On Windows, a suite file whose DTD is on a network share, such as file://server/share/suite.dtd, now stops the run, as a DTD with an http: URL does. TestNG used its own DTD instead without a message. To use the DTD of the share, set -Dtestng.dtd.http=true. Windows can send the credentials of the user to the server, so do this only for a server that you trust (Julien Herr)
 - When a suite file does not exist, the cause of the exception is a java.nio.file.NoSuchFileException. It was a java.io.FileNotFoundException. An absolute path in a `<suite-file>` is now only that file. TestNG first looked for it below the folder of the parent suite (Julien Herr)
 - Four deprecated types are removed. Use org.testng.reporters.jq.Main, the default HTML report, in place of org.testng.reporters.SuiteHTMLReporter: its report is index.html, not old/index.html. SuiteHTMLReporter also wrote testng.css, the stylesheet of the pages of TestHTMLReporter. To keep it, call org.testng.reporters.HtmlHelper.generateStylesheet with the output directory. Implement org.testng.IConfigurationListener in place of org.testng.IConfigurationListener2. The class org.testng.ConversionUtils and the interface org.testng.thread.ITestNGThreadPoolExecutor have no replacement: TestNG did not use them. See GITHUB-3653 (Julien Herr)
@@ -52,6 +53,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- When TestNG runs a jar, it now always deletes the copies of the suite files of the jar from the temporary directory. The copies stayed when the jar did not have the suite file, or when the run stopped on a suite that is not valid (Julien Herr)
 - [GITHUB-4000](https://github.com/testng-team/testng/issues/4000): Parsing a suite file no longer downloads the DTD that its doctype names before TestNG reads its own copy from the jar. The download had no time-out, so TestNG 7.13.0 could hang before the first test when the server or the proxy did not answer. When TestNG fetches a DTD that it does not ship, the time-out now always applies (Julien Herr)
 - A `<suite-file>` can have a file: URL as its path, such as file:///home/me/child.xml. TestNG read the URL as a relative path and did not find the file (Julien Herr)
 - A suite file can use a local DTD whose path has a number sign, such as file:///home/me/a%231/suite.dtd. TestNG did not find the file, and used its own DTD instead without a message (Julien Herr)
