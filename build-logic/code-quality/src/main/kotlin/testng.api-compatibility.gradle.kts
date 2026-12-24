@@ -149,6 +149,18 @@ val removedCollectionFactories = listOf(
     notDeprecatedReason = "All its methods were deprecated for removal",
 )
 
+// XmlSuite.toXml() and XmlTest.toXml(String) stay. The other classes of a suite no longer write
+// themselves alone (#3653).
+val removedXmlFragments = listOf(
+    "XmlClass", "XmlDefine", "XmlDependencies", "XmlGroups", "XmlInclude", "XmlMethodSelector",
+    "XmlMethodSelectors", "XmlPackage", "XmlRun",
+).map {
+    AcceptedApiBreak("org.testng.xml.$it", METHOD_REMOVED, "#4003", ApiElement.method("toXml", "java.lang.String"))
+} + AcceptedApiBreak(
+    "org.testng.xml.XmlUtils", METHOD_REMOVED, "#4003",
+    ApiElement.method("dumpParameters", "org.testng.reporters.XMLStringBuffer", "java.util.Map"),
+)
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -179,7 +191,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
         acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
-            removedCollectionFactories + movedToParameterMatcher + listOf(
+            removedCollectionFactories + removedXmlFragments + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
@@ -205,7 +217,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
-        ),
+        ) + movedToParameterMatcher,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

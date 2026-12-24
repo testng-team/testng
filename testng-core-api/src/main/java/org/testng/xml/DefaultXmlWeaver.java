@@ -79,9 +79,6 @@ public class DefaultXmlWeaver implements IWeaveXml {
           + HTTPS_TESTNG_XSD_URL
           + '"';
 
-  /** Immutable, so a single instance can serve every {@code asXmlFragment} call. */
-  private static final DefaultXmlWeaver LEGACY_FRAGMENT_WEAVER = new DefaultXmlWeaver();
-
   private final @Nullable String defaultComment;
 
   /** Writes the name of each named tag as a trailing XML comment, as TestNG always has. */
@@ -606,71 +603,5 @@ public class DefaultXmlWeaver implements IWeaveXml {
       // BUGFIX: TESTNG-27
       xsb.addEmptyElement("parameter", "name", para.getKey(), "value", para.getValue());
     }
-  }
-
-  private static XMLStringBuffer newFragmentBuffer(String indent) {
-    XMLStringBuffer xsb = new XMLStringBuffer(indent);
-    xsb.setDefaultComment(LEGACY_FRAGMENT_WEAVER.defaultComment);
-    return xsb;
-  }
-
-  /**
-   * The serializer behind the deprecated {@code toXml(String)} methods that the model classes still
-   * expose. Those methods never consulted {@code -Dtestng.xml.weaver}: they built their XML inline,
-   * so routing them through {@link XmlWeaver} now would change what a user with a custom weaver
-   * gets back. They keep using the default serializer.
-   */
-  static String asXmlFragment(XmlGroups groups, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, groups);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlDefine define, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, define);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlRun run, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, run);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlDependencies dependencies, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, dependencies);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlPackage xmlPackage, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, xmlPackage);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlMethodSelectors selectors, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, selectors);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlMethodSelector selector, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, selector);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlClass xmlClass, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, xmlClass);
-    return xsb.toXML();
-  }
-
-  static String asXmlFragment(XmlInclude include, String indent) {
-    XMLStringBuffer xsb = newFragmentBuffer(indent);
-    LEGACY_FRAGMENT_WEAVER.asXml(xsb, include);
-    return xsb.toXML();
   }
 }
