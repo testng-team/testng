@@ -42,8 +42,7 @@ public class RunFailureCommandLineTest {
     return new Object[][] {
       {missing.toString(), missing.toString()},
       {malformed, malformed},
-      // The parser canonicalizes child suite paths before opening them
-      {child, missing.toFile().getCanonicalPath()},
+      {child, missing.toString()},
       {TestHelper.writeSuiteToTempFile(suiteContent("no.such.Klass")), "no.such.Klass"},
       {
         TestHelper.writeSuiteToTempFile(

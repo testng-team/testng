@@ -87,7 +87,7 @@ public final class RuntimeBehavior {
 
   public static String unsecuredUrlDocumentation() {
     return "TestNG by default disables loading DTD from unsecured Urls. "
-        + "If you need to explicitly load the DTD from a http url, please do so "
+        + "If you need to explicitly load the DTD from a http url or a network share, please do so "
         + "by using the JVM argument [-D"
         + TESTNG_USE_UNSECURED_URL
         + "=true]";

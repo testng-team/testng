@@ -79,10 +79,8 @@ public abstract class XMLParser<T> implements IFileParser<T> {
     // the doctype only during the parse. Suite files are small. TestNGContentHandler also reads
     // the DTD into memory.
     //
-    // This code closes the stream, because the parser below reads a copy and does not close it.
-    // Parser opens a FileInputStream for each suite file and closes none. JarFileUtils deletes the
-    // folder it extracted a jar into as soon as the parse returns. On Windows, a file that is still
-    // open cannot be deleted.
+    // This code closes the stream, because the parser below reads a copy. Without the copy, the
+    // parser closes the stream itself.
     byte[] document;
     try (InputStream source = is) {
       document = source.readAllBytes();
