@@ -535,9 +535,8 @@ public abstract class BaseTestMethod
    * Returns what TestNG knows about the {@code @Factory} call that created the test instance of
    * this method.
    *
-   * <p>{@link ITestNGMethod} does not have this method, unlike the deprecated {@link
-   * #getFactoryMethodParamsInfo()}. So TestNG can use the details of lazy instances without making
-   * them public.
+   * <p>{@link ITestNGMethod} does not have this method. So TestNG can use the details of lazy
+   * instances without making them public.
    *
    * @return the factory data, or {@code null} when no {@code @Factory} created the test instance.
    */
@@ -1318,12 +1317,6 @@ public abstract class BaseTestMethod
   @Override
   public String getQualifiedName() {
     return getRealClass().getName() + "." + getMethodName();
-  }
-
-  @Override
-  @Deprecated
-  public @Nullable IParameterInfo getFactoryMethodParamsInfo() {
-    return getFactoryParameterInfo();
   }
 
   private long invocationTime;

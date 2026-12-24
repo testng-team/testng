@@ -152,13 +152,7 @@ public class ClassImpl implements IClass, IObject {
   @Deprecated
   @Override
   public Object[] getInstances(boolean create) {
-    return getInstances(create, "");
-  }
-
-  @Deprecated
-  @Override
-  public Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
-    return Arrays.stream(getObjects(create, errorMsgPrefix))
+    return Arrays.stream(getObjects(create, ""))
         .map(IdentifiableObject::getInstance)
         .toArray(Object[]::new);
   }
@@ -192,12 +186,6 @@ public class ClassImpl implements IClass, IObject {
   @Override
   public String toString() {
     return Objects.toStringHelper(getClass()).add("class", m_class.getName()).toString();
-  }
-
-  @Deprecated
-  @Override
-  public void addInstance(Object instance) {
-    addObject(new IdentifiableObject(instance));
   }
 
   private static int computeHashCode(IdentifiableObject identifiable) {

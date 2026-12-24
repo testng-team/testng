@@ -5,7 +5,6 @@ import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -213,22 +212,6 @@ public abstract class AbstractXmlReporter
     Instant start = minStart == null ? Instant.now() : minStart;
     setDurationAttributes(config, props, start, maxEnd == null ? start : maxEnd);
     return props;
-  }
-
-  /**
-   * Sets the start, end and duration attributes from two dates.
-   *
-   * @param config the configuration that gives the timestamp format.
-   * @param attributes the attributes to set.
-   * @param minStartDate the start.
-   * @param maxEndDate the end.
-   * @deprecated Use {@link #setDurationAttributes(XMLReporterConfig, Properties, Instant, Instant)}
-   *     instead.
-   */
-  @Deprecated
-  protected static void setDurationAttributes(
-      XMLReporterConfig config, Properties attributes, Date minStartDate, Date maxEndDate) {
-    setDurationAttributes(config, attributes, minStartDate.toInstant(), maxEndDate.toInstant());
   }
 
   /**

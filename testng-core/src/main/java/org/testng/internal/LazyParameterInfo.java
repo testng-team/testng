@@ -70,12 +70,6 @@ public class LazyParameterInfo implements IParameterInfo {
   }
 
   @Override
-  @Deprecated
-  public int getIndex() {
-    return factoryInstance.getInvocationIndex();
-  }
-
-  @Override
   public Object[] getParameters() {
     return factoryInstance.rawParameters();
   }
