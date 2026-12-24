@@ -121,7 +121,9 @@ public class XmlTestTest extends SimpleBaseTest {
     assertThat(left.hashCode()).isEqualTo(right.hashCode());
   }
 
-  /** A negative priority changes which methods run, so a suite must not lose it when it is saved. */
+  /**
+   * A negative priority changes which methods run, so a suite must not lose it when it is saved.
+   */
   @Test(description = "GITHUB-3315")
   public void methodSelectorKeepsItsNegativePriorityInTheXml() {
     XmlTest test = createXmlTest(createXmlSuite("suite"), "test");
