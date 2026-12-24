@@ -11,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
@@ -343,6 +344,23 @@ public class JarFileUtilsTest {
     if (expectedClassNames != null) {
       assertThat(classNames).contains(expectedClassNames);
     }
+  }
+
+  /** This module has no YAML parser, like a project without {@code testng-yaml}. */
+  @Test(description = "GITHUB-2736")
+  public void aSelectedYamlSuiteWithoutItsParserIsAnError() throws IOException {
+    File jarFile = File.createTempFile("testng-yaml-suite", ".jar");
+    jarFile.deleteOnExit();
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarFile.toPath()))) {
+      out.putNextEntry(new JarEntry("suite.yaml"));
+      out.write("name: selected\n".getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+    }
+    JarFileUtils utils = newJarFileUtils("suite.yaml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.getPath()))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("Add the org.testng:testng-yaml dependency");
   }
 
   private static File jarWithModuleInfoDescriptors() throws IOException {

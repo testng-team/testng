@@ -9,9 +9,9 @@ description = "Command line front end for TestNG"
 dependencies {
     api(projects.testng)
     api("org.jcommander:jcommander:3.0")
-    // Converter reads and writes YAML suites. The classes are in testng.jar, but snakeyaml is an
-    // optional dependency of TestNG: a consumer that converts YAML adds it.
-    testRuntimeOnly("org.yaml:snakeyaml:2.6")
+    // Only Converter needs it, so a consumer that converts YAML suites adds it.
+    compileOnly(projects.testngYaml)
+    testRuntimeOnly(projects.testngYaml)
 }
 
 tasks.jar {

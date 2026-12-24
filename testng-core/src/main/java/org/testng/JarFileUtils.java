@@ -141,7 +141,10 @@ class JarFileUtils {
     Path suiteFile = null;
     try (JarFile jar = new JarFile(jarFile.toFile())) {
       for (JarEntry entry : Collections.list(jar.entries())) {
-        if (Parser.canParse(entry.getName().toLowerCase(Locale.ROOT))) {
+        // Always take the suite that the user selected. When no parser accepts it, the parse
+        // reports the error. To skip it would run every class of the jar instead.
+        if (matchesXmlPathInJar(entry)
+            || Parser.canParse(entry.getName().toLowerCase(Locale.ROOT))) {
           Path copy = directory.resolve(entry.getName()).normalize();
           if (!copy.startsWith(directory)) {
             throw new IOException("Bad zip entry");
