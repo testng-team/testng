@@ -313,6 +313,8 @@ public class XmlValidationTest {
       // On the other systems, these are not the URLs of a network share.
       systemIds.add("file://127.0.0.1/missing/suite.dtd");
       systemIds.add("file:////127.0.0.1/missing/suite.dtd");
+      // The XML parser makes a file: URL of it.
+      systemIds.add("\\\\127.0.0.1\\missing\\suite.dtd");
     }
     for (String systemId : systemIds) {
       String suite =
@@ -349,11 +351,19 @@ public class XmlValidationTest {
     }
   }
 
-  /** None of these is the URL of a file, so TestNG uses its own DTD. */
+  /**
+   * TestNG uses its own DTD. On Windows, the XML parser makes a {@code file:} URL of the paths with
+   * a drive, and the file does not exist.
+   */
   @Test
   public void aSystemIdThatIsNotAUrlGivesTheDtdOfTestNG() {
-    for (String systemId :
-        List.of("C:\\suites\\suite.dtd", "C:/suites/suite.dtd", "\\\\server\\share\\suite.dtd")) {
+    List<String> systemIds =
+        new ArrayList<>(List.of("C:\\suites\\suite.dtd", "C:/suites/suite.dtd"));
+    if (File.separatorChar != '\\') {
+      // On Windows, this is a file on a network share.
+      systemIds.add("\\\\server\\share\\suite.dtd");
+    }
+    for (String systemId : systemIds) {
       String suite =
           "<!DOCTYPE suite SYSTEM \""
               + systemId

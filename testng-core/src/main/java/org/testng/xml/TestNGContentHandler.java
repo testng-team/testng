@@ -252,8 +252,9 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
-   * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd}. The
-   * XML parser has already made a relative system id absolute and escaped its spaces.
+   * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd} on
+   * Linux. The XML parser has already made a relative system id absolute and escaped its spaces. On
+   * Windows, it has also made a {@code file:} URL of a path.
    */
   private static @Nullable URL toUrl(@Nullable String systemId) {
     if (systemId == null) {
