@@ -100,7 +100,9 @@ class JarFileUtils {
       while (entries.hasMoreElements()) {
         JarEntry je = entries.nextElement();
         String jeName = je.getName();
-        if (Parser.canParse(jeName.toLowerCase(Locale.ROOT))) {
+        // Always take the suite that the user selected. When no parser accepts it, the parse below
+        // reports the error. To skip it would run every class of the jar instead.
+        if (matchesXmlPathInJar(je) || Parser.canParse(jeName.toLowerCase(Locale.ROOT))) {
           InputStream inputStream = jf.getInputStream(je);
           File copyFile = new File(file, jeName);
           if (!copyFile.toPath().normalize().startsWith(file.toPath().normalize())) {
