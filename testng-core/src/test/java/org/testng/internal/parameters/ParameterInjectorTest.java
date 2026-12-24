@@ -165,6 +165,15 @@ public class ParameterInjectorTest {
   }
 
   @Test
+  @SuppressWarnings("NullAway")
+  public void aNullParameterIsNotInjected() {
+    Parameter[] parameters = {null};
+    assertThat(filter(parameters, ALL_INJECTS)).containsExactly(parameters);
+    assertThat(inject(parameters, ALL_INJECTS, args("a"), CURRENT, null, null))
+        .containsExactly("a");
+  }
+
+  @Test
   public void filterLeavesOutEachContextButOnlyTheFirstMethod() {
     Parameter[] contexts = parametersOf("twoContexts");
     assertThat(filter(contexts, ALL_INJECTS)).containsExactly(contexts[1]);

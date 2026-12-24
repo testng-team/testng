@@ -277,7 +277,7 @@ public final class ParameterInjector {
 
   private static boolean canInject(
       final Parameter parameter, final InjectableParameter injectableParameter) {
-    if (parameter.isAnnotationPresent(NoInjection.class)) {
+    if (parameter == null || parameter.isAnnotationPresent(NoInjection.class)) {
       return false;
     }
     final Class<?> type = parameter.getType();
