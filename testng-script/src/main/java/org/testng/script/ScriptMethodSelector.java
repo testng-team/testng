@@ -1,15 +1,17 @@
-package org.testng.internal;
+package org.testng.script;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import javax.script.ScriptContext;
 import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 
-class ScriptMethodSelector {
+/** Selects the methods for which a script returns true. */
+class ScriptMethodSelector implements Predicate<ITestNGMethod> {
 
   private final ScriptEngine engine;
   private final String expression;
@@ -19,7 +21,8 @@ class ScriptMethodSelector {
     this.expression = expression.trim();
   }
 
-  boolean includeMethodFromExpression(ITestNGMethod tm) {
+  @Override
+  public boolean test(ITestNGMethod tm) {
     Map<String, String> groups = new HashMap<>();
     for (String group : tm.getGroups()) {
       groups.put(group, group);

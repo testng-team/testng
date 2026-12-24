@@ -90,6 +90,10 @@ dependencies {
     testImplementation(projects.testngCli)
     testImplementation(projects.testngYaml)
 
+    testRuntimeOnly(projects.testngScript)
+    // The script engine of ScriptFragmentTest. TestNG finds it through the context class loader.
+    testRuntimeOnly("org.apache-extras.beanshell:bsh:2.0b6")
+
     // testng.jar has no assertion classes and does not depend on testng-asserts (#3197). The tests
     // install that bundle next to it, or on its own, as a consumer may.
     testRuntimeOnly(libs.testng.asserts)
@@ -177,8 +181,8 @@ tasks.withType<Test>().configureEach {
     // The embedded tests start a framework of their own and install these bundles from their
     // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
-        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-yaml", "org.testng:testng-asserts",
-        "org.jcommander:jcommander", "org.yaml:snakeyaml",
+        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script", "org.testng:testng-yaml",
+        "org.testng:testng-asserts", "org.jcommander:jcommander", "org.yaml:snakeyaml",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
         "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
         "com.google.guava:failureaccess",

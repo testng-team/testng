@@ -4,6 +4,8 @@ import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_GENERICS_CHANGED
 import me.champeau.gradle.japicmp.JapicmpTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
@@ -104,6 +106,20 @@ val movedToTestngCli = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
 } + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
 
+// The code that runs scripts moved to org.testng:testng-script (#3746). These two methods returned the
+// package-private ScriptMethodSelector, which moved with it.
+val scriptSelectorReturnType = listOf(
+    ApiElement.method("getScriptSelector", "org.testng.xml.XmlScript"),
+    ApiElement.method("getScriptSelector", "org.testng.xml.XmlScript", "boolean"),
+).flatMap { method ->
+    listOf(METHOD_RETURN_TYPE_CHANGED, METHOD_RETURN_TYPE_GENERICS_CHANGED).map { change ->
+        AcceptedApiBreak(
+            "org.testng.internal.ScriptSelectorFactory", change, "#3962", method,
+            notDeprecatedReason = "Internal, and it returned a class that no other package can name",
+        )
+    }
+}
+
 // YAML support moved to org.testng:testng-yaml, in the package org.testng.yaml (#2736). The package
 // changed because the module path does not let two jars share org.testng.internal.
 val movedToTestngYaml = listOf(
@@ -178,7 +194,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
         acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
-            removedCollectionFactories + removedXmlFragments + listOf(
+            scriptSelectorReturnType + removedCollectionFactories + removedXmlFragments + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(

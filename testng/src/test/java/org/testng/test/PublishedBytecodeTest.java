@@ -51,6 +51,10 @@ public class PublishedBytecodeTest {
         .noneMatch(name -> name.startsWith("org/testng/cli/"))
         .doesNotContain("org/testng/Converter.class");
     assertThat(versions.keySet())
+        .as("the code that runs scripts is in testng-script")
+        .noneMatch(name -> name.startsWith("org/testng/script/"))
+        .doesNotContain("org/testng/internal/ScriptMethodSelector.class");
+    assertThat(versions.keySet())
         .as("the YAML classes are in testng-yaml")
         .noneMatch(name -> name.startsWith("org/testng/yaml/"))
         .noneMatch(name -> name.startsWith("org/testng/internal/Yaml"));
