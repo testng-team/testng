@@ -2,6 +2,10 @@ NoPackageTest#test	PASS 1
 org.testng.BasicTest#basic test as sample	PASS 1
 org.testng.CauseChainTest#causesThatPointAtEachOtherArePrintedOnce	PASS 1
 org.testng.DryRunTest#testDryRun	PASS 1
+org.testng.JarFileUtilsTest#aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure	PASS 1
+org.testng.JarFileUtilsTest#aJarPathThatTheSystemRejectsIsAnError	PASS 1
+org.testng.JarFileUtilsTest#aSelectedYamlSuiteWithoutItsParserIsAnError	PASS 1
+org.testng.JarFileUtilsTest#anEntryOutsideTheDirectoryOfTheCopiesIsRejected	PASS 2
 org.testng.JarFileUtilsTest#ensureThatExceptionAreNotThrown	PASS 1
 org.testng.JarFileUtilsTest#ensureThatExceptionAreThrown	PASS 1
 org.testng.JarFileUtilsTest#moduleInfoClassEntriesAreNotTreatedAsTestClasses	PASS 1
@@ -12,6 +16,7 @@ org.testng.JarFileUtilsTest#testWithNoTestNames	PASS 1
 org.testng.JarFileUtilsTest#testWithPartialInvalidTestNamesNoExceptionIfIgnoreMissedTestNamesEnabled	PASS 1
 org.testng.JarFileUtilsTest#testWithValidTestNames	PASS 1
 org.testng.JarFileUtilsTest#testWithValidTestNamesFromMultiChildSuites	PASS 1
+org.testng.JarFileUtilsTest#theCopiesOfTheSuiteFilesAreDeletedWhenTheRunFails	PASS 1
 org.testng.TestClassConfigurationLookupTest#aClassThatProducedNoInstanceIsNotScannedForConfigurations	PASS 1
 org.testng.TestClassConfigurationLookupTest#classLevelConfigurationsAreIndexedByInstanceId	PASS 1
 org.testng.TestClassConfigurationLookupTest#eachConfigurationCategoryIsLookedUpOncePerTestClass	PASS 1
@@ -1435,8 +1440,8 @@ org.testng.xml.XmlCatalogTest#theJdkCatalogResolverValidatesASuiteWithoutTheNetw
 org.testng.xml.XmlPrologueTest#aDoctypeIsFoundWhateverTheEncoding	PASS 1
 org.testng.xml.XmlPrologueTest#aSchemaDeclarationIsNotADoctype	PASS 1
 org.testng.xml.XmlPrologueTest#anUnterminatedPrologueIsNotADoctype	PASS 1
+org.testng.xml.XmlPrologueTest#nothingThatTheDoctypeNamesIsFetched	PASS 3
 org.testng.xml.XmlPrologueTest#theDoctypeIsFoundOnlyWhereItIsDeclared	PASS 9
-org.testng.xml.XmlPrologueTest#theExternalSubsetIsNotFetched	PASS 1
 org.testng.xml.XmlRoundTripTest#aParameterValueKeepsItsTabsAndLineBreaks	PASS 1
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAFixedPoint	PASS 102
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAcceptedInStrictMode	PASS 102

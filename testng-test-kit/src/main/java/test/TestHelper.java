@@ -83,6 +83,8 @@ public class TestHelper {
     Path stderr = directory.resolve("stderr.txt");
     List<String> command = new ArrayList<>();
     command.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+    // Before the options of the caller, which can give another directory.
+    command.add("-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"));
     command.addAll(jvmArgs);
     command.addAll(
         Arrays.asList(
@@ -91,7 +93,6 @@ public class TestHelper {
             "-Dsun.stdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
             "-Dsun.stderr.encoding=UTF-8",
-            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
             "-cp",
             classPath,
             main.getName()));
