@@ -72,13 +72,13 @@ class JarFileUtils {
     this.ignoreMissedTestNames = ignoreMissedTestNames;
   }
 
-  List<XmlSuite> extractSuitesFrom(String jarFile) {
+  List<XmlSuite> extractSuitesFrom(Path jarFile) {
     try {
 
       Utils.log("TestNG", 2, "Trying to open jar file:" + jarFile);
 
       List<String> classes = new ArrayList<>();
-      boolean foundTestngXml = testngXmlExistsInJar(Path.of(jarFile), classes);
+      boolean foundTestngXml = testngXmlExistsInJar(jarFile, classes);
       if (!foundTestngXml) {
         Utils.log(
             "TestNG",

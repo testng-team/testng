@@ -126,7 +126,7 @@ public class JarFileUtilsTest {
   public void moduleInfoClassEntriesAreNotTreatedAsTestClasses() throws IOException {
     File jarWithModuleInfo = jarWithModuleInfoDescriptors();
     JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "missing-suite.xml", null);
-    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo.getPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo.toPath());
     List<String> classNames = new ArrayList<>();
     extractClassNames(suites, new ArrayList<>(), classNames);
     assertThat(classNames).containsExactly("org.testng.jarfileutils.org.testng.SampleTest1");
@@ -162,7 +162,7 @@ public class JarFileUtilsTest {
         };
     JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().getPath()))
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath()))
         .hasStackTraceContaining("The processor fails");
     assertThat(copies).isNotEmpty().noneMatch(copy -> Files.exists(rootOfTheCopies(copy)));
   }
@@ -179,15 +179,16 @@ public class JarFileUtilsTest {
         };
     JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().getPath())).isSameAs(first);
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath())).isSameAs(first);
     assertThat(first.getSuppressed()).singleElement().isInstanceOf(NoSuchFileException.class);
   }
 
   @Test
   public void aJarPathThatTheSystemRejectsIsAnError() {
-    JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
+    TestNG testNg = new TestNG(false);
+    testNg.setTestJar("bad\0.jar");
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom("bad\0.jar"))
+    assertThatThrownBy(testNg::initializeSuitesAndJarFile)
         .isInstanceOf(TestNGException.class)
         .hasCauseInstanceOf(InvalidPathException.class);
   }
@@ -222,7 +223,7 @@ public class JarFileUtilsTest {
       }
       JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
 
-      assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.toString()))
+      assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile))
           .isInstanceOf(TestNGException.class)
           .hasStackTraceContaining("Bad zip entry");
     } finally {
@@ -281,7 +282,7 @@ public class JarFileUtilsTest {
           "org.testng.jarfileutils.org.testng.SampleTest4",
           "org.testng.jarfileutils.org.testng.SampleTest5"
         };
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar().getPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
     assertThat(suites).hasSize(3);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo("testng-tests-suite");
@@ -330,7 +331,7 @@ public class JarFileUtilsTest {
       String @Nullable [] expectedTestNames,
       String @Nullable [] expectedClassNames,
       String expectedSuiteName) {
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar().getPath());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
     assertThat(suites).hasSize(expectedSuiteTotal);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo(expectedSuiteName);
@@ -358,7 +359,7 @@ public class JarFileUtilsTest {
     }
     JarFileUtils utils = newJarFileUtils("suite.yaml", null);
 
-    assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.getPath()))
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.toPath()))
         .isInstanceOf(TestNGException.class)
         .hasMessageContaining("Add the org.testng:testng-yaml dependency");
   }

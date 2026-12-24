@@ -32,7 +32,7 @@ public class JarFileUtilsTemporaryDirectoryTest {
     public static void main(String[] args) {
       JarFileUtils utils =
           new JarFileUtils(suites -> suites, "jarfileutils/testng-tests.xml", null);
-      System.out.println("Suites: " + utils.extractSuitesFrom(args[0]).size());
+      System.out.println("Suites: " + utils.extractSuitesFrom(Path.of(args[0])).size());
     }
   }
 }
