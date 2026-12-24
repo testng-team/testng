@@ -144,8 +144,11 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
     server.createContext(
         "/",
         exchange -> {
-          if (exchange.getRequestURI().getPath().equals("/bad")) {
+          String path = exchange.getRequestURI().getPath();
+          if (path.equals("/bad")) {
             exchange.getResponseHeaders().add("Location", "http://a|b/");
+          } else if (path.equals("/unknown")) {
+            exchange.getResponseHeaders().add("Location", "nosuchscheme:target");
           }
           exchange.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
           exchange.close();
@@ -154,7 +157,7 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
 
     try {
       URI root = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
-      for (String path : List.of("none", "bad")) {
+      for (String path : List.of("none", "bad", "unknown")) {
         assertThatThrownBy(
                 () -> TestNGContentHandlerTestSupport.readUrl(root.resolve(path).toURL()))
             .as(path)
