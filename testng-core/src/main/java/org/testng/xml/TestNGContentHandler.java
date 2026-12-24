@@ -73,6 +73,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   private @Nullable Include m_currentInclude;
 
   static byte[] readUrl(URL url, boolean followRedirect) throws IOException {
+    requireSecured(url);
     URLConnection connection = url.openConnection();
     configureConnection(connection);
     // A jar in the cache stays open, and Windows cannot delete it.
@@ -230,9 +231,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     URL url = toUrl(systemId);
     if (url != null && !TestNGURLs.isDTDDomainInternallyKnownToTestNG(url)) {
       // Before isMissingFile, which looks for the file and so contacts the server.
-      if (RuntimeBehavior.useSecuredUrlForDtd() && !isSecured(url)) {
-        throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
-      }
+      requireSecured(url);
       if (!isMissingFile(url)) {
         return loadDtd(url);
       }
@@ -279,6 +278,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
         | IllegalArgumentException
         | UnhandledIOException e) {
       return null;
+    }
+  }
+
+  private static void requireSecured(URL url) {
+    if (RuntimeBehavior.useSecuredUrlForDtd() && !isSecured(url)) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
     }
   }
 

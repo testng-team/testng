@@ -17,6 +17,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.SuiteXmlParser;
@@ -28,6 +31,24 @@ import org.xml.sax.SAXException;
 import test.SimpleBaseTest;
 
 public class TestNGContentHandlerTest extends SimpleBaseTest {
+
+  private @Nullable String unsecuredUrlOption;
+
+  /** The servers of these tests use http. {@link DtdOverHttpsTest} tests the default. */
+  @BeforeMethod
+  public void allowUnsecuredUrls() {
+    unsecuredUrlOption = System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, "true");
+  }
+
+  @AfterMethod(alwaysRun = true)
+  public void restoreUnsecuredUrlOption() {
+    if (unsecuredUrlOption == null) {
+      System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+    } else {
+      System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, unsecuredUrlOption);
+    }
+  }
+
   @Test
   public void testDescriptionInclusion() throws Exception {
     final String xml = getPathToResource("xml/simple-suite-with-method-desc.xml");
@@ -129,23 +150,12 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
         });
     server.start();
 
-    String option = System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
     try {
       URL dtd = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/first");
-      assertThatThrownBy(() -> TestNGContentHandlerTestSupport.readUrl(dtd))
-          .hasMessageContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
-      assertThat(secondRequests).hasValue(0);
-
-      System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, "true");
       TestNGContentHandlerTestSupport.readUrl(dtd);
       assertThat(secondRequests).hasValue(1);
       assertThat(thirdRequests).hasValue(0);
     } finally {
-      if (option == null) {
-        System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
-      } else {
-        System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, option);
-      }
       server.stop(0);
     }
   }
