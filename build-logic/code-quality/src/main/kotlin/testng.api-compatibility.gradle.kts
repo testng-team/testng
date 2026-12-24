@@ -92,45 +92,13 @@ val movedToTestngAsserts = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
 }
 
-// The argument matching moved to org.testng.internal.parameters.ParameterMatcher (#3371).
-val movedToParameterMatcher = listOf("exactMatch", "matchArrayEnding").flatMap { method ->
-    listOf("java.lang.reflect.Parameter[]", "java.lang.Class[]").map { types ->
-        AcceptedApiBreak(
-            "org.testng.internal.reflect.ReflectionRecipes",
-            METHOD_REMOVED,
-            "#3967",
-            ApiElement.method(method, types, "java.lang.Object[]"),
-            notDeprecatedReason = "Internal. The matching rules are in ParameterMatcher",
-        )
-    }
-}
-
-// The parameter injection moved to org.testng.internal.parameters.ParameterInjector (#3371).
-val movedToParameterInjector = run {
-    val parameters = "java.lang.reflect.Parameter[]"
-    val resolved = "org.testng.internal.reflect.ResolvedParameters"
-    val args = "java.lang.Object[]"
-    val method = "java.lang.reflect.Method"
-    val constructor = "java.lang.reflect.Constructor"
-    val run = arrayOf("org.testng.ITestContext", "org.testng.ITestResult")
-    listOf(
-        ApiElement.method("filter", parameters, "java.util.Set"),
-        ApiElement.method("filter", parameters, "java.util.Set", resolved),
-        ApiElement.method("inject", parameters, "java.util.Set", args, method, *run),
-        ApiElement.method("inject", parameters, "java.util.Set", args, constructor, *run),
-        ApiElement.method("inject", parameters, "java.util.Set", resolved, args, method, *run),
-        ApiElement.method("isOrExtends", "java.lang.Class", "java.lang.Class"),
-        ApiElement.method("isOrImplementsInterface", "java.lang.Class", "java.lang.Class"),
-    ).map {
-        AcceptedApiBreak(
-            "org.testng.internal.reflect.ReflectionRecipes",
-            METHOD_REMOVED,
-            "#4008",
-            it,
-            notDeprecatedReason = "Internal. The injection rules are in ParameterInjector",
-        )
-    }
-}
+// Its code moved to ParameterMatcher, ParameterInjector and TypeAssignability (#3371).
+val reflectionRecipes = AcceptedApiBreak(
+    "org.testng.internal.reflect.ReflectionRecipes",
+    CLASS_REMOVED,
+    "#4015",
+    notDeprecatedReason = "Internal, recorded in CHANGELOG.md with the replacement of each method",
+)
 
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
 // PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
@@ -306,7 +274,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
-        ) + movedToParameterMatcher + movedToParameterInjector,
+        ) + reflectionRecipes,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
