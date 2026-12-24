@@ -144,9 +144,18 @@ val yamlPath = configurations.create("yamlPath") {
     isCanBeResolved = true
 }
 
+val scriptPath = configurations.create("scriptPath") {
+    description = "What a consumer resolves for testng-cli, testng-script and a script engine"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     assertionsPath(libs.testng.asserts)
     cliPath(projects.testngCli)
+    scriptPath(projects.testngCli)
+    scriptPath(projects.testngScript)
+    scriptPath("org.apache-extras.beanshell:bsh:2.0b6")
     yamlPath(projects.testngYaml)
 }
 
@@ -176,6 +185,15 @@ tasks.test {
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
+    })
+}
+
+// ModulePathConsumerTest also selects methods with a script (#3746).
+tasks.test {
+    val modulePath: FileCollection = scriptPath
+    inputs.files(modulePath).withPropertyName("scriptModulePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.scriptModulePath=${modulePath.joinToString(File.pathSeparator)}")
     })
 }
 

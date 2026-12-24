@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.1.dtd">
+<!-- Only parsed and written, by the tests of SuiteCorpus. This module cannot run a script. -->
+<suite name="multiline-script">
+  <method-selectors>
+    <method-selector>
+      <script language="beanshell"><![CDATA[
+        name = System.getProperty("testToRun");
+        if (name == void || name.trim().isEmpty()) return true;
+        return groups.size() < 3 && name.contains("<a>");
+      ]]></script>
+    </method-selector>
+  </method-selectors>
+  <test name="test">
+    <classes>
+      <class name="test.methodselectors.SampleTest"/>
+    </classes>
+  </test>
+</suite>
