@@ -202,6 +202,33 @@ class VerifyTestExecutionRulesTest {
         assert(!expected.accepts(Outcome("FAIL", 1), "Windows 11")) { "Windows failure was accepted" }
     }
 
+    @Test(description = "a test that needs a right of the account can skip on Windows, and must skip elsewhere")
+    fun platformDependentStatusCanSkipOnWindows() {
+        val expected = Outcome.parse("PASS@Windows|SKIP 3") ?: error("the outcome was not parsed")
+        assert(expected.toString() == "PASS@Windows|SKIP 3") { "written as $expected" }
+        assert(expected.accepts(Outcome("PASS", 3), "Windows 11")) { "Windows pass was rejected" }
+        assert(expected.accepts(Outcome("SKIP", 3), "Windows 11")) { "Windows skip was rejected" }
+        assert(!expected.accepts(Outcome("SKIP", 2), "Windows 11")) { "a lost invocation was accepted" }
+        assert(!expected.accepts(Outcome(mapOf("PASS" to 2, "SKIP" to 1)), "Windows 11")) {
+            "a mixed outcome was accepted"
+        }
+        assert(!expected.accepts(Outcome("FAIL", 3), "Windows 11")) { "Windows failure was accepted" }
+        assert(expected.accepts(Outcome("SKIP", 3), "Linux")) { "Linux skip was rejected" }
+        assert(!expected.accepts(Outcome("PASS", 3), "Linux")) { "Linux pass was accepted" }
+
+        val name = "test.A#root"
+        for ((osName, status) in listOf("Windows 11" to "PASS", "Windows 11" to "SKIP", "Linux" to "SKIP")) {
+            val regenerated = preservePlatformDependentExpectations(
+                mapOf(name to Outcome(status, 4)),
+                handKept("$name\tPASS@Windows|SKIP 3"),
+                osName,
+            )
+            assert(regenerated[name] == Outcome("PASS@Windows|SKIP", 4)) {
+                "regeneration with $status on $osName lost the platform expectation: $regenerated"
+            }
+        }
+    }
+
     @Test(description = "inventory rules compare platform outcomes using the evidence operating system")
     fun inventoryRulesUseTheEvidenceOperatingSystem() {
         val name = "test.A#junction"
