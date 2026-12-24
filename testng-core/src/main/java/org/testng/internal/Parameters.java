@@ -1135,28 +1135,6 @@ public class Parameters {
   }
 
   /**
-   * Returns the arguments for {@code method}: the values of the data provider row, and the values
-   * that TestNG injects by type. A parameter with {@code @NoInjection} gets no injected value.
-   *
-   * @param parameterValues the values of a data provider row.
-   * @param method the method to call.
-   * @param context the test context.
-   * @return the arguments.
-   * @deprecated since 7.13.0. This form does not know the {@link IParameterResolver}s of the run.
-   *     So the data provider row must also supply a parameter that a resolver owns, and the call
-   *     fails when the row is too short. Use {@link #injectParameters(Object[], ITestNGMethod,
-   *     ITestContext, Collection)}, as TestNG does.
-   */
-  @Deprecated
-  public static Object[] injectParameters(
-      Object[] parameterValues, Method method, ITestContext context) throws TestNGException {
-    MethodMatcherContext matcherContext =
-        new MethodMatcherContext(method, parameterValues, context, null);
-    final MethodMatcher matcher = new DataProviderMethodMatcher(matcherContext);
-    return matcher.getConformingArguments();
-  }
-
-  /**
    * Returns the arguments for an invocation that TestNG reports but does not run. A position that a
    * resolver owns holds {@code null}. No resolver runs, because nothing would use what it creates.
    *
@@ -1182,9 +1160,10 @@ public class Parameters {
   }
 
   /**
-   * Returns the arguments for {@code testMethod}, as {@link #injectParameters(Object[], Method,
-   * ITestContext)} does. A parameter that a resolver owns does not take a value from the row. The
-   * resolver gives its value, at the position of the parameter.
+   * Returns the arguments for {@code testMethod}: the values of the data provider row, and the
+   * values that TestNG injects by type. A parameter with {@code @NoInjection} gets no injected
+   * value. A parameter that a resolver owns does not take a value from the row. The resolver gives
+   * its value, at the position of the parameter.
    *
    * @param parameterValues the values of a data provider row, or an empty array without one.
    * @param testMethod the test method to call.

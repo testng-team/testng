@@ -308,12 +308,6 @@ public class TestClassConfigurationLookupTest {
     public Object[] getInstances(boolean create) {
       throw new UnsupportedOperationException("not reached while building a TestClass");
     }
-
-    @SuppressWarnings("deprecation")
-    @Override
-    public void addInstance(Object instance) {
-      throw new UnsupportedOperationException("not reached while building a TestClass");
-    }
   }
 
   /** Carries one method of every configuration type. */

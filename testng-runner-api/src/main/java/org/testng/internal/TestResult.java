@@ -452,10 +452,6 @@ public class TestResult implements ITestResult, IInvocationStatus {
     this.m_parameterIndex = index;
   }
 
-  /** @deprecated This method is a no-op and will be removed in a future release. */
-  @Deprecated(forRemoval = true)
-  public void setParameterIndex(int parameterIndex) {}
-
   @Override
   public int getParameterIndex() {
     return m_parameterIndex;

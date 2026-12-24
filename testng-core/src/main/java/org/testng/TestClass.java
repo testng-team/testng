@@ -195,12 +195,6 @@ class TestClass extends NoOpTestClass implements ITestClass, ITestClassConfigInf
     return iClass.getInstances(create);
   }
 
-  @Deprecated
-  @Override
-  public Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
-    return iClass.getInstances(create, this.m_errorMsgPrefix);
-  }
-
   @Override
   public IObject.IdentifiableObject[] getObjects(boolean create, @Nullable String errorMsgPrefix) {
     return IObject.objects(iClass, create, errorMsgPrefix);
@@ -209,12 +203,6 @@ class TestClass extends NoOpTestClass implements ITestClass, ITestClassConfigInf
   @Override
   public long[] getObjectHashCodes() {
     return IObject.objectHashCodes(iClass);
-  }
-
-  @Deprecated
-  @Override
-  public void addInstance(Object instance) {
-    iClass.addInstance(instance);
   }
 
   @Override

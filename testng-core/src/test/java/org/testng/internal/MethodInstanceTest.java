@@ -309,10 +309,6 @@ public class MethodInstanceTest {
       return requireNonNull(xmlClass, "a factory-produced stub has no class tag").getSupportClass();
     }
 
-    @SuppressWarnings("deprecation")
-    @Override
-    public void addInstance(Object instance) {}
-
     @Override
     public void addObject(IObject.IdentifiableObject instance) {
       // Intentionally left blank
