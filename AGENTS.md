@@ -220,7 +220,7 @@ before `org.testng.internal.thread`.
 ## Layout
 
 Modules are listed in `settings.gradle.kts`; `:testng` is published as a shaded jar
-merging the internal modules, and `:testng-cli` as a jar of its own that depends on it.
+merging the internal modules. `:testng-cli` and `:testng-yaml` are jars of their own that depend on it.
 `docs/BUILD_SYSTEM.md` describes the structure.
 
 Before writing documentation, read what is already in `docs/` and `.github/`. Most build topics are
@@ -235,13 +235,13 @@ Three things that are not documented elsewhere and cost tool calls to discover:
   `build-logic/*/src/main/kotlin/testng.*.gradle.kts` — prefer changing a convention over repeating
   configuration per module.
 - **Size package-scoped work by the package union, never by module.** A package is not confined to
-  one module: ten span two or more, `org.testng.internal` across four (core, core-api, runner-api,
-  yaml). Where a `package-info.java` annotation then lands decides which half is covered — see
+  one module: ten span two or more, `org.testng.internal` across three (core, core-api,
+  runner-api). Where a `package-info.java` annotation then lands decides which half is covered — see
   *Declaring a package null-marked* below.
 
-The `guice` and `yaml` optional features are hand-rolled rather than declared with
+The `guice` optional feature is hand-rolled rather than declared with
 `registerFeature`; the reasoning is in the KDoc of
-`build-logic/jvm/src/main/kotlin/buildlogic/OptionalFeatureVariants.kt`. If you touch them, check
+`build-logic/jvm/src/main/kotlin/buildlogic/OptionalFeatureVariants.kt`. If you touch it, check
 the published pom and Gradle Module Metadata are unchanged.
 
 ## Changing the build JDK

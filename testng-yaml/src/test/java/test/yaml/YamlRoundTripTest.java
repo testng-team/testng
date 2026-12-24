@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import org.testng.internal.Yaml;
 import org.testng.xml.SuiteDigest;
 import org.testng.xml.SuiteXmlParser;
 import org.testng.xml.XmlClass;
@@ -35,6 +34,7 @@ import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlScript;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
+import org.testng.yaml.Yaml;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 

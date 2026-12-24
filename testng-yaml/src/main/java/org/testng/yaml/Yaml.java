@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.yaml;
 
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
+import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlDefine;
 import org.testng.xml.XmlGroups;
