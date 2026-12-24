@@ -61,7 +61,6 @@ import org.testng.internal.reflect.DataProviderMethodMatcher;
 import org.testng.internal.reflect.InjectableParameter;
 import org.testng.internal.reflect.MethodMatcher;
 import org.testng.internal.reflect.MethodMatcherContext;
-import org.testng.internal.reflect.ReflectionRecipes;
 import org.testng.internal.reflect.ResolvedParameters;
 import org.testng.util.Strings;
 import org.testng.xml.XmlSuite;
@@ -256,7 +255,7 @@ public class Parameters {
     List<Object> vResult = new ArrayList<>();
 
     if (canInject(methodAnnotation)) {
-      Parameter[] paramsArray = ReflectionRecipes.getConstructorParameters(constructor);
+      Parameter[] paramsArray = constructor.getParameters();
       Object[] inject =
           ParameterInjector.inject(
               paramsArray,
@@ -483,9 +482,9 @@ public class Parameters {
 
   private static Parameter[] extractParameters(ConstructorOrMethod method) {
     if (method.getMethod() != null) {
-      return ReflectionRecipes.getMethodParameters(method.getMethod());
+      return method.getMethod().getParameters();
     }
-    return ReflectionRecipes.getConstructorParameters(method.requireConstructor());
+    return method.requireConstructor().getParameters();
   }
 
   /**
@@ -1154,7 +1153,7 @@ public class Parameters {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
     ResolvedParameters placeholders =
         ResolvedParameters.placeholders(
-            ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+            method.getParameters(), testMethod, context, parameterResolvers);
     MethodMatcherContext matcherContext =
         new MethodMatcherContext(method, parameterValues, context, null, placeholders);
     return new DataProviderMethodMatcher(matcherContext).getConformingArguments();
@@ -1180,8 +1179,7 @@ public class Parameters {
       throws TestNGException {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
     ResolvedParameters resolved =
-        ResolvedParameters.of(
-            ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+        ResolvedParameters.of(method.getParameters(), testMethod, context, parameterResolvers);
     MethodMatcherContext matcherContext =
         new MethodMatcherContext(method, parameterValues, context, null, resolved);
     final MethodMatcher matcher = new DataProviderMethodMatcher(matcherContext);
@@ -1206,7 +1204,7 @@ public class Parameters {
       ITestContext context,
       Collection<IParameterResolver> parameterResolvers) {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
-    Parameter[] parameters = ReflectionRecipes.getMethodParameters(method);
+    Parameter[] parameters = method.getParameters();
     ResolvedParameters resolved =
         ResolvedParameters.of(parameters, testMethod, context, parameterResolvers);
     if (resolved.isEmpty()) {
@@ -1237,8 +1235,7 @@ public class Parameters {
     if (context == null || method == null || canInject(annotationName)) {
       return ResolvedParameters.none();
     }
-    return ResolvedParameters.of(
-        ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+    return ResolvedParameters.of(method.getParameters(), testMethod, context, parameterResolvers);
   }
 
   /**

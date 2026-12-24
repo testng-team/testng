@@ -56,7 +56,7 @@ public class MethodMatcherContext {
       final @Nullable ITestResult testResult,
       final ResolvedParameters resolvedParameters) {
     this.method = method;
-    this.methodParameter = ReflectionRecipes.getMethodParameters(method);
+    this.methodParameter = method == null ? new Parameter[0] : method.getParameters();
     this.arguments = arguments;
     this.testContext = testContext;
     this.testResult = testResult;

@@ -308,7 +308,7 @@
   <classes>
     <class name="org.testng.internal.parameters.ParameterInjectorTest" />
     <class name="org.testng.internal.parameters.ParameterMatcherTest" />
-    <class name="org.testng.reflect.ReflectionRecipesTest" />
+    <class name="org.testng.reflect.ParameterMatchingAndInjectionTest" />
     <class name="org.testng.reflect.TestMethodMatcher" />
     <class name="org.testng.reflect.ExecutableCacheClassLoaderTest" />
     <class name="org.testng.reflect.ClassHelperCacheClassLoaderTest" />
