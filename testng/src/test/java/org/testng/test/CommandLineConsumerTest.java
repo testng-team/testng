@@ -61,7 +61,9 @@ public class CommandLineConsumerTest {
     Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");
 
     assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output).contains("NoClassDefFoundError: org/testng/yaml/Yaml");
+    assertThat(result.output)
+        .contains("TestNGException")
+        .contains("Add the org.testng:testng-yaml dependency");
   }
 
   @Test(description = "GITHUB-2736")

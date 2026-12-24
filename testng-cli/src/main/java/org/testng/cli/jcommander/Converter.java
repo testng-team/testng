@@ -78,7 +78,7 @@ public class Converter {
           String baseName = bn.substring(ind2 + 1);
 
           if (file.endsWith(".xml")) {
-            writeFile(outputDirectory.resolve(baseName + ".yaml"), Yaml.toYaml(suite).toString());
+            writeFile(outputDirectory.resolve(baseName + ".yaml"), toYaml(suite));
           } else if (file.endsWith(".yaml") || file.endsWith(".yml")) {
             writeFile(outputDirectory.resolve(baseName + ".xml"), suite.toXml());
           } else {
@@ -89,6 +89,15 @@ public class Converter {
     } catch (ParameterException ex) {
       System.out.println("Error: " + ex.getMessage());
       jc.usage();
+    }
+  }
+
+  private static String toYaml(XmlSuite suite) {
+    try {
+      return Yaml.toYaml(suite).toString();
+    } catch (NoClassDefFoundError e) {
+      throw new TestNGException(
+          "Cannot convert a suite to YAML. Add the org.testng:testng-yaml dependency.", e);
     }
   }
 
