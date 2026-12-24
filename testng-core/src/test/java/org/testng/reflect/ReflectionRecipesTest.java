@@ -7,23 +7,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testng.internal.parameters.ParameterMatcher.exactMatch;
 import static org.testng.internal.parameters.ParameterMatcher.matchArrayEnding;
 import static org.testng.internal.reflect.ReflectionRecipes.getMethodParameters;
-import static org.testng.internal.reflect.ReflectionRecipes.isOrImplementsInterface;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
-import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.testng.ITestContext;
 import org.testng.ITestResult;
-import org.testng.TestRunner;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.NoInjection;
 import org.testng.annotations.Test;
+import org.testng.internal.parameters.ParameterInjector;
 import org.testng.internal.reflect.InjectableParameter;
 import org.testng.internal.reflect.MethodMatcherException;
 import org.testng.internal.reflect.ReflectionRecipes;
@@ -118,25 +116,13 @@ public class ReflectionRecipesTest {
     return objects.toArray(new Object[objects.size()][]);
   }
 
-  @DataProvider
-  public Object[][] testContexts() {
-    return new Object[][] {
-      {TestRunner.class}, {ITestContext.class}, {TestContextJustForTesting.class}
-    };
-  }
-
-  @DataProvider
-  public Object[][] notTestContexts() {
-    return new Object[][] {{Object.class}, {Class.class}, {Connection.class}};
-  }
-
   @Test(dataProvider = "matchArrayEndingDP")
   public void matchArrayEndingTest(final Object[][] expected, @NoInjection final Method method) {
     if (expected != null) {
       final Parameter[] methodParameters = ReflectionRecipes.getMethodParameters(method);
       assertThat(methodParameters).isNotNull();
       final Parameter[] filteredParameters =
-          ReflectionRecipes.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
+          ParameterInjector.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
       assertThat(filteredParameters).isNotNull();
 
       for (final Object[] expect : expected) {
@@ -157,7 +143,7 @@ public class ReflectionRecipesTest {
       final Parameter[] methodParameters = ReflectionRecipes.getMethodParameters(method);
       assertThat(methodParameters).isNotNull();
       final Parameter[] filteredParameters =
-          ReflectionRecipes.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
+          ParameterInjector.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
       assertThat(filteredParameters).isNotNull();
 
       for (final Object[] expect : expected) {
@@ -176,7 +162,7 @@ public class ReflectionRecipesTest {
   public void testFilters(final Parameter[] parameters) {
     log.debug("In: " + Arrays.asList(parameters));
     final Parameter[] parameters1 =
-        ReflectionRecipes.filter(parameters, InjectableParameter.Assistant.ALL_INJECTS);
+        ParameterInjector.filter(parameters, InjectableParameter.Assistant.ALL_INJECTS);
     log.debug("Out: " + Arrays.asList(parameters1));
     assertThat(parameters1.length).isEqualTo(2);
     assertThat(parameters1[0].getType()).isEqualTo(int.class);
@@ -188,20 +174,10 @@ public class ReflectionRecipesTest {
     log.debug("In: " + Arrays.asList(parameters));
     log.debug("args: " + Arrays.asList(args));
     final Object[] injectedArgs =
-        ReflectionRecipes.inject(
+        ParameterInjector.inject(
             parameters, InjectableParameter.Assistant.ALL_INJECTS, args, (Method) null, null, null);
     log.debug("injectedArgs: " + Arrays.asList(injectedArgs));
     assertThat(injectedArgs.length).isEqualTo(parameters.length);
-  }
-
-  @Test(dataProvider = "testContexts")
-  public void testIsOrImplementsInterface(final Class<?> clazz) {
-    assertThat(isOrImplementsInterface(ITestContext.class, clazz)).isTrue();
-  }
-
-  @Test(dataProvider = "notTestContexts")
-  public void testNegativeCaseIsOrImplementsInterface(final Class<?> clazz) {
-    assertThat(isOrImplementsInterface(ITestContext.class, clazz)).isFalse();
   }
 
   @DataProvider
@@ -265,7 +241,7 @@ public class ReflectionRecipesTest {
     try {
       assertThatThrownBy(
               () ->
-                  ReflectionRecipes.inject(
+                  ParameterInjector.inject(
                       getMethodParameters(ReflectionRecipesTest.class, "oneInt"),
                       InjectableParameter.Assistant.ALL_INJECTS,
                       new Object[] {1, "leftover"},

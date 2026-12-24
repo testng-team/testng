@@ -17,6 +17,7 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 import org.testng.internal.Utils;
+import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * The parameters of one test method that an {@link IParameterResolver} owns. Such a parameter takes
@@ -52,7 +53,7 @@ public final class ResolvedParameters {
   /**
    * Asks each enabled resolver which parameters it owns.
    *
-   * <p>This method does not offer the parameters that {@link ReflectionRecipes#filter(Parameter[],
+   * <p>This method does not offer the parameters that {@link ParameterInjector#filter(Parameter[],
    * java.util.Set)} leaves out with all the injectables. It does not offer an {@code Object[]}
    * parameter either. So a resolver can take a {@code Method} parameter that TestNG does not fill
    * in, or a parameter with {@link org.testng.annotations.NoInjection} that is not an {@code
@@ -110,7 +111,7 @@ public final class ResolvedParameters {
     Set<Parameter> offered =
         new HashSet<>(
             Arrays.asList(
-                ReflectionRecipes.filter(parameters, InjectableParameter.Assistant.ALL_INJECTS)));
+                ParameterInjector.filter(parameters, InjectableParameter.Assistant.ALL_INJECTS)));
     // Object[] is not an InjectableParameter. But Parameters.INJECTED_TYPES lists it as a type that
     // TestNG fills in, so a resolver cannot claim it.
     offered.removeIf(parameter -> Object[].class.equals(parameter.getType()));

@@ -7,10 +7,11 @@ import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
+import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * Thrown when the arguments do not fit the parameters of a method. A {@link MethodMatcher} throws
- * it, and so does {@link ReflectionRecipes} when it finds arguments left over in strict mode.
+ * it, and so does {@link ParameterInjector} when it finds arguments left over in strict mode.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
@@ -55,7 +56,15 @@ public class MethodMatcherException extends TestNGException {
     super(cause);
   }
 
-  static String generateMessage(
+  /**
+   * Builds a message that names the constructor, its parameters and the arguments.
+   *
+   * @param message the start of the message.
+   * @param constructor the constructor.
+   * @param args the arguments.
+   * @return the message.
+   */
+  public static String generateConstructorMessage(
       final String message, final Constructor constructor, final Object[] args) {
     // Both parameter getters return an empty array for null. So only the name can be null.
     return generateMessage(

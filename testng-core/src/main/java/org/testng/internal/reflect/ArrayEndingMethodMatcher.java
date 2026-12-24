@@ -7,6 +7,7 @@ import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.testng.internal.parameters.ParameterInjector;
 import org.testng.internal.parameters.ParameterMatcher;
 
 /**
@@ -60,7 +61,7 @@ public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
       return false;
     }
     final Parameter[] fromCaller =
-        ReflectionRecipes.filter(getContext().getMethodParameter(), ALL_INJECTS);
+        ParameterInjector.filter(getContext().getMethodParameter(), ALL_INJECTS);
     return fromCaller.length > 0
         && fromCaller[fromCaller.length - 1].equals(parameters[parameters.length - 1]);
   }

@@ -56,6 +56,7 @@ import org.testng.internal.objects.Dispenser;
 import org.testng.internal.objects.IObjectDispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
+import org.testng.internal.parameters.ParameterInjector;
 import org.testng.internal.reflect.DataProviderMethodMatcher;
 import org.testng.internal.reflect.InjectableParameter;
 import org.testng.internal.reflect.MethodMatcher;
@@ -257,7 +258,7 @@ public class Parameters {
     if (canInject(methodAnnotation)) {
       Parameter[] paramsArray = ReflectionRecipes.getConstructorParameters(constructor);
       Object[] inject =
-          ReflectionRecipes.inject(
+          ParameterInjector.inject(
               paramsArray,
               InjectableParameter.Assistant.ALL_INJECTS,
               new Object[0],
@@ -443,7 +444,7 @@ public class Parameters {
     if (canInject(methodAnnotation)) {
       Parameter[] paramsArray = extractParameters(method);
       Object[] inject =
-          ReflectionRecipes.inject(
+          ParameterInjector.inject(
               paramsArray,
               InjectableParameter.Assistant.ALL_INJECTS,
               consParams.toArray(new Object[0]),
