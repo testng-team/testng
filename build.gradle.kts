@@ -88,26 +88,33 @@ nmcpAggregation {
 // objects to the dependency handler, and that notation is removed in Gradle 10.
 dependencies {
     nmcpAggregation(project(":testng"))
+    nmcpAggregation(project(":testng-bom"))
     nmcpAggregation(project(":testng-cli"))
     nmcpAggregation(project(":testng-script"))
     nmcpAggregation(project(":testng-yaml"))
 }
 
-// Guard against the list above drifting: a project that starts publishing without being aggregated
-// would silently be missing from the Central Portal deployment.
+// Guard against the list above and testng-bom drifting: a project that starts publishing without
+// being aggregated would silently be missing from the Central Portal deployment.
 gradle.projectsEvaluated {
     val aggregated = configurations.getByName("nmcpAggregation")
         .dependencies
         .filterIsInstance<ProjectDependency>()
         .map { it.path }
         .toSet()
-    val missing = subprojects
-        .filter { it.plugins.hasPlugin("maven-publish") }
-        .map { it.path }
-        .filterNot { it in aggregated }
+    val published = subprojects.filter { it.plugins.hasPlugin("maven-publish") }
+    val missing = published.map { it.path }.filterNot { it in aggregated }
     require(missing.isEmpty()) {
         "These projects apply 'maven-publish' but are not aggregated for Maven Central: $missing. " +
             "Add nmcpAggregation(project(\"<path>\")) to the dependencies block in build.gradle.kts."
+    }
+
+    val bom = project(":testng-bom")
+    val inBom = bom.configurations.getByName("api").dependencyConstraints.map { it.name }
+    val notInBom = published.filter { it != bom }.map { it.name }.filterNot { it in inBom }
+    require(notInBom.isEmpty()) {
+        "These projects apply 'maven-publish' but are not in testng-bom: $notInBom. " +
+            "Add them to the constraints in testng-bom/testng-bom-build.gradle.kts."
     }
 }
 

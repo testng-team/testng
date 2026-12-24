@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.testng.ITestResult;
 import org.testng.Reporter;
@@ -53,6 +54,30 @@ public class TestHelper {
   public static ForkResult runTestNG(
       Class<?> main, String classPath, List<String> jvmArgs, List<String> args)
       throws IOException, InterruptedException {
+    return runTestNG(main, classPath, Collections.emptyMap(), jvmArgs, args);
+  }
+
+  /**
+   * Runs the given Java main class with the given class path and environment, and captures its
+   * output.
+   *
+   * <p>The child uses UTF-8 for its default charset and captured output. These options override
+   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
+   *
+   * @param main the Java main class to run.
+   * @param classPath the class path of the child JVM.
+   * @param environment the environment variables to add to those of this JVM.
+   * @param jvmArgs the child JVM options.
+   * @param args the command line arguments.
+   * @return the exit status and captured output.
+   */
+  public static ForkResult runTestNG(
+      Class<?> main,
+      String classPath,
+      Map<String, String> environment,
+      List<String> jvmArgs,
+      List<String> args)
+      throws IOException, InterruptedException {
     Path directory = createRandomDirectory();
     Path stdout = directory.resolve("stdout.txt");
     Path stderr = directory.resolve("stderr.txt");
@@ -74,11 +99,12 @@ public class TestHelper {
     Reporter.log("Executing the command " + command, 2, true);
     Process process = null;
     try {
-      process =
+      ProcessBuilder builder =
           new ProcessBuilder(command)
               .redirectOutput(stdout.toFile())
-              .redirectError(stderr.toFile())
-              .start();
+              .redirectError(stderr.toFile());
+      builder.environment().putAll(environment);
+      process = builder.start();
       if (!process.waitFor(5, TimeUnit.MINUTES)) {
         throw new AssertionError(
             "The forked TestNG run did not finish within 5 minutes. stdout: "

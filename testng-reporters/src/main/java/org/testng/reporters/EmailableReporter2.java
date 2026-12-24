@@ -1,10 +1,10 @@
 package org.testng.reporters;
 
-import static java.nio.file.Files.newBufferedWriter;
-
-import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,22 +77,24 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
   @Override
   public void generateReport(
       List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
-    try {
-      writer = createWriter(outputDirectory);
+    try (PrintWriter opened = createWriter(outputDirectory)) {
+      writer = opened;
+      for (ISuite suite : suites) {
+        suiteResults.add(new SuiteResult(suite));
+      }
+
+      writeDocumentStart();
+      writeHead();
+      writeBody();
+      writeDocumentEnd();
     } catch (IOException e) {
       LOG.error("Unable to create output file", e);
       return;
     }
-    for (ISuite suite : suites) {
-      suiteResults.add(new SuiteResult(suite));
+    // A PrintWriter throws no exception.
+    if (writer().checkError()) {
+      LOG.error("Could not write the whole report: " + fileName);
     }
-
-    writeDocumentStart();
-    writeHead();
-    writeBody();
-    writeDocumentEnd();
-
-    writer().close();
   }
 
   private PrintWriter writer() {
@@ -109,12 +111,14 @@ public class EmailableReporter2 implements IReporter, ParameterSnapshotReader {
    * @throws IOException when TestNG cannot open the file.
    */
   protected PrintWriter createWriter(String outdir) throws IOException {
-    boolean ignored = new File(outdir).mkdirs();
     String jvmArg = RuntimeBehavior.getDefaultEmailableReport2Name();
     if (jvmArg != null && !jvmArg.trim().isEmpty()) {
       fileName = jvmArg;
     }
-    return new PrintWriter(newBufferedWriter(new File(outdir, fileName).toPath()));
+    Utils.createDirectories(Path.of(outdir));
+    // Not Files.newBufferedWriter: it throws on half of a surrogate pair.
+    return new PrintWriter(
+        Files.newOutputStream(Path.of(outdir, fileName)), false, StandardCharsets.UTF_8);
   }
 
   /** Writes the document type and the opening {@code <html>} tag. */
