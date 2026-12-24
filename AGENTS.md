@@ -221,6 +221,7 @@ before `org.testng.internal.thread`.
 
 Modules are listed in `settings.gradle.kts`; `:testng` is published as a shaded jar
 merging the internal modules. `:testng-cli` and `:testng-yaml` are jars of their own that depend on it.
+`:testng-bom` lists every published artifact, and the build fails when one is missing.
 `docs/BUILD_SYSTEM.md` describes the structure.
 
 Before writing documentation, read what is already in `docs/` and `.github/`. Most build topics are

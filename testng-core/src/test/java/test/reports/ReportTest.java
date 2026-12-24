@@ -3,15 +3,23 @@ package test.reports;
 import static java.nio.file.Files.exists;
 import static java.nio.file.Files.notExists;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.AbstractCollection;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
+import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.Reporter;
@@ -152,8 +160,7 @@ public class ReportTest extends SimpleBaseTest {
 
     assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
     assertThat(Files.readString(log))
-        .contains(
-            "ERROR org.testng.reporters.TestHTMLReporter - " + "Could not write the report of Test")
+        .contains("ERROR org.testng.internal.Utils - Could not write Test.html in " + output)
         .containsPattern("java\\.nio\\.file\\.\\w+Exception: ");
   }
 
@@ -175,9 +182,9 @@ public class ReportTest extends SimpleBaseTest {
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
             AccentedRun.class,
-            // What the C locale gives on Linux. TestHelper cannot set a locale. The names are
-            // correct file names where this property has no effect, such as on Windows.
-            List.of("-Dsun.jnu.encoding=US-ASCII", "-Dorg.slf4j.simpleLogger.logFile=" + log),
+            System.getProperty("java.class.path"),
+            Map.of("LC_ALL", "C"),
+            List.of("-Dorg.slf4j.simpleLogger.logFile=" + log),
             List.of(output.toString()));
 
     assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
@@ -192,6 +199,10 @@ public class ReportTest extends SimpleBaseTest {
 
   public static class AccentedRun {
     public static void main(String[] args) {
+      if (System.getProperty("os.name").startsWith("Linux") && acceptsAccents()) {
+        // macOS and Windows accept these names with every locale.
+        throw new IllegalStateException("The locale is not C, so this run proves nothing");
+      }
       TestNG tng =
           create(Path.of(args[0]), createXmlSuite("Suite \u00fc", "Test \u00fc", SampleA.class));
       tng.addListener(new TestHTMLReporter());
@@ -205,6 +216,59 @@ public class ReportTest extends SimpleBaseTest {
           });
       tng.run();
     }
+  }
+
+  private static boolean acceptsAccents() {
+    try {
+      return Path.of("\u00fc").toString().equals("\u00fc");
+    } catch (InvalidPathException e) {
+      return false;
+    }
+  }
+
+  @Test(description = "The page had only its start, and looked like a report")
+  public void aPageThatFailsPartWayIsDeleted() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    RuntimeException failure = new IllegalStateException("The results cannot be read");
+    Collection<ITestResult> unreadable =
+        new AbstractCollection<>() {
+          @Override
+          public Iterator<ITestResult> iterator() {
+            throw failure;
+          }
+
+          @Override
+          public int size() {
+            return 1;
+          }
+        };
+    List<Throwable> thrown = new ArrayList<>();
+    TestNG tng = create(output, createXmlSuite("Suite", "Test", SampleA.class));
+    tng.addListener(
+        new ITestListener() {
+          @Override
+          public void onFinish(ITestContext context) {
+            List<ITestResult> none = List.of();
+            thrown.add(
+                catchThrowable(
+                    () ->
+                        TestHTMLReporter.generateLog(
+                            context,
+                            null,
+                            output.toString(),
+                            none,
+                            none,
+                            none,
+                            unreadable,
+                            none,
+                            none)));
+          }
+        });
+
+    tng.run();
+
+    assertThat(thrown).containsExactly(failure);
+    assertThat(output.resolve("Test.html")).doesNotExist();
   }
 
   private static Path getHtmlReportFile(Path outputDir, String suiteName, String testName)

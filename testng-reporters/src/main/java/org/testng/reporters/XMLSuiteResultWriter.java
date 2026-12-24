@@ -1,6 +1,5 @@
 package org.testng.reporters;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -67,11 +66,10 @@ public class XMLSuiteResultWriter {
           ReportPathResolver.directory(
                   config.getOutputDirectory(), suiteResult.getTestContext().getSuite().getName())
               .toString();
-      File file = referenceSuiteResult(xmlBuffer, parentDir, suiteResult);
+      String fileName = referenceSuiteResult(xmlBuffer, suiteResult);
       XMLStringBuffer suiteXmlBuffer = new XMLStringBuffer();
       writeAllToBuffer(suiteXmlBuffer, suiteResult);
-      Utils.writeUtf8File(
-          file.getAbsoluteFile().getParent(), file.getName(), suiteXmlBuffer.toXML());
+      Utils.writeUtf8File(parentDir, fileName, suiteXmlBuffer.toXML());
     }
   }
 
@@ -100,14 +98,14 @@ public class XMLSuiteResultWriter {
     }
   }
 
-  private File referenceSuiteResult(
-      XMLStringBuffer xmlBuffer, String parentDir, ISuiteResult suiteResult) {
+  /** Adds the name of the file to the buffer, and returns that name. */
+  private String referenceSuiteResult(XMLStringBuffer xmlBuffer, ISuiteResult suiteResult) {
     Properties attrs = new Properties();
     String suiteResultName =
         ReportPathResolver.component(suiteResult.getTestContext().getName()) + ".xml";
     attrs.setProperty(XMLReporterConfig.ATTR_URL, suiteResultName);
     xmlBuffer.addEmptyElement(XMLReporterConfig.TAG_TEST, attrs);
-    return new File(parentDir + File.separatorChar + suiteResultName);
+    return suiteResultName;
   }
 
   private Properties getSuiteResultAttributes(ISuiteResult suiteResult) {
