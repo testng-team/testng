@@ -201,10 +201,8 @@ abstract class VerifyTestExecution : DefaultTask() {
      * row, because `PASS 2 SKIP 1` and `PASS 3` both read `PASS 3`. So a test that started to skip
      * one of its invocations still matched its line.
      *
-     * `PASS@Windows|SKIP@!Windows` records a test that passes on Windows and skips elsewhere.
-     * `PASS@Windows|SKIP` records a test that can skip on Windows too, for example when the account
-     * does not have a right that the test needs. Neither is mixed, so all the invocations of such a
-     * test must have the same status.
+     * `PASS@Windows|SKIP@!Windows` records a test that passes on Windows and skips elsewhere. It is
+     * never mixed, so every invocation of such a test must pass on Windows and skip elsewhere.
      */
     data class Outcome(val counts: Map<String, Int>) {
         constructor(status: String, invocations: Int) : this(mapOf(status to invocations))
@@ -218,7 +216,7 @@ abstract class VerifyTestExecution : DefaultTask() {
                 // comparison "fewer than recorded" is false for every real count, so a lost
                 // data-provider row would go unreported for that test forever.
                 require(count > 0) { "an outcome runs at least once, got $count" }
-                require(status in STATUSES || status in PLATFORM_STATUSES) {
+                require(status in STATUSES || status == WINDOWS_PASS_OTHER_SKIP) {
                     "unsupported outcome status: $status"
                 }
             }
@@ -231,43 +229,34 @@ abstract class VerifyTestExecution : DefaultTask() {
         val invocations: Int get() = counts.values.sum()
 
         override fun toString() =
-            (STATUSES + PLATFORM_STATUSES).filter { it in counts }
+            (STATUSES + WINDOWS_PASS_OTHER_SKIP).filter { it in counts }
                 .joinToString(" ") { "$it ${counts.getValue(it)}" }
 
-        fun isPlatformDependent(): Boolean = counts.keys.any { it in PLATFORM_STATUSES }
+        fun isPlatformDependent(): Boolean = WINDOWS_PASS_OTHER_SKIP in counts
 
         /** True when the invocations of the test did not all end with the same status. */
         fun isMixed(): Boolean = counts.size > 1
 
         /**
-         * The counts that this outcome accepts from a run on [osName]. Only a platform-dependent
-         * outcome can accept more than one.
+         * The counts that this outcome expects from a run on [osName]. A platform-dependent outcome
+         * expects PASS on Windows and SKIP on any other operating system.
          */
-        private fun expectedOn(osName: String): List<Map<String, Int>> {
-            if (!isPlatformDependent()) return listOf(counts)
-            val (platformStatus, count) = counts.entries.single()
-            val statuses = when {
-                !osName.startsWith("Windows", ignoreCase = true) -> listOf("SKIP")
-                platformStatus == WINDOWS_PASS_OR_SKIP -> listOf("PASS", "SKIP")
-                else -> listOf("PASS")
-            }
-            return statuses.map { mapOf(it to count) }
+        fun expectedOn(osName: String): Map<String, Int> {
+            val count = counts[WINDOWS_PASS_OTHER_SKIP] ?: return counts
+            val status = if (osName.startsWith("Windows", ignoreCase = true)) "PASS" else "SKIP"
+            return mapOf(status to count)
         }
-
-        /** True when [actual], from a run on [osName], has the statuses that this outcome expects. */
-        fun acceptsStatusesOf(actual: Outcome, osName: String): Boolean =
-            expectedOn(osName).any { it.keys == actual.counts.keys }
 
         /**
          * True when [actual], from a run on [osName], has the statuses that this outcome expects,
          * and no fewer invocations of each. An extra invocation passes, as a new test does. A new
          * status does not: `PASS 2 SKIP 1` against `PASS 3` is a skip with the same total.
          */
-        fun accepts(actual: Outcome, osName: String): Boolean =
-            expectedOn(osName).any { expected ->
-                actual.counts.keys == expected.keys &&
-                    expected.all { (status, count) -> actual.counts.getValue(status) >= count }
-            }
+        fun accepts(actual: Outcome, osName: String): Boolean {
+            val expected = expectedOn(osName)
+            return actual.counts.keys == expected.keys &&
+                expected.all { (status, count) -> actual.counts.getValue(status) >= count }
+        }
 
         companion object {
             /** The statuses of a result, in the order an inventory line writes them. */
@@ -406,11 +395,10 @@ internal fun preservePlatformDependentExpectations(
         if (previous?.isPlatformDependent() != true) {
             outcome
         } else {
-            val platformStatus = previous.counts.keys.single()
-            check(previous.acceptsStatusesOf(outcome, osName)) {
-                "$name expected $platformStatus on $osName, but ran as $outcome"
+            check(previous.expectedOn(osName).keys == outcome.counts.keys) {
+                "$name expected $WINDOWS_PASS_OTHER_SKIP on $osName, but ran as $outcome"
             }
-            VerifyTestExecution.Outcome(platformStatus, outcome.invocations)
+            VerifyTestExecution.Outcome(WINDOWS_PASS_OTHER_SKIP, outcome.invocations)
         }
     }
 
@@ -429,8 +417,6 @@ internal fun readHandKeptExpectations(
     readInventory(name, lines).filterValues { it.isPlatformDependent() || it.isMixed() }
 
 private const val WINDOWS_PASS_OTHER_SKIP = "PASS@Windows|SKIP@!Windows"
-private const val WINDOWS_PASS_OR_SKIP = "PASS@Windows|SKIP"
-private val PLATFORM_STATUSES = listOf(WINDOWS_PASS_OTHER_SKIP, WINDOWS_PASS_OR_SKIP)
 
 /**
  * Reads the inventory. Every non-blank line must be `class#method`, a tab, then one or more pairs
