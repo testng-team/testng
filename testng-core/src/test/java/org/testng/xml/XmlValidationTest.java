@@ -334,6 +334,35 @@ public class XmlValidationTest {
     }
   }
 
+  /** The scheme of a URL has no case. The port is closed, so a request would fail differently. */
+  @Test
+  public void aDtdWithAnHttpUrlNeedsTheOption() {
+    for (String scheme : List.of("http", "HTTP")) {
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + scheme
+              + "://127.0.0.1:1/suite.dtd\"><suite name=\"s\"><test name=\"t\"/></suite>";
+
+      assertThatThrownBy(() -> parse(suite))
+          .as(scheme)
+          .hasStackTraceContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+    }
+  }
+
+  /** None of these is the URL of a file, so TestNG uses its own DTD. */
+  @Test
+  public void aSystemIdThatIsNotAUrlGivesTheDtdOfTestNG() {
+    for (String systemId :
+        List.of("C:\\suites\\suite.dtd", "C:/suites/suite.dtd", "\\\\server\\share\\suite.dtd")) {
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + systemId
+              + "\"><suite name=\"s\"><test name=\"t\"/></suite>";
+
+      assertThat(parse(suite).getName()).as(systemId).isEqualTo("s");
+    }
+  }
+
   private static XmlSuite parse(String suite) {
     return new SuiteXmlParser()
         .parse(

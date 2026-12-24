@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
 import java.io.StringReader;
+import java.net.URI;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,7 +62,7 @@ public class XmlCatalogTest {
       for (String prefix : PREFIXES) {
         for (String name : DTD_NAMES) {
           String systemId = scheme + "://" + prefix + name;
-          assertThat(TestNGURLs.isDTDDomainInternallyKnownToTestNG(systemId))
+          assertThat(TestNGURLs.isDTDDomainInternallyKnownToTestNG(URI.create(systemId).toURL()))
               .as("TestNG also resolves %s from the classpath", systemId)
               .isTrue();
           expected.add(systemId);

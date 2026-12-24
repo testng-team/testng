@@ -1,6 +1,7 @@
 package test.xml;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
@@ -8,6 +9,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
@@ -131,6 +133,34 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
       TestNGContentHandlerTestSupport.readUrl(dtd);
       assertThat(secondRequests).hasValue(1);
       assertThat(thirdRequests).hasValue(0);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  public void aRedirectToNoUrlIsAnError() throws Exception {
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          if (exchange.getRequestURI().getPath().equals("/bad")) {
+            exchange.getResponseHeaders().add("Location", "http://a|b/");
+          }
+          exchange.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
+          exchange.close();
+        });
+    server.start();
+
+    try {
+      URI root = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+      for (String path : List.of("none", "bad")) {
+        assertThatThrownBy(
+                () -> TestNGContentHandlerTestSupport.readUrl(root.resolve(path).toURL()))
+            .as(path)
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("The redirect of");
+      }
     } finally {
       server.stop(0);
     }
