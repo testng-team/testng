@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.annotations.Test;
+import org.testng.internal.RuntimeBehavior;
 import org.testng.xml.SuiteXmlParser;
 import org.testng.xml.TestNGContentHandler;
 import org.testng.xml.TestNGContentHandlerTestSupport;
@@ -130,10 +131,16 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
 
     try {
       URL dtd = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/first");
+      assertThatThrownBy(() -> TestNGContentHandlerTestSupport.readUrl(dtd))
+          .hasMessageContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+      assertThat(secondRequests).hasValue(0);
+
+      System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, "true");
       TestNGContentHandlerTestSupport.readUrl(dtd);
       assertThat(secondRequests).hasValue(1);
       assertThat(thirdRequests).hasValue(0);
     } finally {
+      System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
       server.stop(0);
     }
   }

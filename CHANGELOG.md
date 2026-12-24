@@ -29,6 +29,7 @@ Next release: 8.0.0.
 
 #### Possible backward incompatible changes
 
+- Without -Dtestng.dtd.http=true, a suite file can now use a DTD only from an https URL, a local file, or a jar at one of these. TestNG refused only http. It read without the option a DTD with an ftp URL, a DTD in a jar at an http URL such as jar:http://example.com/suite.jar!/suite.dtd, and the target of a redirect from https to http (Julien Herr)
 - A suite file whose DTD has a system identifier that is not a correct URL always uses the DTD of TestNG, as for a DTD file that does not exist. Before, a run with such an identifier could stop with a java.net.URISyntaxException. The XML parser escapes spaces, so a path with a space is correct (Julien Herr)
 - On Windows, a suite file whose DTD is on a network share, such as file://server/share/suite.dtd, now stops the run, as a DTD with an http: URL does. TestNG used its own DTD instead without a message. To use the DTD of the share, set -Dtestng.dtd.http=true. Windows can send the credentials of the user to the server, so do this only for a server that you trust (Julien Herr)
 - When a suite file does not exist, the cause of the exception is a java.nio.file.NoSuchFileException. It was a java.io.FileNotFoundException. An absolute path in a `<suite-file>` is now only that file. TestNG first looked for it below the folder of the parent suite (Julien Herr)

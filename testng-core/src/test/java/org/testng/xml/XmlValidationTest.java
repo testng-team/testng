@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 import org.jspecify.annotations.Nullable;
@@ -334,18 +336,50 @@ public class XmlValidationTest {
     }
   }
 
-  /** The scheme of a URL has no case. The port is closed, so a request would fail differently. */
+  /** The port is closed, so a request would fail differently. */
   @Test
-  public void aDtdWithAnHttpUrlNeedsTheOption() {
-    for (String scheme : List.of("http", "HTTP")) {
+  public void aDtdWithoutHttpsNeedsTheOption() {
+    for (String systemId :
+        List.of(
+            "http://127.0.0.1:1/suite.dtd",
+            // The scheme of a URL has no case.
+            "HTTP://127.0.0.1:1/suite.dtd",
+            "ftp://127.0.0.1:1/suite.dtd",
+            "jar:http://127.0.0.1:1/suite.jar!/suite.dtd",
+            "jar:file:%5C%5C127.0.0.1%5Cmissing%5Csuite.jar!/suite.dtd",
+            "jar:file://127.0.0.1/missing/suite.jar!/suite.dtd")) {
       String suite =
           "<!DOCTYPE suite SYSTEM \""
-              + scheme
-              + "://127.0.0.1:1/suite.dtd\"><suite name=\"s\"><test name=\"t\"/></suite>";
+              + systemId
+              + "\"><suite name=\"s\"><test name=\"t\"/></suite>";
 
       assertThatThrownBy(() -> parse(suite))
-          .as(scheme)
+          .as(systemId)
           .hasStackTraceContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+    }
+  }
+
+  @Test
+  public void aDtdInALocalJarNeedsNoOption() throws Exception {
+    Path jar = Files.createTempFile("testng-dtd", ".jar");
+    try {
+      try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+        zip.putNextEntry(new ZipEntry("local.dtd"));
+        zip.write(
+            ("<!ELEMENT suite (test)>\n"
+                    + "<!ATTLIST suite name CDATA \"named by the local DTD\">\n"
+                    + "<!ELEMENT test EMPTY>\n"
+                    + "<!ATTLIST test name CDATA #REQUIRED>\n")
+                .getBytes(StandardCharsets.UTF_8));
+      }
+      String suite =
+          "<!DOCTYPE suite SYSTEM \"jar:"
+              + jar.toUri()
+              + "!/local.dtd\"><suite><test name=\"t\"/></suite>";
+
+      assertThat(parse(suite).getName()).isEqualTo("named by the local DTD");
+    } finally {
+      Files.delete(jar);
     }
   }
 
