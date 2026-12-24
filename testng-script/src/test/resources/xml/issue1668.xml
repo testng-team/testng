@@ -14,7 +14,7 @@
     </method-selectors>
     <test name="1668_Test1">
         <classes>
-            <class name="org.testng.xml.issue1668.TestClassSample"/>
+            <class name="org.testng.script.samples.Issue1668Sample"/>
         </classes>
     </test>
 </suite>
