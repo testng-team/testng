@@ -120,6 +120,15 @@ val scriptSelectorReturnType = listOf(
     }
 }
 
+// YAML support moved to org.testng:testng-yaml, in the package org.testng.yaml (#2736). The package
+// changed because the module path does not let two jars share org.testng.internal.
+val movedToTestngYaml = listOf(
+    "org.testng.internal.Yaml",
+    "org.testng.internal.YamlParser",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3993", notDeprecatedReason = "Moved to org.testng:testng-yaml, package org.testng.yaml")
+}
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -149,7 +158,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + scriptSelectorReturnType + listOf(
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml + scriptSelectorReturnType + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(

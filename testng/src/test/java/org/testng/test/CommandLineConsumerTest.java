@@ -23,6 +23,8 @@ public class CommandLineConsumerTest {
 
   private static final String CONVERTER = "org.testng.cli.jcommander.Converter";
 
+  private static final String RUNNER = "org.testng.cli.jcommander.JCommanderCliRunner";
+
   private Path work;
 
   @BeforeClass
@@ -44,19 +46,28 @@ public class CommandLineConsumerTest {
     }
   }
 
-  /** SnakeYAML is an optional dependency of TestNG, so {@code testng-cli} does not bring it. */
   @Test(description = "GITHUB-2736")
-  public void theConverterNeedsSnakeYaml() throws Exception {
-    Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");
+  public void withoutTheYamlArtifactTheMessageNamesIt() throws Exception {
+    Files.writeString(work.resolve("unread.yaml"), "name: unread\n");
 
-    assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output).contains("NoClassDefFoundError: org/yaml/snakeyaml/");
+    Result result = java(property("testng.modulePath"), RUNNER, "unread.yaml");
+
+    assertThat(result.exitCode).as(result.output).isNotZero();
+    assertThat(result.output).contains("Add the org.testng:testng-yaml dependency");
   }
 
   @Test(description = "GITHUB-2736")
-  public void theConverterWorksOnceTheConsumerAddsSnakeYaml() throws Exception {
+  public void theConverterNeedsTheYamlArtifact() throws Exception {
+    Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");
+
+    assertThat(result.exitCode).as(result.output).isEqualTo(1);
+    assertThat(result.output).contains("NoClassDefFoundError: org/testng/yaml/Yaml");
+  }
+
+  @Test(description = "GITHUB-2736")
+  public void theConverterWorksOnceTheConsumerAddsTheYamlArtifact() throws Exception {
     String classPath =
-        property("testng.modulePath") + File.pathSeparator + property("testng.snakeyamlPath");
+        property("testng.modulePath") + File.pathSeparator + property("testng.yamlPath");
 
     Result toYaml = java(classPath, CONVERTER, "-d", "yaml", "suite.xml");
     assertThat(toYaml.exitCode).as(toYaml.output).isZero();

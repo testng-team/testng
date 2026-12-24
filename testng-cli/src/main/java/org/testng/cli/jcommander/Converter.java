@@ -14,15 +14,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.testng.TestNGException;
-import org.testng.internal.Yaml;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.internal.Parser;
+import org.testng.yaml.Yaml;
 
 /**
  * Convert XML files to YAML and vice versa.
  *
- * <p>YAML needs {@code org.yaml:snakeyaml} on the class path. It is an optional dependency of
- * TestNG, so {@code testng-cli} does not bring it. Add it next to {@code testng-cli}.
+ * <p>The converter needs {@code org.testng:testng-yaml}, which {@code testng-cli} does not bring.
+ * Add it next to {@code testng-cli}.
  *
  * <p>Moved out of the {@code org.testng} package in 7.13, when the command line front end was
  * extracted from {@code testng-core}.

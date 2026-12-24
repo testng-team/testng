@@ -18,8 +18,8 @@ import org.testng.TestNG;
 import org.testng.annotations.Listeners;
 import org.testng.annotations.Test;
 import org.testng.internal.Version;
-import org.testng.internal.YamlParser;
 import org.testng.xml.XmlSuite;
+import org.testng.yaml.YamlParser;
 
 /**
  * The purpose of the class is to ensure {@code postgresql} bundle activation does not fail in case

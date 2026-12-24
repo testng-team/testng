@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.yaml;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

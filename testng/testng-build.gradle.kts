@@ -34,12 +34,6 @@ java {
             api(platform("com.google.inject:guice-bom:7.0.0"))
             api("com.google.inject:guice")
         }
-        // The module is part of the feature, not just its dependency: its classes are shaded into
-        // testng.jar like any other TestNG module, while snakeyaml stays an optional dependency of
-        // the published pom.
-        create("yaml") {
-            implementation(projects.testngYaml)
-        }
     }
 }
 
@@ -82,10 +76,7 @@ tasks.mergedJar {
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
                 org.slf4j;version="2.0",
-                com.google.inject;version="1.4";resolution:=optional,
-                org.yaml.snakeyaml;version="2.0";resolution:=optional,
-                org.yaml.snakeyaml.nodes;version="2.0";resolution:=optional,
-                org.yaml.snakeyaml.constructor;version="2.0";resolution:=optional
+                com.google.inject;version="1.4";resolution:=optional
             """.trimIndent().replace("\n", ""),
             "Export-Package" to """
                 org.testng
@@ -127,7 +118,6 @@ val verifyPublishedPomDependencies =
                 "com.google.inject:guice scope=compile optional=true",
                 "org.jspecify:jspecify scope=compile optional=false",
                 "org.slf4j:slf4j-api scope=compile optional=false",
-                "org.yaml:snakeyaml scope=runtime optional=true",
             )
         )
     }
@@ -148,8 +138,8 @@ val cliPath = configurations.create("cliPath") {
     isCanBeResolved = true
 }
 
-val snakeyamlPath = configurations.create("snakeyamlPath") {
-    description = "What a consumer adds to testng-cli for YAML, for CommandLineConsumerTest"
+val yamlPath = configurations.create("yamlPath") {
+    description = "What a consumer resolves for org.testng:testng-yaml, org.testng:testng included"
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -162,11 +152,11 @@ val scriptPath = configurations.create("scriptPath") {
 
 dependencies {
     assertionsPath(libs.testng.asserts)
-    snakeyamlPath("org.yaml:snakeyaml:2.6")
     cliPath(projects.testngCli)
     scriptPath(projects.testngCli)
     scriptPath(projects.testngScript)
     scriptPath("org.apache-extras.beanshell:bsh:2.0b6")
+    yamlPath(projects.testngYaml)
 }
 
 // ClassPathConsumerTest adds testng-asserts to the class path, as a consumer does (#3197).
@@ -178,12 +168,12 @@ tasks.test {
     })
 }
 
-// CommandLineConsumerTest converts suite files, with and without SnakeYAML (#2736).
+// The consumer tests add testng-yaml to the class path and to the module path (#2736).
 tasks.test {
-    val snakeyaml = snakeyamlPath.incoming.files
-    inputs.files(snakeyaml).withPropertyName("snakeyamlPath").withNormalizer(ClasspathNormalizer::class.java)
+    val yaml = yamlPath.incoming.files
+    inputs.files(yaml).withPropertyName("yamlPath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-Dtestng.snakeyamlPath=${snakeyaml.joinToString(File.pathSeparator)}")
+        listOf("-Dtestng.yamlPath=${yaml.joinToString(File.pathSeparator)}")
     })
 }
 

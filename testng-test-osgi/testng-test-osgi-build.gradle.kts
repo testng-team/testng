@@ -79,19 +79,16 @@ val testngRepository = configurations.create("testngRepository") {
 dependencies {
     testngRepository(projects.testng)
     testngRepository(projects.testngCli)
+    testngRepository(projects.testngYaml)
 
     testImplementation(projects.testng) {
         capabilities {
             requireFeature("guice")
         }
     }
-    testImplementation(projects.testng) {
-        capabilities {
-            requireFeature("yaml")
-        }
-    }
 
     testImplementation(projects.testngCli)
+    testImplementation(projects.testngYaml)
 
     testRuntimeOnly(projects.testngScript)
     // The script engine of ScriptFragmentTest. TestNG finds it through the context class loader.
@@ -184,8 +181,8 @@ tasks.withType<Test>().configureEach {
     // The embedded tests start a framework of their own and install these bundles from their
     // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
-        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script",
-        "org.testng:testng-asserts", "org.jcommander:jcommander",
+        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script", "org.testng:testng-yaml",
+        "org.testng:testng-asserts", "org.jcommander:jcommander", "org.yaml:snakeyaml",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
         "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
         "com.google.guava:failureaccess",
