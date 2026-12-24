@@ -5,6 +5,7 @@ import static org.testng.internal.reflect.InjectableParameter.Assistant.NONE;
 
 import java.lang.reflect.Parameter;
 import org.jspecify.annotations.Nullable;
+import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * Checks whether a data provider row fits a test method. It tries {@link DirectMethodMatcher}
@@ -69,16 +70,16 @@ public class DataProviderMethodMatcher extends AbstractMethodMatcher {
     // one. Leave those parameters out of the count, or the count is wrong for those methods.
     final ResolvedParameters resolved = context.getResolvedParameters();
     final Parameter[] fromProvider =
-        ReflectionRecipes.filter(methodParameters, ALL_INJECTS, resolved);
+        ParameterInjector.filter(methodParameters, ALL_INJECTS, resolved);
     final int expected = fromProvider.length;
     // A data provider can also give a value for each injectable parameter, because
     // DirectMethodMatcher also tries with them kept in. Without a resolver, that is all parameters.
-    // ReflectionRecipes.inject decides what happens to those values. See GITHUB-2189.
+    // ParameterInjector.inject decides what happens to those values. See GITHUB-2189.
     final int expectedWithNatives =
-        ReflectionRecipes.filter(methodParameters, NONE, resolved).length;
+        ParameterInjector.filter(methodParameters, NONE, resolved).length;
     // The array takes the trailing values only when it is the last parameter that the caller
     // gives, in the declared order. ArrayEndingMethodMatcher uses the same rule.
-    final Parameter[] declaredFromCaller = ReflectionRecipes.filter(methodParameters, ALL_INJECTS);
+    final Parameter[] declaredFromCaller = ParameterInjector.filter(methodParameters, ALL_INJECTS);
     final boolean arrayEnding =
         expected > 0
             && fromProvider[expected - 1].getType().isArray()

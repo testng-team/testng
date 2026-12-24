@@ -4,10 +4,11 @@ import java.lang.reflect.Parameter;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * A matcher that tries sets of injectables in order. For each set, it leaves out the parameters
- * that {@link ReflectionRecipes#filter(java.lang.reflect.Parameter[], Set, ResolvedParameters)}
+ * that {@link ParameterInjector#filter(java.lang.reflect.Parameter[], Set, ResolvedParameters)}
  * leaves out. Then it matches the other parameters against the arguments. The matcher uses the
  * first set that matches.
  */
@@ -40,7 +41,7 @@ public abstract class AbstractNodeMethodMatcher extends AbstractMethodMatcher {
     boolean matching = false;
     for (final Set<InjectableParameter> injects : getConformanceInjectsOrder()) {
       final Parameter[] parameters =
-          ReflectionRecipes.filter(
+          ParameterInjector.filter(
               getContext().getMethodParameter(), injects, getContext().getResolvedParameters());
       matching = match(parameters, getContext().getArguments());
       if (matching) {
@@ -82,7 +83,7 @@ public abstract class AbstractNodeMethodMatcher extends AbstractMethodMatcher {
           getContext().getArguments());
     }
 
-    return ReflectionRecipes.inject(
+    return ParameterInjector.inject(
         getContext().getMethodParameter(),
         InjectableParameter.Assistant.ALL_INJECTS,
         getContext().getResolvedParameters(),
@@ -94,7 +95,7 @@ public abstract class AbstractNodeMethodMatcher extends AbstractMethodMatcher {
 
   /**
    * Returns the arguments in the shape of the given parameters. {@link #getConformingArguments()}
-   * then passes them to {@link ReflectionRecipes#inject} with all the injectables. So a parameter
+   * then passes them to {@link ParameterInjector#inject} with all the injectables. So a parameter
    * that TestNG can inject gets the injected value, even when the arguments hold a value for it.
    * That argument then goes to the next parameter that takes a value from the arguments, if there
    * is one. {@link org.testng.annotations.NoInjection} stops the injection, so the parameter keeps

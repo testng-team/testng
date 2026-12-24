@@ -47,7 +47,7 @@ public class DiagnosticLogTest {
       },
       {
         "parameters",
-        "WARN org.testng.internal.reflect.ReflectionRecipes - " + PARAMETERS,
+        "WARN org.testng.internal.parameters.ParameterInjector - " + PARAMETERS,
         ":::WARNING:::\n" + PARAMETERS
       },
       {"unnamed", "WARN org.testng.internal.TestResult - " + UNNAMED, "Warning: " + UNNAMED},
