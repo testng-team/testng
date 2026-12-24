@@ -54,7 +54,8 @@ public class ReportsFromShadedJarTest {
             "testng-reports.js",
             "testng-reports1.css",
             "testng-reports2.js",
-            "testng-results.xml");
+            "testng-results.xml",
+            "testng.css");
     Element results = rootOf(output.resolve("testng-results.xml"));
     assertThat(results.getAttribute("passed")).isEqualTo("1");
     assertThat(results.getAttribute("failed")).isEqualTo("1");

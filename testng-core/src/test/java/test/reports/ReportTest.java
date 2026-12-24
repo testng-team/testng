@@ -177,8 +177,8 @@ public class ReportTest extends SimpleBaseTest {
     try (Stream<Path> files = Files.walk(output)) {
       assertThat(files.filter(Files::isRegularFile))
           .extracting(file -> file.getFileName().toString().replaceFirst(".*\\.", ""))
-          .as("the pages of the test, and the report of its class")
-          .containsExactlyInAnyOrder("html", "xml", "xml");
+          .as("the page of the test and its style sheet, and the reports of its class")
+          .containsExactlyInAnyOrder("html", "css", "xml", "xml");
     }
   }
 

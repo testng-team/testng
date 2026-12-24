@@ -689,6 +689,15 @@ org.testng.internal.TestResultParametersTest#injectedXmlTestIsKeptByReference	PA
 org.testng.internal.TestResultParametersTest#nonCloneableParameterIsKeptByReference	PASS 1
 org.testng.internal.TestResultParametersTest#nullParameterSurvives	PASS 1
 org.testng.internal.UtilsTest#aBufferThatGivesUpPartWayLeavesNoFileBehind	PASS 2
+org.testng.internal.UtilsTest#aDirectoryWithTheNameOfTheFileStays	PASS 3
+org.testng.internal.UtilsTest#aFileCanBeInADirectoryThatDoesNotExist	PASS 3
+org.testng.internal.UtilsTest#aFileIsUtf8	PASS 3
+org.testng.internal.UtilsTest#aFileWithoutAnOutputDirectoryGoesToTheCurrentDirectory	PASS 6
+org.testng.internal.UtilsTest#aNameThatIsNotInTheOutputDirectoryIsRejected	PASS 21
+org.testng.internal.UtilsTest#aResourceDoesNotReplaceASymbolicLink	PASS 1
+org.testng.internal.UtilsTest#aResourceReplacesTheWholeFile	PASS 1
+org.testng.internal.UtilsTest#aShorterTextReplacesTheWholeFile	PASS 3
+org.testng.internal.UtilsTest#aSymbolicLinkIsNotFollowed	PASS 3
 org.testng.internal.UtilsTest#buildStackTraceShouldBeFailsafe	PASS 1
 org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoin	PASS 1
 org.testng.internal.UtilsTest#createEmptyStringWhenJoiningEmptyListWithJoinStrings	PASS 1
@@ -700,6 +709,7 @@ org.testng.internal.UtilsTest#shortStackTraceKeepsTheMessageAndTheCauses	PASS 1
 org.testng.internal.UtilsTest#splitCommaSeparatedTrimsEveryPieceAndDropsTheEmptyOnes	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralDoesNotReadTheSeparatorAsAPattern	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralMatchesStringSplit	PASS 9
+org.testng.internal.UtilsTest#theRootOfADriveCanBeTheOutputDirectory	SKIP 3
 org.testng.internal.UtilsTest#toStringIsFailsafeAgainstAnError	PASS 1
 org.testng.internal.UtilsTest#toStringOfAnArrayIsFailsafeToo	PASS 1
 org.testng.internal.UtilsTest#toStringShouldBeFailsafe	PASS 1
@@ -1269,8 +1279,12 @@ org.testng.reporters.JUnitXMLReporterFileNameTest#aTestKeepsItsNameWhenTheSuiteA
 org.testng.reporters.JUnitXMLReporterFileNameTest#twoSpellingsOfOneOutputDirectoryShareTheFileNames	PASS 1
 org.testng.reporters.JUnitXMLReporterFileNameTest$PassingSample#ok	PASS 1
 org.testng.reporters.JUnitXMLReporterTest#anErrorWhileProducingTheReportIsReportedAndNotRaised	PASS 1
+org.testng.reporters.TestHTMLReporterTest#aDefaultRunWritesTheStyleSheetThatThePagesLinkTo	PASS 1
+org.testng.reporters.TestHTMLReporterTest#aStyleSheetOfTheUserIsKept	PASS 1
+org.testng.reporters.TestHTMLReporterTest#aStyleSheetThatCannotBeWrittenDoesNotStopTheRun	PASS 1
 org.testng.reporters.TestHTMLReporterTest#generateTableKeepsColumnsAlignedWithAndWithoutAttributes	PASS 1
 org.testng.reporters.TestHTMLReporterTest#generateTableParametersToStringShouldBeFailsafe	PASS 1
+org.testng.reporters.TestHTMLReporterTest#thePageOfACustomDirectoryGetsNoFileNextToIt	PASS 1
 org.testng.reporters.TextReporterTest#configurationParametersKeepTheirInvocationTimeValue	PASS 1
 org.testng.reporters.TextReporterTest#dataDrivenSkipsReportTheValuesTheyWereAnnouncedWith	PASS 1
 org.testng.reporters.TextReporterTest#mutableCloneableParameterKeepsItsInvocationTimeValue	PASS 1
@@ -1519,6 +1533,7 @@ org.testng.xml.XmlValidationTest#warnModeAcceptsASuiteThatViolatesTheDtd	PASS 1
 org.testng.xml.XsdValidationTest#everySuiteFileOfTheCorpusValidatesAgainstTheXsd	PASS 102
 org.testng.xml.XsdValidationTest#serializedSuiteIsValidAgainstTheXsd	PASS 102
 org.testng.xml.XsdValidationTest#theXsdRejectsASuiteThatViolatesTheDtd	PASS 1
+org.testng.xml.internal.ParserProvidersTest#aParserThatBothClassLoadersFindIsLoadedOnce	PASS 1
 org.testng.xml.internal.TestNamesMatcherTest#testCloneIfContainsTestsWithNamesMatchingAny	PASS 1
 org.testng.xml.internal.TestNamesMatcherTest#testCloneIfContainsTestsWithNamesMatchingAnyChildSuites	PASS 3
 org.testng.xml.internal.TestNamesMatcherTest#testCloneIfContainsTestsWithNamesMatchingAnyNegativeCondition	PASS 5
@@ -1963,6 +1978,7 @@ test.reports.EmailableReporterParametersTest#failedConfigurationKeepsItsInvocati
 test.reports.EmailableReporterParametersTest#mutableNonCloneableParameterKeepsItsInvocationTimeValue	PASS 1
 test.reports.EmailableReporterParametersTest#theEmailableReportSharesTheRenderingWithAConsoleReporter	PASS 1
 test.reports.EmailableReporterParametersTest#valuesKeepTheirHtmlRepresentationAndOrder	PASS 1
+test.reports.EmailableReporterTest#aNameWithHalfOfASurrogatePairDoesNotCutTheReport	PASS 1
 test.reports.EmailableReporterTest#emailableReportFallsBackWhenITestNameIsBlank	PASS 1
 test.reports.EmailableReporterTest#emailableReportKeepsConfigMethodNameOnITestClass	PASS 1
 test.reports.EmailableReporterTest#emailableReportShowsITestCustomNames	PASS 1
@@ -2011,7 +2027,11 @@ test.reports.ReportPathSecurityTest#unnamedContextKeepsLegacyJUnitXmlFileName	PA
 test.reports.ReportPathSecurityTest#unnamedContextKeepsLegacyXmlFragmentName	PASS 1
 test.reports.ReportPathSecurityTest$FailingTest#fails	PASS 1
 test.reports.ReportPathSecurityTest$PassingTest#passes	PASS 1
+test.reports.ReportTest#aNameThatTheLocaleCannotHoldStillHasItsReports	PASS 1
+test.reports.ReportTest#aPageThatCannotBeWrittenIsLoggedWithTheException	PASS 1
+test.reports.ReportTest#aPageThatFailsPartWayIsDeleted	PASS 1
 test.reports.ReportTest#directoryShouldBeSuiteName	PASS 1
+test.reports.ReportTest#everyHtmlPageDeclaresItsCharset	PASS 1
 test.reports.ReportTest#mutableDataProviderParameterIsSnapshotted	PASS 1
 test.reports.ReportTest#oneDirectoryPerSuite	PASS 1
 test.reports.ReportTest#reportArraysToString	PASS 1
