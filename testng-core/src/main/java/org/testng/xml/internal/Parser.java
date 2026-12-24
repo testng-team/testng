@@ -13,7 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.testng.TestNGException;
 import org.testng.xml.IFileParser;
 import org.testng.xml.IPostProcessor;
 import org.testng.xml.ISuiteParser;
@@ -49,14 +52,13 @@ public class Parser {
   public static final String DEFAULT_FILENAME = "testng.xml";
 
   private static final ISuiteParser DEFAULT_FILE_PARSER = new SuiteXmlParser();
-  private static final List<ISuiteParser> PARSERS = new ArrayList<>();
 
-  static {
-    ServiceLoader<ISuiteParser> suiteParserLoader = ServiceLoader.load(ISuiteParser.class);
-    for (ISuiteParser parser : suiteParserLoader) {
-      PARSERS.add(parser);
-    }
-  }
+  // The context class loader does not always see the parsers next to TestNG. In OSGi, testng-yaml
+  // is
+  // a fragment of the TestNG bundle, so only the class loader of that bundle finds its parser.
+  private static final List<ISuiteParser> PARSERS =
+      loadParsers(
+          Thread.currentThread().getContextClassLoader(), ISuiteParser.class.getClassLoader());
 
   /**
    * The file name of the suite to parse, or {@link #DEFAULT_FILENAME} when the parser was not given
@@ -119,6 +121,21 @@ public class Parser {
     m_loadClasses = loadClasses;
   }
 
+  /**
+   * Loads the parsers that two class loaders find. The parsers of the first one come first. A
+   * parser class that both find is loaded once.
+   */
+  static List<ISuiteParser> loadParsers(@Nullable ClassLoader first, @Nullable ClassLoader second) {
+    List<ServiceLoader.Provider<ISuiteParser>> providers =
+        new ArrayList<>(ServiceLoader.load(ISuiteParser.class, first).stream().toList());
+    Set<Class<?>> known =
+        providers.stream().map(ServiceLoader.Provider::type).collect(Collectors.toSet());
+    ServiceLoader.load(ISuiteParser.class, second).stream()
+        .filter(provider -> !known.contains(provider.type()))
+        .forEach(providers::add);
+    return providers.stream().map(ServiceLoader.Provider::get).toList();
+  }
+
   private static IFileParser getParser(String fileName) {
     for (ISuiteParser parser : PARSERS) {
       if (parser.accept(fileName)) {
@@ -126,6 +143,13 @@ public class Parser {
       }
     }
 
+    if (hasFileScheme(fileName) && (fileName.endsWith(".yaml") || fileName.endsWith(".yml"))) {
+      // The XML parser would report a syntax error, which does not name the missing dependency.
+      throw new TestNGException(
+          "No parser found for the YAML suite file "
+              + fileName
+              + ". Add the org.testng:testng-yaml dependency.");
+    }
     return DEFAULT_FILE_PARSER;
   }
 
@@ -167,17 +191,12 @@ public class Parser {
 
       for (String currentFile : toBeParsed) {
         File parentFile = null;
-        InputStream inputStream = null;
         XmlSuite currentXmlSuite;
         try {
+          currentXmlSuite = read(currentFile);
           if (hasFileScheme(currentFile)) {
-            File currFile = new File(currentFile);
-            parentFile = currFile.getParentFile();
-            inputStream = m_inputStream != null ? m_inputStream : new FileInputStream(currFile);
+            parentFile = new File(currentFile).getParentFile();
           }
-
-          IFileParser<XmlSuite> fileParser = getParser(currentFile);
-          currentXmlSuite = fileParser.parse(currentFile, inputStream, m_loadClasses);
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
@@ -245,6 +264,20 @@ public class Parser {
       return m_postProcessor.process(resultList);
     } else {
       return resultList;
+    }
+  }
+
+  private XmlSuite read(String suite) throws IOException {
+    IFileParser<XmlSuite> parser = getParser(suite);
+    if (!hasFileScheme(suite)) {
+      return parser.parse(suite, null, m_loadClasses);
+    }
+    if (m_inputStream != null) {
+      return parser.parse(suite, m_inputStream, m_loadClasses);
+    }
+    // Not every parser closes the stream. On Windows, nobody can delete the file until then.
+    try (InputStream file = new FileInputStream(suite)) {
+      return parser.parse(suite, file, m_loadClasses);
     }
   }
 

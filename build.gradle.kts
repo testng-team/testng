@@ -89,6 +89,7 @@ nmcpAggregation {
 dependencies {
     nmcpAggregation(project(":testng"))
     nmcpAggregation(project(":testng-cli"))
+    nmcpAggregation(project(":testng-yaml"))
 }
 
 // Guard against the list above drifting: a project that starts publishing without being aggregated

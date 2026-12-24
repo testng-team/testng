@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.yaml;
 
 import java.io.FileNotFoundException;
 import java.io.InputStream;

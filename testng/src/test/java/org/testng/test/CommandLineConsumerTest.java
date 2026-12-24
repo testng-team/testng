@@ -6,12 +6,10 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
@@ -24,6 +22,8 @@ import org.testng.annotations.Test;
 public class CommandLineConsumerTest {
 
   private static final String CONVERTER = "org.testng.cli.jcommander.Converter";
+
+  private static final String RUNNER = "org.testng.cli.jcommander.JCommanderCliRunner";
 
   private Path work;
 
@@ -46,35 +46,28 @@ public class CommandLineConsumerTest {
     }
   }
 
-  /** {@code MissingJCommanderTest} covers a runner that is there but fails to load. */
   @Test(description = "GITHUB-2736")
-  public void withoutTheCliArtifactTheMessageNamesIt() throws Exception {
-    String testngOnly =
-        Arrays.stream(property("testng.modulePath").split(File.pathSeparator, -1))
-            .filter(jar -> !new File(jar).getName().matches("(testng-cli|jcommander)-.*"))
-            .collect(Collectors.joining(File.pathSeparator));
+  public void withoutTheYamlArtifactTheMessageNamesIt() throws Exception {
+    Files.writeString(work.resolve("unread.yaml"), "name: unread\n");
 
-    Result result = java(testngOnly, "org.testng.TestNG", "suite.xml");
+    Result result = java(property("testng.modulePath"), RUNNER, "unread.yaml");
 
-    assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output)
-        .contains("Add the org.testng:testng-cli dependency")
-        .doesNotContain("Exception in thread");
+    assertThat(result.exitCode).as(result.output).isNotZero();
+    assertThat(result.output).contains("Add the org.testng:testng-yaml dependency");
   }
 
-  /** SnakeYAML is an optional dependency of TestNG, so {@code testng-cli} does not bring it. */
   @Test(description = "GITHUB-2736")
-  public void theConverterNeedsSnakeYaml() throws Exception {
+  public void theConverterNeedsTheYamlArtifact() throws Exception {
     Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");
 
     assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output).contains("NoClassDefFoundError: org/yaml/snakeyaml/");
+    assertThat(result.output).contains("NoClassDefFoundError: org/testng/yaml/Yaml");
   }
 
   @Test(description = "GITHUB-2736")
-  public void theConverterWorksOnceTheConsumerAddsSnakeYaml() throws Exception {
+  public void theConverterWorksOnceTheConsumerAddsTheYamlArtifact() throws Exception {
     String classPath =
-        property("testng.modulePath") + File.pathSeparator + property("testng.snakeyamlPath");
+        property("testng.modulePath") + File.pathSeparator + property("testng.yamlPath");
 
     Result toYaml = java(classPath, CONVERTER, "-d", "yaml", "suite.xml");
     assertThat(toYaml.exitCode).as(toYaml.output).isZero();

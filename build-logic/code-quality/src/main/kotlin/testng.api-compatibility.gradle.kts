@@ -117,6 +117,15 @@ val movedToTestngCli = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
 } + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
 
+// YAML support moved to org.testng:testng-yaml, in the package org.testng.yaml (#2736). The package
+// changed because the module path does not let two jars share org.testng.internal.
+val movedToTestngYaml = listOf(
+    "org.testng.internal.Yaml",
+    "org.testng.internal.YamlParser",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3993", notDeprecatedReason = "Moved to org.testng:testng-yaml, package org.testng.yaml")
+}
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -146,7 +155,19 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToParameterMatcher + listOf(
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml + movedToParameterMatcher + listOf(
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
+            AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
+            AcceptedApiBreak(
+                "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
+                ApiElement.method("writeFile", "java.lang.String", "java.lang.String", "java.lang.String"),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. Use writeUtf8File.",
+            ),
+            AcceptedApiBreak(
+                "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
+                ApiElement.method("writeResourceToFile", "java.io.File", "java.lang.String", "java.lang.Class"),
+                notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The file is a Path.",
+            ),
             AcceptedApiBreak(
                 "org.testng.internal.protocols.Processor", METHOD_REMOVED, "#3956",
                 ApiElement.method(
