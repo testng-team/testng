@@ -101,7 +101,7 @@ public final class Utils {
    */
   public static void writeUtf8File(
       @Nullable String outputDir, String fileName, XMLStringBuffer xsb, @Nullable String prefix) {
-    write(
+    writeUtf8File(
         outputDir,
         fileName,
         writer -> {
@@ -131,16 +131,33 @@ public final class Utils {
    * @param sb the file content.
    */
   public static void writeUtf8File(@Nullable String outputDir, String fileName, String sb) {
-    write(outputDir, fileName, writer -> writer.write(escapeUnicode(sb)));
+    writeUtf8File(outputDir, fileName, writer -> writer.write(escapeUnicode(sb)));
   }
 
   /** Writes the text of a file. */
   @FunctionalInterface
-  private interface Content {
+  public interface Content {
+    /**
+     * Writes the text.
+     *
+     * @param writer the writer of the file. The caller closes it.
+     * @throws IOException if the text cannot be written.
+     */
     void writeTo(Writer writer) throws IOException;
   }
 
-  private static void write(@Nullable String outputDir, String fileName, Content content) {
+  /**
+   * Same as {@link #writeUtf8File(String, String, String)}, for a text that is not in memory. A
+   * character that Unicode does not define stays as it is.
+   *
+   * <p>An exception of {@code content} that is not an {@link IOException} is thrown again, after
+   * the incomplete file is deleted.
+   *
+   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
+   * @param fileName the path of the file, relative to the output directory.
+   * @param content writes the text.
+   */
+  public static void writeUtf8File(@Nullable String outputDir, String fileName, Content content) {
     try {
       Path file = outputFile(outputDir, fileName);
       // Outside the try block below: when the file cannot be opened, what is there is not ours.
@@ -174,21 +191,6 @@ public final class Utils {
     } catch (IOException e) {
       failure.addSuppressed(e);
     }
-  }
-
-  /**
-   * Opens a writer for a file in the output directory. The rules for the directory, the file name
-   * and the text are those of {@link #writeUtf8File(String, String, String)}, except that a
-   * character that Unicode does not define stays as it is.
-   *
-   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
-   * @param fileName the path of the file, relative to the output directory.
-   * @return the writer. The caller closes it.
-   * @throws IOException if the file name is not correct, or if the file cannot be opened.
-   */
-  public static BufferedWriter openWriter(@Nullable String outputDir, String fileName)
-      throws IOException {
-    return openWriter(outputFile(outputDir, fileName));
   }
 
   private static BufferedWriter openWriter(Path file) throws IOException {
@@ -226,12 +228,16 @@ public final class Utils {
     }
     Path file = directory.resolve(name);
     // The directory is absolute and the name is not empty, so the file has a parent.
-    Path parent = Objects.requireNonNull(file.getParent());
-    // Windows denies the creation of the root of a drive, even when it exists.
-    if (!Files.isDirectory(parent)) {
-      Files.createDirectories(parent);
-    }
+    createDirectories(Objects.requireNonNull(file.getParent()));
     return file;
+  }
+
+  /** Creates a directory and its parents, when they do not exist. */
+  public static void createDirectories(Path directory) throws IOException {
+    // Windows denies the creation of the root of a drive, even when it exists.
+    if (!Files.isDirectory(directory)) {
+      Files.createDirectories(directory);
+    }
   }
 
   public static void log(String msg) {
