@@ -97,12 +97,13 @@ class JarFileUtils {
   private boolean testngXmlExistsInJar(Path jarFile, List<String> classes) throws IOException {
     Collection<XmlSuite> parsedSuites;
     // The suite can name other suite files of the jar, so the parser needs all of them on the disk.
-    // The check of the names of the entries needs a path without "." or "..".
-    Path directory = Files.createTempDirectory("testngXmlPathInJar-").toRealPath();
+    Path temporary = Files.createTempDirectory("testngXmlPathInJar-");
     // Not a finally block: when the parse and the deletion both fail, the exception of the parse
     // has to stay, with the other one as suppressed.
-    Closeable copies = () -> delete(directory);
+    Closeable copies = () -> delete(temporary);
     try (copies) {
+      // The check of the names of the entries needs a path without "." or "..".
+      Path directory = temporary.toRealPath();
       Path suiteFile = extractSuiteFiles(jarFile, directory, classes);
       if (suiteFile == null) {
         Utils.log("TestNG", 1, "Not found '%s' in '%s'.".formatted(xmlPathInJar, jarFile));
