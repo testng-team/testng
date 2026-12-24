@@ -50,6 +50,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- [GITHUB-4000](https://github.com/testng-team/testng/issues/4000): Parsing a suite file no longer downloads the DTD that its doctype names before TestNG reads its own copy from the jar. The download had no time-out, so TestNG 7.13.0 could hang before the first test when the server or the proxy did not answer. A DTD that TestNG does not ship is still fetched once, with a time-out (Julien Herr)
 - When TestNG cannot write a whole HTML page of TestHTMLReporter, it deletes the page and logs an error. An incomplete page stayed, which looked like a report (Julien Herr)
 - emailable-report.html no longer loses a part of its text when a name or a value has half of a surrogate pair. The report has a question mark in its place (Julien Herr)
 - The name of a suite can now have a character that the file name encoding of the JVM does not have, such as an accent with the C locale on Linux. The run stopped with an InvalidPathException. The reports of such a suite, test or class now use a hash as the file name, as they do for other special names. A test or class name with an accent gave a file name with a question mark (Julien Herr)
