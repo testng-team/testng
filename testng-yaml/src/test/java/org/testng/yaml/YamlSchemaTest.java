@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.entry;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -118,7 +118,7 @@ public class YamlSchemaTest {
    * or to none, which snakeyaml would report as a property that is not writable -- fails here.
    */
   @Test
-  public void everySuiteKeyIsRead() throws FileNotFoundException {
+  public void everySuiteKeyIsRead() throws IOException {
     XmlSuite suite =
         parse(
             "name: Schema",
@@ -184,7 +184,7 @@ public class YamlSchemaTest {
   }
 
   @Test
-  public void everyTestKeyIsRead() throws FileNotFoundException {
+  public void everyTestKeyIsRead() throws IOException {
     XmlTest test =
         parse(
                 "name: Schema",
@@ -260,7 +260,7 @@ public class YamlSchemaTest {
    * arrived since. Reading it back is what the schema alone does not prove.
    */
   @Test
-  public void aSuiteAttributeAddedToTheModelSurvivesTheRoundTrip() throws FileNotFoundException {
+  public void aSuiteAttributeAddedToTheModelSurvivesTheRoundTrip() throws IOException {
     XmlSuite suite = parse("name: S", "lazyFactory: true");
 
     String emitted = Yaml.toYaml(suite).toString();
@@ -275,7 +275,7 @@ public class YamlSchemaTest {
    * {@code Map<String, String>}, where it throws on the first caller that reads the map as strings.
    */
   @Test
-  public void parametersAreReadAsText() throws FileNotFoundException {
+  public void parametersAreReadAsText() throws IOException {
     XmlSuite suite = parse("name: S", "parameters: { d: 44.0, b: true, i: 42, q: '7' }");
 
     assertThat(suite.getParameters())
@@ -290,8 +290,7 @@ public class YamlSchemaTest {
    */
   @Test(dataProvider = "documentsUsingADeprecatedAlias")
   public void readingADeprecatedAliasWarns(
-      String element, String deprecated, String canonical, String document)
-      throws FileNotFoundException {
+      String element, String deprecated, String canonical, String document) throws IOException {
     PrintStream err = System.err;
     ByteArrayOutputStream logged = new ByteArrayOutputStream();
     System.setErr(new PrintStream(logged, true, StandardCharsets.UTF_8));
@@ -327,7 +326,7 @@ public class YamlSchemaTest {
   }
 
   @Test
-  public void aDeprecatedAliasReadsLikeItsCanonicalKey() throws FileNotFoundException {
+  public void aDeprecatedAliasReadsLikeItsCanonicalKey() throws IOException {
     XmlSuite deprecated =
         parse(
             "name: S",
@@ -563,11 +562,11 @@ public class YamlSchemaTest {
     }
   }
 
-  private static XmlSuite parse(String... lines) throws FileNotFoundException {
+  private static XmlSuite parse(String... lines) throws IOException {
     return parse(false, lines);
   }
 
-  private static XmlSuite parse(boolean loadClasses, String... lines) throws FileNotFoundException {
+  private static XmlSuite parse(boolean loadClasses, String... lines) throws IOException {
     byte[] document = String.join("\n", lines).getBytes(StandardCharsets.UTF_8);
     return Yaml.parse("schema.yaml", new ByteArrayInputStream(document), loadClasses);
   }
