@@ -1,6 +1,6 @@
 package org.testng.yaml;
 
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
@@ -15,7 +15,7 @@ public class YamlParser implements ISuiteParser {
       throws TestNGException {
     try {
       return Yaml.parse(filePath, is, loadClasses);
-    } catch (FileNotFoundException e) {
+    } catch (IOException e) {
       throw new TestNGException(e);
     }
   }

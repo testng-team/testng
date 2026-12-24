@@ -36,4 +36,16 @@ public class ConverterRoundTripTest {
     assertThat(suites.get(0).getTests().get(0).getXmlClasses().get(0).getName())
         .isEqualTo("example.NotOnTheClasspath");
   }
+
+  @Test
+  public void theOutputDirectoryIsCreatedWithItsParents() throws Exception {
+    Path directory = Files.createTempDirectory("converter");
+    Path input = directory.resolve("suite.yaml");
+    Files.writeString(input, "name: converted\n");
+    Path output = directory.resolve("missing").resolve("xml");
+
+    Converter.main(new String[] {"-d", output.toString(), input.toString()});
+
+    assertThat(output.resolve("suite.xml")).content().contains("converted");
+  }
 }
