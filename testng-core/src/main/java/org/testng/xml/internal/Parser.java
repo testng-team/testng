@@ -1,10 +1,10 @@
 package org.testng.xml.internal;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -159,13 +159,13 @@ public class Parser {
    * @return a list with the root suite. Each other suite is in the {@link
    *     XmlSuite#getChildSuites()} of a suite that names it. With a post processor, the list that
    *     the processor returns.
-   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
-   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
-   *     file as a {@code TestNGException}.
+   * @throws IOException when a suite file does not exist or cannot be opened. A parser such as
+   *     {@link SuiteXmlParser} reports a failure while it reads an opened file as a {@code
+   *     TestNGException}.
    */
   public Collection<XmlSuite> parse() throws IOException {
     lastParseFailedInChildSuite = false;
-    // Each suite that is read goes in this list, by its canonical path. A path that is already in
+    // Each suite that is read goes in this list, by its real path. A path that is already in
     // this list is not queued again.
     List<String> processedSuites = new ArrayList<>();
     XmlSuite resultSuite = null;
@@ -174,29 +174,16 @@ public class Parser {
     List<String> toBeAdded = new ArrayList<>();
     List<String> toBeRemoved = new ArrayList<>();
 
-    URI uri = constructURI(m_fileName);
-    if (uri == null || uri.getScheme() == null) {
-      uri = new File(m_fileName).toURI();
-    }
-    if ("file".equalsIgnoreCase(uri.getScheme())) {
-      File mainFile = new File(uri);
-      toBeParsed.add(mainFile.getCanonicalPath());
-    } else {
-      toBeParsed.add(uri.toString());
-    }
+    toBeParsed.add(rootSuite());
 
     // The parent suites of each child suite, by the path of the child.
     Map<String, Queue<XmlSuite>> childToParentMap = new HashMap<>();
     while (!toBeParsed.isEmpty()) {
 
       for (String currentFile : toBeParsed) {
-        File parentFile = null;
         XmlSuite currentXmlSuite;
         try {
           currentXmlSuite = read(currentFile);
-          if (hasFileScheme(currentFile)) {
-            parentFile = new File(currentFile).getParentFile();
-          }
         } catch (IOException | RuntimeException e) {
           lastParseFailedInChildSuite = !processedSuites.isEmpty();
           throw e;
@@ -220,27 +207,21 @@ public class Parser {
         List<String> suiteFiles = currentXmlSuite.getSuiteFiles();
         if (!suiteFiles.isEmpty()) {
           for (String path : suiteFiles) {
-            String canonicalPath = path;
+            String childFile;
             try {
-              if (hasFileScheme(path)) {
-                if (parentFile != null && new File(parentFile, path).exists()) {
-                  canonicalPath = new File(parentFile, path).getCanonicalPath();
-                } else {
-                  canonicalPath = new File(path).getCanonicalPath();
-                }
-              }
-            } catch (IOException | SecurityException e) {
+              childFile = childSuite(currentFile, path);
+            } catch (IOException | RuntimeException e) {
               lastParseFailedInChildSuite = true;
               throw e;
             }
-            if (!processedSuites.contains(canonicalPath)) {
-              toBeAdded.add(canonicalPath);
-              if (childToParentMap.containsKey(canonicalPath)) {
-                childToParentMap.get(canonicalPath).add(currentXmlSuite);
+            if (!processedSuites.contains(childFile)) {
+              toBeAdded.add(childFile);
+              if (childToParentMap.containsKey(childFile)) {
+                childToParentMap.get(childFile).add(currentXmlSuite);
               } else {
                 Queue<XmlSuite> parentQueue = new ArrayDeque<>();
                 parentQueue.add(currentXmlSuite);
-                childToParentMap.put(canonicalPath, parentQueue);
+                childToParentMap.put(childFile, parentQueue);
               }
             }
           }
@@ -267,6 +248,36 @@ public class Parser {
     }
   }
 
+  /** Returns the real path of the root suite, or its URI when it is not a file. */
+  private String rootSuite() throws IOException {
+    if (!hasFileScheme(m_fileName)) {
+      return m_fileName;
+    }
+    Path path = toPath(m_fileName);
+    // With a stream, the path is only a name. The file does not have to exist.
+    boolean onlyAName = m_inputStream != null && !Files.exists(path);
+    return (onlyAName ? path.toAbsolutePath() : path.toRealPath()).toString();
+  }
+
+  /**
+   * Returns the real path of a child suite, or its URI when it is not a file. A relative path is
+   * relative to the folder of the parent suite. When there is no such file there, it is relative to
+   * the current folder.
+   */
+  private static String childSuite(String parentSuite, String childSuite) throws IOException {
+    if (!hasFileScheme(childSuite)) {
+      return childSuite;
+    }
+    Path path = toPath(childSuite);
+    if (hasFileScheme(parentSuite)) {
+      Path besideParent = Path.of(parentSuite).resolveSibling(path);
+      if (Files.exists(besideParent)) {
+        return besideParent.toRealPath().toString();
+      }
+    }
+    return path.toRealPath().toString();
+  }
+
   private XmlSuite read(String suite) throws IOException {
     IFileParser<XmlSuite> parser = getParser(suite);
     if (!hasFileScheme(suite)) {
@@ -276,9 +287,19 @@ public class Parser {
       return parser.parse(suite, m_inputStream, m_loadClasses);
     }
     // Not every parser closes the stream. On Windows, nobody can delete the file until then.
-    try (InputStream file = new FileInputStream(suite)) {
+    try (InputStream file = Files.newInputStream(Path.of(suite))) {
       return parser.parse(suite, file, m_loadClasses);
     }
+  }
+
+  /** Reads a path, or a URI with the {@code file:} scheme. */
+  private static Path toPath(String file) {
+    URI uri = constructURI(file);
+    if (uri == null || uri.getScheme() == null) {
+      return Path.of(file);
+    }
+    // A URI such as "file:child.xml" has a relative path, which Path.of(URI) rejects.
+    return uri.isOpaque() ? Path.of(uri.getSchemeSpecificPart()) : Path.of(uri);
   }
 
   /**
@@ -312,9 +333,9 @@ public class Parser {
    * Same as {@link #parse()}, but returns a {@link List}.
    *
    * @return a new list with what {@link #parse()} returns
-   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
-   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
-   *     file as a {@code TestNGException}.
+   * @throws IOException when a suite file does not exist or cannot be opened. A parser such as
+   *     {@link SuiteXmlParser} reports a failure while it reads an opened file as a {@code
+   *     TestNGException}.
    */
   public List<XmlSuite> parseToList() throws IOException {
     return new ArrayList<>(parse());
@@ -326,9 +347,9 @@ public class Parser {
    * @param suite the path or URI of the suite file, or {@code null} for {@link #DEFAULT_FILENAME}
    * @param processor the processor that changes the suites before they are returned
    * @return what {@link #parse()} returns
-   * @throws IOException when a suite file cannot be opened, or when its canonical path cannot be
-   *     built. A parser such as {@link SuiteXmlParser} reports a failure while it reads an opened
-   *     file as a {@code TestNGException}.
+   * @throws IOException when a suite file does not exist or cannot be opened. A parser such as
+   *     {@link SuiteXmlParser} reports a failure while it reads an opened file as a {@code
+   *     TestNGException}.
    */
   public static Collection<XmlSuite> parse(@Nullable String suite, IPostProcessor processor)
       throws IOException {
@@ -341,8 +362,8 @@ public class Parser {
    * @param is the contents of the root suite
    * @param processor the processor that changes the suites before they are returned
    * @return what {@link #parse()} returns
-   * @throws IOException when the canonical path of a suite file cannot be built. This method opens
-   *     no file, so a failure to read a suite comes as a {@code TestNGException}.
+   * @throws IOException when a child suite does not exist. This method opens no file, so a failure
+   *     to read a suite comes as a {@code TestNGException}.
    */
   public static Collection<XmlSuite> parse(InputStream is, IPostProcessor processor)
       throws IOException {

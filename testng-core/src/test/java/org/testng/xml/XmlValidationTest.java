@@ -6,12 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static test.SimpleBaseTest.getPathToResource;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import javax.xml.parsers.SAXParser;
@@ -268,8 +272,10 @@ public class XmlValidationTest {
 
   /** Only the local DTD gives a name to this suite, so the parse fails when another DTD is used. */
   @Test
-  public void aLocalDtdIsUsedWhenItsDirectoryHasAPlusSign() throws Exception {
-    Path directory = Files.createTempDirectory("testng+local-dtd");
+  public void aLocalDtdIsUsedWhenItsDirectoryHasSpecialCharacters() throws Exception {
+    Path directory =
+        Files.createTempDirectory(
+            Files.createDirectories(Path.of("build")), "testng+local dtd 100% #1");
     Path dtd = directory.resolve("local.dtd");
     try (AutoCloseable cleanup = () -> deleteAll(dtd, directory)) {
       Files.writeString(
@@ -278,21 +284,60 @@ public class XmlValidationTest {
               + "<!ATTLIST suite name CDATA \"named by the local DTD\">\n"
               + "<!ELEMENT test EMPTY>\n"
               + "<!ATTLIST test name CDATA #REQUIRED>\n");
+      URI relative = Path.of("").toUri().relativize(dtd.toUri());
+      for (String systemId : List.of(dtd.toUri().toString(), "file:" + relative)) {
+        String suite =
+            "<!DOCTYPE suite SYSTEM \""
+                + systemId
+                + "\">\n"
+                + "<suite><test name=\"test\"/></suite>";
+
+        XmlSuite parsed =
+            new SuiteXmlParser()
+                .parse(
+                    "suite.xml",
+                    new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)),
+                    false);
+
+        assertThat(parsed.getName()).as(systemId).isEqualTo("named by the local DTD");
+      }
+    }
+  }
+
+  @Test
+  public void aDtdOnANetworkShareNeedsTheOption() {
+    List<String> systemIds = new ArrayList<>();
+    // A Windows network path with escapes. On the other systems, it is only an odd file name.
+    systemIds.add("file:%5C%5C127.0.0.1%5Cmissing%5Csuite.dtd");
+    if (File.separatorChar == '\\') {
+      // On the other systems, these are not the URLs of a network share.
+      systemIds.add("file://127.0.0.1/missing/suite.dtd");
+      systemIds.add("file:////127.0.0.1/missing/suite.dtd");
+    }
+    for (String systemId : systemIds) {
       String suite =
           "<!DOCTYPE suite SYSTEM \""
-              + dtd.toUri()
-              + "\">\n"
-              + "<suite><test name=\"test\"/></suite>";
+              + systemId
+              + "\"><suite name=\"s\"><test name=\"t\"/></suite>";
 
-      XmlSuite parsed =
-          new SuiteXmlParser()
-              .parse(
-                  "suite.xml",
-                  new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)),
-                  false);
+      assertThatThrownBy(() -> parse(suite))
+          .as(systemId)
+          .hasStackTraceContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
 
-      assertThat(parsed.getName()).isEqualTo("named by the local DTD");
+      System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, "true");
+      try {
+        // The file does not exist, so TestNG uses its own DTD.
+        assertThat(parse(suite).getName()).as(systemId).isEqualTo("s");
+      } finally {
+        System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+      }
     }
+  }
+
+  private static XmlSuite parse(String suite) {
+    return new SuiteXmlParser()
+        .parse(
+            "suite.xml", new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)), false);
   }
 
   /**
