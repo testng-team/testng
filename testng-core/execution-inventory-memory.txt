@@ -10,4 +10,5 @@ test.xml.DtdOverHttpsTest#aRedirectOfAJarToHttpIsNotFollowed	PASS 1
 test.xml.DtdOverHttpsTest#aRedirectToALocalFileNeedsTheOption	PASS 1
 test.xml.DtdOverHttpsTest#aRedirectToHttpNeedsTheOption	PASS 1
 test.xml.DtdOverHttpsTest#aRedirectToHttpsNeedsNoOption	PASS 1
+test.xml.DtdOverHttpsTest#anArchiveUrlCanHaveAQuery	PASS 1
 test.xml.DtdOverHttpsTest#anHttpUrlIsRefusedBeforeTheRequest	PASS 1

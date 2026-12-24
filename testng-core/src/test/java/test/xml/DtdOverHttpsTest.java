@@ -134,6 +134,14 @@ public class DtdOverHttpsTest {
     assertThat(httpRequests).hasValue(0);
   }
 
+  @Test
+  public void anArchiveUrlCanHaveAQuery() throws IOException {
+    String entry = "/suite.jar?version=1!/suite.dtd";
+    assertThat(read("jar:" + url(https, entry))).isEqualTo(DTD);
+
+    assertNeedsTheOption("jar:" + url(http, entry));
+  }
+
   private void assertNeedsTheOption(String url) {
     assertThatThrownBy(() -> read(url))
         .isInstanceOf(TestNGException.class)
