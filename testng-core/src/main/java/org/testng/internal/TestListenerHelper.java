@@ -5,14 +5,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.testng.IClass;
 import org.testng.IConfigurationListener;
-import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestNGListener;
 import org.testng.ITestNGListenerFactory;
 import org.testng.ITestNGMethod;
-import org.testng.ITestObjectFactory;
 import org.testng.ITestResult;
 import org.testng.ListenerComparator;
 import org.testng.TestNGException;
@@ -183,48 +180,6 @@ public final class TestListenerHelper {
       cls = cls.getSuperclass();
     }
     return result;
-  }
-
-  /**
-   * Returns the listener factory of a test class.
-   *
-   * <p>It uses an instance of {@code factoryClass} that the class finder already has. Without one,
-   * it creates a new instance with {@code objectFactory}.
-   *
-   * @param objectFactory creates the factory when the class finder has no instance.
-   * @param finder the class finder, or {@code null}.
-   * @param factoryClass the class of the listener factory.
-   * @param context the test context, for a {@link DefaultListenerFactory}.
-   * @return the listener factory, or {@code null} when {@code factoryClass} is {@code null}.
-   * @throws TestNGException when the factory cannot be created.
-   * @deprecated since 7.10.0.
-   */
-  @Deprecated
-  public static @Nullable ITestNGListenerFactory createListenerFactory(
-      ITestObjectFactory objectFactory,
-      TestNGClassFinder finder,
-      Class<? extends ITestNGListenerFactory> factoryClass,
-      ITestContext context) {
-    ITestNGListenerFactory listenerFactory = null;
-    try {
-      if (finder != null) {
-        IClass ic = finder.getIClass(factoryClass);
-        IObject.IdentifiableObject[] created = IObject.objects(ic, false);
-        if (created.length != 0) {
-          listenerFactory = (ITestNGListenerFactory) created[0].getInstance();
-        }
-      }
-      if (listenerFactory == null) {
-        if (DefaultListenerFactory.class.equals(factoryClass)) {
-          listenerFactory = new DefaultListenerFactory(objectFactory, context);
-        } else {
-          listenerFactory = factoryClass != null ? objectFactory.newInstance(factoryClass) : null;
-        }
-      }
-      return listenerFactory;
-    } catch (Exception ex) {
-      throw new TestNGException("Couldn't instantiate the ITestNGListenerFactory: " + ex, ex);
-    }
   }
 
   /** The listener classes of a test class, and its listener factory class. */

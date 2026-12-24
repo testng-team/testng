@@ -8,7 +8,6 @@ import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.ConstructorOrMethod;
-import org.testng.internal.IParameterInfo;
 import org.testng.xml.XmlTest;
 
 /**
@@ -289,19 +288,6 @@ public interface ITestNGMethod extends Cloneable {
 
   default boolean isDataDriven() {
     return false;
-  }
-
-  /**
-   * @return - A {@link IParameterInfo} object that represents details about the parameters
-   *     associated with the factory method, or {@code null} when no factory produced the test
-   *     class.
-   * @deprecated - As of TestNG <code>v7.13.0</code>. It exposes a type from an internal package;
-   *     use {@link #getFactoryInstance()} instead.
-   */
-  @Deprecated
-  @Nullable
-  default IParameterInfo getFactoryMethodParamsInfo() {
-    return null;
   }
 
   /**

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static test.SimpleBaseTest.getPathToResource;
 
 import java.io.ByteArrayInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -300,7 +299,7 @@ public class YamlRoundTripTest {
     }
   }
 
-  private static XmlSuite parseString(String suiteFile, String yaml) throws FileNotFoundException {
+  private static XmlSuite parseString(String suiteFile, String yaml) throws IOException {
     byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
     return Yaml.parse(suiteFile, new ByteArrayInputStream(bytes), false);
   }

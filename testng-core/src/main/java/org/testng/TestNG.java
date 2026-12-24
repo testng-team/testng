@@ -5,8 +5,9 @@ import static org.testng.internal.Utils.defaultIfStringEmpty;
 import static org.testng.internal.Utils.isStringEmpty;
 import static org.testng.internal.Utils.isStringNotEmpty;
 
-import java.io.File;
 import java.net.URLClassLoader;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -542,8 +543,8 @@ public class TestNG {
     }
 
     // There is a jar, and no suite file was given. Look for a suite file inside the jar.
-    File jarFile =
-        new File(
+    Path jarFile =
+        toPath(
             Objects.requireNonNull(m_jarPath, "a jar suite is only read once -testjar was given"));
 
     JarFileUtils utils =
@@ -553,6 +554,14 @@ public class TestNG {
     Collection<XmlSuite> allSuites = utils.extractSuitesFrom(jarFile);
     allSuites.forEach(this::processParallelModeCommandLineArgs);
     m_suites.addAll(allSuites);
+  }
+
+  private static Path toPath(String file) {
+    try {
+      return Path.of(file);
+    } catch (InvalidPathException e) {
+      throw new TestNGException(e);
+    }
   }
 
   /**
@@ -2560,56 +2569,6 @@ public class TestNG {
     reporter.getConfig().setProperties(config.getProperties());
 
     return reporter;
-  }
-
-  /**
-   * Checks that the command line values select something to run.
-   *
-   * <p>It fails when no suite file, class, method or jar is given. It also fails when groups are
-   * given without classes, suite files or a jar.
-   *
-   * @param args the command line values to check.
-   * @throws TestNGException when a check fails. Since 7.13, this method throws {@link
-   *     TestNGException}, not the {@code ParameterException} of JCommander.
-   * @deprecated since 7.13. Use {@code org.testng.cli.CliConfigurer#validate} from the {@code
-   *     testng-cli} module.
-   */
-  @Deprecated
-  protected static void validateCommandLineParameters(CommandLineArgs args) {
-    // Check what configure() makes of the value, not the raw text. -testclass "" and
-    // -testclass " , ," name no class at all. Reject that here. Otherwise the run has no classes
-    // and reports no error.
-    String testClasses = args.testClass;
-    if (testClasses != null && Utils.splitCommaSeparated(testClasses).isEmpty()) {
-      testClasses = null;
-    }
-    String testPackages = args.testPackages;
-    if (testPackages != null && Utils.splitCommaSeparated(testPackages).isEmpty()) {
-      testPackages = null;
-    }
-    List<String> testNgXml = args.suiteFiles;
-    String testJar = args.testJar;
-    List<String> methods = args.commandLineMethods;
-
-    if (testClasses == null
-        && testPackages == null
-        && testJar == null
-        && (testNgXml == null || testNgXml.isEmpty())
-        && (methods == null || methods.isEmpty())) {
-      throw new TestNGException(
-          "You need to specify at least one testng.xml, one class" + " or one method");
-    }
-
-    String groups = args.groups;
-    String excludedGroups = args.excludedGroups;
-
-    if (testJar == null
-        && (null != groups || null != excludedGroups)
-        && testClasses == null
-        && testPackages == null
-        && (testNgXml == null || testNgXml.isEmpty())) {
-      throw new TestNGException("Groups option should be used with testclass option");
-    }
   }
 
   /** Returns the outcome of the run. It fails when {@link #run()} has not produced one yet. */

@@ -4,6 +4,7 @@ import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED_IN_SUPERCLASS
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_GENERICS_CHANGED
 import me.champeau.gradle.japicmp.JapicmpTask
@@ -213,6 +214,41 @@ val removedDeprecatedTypes = listOf(
     "org.testng.thread.ITestNGThreadPoolExecutor",
 ).map { AcceptedApiBreak(it, CLASS_REMOVED, "#4006") }
 
+// Deprecated methods that TestNG no longer calls, each with a replacement or without any effect.
+val removedDeprecatedMethods = listOf(
+    "org.testng.IClass" to ApiElement.method("addInstance", "java.lang.Object"),
+    "org.testng.IClass" to ApiElement.method("getInstances", "boolean", "java.lang.String"),
+    "org.testng.ITestNGMethod" to ApiElement.method("getFactoryMethodParamsInfo"),
+    "org.testng.TestNG" to ApiElement.method("validateCommandLineParameters", "org.testng.CommandLineArgs"),
+    "org.testng.internal.IParameterInfo" to ApiElement.method("getIndex"),
+    "org.testng.internal.Parameters" to ApiElement.method(
+        "injectParameters", "java.lang.Object[]", "java.lang.reflect.Method", "org.testng.ITestContext",
+    ),
+    "org.testng.internal.TestListenerHelper" to ApiElement.method(
+        "createListenerFactory",
+        "org.testng.ITestObjectFactory", "org.testng.internal.TestNGClassFinder", "java.lang.Class",
+        "org.testng.ITestContext",
+    ),
+    "org.testng.internal.TestResult" to ApiElement.method("setParameterIndex", "int"),
+    "org.testng.reporters.AbstractXmlReporter" to ApiElement.method(
+        "setDurationAttributes",
+        "org.testng.reporters.XMLReporterConfig", "java.util.Properties", "java.util.Date", "java.util.Date",
+    ),
+).map { (className, method) -> AcceptedApiBreak(className, METHOD_REMOVED, "#4009", method) } +
+    // japicmp also reports each subclass, on the class itself, which is not deprecated.
+    listOf(
+        "org.testng.internal.ConfigurationMethod" to "getFactoryMethodParamsInfo",
+        "org.testng.internal.FactoryMethod" to "getFactoryMethodParamsInfo",
+        "org.testng.internal.TestNGMethod" to "getFactoryMethodParamsInfo",
+        "org.testng.reporters.PerSuiteXMLReporter" to "setDurationAttributes",
+        "org.testng.reporters.XMLReporter" to "setDurationAttributes",
+    ).map { (className, method) ->
+        AcceptedApiBreak(
+            className, METHOD_REMOVED_IN_SUPERCLASS, "#4009",
+            notDeprecatedReason = "The inherited method $method was deprecated.",
+        )
+    }
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -244,7 +280,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // moves to a release that has the changes.
         acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
             scriptSelectorReturnType + removedCollectionFactories + removedXmlFragments +
-            removedDeprecatedTypes + listOf(
+            removedDeprecatedTypes + removedDeprecatedMethods + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(

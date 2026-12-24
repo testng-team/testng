@@ -2,6 +2,10 @@ NoPackageTest#test	PASS 1
 org.testng.BasicTest#basic test as sample	PASS 1
 org.testng.CauseChainTest#causesThatPointAtEachOtherArePrintedOnce	PASS 1
 org.testng.DryRunTest#testDryRun	PASS 1
+org.testng.JarFileUtilsTest#aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure	PASS 1
+org.testng.JarFileUtilsTest#aJarPathThatTheSystemRejectsIsAnError	PASS 1
+org.testng.JarFileUtilsTest#aSelectedYamlSuiteWithoutItsParserIsAnError	PASS 1
+org.testng.JarFileUtilsTest#anEntryOutsideTheDirectoryOfTheCopiesIsRejected	PASS 2
 org.testng.JarFileUtilsTest#ensureThatExceptionAreNotThrown	PASS 1
 org.testng.JarFileUtilsTest#ensureThatExceptionAreThrown	PASS 1
 org.testng.JarFileUtilsTest#moduleInfoClassEntriesAreNotTreatedAsTestClasses	PASS 1
@@ -12,6 +16,7 @@ org.testng.JarFileUtilsTest#testWithNoTestNames	PASS 1
 org.testng.JarFileUtilsTest#testWithPartialInvalidTestNamesNoExceptionIfIgnoreMissedTestNamesEnabled	PASS 1
 org.testng.JarFileUtilsTest#testWithValidTestNames	PASS 1
 org.testng.JarFileUtilsTest#testWithValidTestNamesFromMultiChildSuites	PASS 1
+org.testng.JarFileUtilsTest#theCopiesOfTheSuiteFilesAreDeletedWhenTheRunFails	PASS 1
 org.testng.TestClassConfigurationLookupTest#aClassThatProducedNoInstanceIsNotScannedForConfigurations	PASS 1
 org.testng.TestClassConfigurationLookupTest#classLevelConfigurationsAreIndexedByInstanceId	PASS 1
 org.testng.TestClassConfigurationLookupTest#eachConfigurationCategoryIsLookedUpOncePerTestClass	PASS 1
@@ -559,7 +564,6 @@ org.testng.factory.issue3111.FactoryInstanceTest#indicesSelectWithoutRenumbering
 org.testng.factory.issue3111.FactoryInstanceTest#instancesOfOneInvocationAreNumberedApartButShareItsParameters	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#parametersAreCopiedSoACallerCannotCorruptThem	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#readingTheMetadataOfALazyInstanceDoesNotCreateIt	PASS 1
-org.testng.factory.issue3111.FactoryInstanceTest#theDeprecatedIndexKeepsMeaningTheInvocation	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#theFactoryIsDescribedWithoutLeakingItsImplementation	PASS 1
 org.testng.factory.issue326.IssueTest#testToCheckParallelExecutionOfInstancesWithOneThreadPerInstance	PASS 1
 org.testng.factory.issue3576.IssueTest#pooledInvocationsKeepTheirFactoryParameters	PASS 2
@@ -671,7 +675,6 @@ org.testng.internal.MethodSortingTest#instancesOfTheSameMethodAreOrderedByTheirI
 org.testng.internal.MethodSortingTest#theComparisonIsAntisymmetric	PASS 1
 org.testng.internal.ParametersTest#filterOutInJectedTypesFromOptionalValuesTest	PASS 1
 org.testng.internal.RunInfoTest#equalPrioritySelectorsAreInvokedInInsertionOrder	PASS 1
-org.testng.internal.TestListenerHelperTest#testCreateListenerFactory	PASS 2
 org.testng.internal.TestListenerHelperTest#testFindAllListenersDuplicateListenerFactories	PASS 1
 org.testng.internal.TestListenerHelperTest#testFindAllListenersErrorCondition	PASS 1
 org.testng.internal.TestListenerHelperTest#testfindAllListeners	PASS 3

@@ -57,28 +57,7 @@ public interface IClass {
   @Deprecated
   Object[] getInstances(boolean create);
 
-  /**
-   * Same as {@link #getInstances(boolean)}. The default ignores {@code errorMsgPrefix}.
-   *
-   * @param create a value that the implementation passes on when it creates an instance.
-   * @param errorMsgPrefix a prefix for the error messages. Can be empty. An implementation can
-   *     ignore it.
-   * @return the instances.
-   * @deprecated since TestNG 7.10.0.
-   */
-  @Deprecated
-  default Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
-    return getInstances(create);
-  }
-
   /** @deprecated since TestNG 7.10.0. */
   @Deprecated
   long @Nullable [] getInstanceHashCodes();
-
-  /**
-   * @param instance the instance.
-   * @deprecated since TestNG 7.10.0.
-   */
-  @Deprecated
-  void addInstance(Object instance);
 }

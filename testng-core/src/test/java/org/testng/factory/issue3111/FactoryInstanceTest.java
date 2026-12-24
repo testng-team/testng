@@ -197,25 +197,6 @@ public class FactoryInstanceTest extends SimpleBaseTest {
     assertThat(listener.instances).allMatch(it -> it.getFactory().isLazy());
   }
 
-  @Test(description = "GITHUB-3111")
-  @SuppressWarnings("deprecation")
-  public void theDeprecatedIndexKeepsMeaningTheInvocation() {
-    // Guard: the new index is additive. IParameterInfo.getIndex() still answers "which invocation",
-    // which for a factory method returning three instances at once is 0 for all of them.
-    List<Integer> legacy = new ArrayList<>();
-    TestNG tng = create(SimpleFactoryPoweredTestWithoutDataProviderSample.class);
-    tng.addListener(
-        new ITestListener() {
-          @Override
-          public void onTestSuccess(ITestResult result) {
-            legacy.add(result.getMethod().getFactoryMethodParamsInfo().getIndex());
-          }
-        });
-    tng.run();
-
-    assertThat(legacy).containsExactly(0, 0, 0);
-  }
-
   /** Results arrive in completion order, so pick the instance by the index it reports. */
   private static IFactoryInstance byIndex(List<IFactoryInstance> instances, int index) {
     return instances.stream()
