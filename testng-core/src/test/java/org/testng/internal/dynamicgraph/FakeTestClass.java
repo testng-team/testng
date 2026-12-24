@@ -119,10 +119,6 @@ public class FakeTestClass implements ITestClass, IObject {
     return getObjectHashCodes();
   }
 
-  @SuppressWarnings("deprecation")
-  @Override
-  public void addInstance(Object instance) {}
-
   @Override
   public void addObject(IObject.IdentifiableObject instance) {}
 }
