@@ -52,6 +52,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- [GITHUB-4000](https://github.com/testng-team/testng/issues/4000): Parsing a suite file no longer downloads the DTD that its doctype names before TestNG reads its own copy from the jar. The download had no time-out, so TestNG 7.13.0 could hang before the first test when the server or the proxy did not answer. When TestNG fetches a DTD that it does not ship, the time-out now always applies (Julien Herr)
 - A `<suite-file>` can have a file: URL as its path, such as file:///home/me/child.xml. TestNG read the URL as a relative path and did not find the file (Julien Herr)
 - A suite file can use a local DTD whose path has a number sign, such as file:///home/me/a%231/suite.dtd. TestNG did not find the file, and used its own DTD instead without a message (Julien Herr)
 - When TestNG cannot write a whole HTML page of TestHTMLReporter, it deletes the page and logs an error. An incomplete page stayed, which looked like a report (Julien Herr)
