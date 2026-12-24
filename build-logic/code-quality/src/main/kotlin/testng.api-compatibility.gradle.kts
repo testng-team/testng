@@ -204,6 +204,15 @@ val removedXmlFragments = listOf(
     ApiElement.method("dumpParameters", "org.testng.reporters.XMLStringBuffer", "java.util.Map"),
 )
 
+// Deprecated types that TestNG does not use (#3653). Gradle looks up IConfigurationListener before
+// IConfigurationListener2.
+val removedDeprecatedTypes = listOf(
+    "org.testng.ConversionUtils",
+    "org.testng.IConfigurationListener2",
+    "org.testng.reporters.SuiteHTMLReporter",
+    "org.testng.thread.ITestNGThreadPoolExecutor",
+).map { AcceptedApiBreak(it, CLASS_REMOVED, "#4006") }
+
 val japicmp = tasks.register<JapicmpTask>("japicmp") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Compares the published jar's API with TestNG $baselineVersion"
@@ -234,7 +243,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
         acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
-            scriptSelectorReturnType + removedCollectionFactories + removedXmlFragments + listOf(
+            scriptSelectorReturnType + removedCollectionFactories + removedXmlFragments +
+            removedDeprecatedTypes + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
