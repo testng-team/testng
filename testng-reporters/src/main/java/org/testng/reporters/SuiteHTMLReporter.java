@@ -2,9 +2,9 @@ package org.testng.reporters;
 
 import static org.testng.internal.Utils.isStringNotEmpty;
 
-import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
+import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Collection;
@@ -375,109 +375,112 @@ public class SuiteHTMLReporter implements IReporter {
 
   private void generateMethodsChronologically(
       XmlSuite xmlSuite, ISuite suite, String outputFileName, boolean alphabetical) {
-    try (BufferedWriter bw = Utils.openWriter(getOutputDirectory(xmlSuite), outputFileName)) {
-      bw.append(HtmlHelper.CHARSET);
-      bw.append("<h2>Methods run, sorted chronologically</h2>");
-      bw.append("<h3>")
-          .append(BEFORE)
-          .append(" means before, ")
-          .append(AFTER)
-          .append(" means after</h3><p/>");
+    Utils.writeUtf8File(
+        getOutputDirectory(xmlSuite),
+        outputFileName,
+        writer -> writeMethodsChronologically(writer, suite, alphabetical));
+  }
 
-      long startDate = -1;
-      bw.append("<br/><em>").append(suite.getName()).append("</em><p/>");
-      bw.append("<small><i>(Hover the method name to see the test class name)</i></small><p/>\n");
+  private void writeMethodsChronologically(Writer bw, ISuite suite, boolean alphabetical)
+      throws IOException {
+    bw.append(HtmlHelper.CHARSET);
+    bw.append("<h2>Methods run, sorted chronologically</h2>");
+    bw.append("<h3>")
+        .append(BEFORE)
+        .append(" means before, ")
+        .append(AFTER)
+        .append(" means after</h3><p/>");
 
-      List<IInvokedMethod> invokedMethods = suite.getAllInvokedMethods();
-      if (alphabetical) {
-        invokedMethods.sort(
-            Comparator.comparing(o -> getMethodName(o.getTestMethod().getMethodName())));
-      }
+    long startDate = -1;
+    bw.append("<br/><em>").append(suite.getName()).append("</em><p/>");
+    bw.append("<small><i>(Hover the method name to see the test class name)</i></small><p/>\n");
 
-      SimpleDateFormat format = new SimpleDateFormat("yy/MM/dd HH:mm:ss");
-      boolean addedHeader = false;
-      for (IInvokedMethod iim : invokedMethods) {
-        ITestNGMethod tm = iim.getTestMethod();
-        if (!addedHeader) {
-          bw.append("<table border=\"1\">\n")
-              .append("<tr>")
-              .append("<th>Time</th>")
-              .append("<th>Delta (ms)</th>")
-              .append("<th>Suite<br>configuration</th>")
-              .append("<th>Test<br>configuration</th>")
-              .append("<th>Class<br>configuration</th>")
-              .append("<th>Groups<br>configuration</th>")
-              .append("<th>Method<br>configuration</th>")
-              .append("<th>Test<br>method</th>")
-              .append("<th>Thread</th>")
-              .append("<th>Instances</th>")
-              .append("</tr>\n");
-          addedHeader = true;
-        }
-        String methodName = tm.toString();
-        boolean bc = tm.isBeforeClassConfiguration();
-        boolean ac = tm.isAfterClassConfiguration();
-        boolean bt = tm.isBeforeTestConfiguration();
-        boolean at = tm.isAfterTestConfiguration();
-        boolean bs = tm.isBeforeSuiteConfiguration();
-        boolean as = tm.isAfterSuiteConfiguration();
-        boolean bg = tm.isBeforeGroupsConfiguration();
-        boolean ag = tm.isAfterGroupsConfiguration();
-        boolean setUp = tm.isBeforeMethodConfiguration();
-        boolean tearDown = tm.isAfterMethodConfiguration();
-        boolean isClassConfiguration = bc || ac;
-        boolean isGroupsConfiguration = bg || ag;
-        boolean isTestConfiguration = bt || at;
-        boolean isSuiteConfiguration = bs || as;
-        boolean isSetupOrTearDown = setUp || tearDown;
-        String configurationClassMethod =
-            isClassConfiguration ? (bc ? BEFORE : AFTER) + methodName : SP;
-        String configurationTestMethod =
-            isTestConfiguration ? (bt ? BEFORE : AFTER) + methodName : SP;
-        String configurationGroupsMethod =
-            isGroupsConfiguration ? (bg ? BEFORE : AFTER) + methodName : SP;
-        String configurationSuiteMethod =
-            isSuiteConfiguration ? (bs ? BEFORE : AFTER) + methodName : SP;
-        String setUpOrTearDownMethod =
-            isSetupOrTearDown ? (setUp ? BEFORE : AFTER) + methodName : SP;
-        String testMethod = tm.isTest() ? methodName : SP;
-
-        StringBuilder instances = new StringBuilder();
-        for (long o : tm.getInstanceHashCodes()) {
-          instances.append(o).append(" ");
-        }
-
-        if (startDate == -1) {
-          startDate = iim.getDate();
-        }
-        String date = format.format(iim.getDate());
-        bw.append("<tr bgcolor=\"")
-            .append(createColor(tm))
-            .append("\">")
-            .append("  <td>")
-            .append(date)
-            .append("</td> ")
-            .append("  <td>")
-            .append(Long.toString(iim.getDate() - startDate))
-            .append("</td> ")
-            .append(td(configurationSuiteMethod))
-            .append(td(configurationTestMethod))
-            .append(td(configurationClassMethod))
-            .append(td(configurationGroupsMethod))
-            .append(td(setUpOrTearDownMethod))
-            .append(td(testMethod))
-            .append("  <td>")
-            .append(tm.getId())
-            .append("</td> ")
-            .append("  <td>")
-            .append(instances)
-            .append("</td> ")
-            .append("</tr>\n");
-      }
-      bw.append("</table>\n");
-    } catch (IOException e) {
-      Logger.getLogger(SuiteHTMLReporter.class).error("Could not write " + outputFileName, e);
+    List<IInvokedMethod> invokedMethods = suite.getAllInvokedMethods();
+    if (alphabetical) {
+      invokedMethods.sort(
+          Comparator.comparing(o -> getMethodName(o.getTestMethod().getMethodName())));
     }
+
+    SimpleDateFormat format = new SimpleDateFormat("yy/MM/dd HH:mm:ss");
+    boolean addedHeader = false;
+    for (IInvokedMethod iim : invokedMethods) {
+      ITestNGMethod tm = iim.getTestMethod();
+      if (!addedHeader) {
+        bw.append("<table border=\"1\">\n")
+            .append("<tr>")
+            .append("<th>Time</th>")
+            .append("<th>Delta (ms)</th>")
+            .append("<th>Suite<br>configuration</th>")
+            .append("<th>Test<br>configuration</th>")
+            .append("<th>Class<br>configuration</th>")
+            .append("<th>Groups<br>configuration</th>")
+            .append("<th>Method<br>configuration</th>")
+            .append("<th>Test<br>method</th>")
+            .append("<th>Thread</th>")
+            .append("<th>Instances</th>")
+            .append("</tr>\n");
+        addedHeader = true;
+      }
+      String methodName = tm.toString();
+      boolean bc = tm.isBeforeClassConfiguration();
+      boolean ac = tm.isAfterClassConfiguration();
+      boolean bt = tm.isBeforeTestConfiguration();
+      boolean at = tm.isAfterTestConfiguration();
+      boolean bs = tm.isBeforeSuiteConfiguration();
+      boolean as = tm.isAfterSuiteConfiguration();
+      boolean bg = tm.isBeforeGroupsConfiguration();
+      boolean ag = tm.isAfterGroupsConfiguration();
+      boolean setUp = tm.isBeforeMethodConfiguration();
+      boolean tearDown = tm.isAfterMethodConfiguration();
+      boolean isClassConfiguration = bc || ac;
+      boolean isGroupsConfiguration = bg || ag;
+      boolean isTestConfiguration = bt || at;
+      boolean isSuiteConfiguration = bs || as;
+      boolean isSetupOrTearDown = setUp || tearDown;
+      String configurationClassMethod =
+          isClassConfiguration ? (bc ? BEFORE : AFTER) + methodName : SP;
+      String configurationTestMethod =
+          isTestConfiguration ? (bt ? BEFORE : AFTER) + methodName : SP;
+      String configurationGroupsMethod =
+          isGroupsConfiguration ? (bg ? BEFORE : AFTER) + methodName : SP;
+      String configurationSuiteMethod =
+          isSuiteConfiguration ? (bs ? BEFORE : AFTER) + methodName : SP;
+      String setUpOrTearDownMethod = isSetupOrTearDown ? (setUp ? BEFORE : AFTER) + methodName : SP;
+      String testMethod = tm.isTest() ? methodName : SP;
+
+      StringBuilder instances = new StringBuilder();
+      for (long o : tm.getInstanceHashCodes()) {
+        instances.append(o).append(" ");
+      }
+
+      if (startDate == -1) {
+        startDate = iim.getDate();
+      }
+      String date = format.format(iim.getDate());
+      bw.append("<tr bgcolor=\"")
+          .append(createColor(tm))
+          .append("\">")
+          .append("  <td>")
+          .append(date)
+          .append("</td> ")
+          .append("  <td>")
+          .append(Long.toString(iim.getDate() - startDate))
+          .append("</td> ")
+          .append(td(configurationSuiteMethod))
+          .append(td(configurationTestMethod))
+          .append(td(configurationClassMethod))
+          .append(td(configurationGroupsMethod))
+          .append(td(setUpOrTearDownMethod))
+          .append(td(testMethod))
+          .append("  <td>")
+          .append(tm.getId())
+          .append("</td> ")
+          .append("  <td>")
+          .append(instances)
+          .append("</td> ")
+          .append("</tr>\n");
+    }
+    bw.append("</table>\n");
   }
 
   /** Returns an HTML color made from the hash code of the class of the method. */

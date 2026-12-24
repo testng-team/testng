@@ -384,7 +384,7 @@ public class TestHTMLReporter implements ITestListener {
   /**
    * Writes the page of one test. The page has a summary table, and then one table for each kind of
    * result that is not empty. The file name is the one that the class javadoc gives. When this
-   * method cannot write the file, it logs the message of the exception.
+   * method cannot write the whole file, it logs an error and deletes the file.
    *
    * <p>The summary counts the tests that failed within the success percentage as passed. It reads
    * the counts from {@code testContext}, not from the collections.
@@ -410,105 +410,129 @@ public class TestHTMLReporter implements ITestListener {
       Collection<ITestResult> failedTests,
       Collection<ITestResult> skippedTests,
       Collection<ITestResult> percentageTests) {
-    try (PrintWriter writer =
-        new PrintWriter(Utils.openWriter(outputDirectory, getOutputFile(testContext)))) {
+    Utils.writeUtf8File(
+        outputDirectory,
+        getOutputFile(testContext),
+        file -> {
+          PrintWriter page = new PrintWriter(file);
+          writePage(
+              page,
+              testContext,
+              host,
+              failedConfs,
+              skippedConfs,
+              passedTests,
+              failedTests,
+              skippedTests,
+              percentageTests);
+          // A PrintWriter throws no exception.
+          if (page.checkError()) {
+            throw new IOException("The page is not complete");
+          }
+        });
+  }
 
-      writer
-          .append("<html>\n<head>\n")
-          .append(HtmlHelper.CHARSET)
-          .append("<title>TestNG:  ")
-          .append(testContext.getName())
-          .append("</title>\n")
-          .append(HtmlHelper.getCssString())
-          .append(HEAD)
-          .append("</head>\n")
-          .append("<body>\n");
+  private static void writePage(
+      PrintWriter writer,
+      ITestContext testContext,
+      @Nullable String host,
+      Collection<ITestResult> failedConfs,
+      Collection<ITestResult> skippedConfs,
+      Collection<ITestResult> passedTests,
+      Collection<ITestResult> failedTests,
+      Collection<ITestResult> skippedTests,
+      Collection<ITestResult> percentageTests) {
+    writer
+        .append("<html>\n<head>\n")
+        .append(HtmlHelper.CHARSET)
+        .append("<title>TestNG:  ")
+        .append(testContext.getName())
+        .append("</title>\n")
+        .append(HtmlHelper.getCssString())
+        .append(HEAD)
+        .append("</head>\n")
+        .append("<body>\n");
 
-      // This uses java.util.Date on purpose. The HTML report has always shown this timestamp.
-      // Date.toString takes the short name of the time zone from TimeZone.getDisplayName. No
-      // DateTimeFormatter pattern gives the same text.
-      @SuppressWarnings("JavaUtilDate")
-      String startedOn = Date.from(testContext.getStartInstant()).toString();
-      long durationMillis = Utils.durationOf(testContext);
-      int passed =
-          testContext.getPassedTests().size()
-              + testContext.getFailedButWithinSuccessPercentageTests().size();
-      int failed = testContext.getFailedTests().size();
-      int skipped = testContext.getSkippedTests().size();
-      String hostLine =
-          Utils.isStringEmpty(host) ? "" : "<tr><td>Remote host:</td><td>" + host + "</td>\n</tr>";
+    // This uses java.util.Date on purpose. The HTML report has always shown this timestamp.
+    // Date.toString takes the short name of the time zone from TimeZone.getDisplayName. No
+    // DateTimeFormatter pattern gives the same text.
+    @SuppressWarnings("JavaUtilDate")
+    String startedOn = Date.from(testContext.getStartInstant()).toString();
+    long durationMillis = Utils.durationOf(testContext);
+    int passed =
+        testContext.getPassedTests().size()
+            + testContext.getFailedButWithinSuccessPercentageTests().size();
+    int failed = testContext.getFailedTests().size();
+    int skipped = testContext.getSkippedTests().size();
+    String hostLine =
+        Utils.isStringEmpty(host) ? "" : "<tr><td>Remote host:</td><td>" + host + "</td>\n</tr>";
 
-      writer
-          .append("<h2 align='center'>")
-          .append(testContext.getName())
-          .append("</h2>")
-          .append("<table border='1' align=\"center\">\n")
-          .append("<tr>\n")
-          //    .append("<td>Property
-          // file:</td><td>").append(m_testRunner.getPropertyFileName()).append("</td>\n")
-          //    .append("</tr><tr>\n")
-          .append("<td>Tests passed/Failed/Skipped:</td><td>")
-          .append(Integer.toString(passed))
-          .append("/")
-          .append(Integer.toString(failed))
-          .append("/")
-          .append(Integer.toString(skipped))
-          .append("</td>\n")
-          .append("</tr><tr>\n")
-          .append("<td>Started on:</td><td>")
-          .append(startedOn)
-          .append("</td>\n")
-          .append("</tr>\n")
-          .append(hostLine)
-          .append("<tr><td>Total time:</td><td>")
-          .append(Long.toString(durationMillis / 1000))
-          .append(" seconds (")
-          .append(Long.toString(durationMillis))
-          .append(" ms)</td>\n")
-          .append("</tr><tr>\n")
-          .append("<td>Included groups:</td><td>")
-          .append(arrayToString(testContext.getIncludedGroups()))
-          .append("</td>\n")
-          .append("</tr><tr>\n")
-          .append("<td>Excluded groups:</td><td>")
-          .append(arrayToString(testContext.getExcludedGroups()))
-          .append("</td>\n")
-          .append("</tr>\n")
-          .append("</table><p/>\n");
+    writer
+        .append("<h2 align='center'>")
+        .append(testContext.getName())
+        .append("</h2>")
+        .append("<table border='1' align=\"center\">\n")
+        .append("<tr>\n")
+        //    .append("<td>Property
+        // file:</td><td>").append(m_testRunner.getPropertyFileName()).append("</td>\n")
+        //    .append("</tr><tr>\n")
+        .append("<td>Tests passed/Failed/Skipped:</td><td>")
+        .append(Integer.toString(passed))
+        .append("/")
+        .append(Integer.toString(failed))
+        .append("/")
+        .append(Integer.toString(skipped))
+        .append("</td>\n")
+        .append("</tr><tr>\n")
+        .append("<td>Started on:</td><td>")
+        .append(startedOn)
+        .append("</td>\n")
+        .append("</tr>\n")
+        .append(hostLine)
+        .append("<tr><td>Total time:</td><td>")
+        .append(Long.toString(durationMillis / 1000))
+        .append(" seconds (")
+        .append(Long.toString(durationMillis))
+        .append(" ms)</td>\n")
+        .append("</tr><tr>\n")
+        .append("<td>Included groups:</td><td>")
+        .append(arrayToString(testContext.getIncludedGroups()))
+        .append("</td>\n")
+        .append("</tr><tr>\n")
+        .append("<td>Excluded groups:</td><td>")
+        .append(arrayToString(testContext.getExcludedGroups()))
+        .append("</td>\n")
+        .append("</tr>\n")
+        .append("</table><p/>\n");
 
-      writer.append(
-          "<small><i>(Hover the method name to see the test class name)</i></small><p/>\n");
-      if (!failedConfs.isEmpty()) {
-        generateTable(
-            writer, "FAILED CONFIGURATIONS", failedConfs, "failed", CONFIGURATION_COMPARATOR);
-      }
-      if (!skippedConfs.isEmpty()) {
-        generateTable(
-            writer, "SKIPPED CONFIGURATIONS", skippedConfs, "skipped", CONFIGURATION_COMPARATOR);
-      }
-      if (!failedTests.isEmpty()) {
-        generateTable(writer, "FAILED TESTS", failedTests, "failed", NAME_COMPARATOR);
-      }
-      if (!percentageTests.isEmpty()) {
-        generateTable(
-            writer,
-            "FAILED TESTS BUT WITHIN SUCCESS PERCENTAGE",
-            percentageTests,
-            "percent",
-            NAME_COMPARATOR);
-      }
-      if (!passedTests.isEmpty()) {
-        generateTable(writer, "PASSED TESTS", passedTests, "passed", NAME_COMPARATOR);
-      }
-      if (!skippedTests.isEmpty()) {
-        generateTable(writer, "SKIPPED TESTS", skippedTests, "skipped", NAME_COMPARATOR);
-      }
-
-      writer.append("</body>\n</html>");
-    } catch (IOException e) {
-      Logger.getLogger(TestHTMLReporter.class)
-          .error("Could not write the report of " + testContext.getName(), e);
+    writer.append("<small><i>(Hover the method name to see the test class name)</i></small><p/>\n");
+    if (!failedConfs.isEmpty()) {
+      generateTable(
+          writer, "FAILED CONFIGURATIONS", failedConfs, "failed", CONFIGURATION_COMPARATOR);
     }
+    if (!skippedConfs.isEmpty()) {
+      generateTable(
+          writer, "SKIPPED CONFIGURATIONS", skippedConfs, "skipped", CONFIGURATION_COMPARATOR);
+    }
+    if (!failedTests.isEmpty()) {
+      generateTable(writer, "FAILED TESTS", failedTests, "failed", NAME_COMPARATOR);
+    }
+    if (!percentageTests.isEmpty()) {
+      generateTable(
+          writer,
+          "FAILED TESTS BUT WITHIN SUCCESS PERCENTAGE",
+          percentageTests,
+          "percent",
+          NAME_COMPARATOR);
+    }
+    if (!passedTests.isEmpty()) {
+      generateTable(writer, "PASSED TESTS", passedTests, "passed", NAME_COMPARATOR);
+    }
+    if (!skippedTests.isEmpty()) {
+      generateTable(writer, "SKIPPED TESTS", skippedTests, "skipped", NAME_COMPARATOR);
+    }
+
+    writer.append("</body>\n</html>");
   }
 
   private static void log(@Nullable String s) {

@@ -3,9 +3,10 @@ package org.testng.reporters.jq;
 import static org.testng.reporters.jq.BasePanel.C;
 import static org.testng.reporters.jq.BasePanel.D;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import org.testng.IReporter;
@@ -102,15 +103,14 @@ public class Main implements IReporter, ParameterSnapshotReader {
         if (header == null) {
           throw new RuntimeException("Couldn't find resource header");
         }
+        Utils.createDirectories(Path.of(outputDirectory));
         for (String fileName : RESOURCES) {
           try (InputStream is = load(fileName)) {
             if (is == null) {
               throw new AssertionError("Couldn't find resource: " + fileName);
             }
-            File fileToCopy = new File(outputDirectory, fileName);
-            fileToCopy.getParentFile().mkdirs();
             java.nio.file.Files.copy(
-                is, fileToCopy.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                is, Path.of(outputDirectory, fileName), StandardCopyOption.REPLACE_EXISTING);
           }
         }
         all = Files.readFile(header);

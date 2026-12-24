@@ -13,10 +13,6 @@ java {
 }
 
 dependencies {
-    // If the user adds core and api with different versions,
-    // then Gradle would select **both** core and api with the same version
-    // Note: un-comment when testng-bom is published
-    // implementation(platform(project(":testng-bom")))
     // For some reason this can't be in code-quality/testng.testing :(
     testImplementation(project(":testng-test-kit"))
 }

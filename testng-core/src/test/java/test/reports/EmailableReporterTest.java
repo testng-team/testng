@@ -136,6 +136,20 @@ public class EmailableReporterTest extends SimpleBaseTest {
         .doesNotContain(">()</a>");
   }
 
+  @Test(description = "Half of a surrogate pair made the report lose the text around it")
+  public void aNameWithHalfOfASurrogatePairDoesNotCutTheReport() throws IOException {
+    File output = createDirInTempDir("emailable-surrogate");
+    EmailableReporter2 reporter = new EmailableReporter2();
+    TestNG testng = create(createXmlSuite("Suite", "Half \ud83d", ITestSample.class));
+    testng.setOutputDirectory(output.getAbsolutePath());
+    testng.addListener(reporter);
+    testng.run();
+
+    assertThat(Files.readString(output.toPath().resolve(reporter.getFileName())))
+        .contains("Half ?", "ITestSample#run (test1)")
+        .endsWith("</html>" + System.lineSeparator());
+  }
+
   private static void runTest(Class<?>... classes) {
     TestNG testng = create(classes);
     ExceptionAwareEmailableReporter reporter = new ExceptionAwareEmailableReporter();

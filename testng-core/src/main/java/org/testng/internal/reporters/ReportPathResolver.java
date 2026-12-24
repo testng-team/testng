@@ -105,7 +105,7 @@ public final class ReportPathResolver {
    */
   public static Path directory(@Nullable String outputDirectory, String logicalName) {
     String rootName = Objects.requireNonNull(outputDirectory, "report output directory");
-    Path root = canonicalRoot(rootName);
+    Path root = canonicalDirectory(rootName);
     Path target = root.resolve(component(logicalName));
     if (!target.startsWith(root)) {
       throw new TestNGException("Report path escapes its output directory");
@@ -158,7 +158,17 @@ public final class ReportPathResolver {
     }
   }
 
-  private static Path canonicalRoot(String outputDirectory) {
+  /**
+   * Returns the path of an output directory after every symbolic link is resolved. Two paths that
+   * lead to one directory give the same result. The directory does not have to exist: this method
+   * then resolves the links of the nearest parent that exists.
+   *
+   * @param outputDirectory the output directory.
+   * @return the absolute path of the directory.
+   * @throws TestNGException when TestNG cannot resolve the directory, or when the path that exists
+   *     is not a directory.
+   */
+  public static Path canonicalDirectory(String outputDirectory) {
     // Resolve the links before the ".." parts. Normalizing the text of the path first can give a
     // different root.
     Path root = Path.of(outputDirectory).toAbsolutePath();
@@ -180,7 +190,9 @@ public final class ReportPathResolver {
       for (Path part : missing) {
         canonical = canonical.resolve(part);
       }
-      return canonical;
+      // A missing part can be "." or "..". Remove them, or the result changes once the directory
+      // exists.
+      return canonical.normalize();
     } catch (IOException e) {
       throw new TestNGException("Cannot resolve report output root: " + root, e);
     }
