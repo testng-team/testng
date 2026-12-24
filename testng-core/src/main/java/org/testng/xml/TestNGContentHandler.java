@@ -103,7 +103,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   private static URL redirectTarget(URL url, @Nullable String location) throws IOException {
-    if (location == null) {
+    if (location == null || location.isEmpty()) {
       throw new IOException("The redirect of " + url + " has no location");
     }
     URL target;

@@ -171,6 +171,8 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
             exchange.getResponseHeaders().add("Location", "http://a|b/");
           } else if (path.equals("/unknown")) {
             exchange.getResponseHeaders().add("Location", "nosuchscheme:target");
+          } else if (path.equals("/empty")) {
+            exchange.getResponseHeaders().add("Location", "");
           }
           exchange.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
           exchange.close();
@@ -179,12 +181,12 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
 
     try {
       URI root = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
-      for (String path : List.of("none", "bad", "unknown")) {
+      for (String path : List.of("none", "bad", "unknown", "empty")) {
         assertThatThrownBy(
                 () -> TestNGContentHandlerTestSupport.readUrl(root.resolve(path).toURL()))
             .as(path)
             .isInstanceOf(IOException.class)
-            .hasMessageContaining("The redirect of");
+            .hasMessageContaining("The redirect of " + root.resolve(path));
       }
     } finally {
       server.stop(0);
