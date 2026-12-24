@@ -27,7 +27,8 @@ public final class UrlUtils {
   }
 
   /**
-   * Returns the path of a {@code file:} URL.
+   * Returns the path of a {@code file:} URL. As for the JVM, {@code file:a/b} is relative to the
+   * current folder.
    *
    * @param url the URL. It does not have to be a correct URI. For example, a class loader can add a
    *     package with escapes to a URL with a space.
@@ -36,16 +37,18 @@ public final class UrlUtils {
    */
   public static Path toPath(URL url) {
     try {
-      return Path.of(toUri(url));
+      if (url.getQuery() != null || url.getRef() != null) {
+        throw new IllegalArgumentException("The URL has a query or a fragment");
+      }
+      String path = url.getPath();
+      boolean relative = !path.isEmpty() && !path.startsWith("/");
+      return relative ? Path.of(decode(path)) : Path.of(toUri(url));
     } catch (IllegalArgumentException e) {
       throw notAPath(url, e);
     }
   }
 
   private static URI toUri(URL url) {
-    if (url.getQuery() != null || url.getRef() != null) {
-      throw new IllegalArgumentException("The URL has a query or a fragment");
-    }
     if ("localhost".equalsIgnoreCase(url.getHost())) {
       return fileUri(decode(url.getPath()));
     }
