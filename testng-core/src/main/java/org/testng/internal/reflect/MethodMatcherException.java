@@ -64,7 +64,7 @@ public class MethodMatcherException extends TestNGException {
    * @param args the arguments.
    * @return the message.
    */
-  public static String generateMessage(
+  public static String generateConstructorMessage(
       final String message, final Constructor constructor, final Object[] args) {
     // Both parameter getters return an empty array for null. So only the name can be null.
     return generateMessage(

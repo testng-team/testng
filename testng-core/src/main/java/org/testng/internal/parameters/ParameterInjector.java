@@ -223,7 +223,7 @@ public final class ParameterInjector {
       final String msg;
       if (injectionMethod instanceof Constructor) {
         msg =
-            MethodMatcherException.generateMessage(
+            MethodMatcherException.generateConstructorMessage(
                 prefix + "constructor.",
                 (Constructor<?>) injectionMethod,
                 queue.backingList.toArray());
