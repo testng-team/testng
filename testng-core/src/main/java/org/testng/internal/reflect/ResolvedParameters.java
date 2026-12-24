@@ -233,7 +233,7 @@ public final class ResolvedParameters {
               + ownership.method.getQualifiedName(),
           cause);
     }
-    if (!ReflectionRecipes.isInstanceOf(parameter.getType(), value)) {
+    if (!TypeAssignability.isInstanceOf(parameter.getType(), value)) {
       throw new TestNGException(
           ownership.resolver.getClass().getName()
               + " resolved "

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testng.internal.parameters.ParameterMatcher.exactMatch;
 import static org.testng.internal.parameters.ParameterMatcher.matchArrayEnding;
-import static org.testng.internal.reflect.ReflectionRecipes.getMethodParameters;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
@@ -23,15 +22,15 @@ import org.testng.annotations.NoInjection;
 import org.testng.annotations.Test;
 import org.testng.internal.parameters.ParameterInjector;
 import org.testng.internal.reflect.InjectableParameter;
+import org.testng.internal.reflect.MethodMatcherContext;
 import org.testng.internal.reflect.MethodMatcherException;
-import org.testng.internal.reflect.ReflectionRecipes;
 import org.testng.log4testng.Logger;
 import org.testng.reflect.samples.TestContextJustForTesting;
 import org.testng.xml.XmlTest;
 
 /** @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a> */
-public class ReflectionRecipesTest {
-  private static final Logger log = Logger.getLogger(ReflectionRecipesTest.class);
+public class ParameterMatchingAndInjectionTest {
+  private static final Logger log = Logger.getLogger(ParameterMatchingAndInjectionTest.class);
 
   private static final Object[] A0 = new Object[] {343, true};
   private static final Parameter[] S0 = getMethodParameters(T.class, "s0");
@@ -48,7 +47,7 @@ public class ReflectionRecipesTest {
       }
     }
     if (method != null) {
-      parameters = ReflectionRecipes.getMethodParameters(method);
+      parameters = method.getParameters();
     }
     return parameters;
   }
@@ -119,7 +118,7 @@ public class ReflectionRecipesTest {
   @Test(dataProvider = "matchArrayEndingDP")
   public void matchArrayEndingTest(final Object[][] expected, @NoInjection final Method method) {
     if (expected != null) {
-      final Parameter[] methodParameters = ReflectionRecipes.getMethodParameters(method);
+      final Parameter[] methodParameters = method.getParameters();
       assertThat(methodParameters).isNotNull();
       final Parameter[] filteredParameters =
           ParameterInjector.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
@@ -140,7 +139,7 @@ public class ReflectionRecipesTest {
   @Test(dataProvider = "exactMatchDP")
   public void exactMatchTest(final Object[][] expected, @NoInjection final Method method) {
     if (expected != null) {
-      final Parameter[] methodParameters = ReflectionRecipes.getMethodParameters(method);
+      final Parameter[] methodParameters = method.getParameters();
       assertThat(methodParameters).isNotNull();
       final Parameter[] filteredParameters =
           ParameterInjector.filter(methodParameters, InjectableParameter.Assistant.ALL_INJECTS);
@@ -180,55 +179,9 @@ public class ReflectionRecipesTest {
     assertThat(injectedArgs.length).isEqualTo(parameters.length);
   }
 
-  @DataProvider
-  public Object[][] primitives() {
-    return new Object[][] {
-      {boolean.class},
-      {byte.class},
-      {char.class},
-      {short.class},
-      {int.class},
-      {long.class},
-      {float.class},
-      {double.class},
-      {void.class}
-    };
-  }
-
-  @Test(dataProvider = "primitives")
-  public void testIsInstanceOfRejectsUnrelatedObject(final Class<?> primitive) {
-    assertThat(ReflectionRecipes.isInstanceOf(primitive, "not-a-" + primitive.getName())).isFalse();
-  }
-
-  @DataProvider
-  public Object[][] primitiveAndArgument() {
-    return new Object[][] {
-      // Boxed type of the primitive itself.
-      {int.class, 1, true},
-      {boolean.class, true, true},
-      {char.class, 'a', true},
-      // Widens to the primitive.
-      {int.class, (byte) 1, true},
-      {long.class, 1, true},
-      {double.class, 1.0f, true},
-      // Would narrow, so it does not match.
-      {int.class, 1L, false},
-      {float.class, 1.0d, false},
-      // byte widens to short; char does not (JLS 5.1.2).
-      {short.class, (byte) 1, true},
-      {short.class, 'a', false},
-    };
-  }
-
-  @Test(dataProvider = "primitiveAndArgument")
-  public void testIsInstanceOfHonoursWidening(
-      final Class<?> primitive, final Object argument, final boolean expected) {
-    assertThat(ReflectionRecipes.isInstanceOf(primitive, argument)).isEqualTo(expected);
-  }
-
   @Test
   public void generateMessageStringifiesPrimitiveArray() throws Exception {
-    final Method method = ReflectionRecipesTest.class.getMethod("oneInt", int.class);
+    final Method method = ParameterMatchingAndInjectionTest.class.getMethod("oneInt", int.class);
     final String message =
         MethodMatcherException.generateMessage("probe", method, new Object[] {new int[] {1, 2}});
     assertThat(message).contains("[1, 2]");
@@ -242,7 +195,7 @@ public class ReflectionRecipesTest {
       assertThatThrownBy(
               () ->
                   ParameterInjector.inject(
-                      getMethodParameters(ReflectionRecipesTest.class, "oneInt"),
+                      getMethodParameters(ParameterMatchingAndInjectionTest.class, "oneInt"),
                       InjectableParameter.Assistant.ALL_INJECTS,
                       new Object[] {1, "leftover"},
                       (Method) null,
@@ -259,6 +212,14 @@ public class ReflectionRecipesTest {
         System.setProperty("strictParameterMatch", previous);
       }
     }
+  }
+
+  @Test
+  @SuppressWarnings("NullAway")
+  public void aContextWithoutAMethodHasNoParameters() {
+    final MethodMatcherContext context =
+        new MethodMatcherContext(null, new Object[] {1}, null, null);
+    assertThat(context.getMethodParameter()).isEmpty();
   }
 
   public static void oneInt(int value) {}

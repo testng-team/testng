@@ -2,8 +2,8 @@ package org.testng.internal.reflect;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
-import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
@@ -66,13 +66,7 @@ public class MethodMatcherException extends TestNGException {
    */
   public static String generateConstructorMessage(
       final String message, final Constructor constructor, final Object[] args) {
-    // Both parameter getters return an empty array for null. So only the name can be null.
-    return generateMessage(
-        message,
-        constructor != null ? constructor.getName() : null,
-        "Constructor",
-        ReflectionRecipes.getConstructorParameters(constructor),
-        args);
+    return generateMessage(message, constructor, "Constructor", args);
   }
 
   /**
@@ -85,24 +79,21 @@ public class MethodMatcherException extends TestNGException {
    */
   public static String generateMessage(
       final String message, final @Nullable Method method, final Object[] args) {
-    return generateMessage(
-        message,
-        method != null ? method.getName() : null,
-        "Method",
-        ReflectionRecipes.getMethodParameters(method),
-        args);
+    return generateMessage(message, method, "Method", args);
   }
 
   private static String generateMessage(
       final String message,
-      final @Nullable String name,
+      final @Nullable Executable executable,
       final String prefix,
-      Parameter[] parameter,
       final Object[] args) {
     final StringBuilder sb = new StringBuilder();
     sb.append(message).append("\n").append(prefix).append(": ");
-    if (name != null) {
-      sb.append(name).append("(").append(Arrays.toString(parameter)).append(")");
+    if (executable != null) {
+      sb.append(executable.getName())
+          .append("(")
+          .append(Arrays.toString(executable.getParameters()))
+          .append(")");
     } else {
       sb.append("null");
     }
