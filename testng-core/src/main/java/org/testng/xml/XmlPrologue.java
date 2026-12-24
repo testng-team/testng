@@ -1,6 +1,7 @@
 package org.testng.xml;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -55,15 +56,20 @@ final class XmlPrologue {
    * factory need not be thread-safe, and suite files can be read at the same time.
    *
    * <p>{@code SUPPORT_DTD} stays on. With it off, the reader does not report the {@code DTD} event
-   * that this class looks for. External entities are not resolved. Only the declaration matters
-   * here. Fetching what a suite file names, before the parse that has a resolver, is slow and not
-   * safe.
+   * that this class looks for.
+   *
+   * <p>The resolver answers every external reference with an empty document, so the reader opens no
+   * file and no connection. {@code IS_SUPPORTING_EXTERNAL_ENTITIES} is not enough: with it off, the
+   * reader of the JDK still fetches the external DTD, and that fetch has no time-out. Only the
+   * declaration matters here. The parse that follows has its own resolver for the DTD.
    */
   private static XMLInputFactory newFactory() {
     XMLInputFactory factory = XMLInputFactory.newFactory();
     factory.setProperty(XMLInputFactory.SUPPORT_DTD, true);
     factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
     factory.setProperty(XMLInputFactory.IS_VALIDATING, false);
+    factory.setXMLResolver(
+        (publicId, systemId, baseUri, namespace) -> InputStream.nullInputStream());
     return factory;
   }
 }

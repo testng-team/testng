@@ -1442,8 +1442,8 @@ org.testng.xml.XmlCatalogTest#theJdkCatalogResolverValidatesASuiteWithoutTheNetw
 org.testng.xml.XmlPrologueTest#aDoctypeIsFoundWhateverTheEncoding	PASS 1
 org.testng.xml.XmlPrologueTest#aSchemaDeclarationIsNotADoctype	PASS 1
 org.testng.xml.XmlPrologueTest#anUnterminatedPrologueIsNotADoctype	PASS 1
+org.testng.xml.XmlPrologueTest#nothingThatTheDoctypeNamesIsFetched	PASS 3
 org.testng.xml.XmlPrologueTest#theDoctypeIsFoundOnlyWhereItIsDeclared	PASS 9
-org.testng.xml.XmlPrologueTest#theExternalSubsetIsNotFetched	PASS 1
 org.testng.xml.XmlRoundTripTest#aParameterValueKeepsItsTabsAndLineBreaks	PASS 1
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAFixedPoint	PASS 102
 org.testng.xml.XmlRoundTripTest#serializedSuiteIsAcceptedInStrictMode	PASS 102
