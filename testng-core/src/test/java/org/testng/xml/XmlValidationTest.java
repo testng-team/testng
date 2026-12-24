@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static test.SimpleBaseTest.getPathToResource;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -300,6 +302,42 @@ public class XmlValidationTest {
         assertThat(parsed.getName()).as(systemId).isEqualTo("named by the local DTD");
       }
     }
+  }
+
+  @Test
+  public void aDtdOnANetworkShareNeedsTheOption() {
+    List<String> systemIds = new ArrayList<>();
+    // A Windows network path with escapes. On the other systems, it is only an odd file name.
+    systemIds.add("file:%5C%5C127.0.0.1%5Cmissing%5Csuite.dtd");
+    if (File.separatorChar == '\\') {
+      // On the other systems, these are not the URLs of a network share.
+      systemIds.add("file://127.0.0.1/missing/suite.dtd");
+      systemIds.add("file:////127.0.0.1/missing/suite.dtd");
+    }
+    for (String systemId : systemIds) {
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + systemId
+              + "\"><suite name=\"s\"><test name=\"t\"/></suite>";
+
+      assertThatThrownBy(() -> parse(suite))
+          .as(systemId)
+          .hasStackTraceContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+
+      System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, "true");
+      try {
+        // The file does not exist, so TestNG uses its own DTD.
+        assertThat(parse(suite).getName()).as(systemId).isEqualTo("s");
+      } finally {
+        System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+      }
+    }
+  }
+
+  private static XmlSuite parse(String suite) {
+    return new SuiteXmlParser()
+        .parse(
+            "suite.xml", new ByteArrayInputStream(suite.getBytes(StandardCharsets.UTF_8)), false);
   }
 
   /**

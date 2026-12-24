@@ -230,6 +230,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     // the parse, when it reads a suite with validation on. See XMLParser#registerLexicalHandler.
     m_doctypeDeclared = true;
 
+    // Before skipConsideringSystemId, which looks for the file and so contacts the server.
+    if (RuntimeBehavior.useSecuredUrlForDtd() && isOnNetworkShare(systemId)) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
+    }
     if (skipConsideringSystemId(systemId)) {
       InputStream stream = loadDtdUsingClassLoader();
       if (stream != null) {
@@ -270,6 +274,24 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       return "file".equals(url.getProtocol()) && !Files.isRegularFile(UrlUtils.toPath(url));
     } catch (MalformedURLException | UnhandledIOException e) {
       return true;
+    }
+  }
+
+  /**
+   * Tells whether the system id is a file on another computer, such as {@code
+   * file://server/share/suite.dtd} on Windows. To open it, Windows sends the credentials of the
+   * user to the server. Does not access the file.
+   */
+  private static boolean isOnNetworkShare(@Nullable String systemId) {
+    if (systemId == null) {
+      return false;
+    }
+    try {
+      URL url = new URL(systemId.trim());
+      // Not the host of the URL: file:////server/share/suite.dtd has none.
+      return "file".equals(url.getProtocol()) && UrlUtils.toPath(url).toString().startsWith("\\\\");
+    } catch (MalformedURLException | UnhandledIOException e) {
+      return false;
     }
   }
 
