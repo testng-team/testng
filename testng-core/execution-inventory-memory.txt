@@ -1,3 +1,4 @@
+org.testng.JarFileUtilsTemporaryDirectoryTest#aTemporaryDirectoryWithADotInItsPathIsAccepted	PASS 1
 org.testng.issue2892.DiagnosticLogTest#aDiagnosticIsLoggedAndPrinted	PASS 6
 org.testng.issue2892.DiagnosticLogTest#aFailedReporterIsPrintedWithoutAnSlf4jProvider	PASS 1
 org.testng.issue2892.DiagnosticLogTest#theStackTraceOfAFailedReporterIsLoggedAndPrinted	PASS 1
