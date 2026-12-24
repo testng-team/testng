@@ -37,6 +37,7 @@ testng/
 ├── testng/                   # Main distribution (merged jar)
 ├── testng-cli/               # Command line, published on its own
 ├── testng-yaml/              # YAML suite files, published on its own
+├── testng-bom/               # Maven BOM: the versions of the published artifacts
 └── [other modules]/
 ```
 
