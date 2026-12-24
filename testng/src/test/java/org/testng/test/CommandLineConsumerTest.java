@@ -3,6 +3,7 @@ package org.testng.test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -91,7 +92,9 @@ public class CommandLineConsumerTest {
         java(classPath, "-Dfile.encoding=ISO-8859-1", CONVERTER, "-d", "accent-xml", "accent.yaml");
 
     assertThat(result.exitCode).as(result.output).isZero();
-    assertThat(work.resolve("accent-xml/accent.xml")).content().contains("caf\u00e9");
+    assertThat(work.resolve("accent-xml/accent.xml"))
+        .content(StandardCharsets.UTF_8)
+        .contains("caf\u00e9");
   }
 
   private Result java(String classPath, String... arguments) throws Exception {
