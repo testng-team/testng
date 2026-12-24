@@ -108,7 +108,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     URL target;
     try {
       target = url.toURI().resolve(location).toURL();
-    } catch (URISyntaxException | IllegalArgumentException e) {
+    } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
       throw new IOException("The redirect of " + url + " is not a URL: " + location, e);
     }
     if (RuntimeBehavior.useSecuredUrlForDtd() && !"https".equals(target.getProtocol())) {
