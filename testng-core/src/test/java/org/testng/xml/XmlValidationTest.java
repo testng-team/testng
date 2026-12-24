@@ -366,7 +366,8 @@ public class XmlValidationTest {
     Path jar = Files.createTempFile("testng-dtd", ".jar");
     try {
       try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-        zip.putNextEntry(new ZipEntry("local.dtd"));
+        // No system accepts this name for a file, but it is correct for an entry.
+        zip.putNextEntry(new ZipEntry("local\0.dtd"));
         zip.write(
             ("<!ELEMENT suite (test)>\n"
                     + "<!ATTLIST suite name CDATA \"named by the local DTD\">\n"
@@ -377,7 +378,7 @@ public class XmlValidationTest {
       String suite =
           "<!DOCTYPE suite SYSTEM \"jar:"
               + jar.toUri()
-              + "!/local.dtd\"><suite><test name=\"t\"/></suite>";
+              + "!/local%00.dtd\"><suite><test name=\"t\"/></suite>";
 
       assertThat(parse(suite).getName()).isEqualTo("named by the local DTD");
     } finally {

@@ -60,6 +60,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- When the server of a DTD redirects to no URL, or to one that TestNG cannot use, the error now gives the URL of the DTD and the target of the redirect. Before, it did not give the URL of the DTD (Julien Herr)
 - A suite file whose DTD has an http URL in capitals, such as HTTP://example.com/suite.dtd, now needs -Dtestng.dtd.http=true, as with http. TestNG read this DTD without the option (Julien Herr)
 - [GITHUB-4007](https://github.com/testng-team/testng/issues/4007): The HTML pages of TestHTMLReporter, a default listener, now have their style sheet. Each page links to testng.css in the output directory, and only SuiteHTMLReporter wrote that file. TestHTMLReporter now writes it, so a default run has one more file in the output directory. TestNG keeps a testng.css that is already there (Julien Herr)
 - When TestNG runs a jar, it now always deletes the copies of the suite files of the jar from the temporary directory. The copies stayed when the jar did not have the suite file, or when the run stopped on a suite that is not valid (Julien Herr)

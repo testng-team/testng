@@ -294,8 +294,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
       return !UrlUtils.toPath(url).toString().startsWith("\\\\");
     }
     if ("jar".equals(url.getProtocol())) {
-      // The path of jar:http://server/a.jar!/suite.dtd is the URL of the archive and the entry.
-      URL archive = toUrl(url.getPath());
+      // The path of jar:http://server/a.jar!/suite.dtd is the URL of the archive and the entry. The
+      // JDK splits them at the first "!/". The name of the entry can be an incorrect file name.
+      String path = url.getPath();
+      URL archive = toUrl(path.substring(0, path.indexOf("!/")));
       return archive != null && isSecured(archive);
     }
     return "https".equals(url.getProtocol());

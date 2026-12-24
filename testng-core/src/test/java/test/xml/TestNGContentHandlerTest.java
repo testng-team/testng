@@ -129,6 +129,7 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
         });
     server.start();
 
+    String option = System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
     try {
       URL dtd = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/first");
       assertThatThrownBy(() -> TestNGContentHandlerTestSupport.readUrl(dtd))
@@ -140,7 +141,11 @@ public class TestNGContentHandlerTest extends SimpleBaseTest {
       assertThat(secondRequests).hasValue(1);
       assertThat(thirdRequests).hasValue(0);
     } finally {
-      System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+      if (option == null) {
+        System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+      } else {
+        System.setProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL, option);
+      }
       server.stop(0);
     }
   }
