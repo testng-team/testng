@@ -6,6 +6,7 @@
     <classes>
       <class name="org.testng.yaml.YamlSchemaTest"/>
       <class name="test.yaml.YamlTest"/>
+      <class name="test.yaml.YamlJarTest"/>
       <class name="test.yaml.YamlRoundTripTest"/>
     </classes>
   </test>
