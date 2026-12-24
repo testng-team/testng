@@ -9,74 +9,12 @@ public final class Lists {
   private Lists() {}
 
   /** @deprecated Use {@code new ArrayList<>()} instead. */
+  // The ReportPortal agent (agent-java-testng 5.6.8) still calls this method. Remove it once a
+  // release of the agent no longer does.
   @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("InlineMeSuggester") // @InlineMe would add a dependency to the published pom.
   public static <K> List<K> newArrayList() {
     return new ArrayList<>();
-  }
-
-  /** @deprecated Use {@code new LinkedList<>()} instead. */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  // The LinkedList is this factory's published contract, not a choice made inside it:
-  // org.testng.collections is Export-Package'd and a caller may already depend on the type it
-  // answers. It has no call site left in TestNG, so the answer is its removal.
-  @SuppressWarnings("JdkObsolete")
-  public static <K> List<K> newLinkedList() {
-    return new LinkedList<>();
-  }
-
-  /** @deprecated Use {@code new LinkedList<>(c)} instead. */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  // See newLinkedList(): the type is the contract.
-  @SuppressWarnings("JdkObsolete")
-  public static <K> List<K> newLinkedList(Collection<K> c) {
-    return new LinkedList<>(c);
-  }
-
-  /** @deprecated Use {@code new ArrayList<>(c)} instead. */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  public static <K> List<K> newArrayList(Collection<K> c) {
-    return new ArrayList<>(c);
-  }
-
-  /**
-   * @deprecated Drain the iterator into a list of your own, or wrap it: {@code Iterable<K> it = ()
-   *     -> c;}
-   */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  public static <K> List<K> newArrayList(Iterator<K> c) {
-    List<K> result = new ArrayList<>();
-    while (c.hasNext()) {
-      result.add(c.next());
-    }
-    return result;
-  }
-
-  /** @deprecated Use {@code new ArrayList<>(Arrays.asList(elements))} instead. */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  @SafeVarargs
-  public static <K> List<K> newArrayList(K... elements) {
-    List<K> result = new ArrayList<>();
-    Collections.addAll(result, elements);
-    return result;
-  }
-
-  /**
-   * @deprecated Use {@code Arrays.stream(elements).flatMap(Arrays::stream)} and collect it
-   *     yourself.
-   */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  @SafeVarargs
-  public static <K> List<K> newArrayList(K[]... elements) {
-    return Arrays.stream(elements)
-        .map(Arrays::asList)
-        .flatMap(Collection::stream)
-        .collect(Collectors.toList());
-  }
-
-  /** @deprecated Use {@code new ArrayList<>(size)} instead. */
-  @Deprecated(forRemoval = true, since = "7.13.0")
-  public static <K> List<K> newArrayList(int size) {
-    return new ArrayList<>(size);
   }
 
   public static <K> List<K> intersection(List<K> list1, List<K> list2) {
