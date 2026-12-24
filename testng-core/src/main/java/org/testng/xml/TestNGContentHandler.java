@@ -75,6 +75,8 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   static byte[] readUrl(URL url, boolean followRedirect) throws IOException {
     URLConnection connection = url.openConnection();
     configureConnection(connection);
+    // A jar in the cache stays open, and Windows cannot delete it.
+    connection.setUseCaches(false);
     if (!(connection instanceof HttpURLConnection)) {
       try (InputStream input = connection.getInputStream()) {
         return input.readAllBytes();
@@ -257,9 +259,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   /**
-   * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd}, or
-   * when it is a {@code file:} URL without a correct path. The XML parser has already made a
-   * relative system id absolute and escaped its spaces.
+   * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd} on
+   * Linux, or when it is a {@code file:} URL without a correct path. The XML parser has already
+   * made a relative system id absolute and escaped its spaces. On Windows, it has also made a
+   * {@code file:} URL of a path.
    */
   private static @Nullable URL toUrl(@Nullable String systemId) {
     if (systemId == null) {
