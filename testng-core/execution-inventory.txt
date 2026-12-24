@@ -1422,6 +1422,9 @@ org.testng.timeout.issue3836.Issue3836Test#anInterruptedTestCancelsTheWorkOfItsG
 org.testng.timeout.issue3836.Issue3836Test#zeroTimeOutMeansNoTimeOutUnderParallelMethods	PASS 4
 org.testng.util.StringsTest#testEscapeHtml	PASS 1
 org.testng.util.StringsTest#testValueOf	PASS 1
+org.testng.xml.ParserTest#aChildSuiteIsFoundByItsPathOrItsUri	PASS 1
+org.testng.xml.ParserTest#aSuiteCanComeFromAStream	PASS 1
+org.testng.xml.ParserTest#aSuiteThatDoesNotExistIsAnError	PASS 1
 org.testng.xml.ParserTest#testParsing	PASS 4
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameAttributes	PASS 1
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameElements	PASS 1
@@ -1486,7 +1489,8 @@ org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
 org.testng.xml.XmlTestTest#testXMLClassesInCloneMethod	PASS 1
 org.testng.xml.XmlValidationTest#aDoctypeFoundBeforeTheParseIsEnoughToReportViolations	PASS 1
-org.testng.xml.XmlValidationTest#aLocalDtdIsUsedWhenItsDirectoryHasAPlusSign	PASS 1
+org.testng.xml.XmlValidationTest#aDtdOnANetworkShareNeedsTheOption	PASS 1
+org.testng.xml.XmlValidationTest#aLocalDtdIsUsedWhenItsDirectoryHasSpecialCharacters	PASS 1
 org.testng.xml.XmlValidationTest#anExternalDoctypeIsStillDetectedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anInternalSubsetIsMissedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anUndeclaredPrefixIsRejectedOnlyWhereTheSchemaApplies	PASS 1

@@ -3,7 +3,6 @@ package org.testng.xml;
 import static org.testng.internal.Utils.isStringBlank;
 
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -12,6 +11,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -27,6 +27,7 @@ import org.testng.TestNGException;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.UrlUtils;
 import org.testng.internal.Utils;
+import org.testng.internal.protocols.UnhandledIOException;
 import org.testng.log4testng.Logger;
 import org.testng.util.Strings;
 import org.testng.xml.internal.Parser;
@@ -229,6 +230,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     // the parse, when it reads a suite with validation on. See XMLParser#registerLexicalHandler.
     m_doctypeDeclared = true;
 
+    // Before skipConsideringSystemId, which looks for the file and so contacts the server.
+    if (RuntimeBehavior.useSecuredUrlForDtd() && isOnNetworkShare(systemId)) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
+    }
     if (skipConsideringSystemId(systemId)) {
       InputStream stream = loadDtdUsingClassLoader();
       if (stream != null) {
@@ -265,16 +270,28 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   private static boolean isMalformedFileSystemBasedSystemId(String systemId) {
     try {
-      URL url = new URL(UrlUtils.decode(systemId).trim());
-      if ("file".equals(url.getProtocol())) {
-        File file = new File(url.getFile());
-        boolean isDirectory = file.isDirectory();
-        boolean fileExists = file.exists();
-        return isDirectory || !fileExists;
-      }
-      return false;
-    } catch (MalformedURLException e) {
+      URL url = new URL(systemId.trim());
+      return "file".equals(url.getProtocol()) && !Files.isRegularFile(UrlUtils.toPath(url));
+    } catch (MalformedURLException | UnhandledIOException e) {
       return true;
+    }
+  }
+
+  /**
+   * Tells whether the system id is a file on another computer, such as {@code
+   * file://server/share/suite.dtd} on Windows. To open it, Windows sends the credentials of the
+   * user to the server. Does not access the file.
+   */
+  private static boolean isOnNetworkShare(@Nullable String systemId) {
+    if (systemId == null) {
+      return false;
+    }
+    try {
+      URL url = new URL(systemId.trim());
+      // Not the host of the URL: file:////server/share/suite.dtd has none.
+      return "file".equals(url.getProtocol()) && UrlUtils.toPath(url).toString().startsWith("\\\\");
+    } catch (MalformedURLException | UnhandledIOException e) {
+      return false;
     }
   }
 
