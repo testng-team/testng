@@ -2,6 +2,7 @@ package org.testng.reporters;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -25,6 +26,9 @@ import org.testng.log4testng.Logger;
  * the page to the directory that {@link ITestContext#getOutputDirectory()} returns. By default,
  * that is the output directory of the suite. The file name is the name of the test, passed through
  * {@link ReportPathResolver#component}, followed by {@code .html}.
+ *
+ * <p>The page links to {@code testng.css} in the parent directory. This listener writes that style
+ * sheet next to the output directory of the suite, when the file does not exist yet.
  *
  * <p>With the default listeners on and the default test runner factory, TestNG adds a new instance
  * of this listener to each {@code <test>}.
@@ -68,6 +72,25 @@ public class TestHTMLReporter implements ITestListener {
         context.getFailedTests().getAllResults(),
         context.getSkippedTests().getAllResults(),
         context.getFailedButWithinSuccessPercentageTests().getAllResults());
+    writeStylesheet(testContext);
+  }
+
+  /**
+   * Writes the style sheet of the page, or logs an error. It uses the directory of the suite, not
+   * of the page: a test runner can send the page anywhere, and TestNG must not write next to such a
+   * directory.
+   */
+  private static void writeStylesheet(ITestContext context) {
+    Path outputDirectory = Path.of(context.getSuite().getOutputDirectory()).getParent();
+    if (outputDirectory == null) {
+      return;
+    }
+    try {
+      HtmlHelper.generateStylesheet(outputDirectory.toString());
+    } catch (IOException e) {
+      Logger.getLogger(TestHTMLReporter.class)
+          .error("Cannot write the style sheet of the HTML report in " + outputDirectory, e);
+    }
   }
 
   /**
