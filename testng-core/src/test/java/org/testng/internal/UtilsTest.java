@@ -158,9 +158,13 @@ public class UtilsTest {
       description = "Windows denies the creation of the root of a drive, even when it exists")
   public void theRootOfADriveCanBeTheOutputDirectory(FileWriterMethod method) throws Exception {
     Path root = Path.of("").toAbsolutePath().getRoot();
+    // The inventory records one outcome for each system, so the rights of the account do not decide
+    // on the other systems.
     if (!System.getProperty("os.name").startsWith("Windows")) {
       throw new SkipException("Only Windows denies the creation of the root of a drive");
     }
+    // Known limitation: the inventory expects a pass on Windows, so verifyTestExecution reports a
+    // mismatch for an account that cannot write to the root of the drive.
     if (!Files.isWritable(root)) {
       throw new SkipException("This account cannot write to " + root);
     }
