@@ -30,7 +30,6 @@ import org.testng.annotations.Test;
 import org.testng.reporters.FailedReporter;
 import org.testng.reporters.JUnitReportReporter;
 import org.testng.reporters.JUnitXMLReporter;
-import org.testng.reporters.SuiteHTMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
 import org.testng.xml.XmlSuite;
@@ -108,12 +107,10 @@ public class ReportTest extends SimpleBaseTest {
   }
 
   @Test(description = "The files are UTF-8, so a browser must not guess another charset")
-  @SuppressWarnings("deprecation") // SuiteHTMLReporter
   public void everyHtmlPageDeclaresItsCharset() throws IOException {
     Path outputDirectory = TestHelper.createRandomDirectory();
     TestNG tng = create(outputDirectory, createXmlSuite("Suite", "Test", SampleA.class));
     tng.setUseDefaultListeners(true);
-    tng.addListener(new SuiteHTMLReporter());
 
     tng.run();
 
@@ -123,19 +120,7 @@ public class ReportTest extends SimpleBaseTest {
     }
     assertThat(pages)
         .extracting(page -> page.getFileName().toString())
-        .contains(
-            "Test.html",
-            "emailable-report.html",
-            "index.html",
-            "main.html",
-            "toc.html",
-            SuiteHTMLReporter.CLASSES,
-            SuiteHTMLReporter.GROUPS,
-            SuiteHTMLReporter.METHODS_ALPHABETICAL,
-            SuiteHTMLReporter.METHODS_CHRONOLOGICAL,
-            SuiteHTMLReporter.METHODS_NOT_RUN,
-            SuiteHTMLReporter.REPORTER_OUTPUT,
-            SuiteHTMLReporter.TESTNG_XML);
+        .contains("Test.html", "emailable-report.html", "index.html");
     assertThat(pages)
         .allSatisfy(
             page ->

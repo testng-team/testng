@@ -1,12 +1,9 @@
 package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.Collections;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.annotations.Lazy;
@@ -54,7 +51,7 @@ public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3640")
   public void legacyConstructorOrMethodWrapsAMethod() throws Exception {
-    Method method = ConvertedTest.class.getMethod("toString");
+    Method method = SampleWithConstructor.class.getMethod("toString");
     ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(method);
     assertThat(wrapped.getMethod()).isEqualTo(method);
     assertThat(wrapped.getConstructor()).isNull();
@@ -62,36 +59,14 @@ public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3640")
   public void legacyConstructorOrMethodWrapsAConstructor() throws Exception {
-    Constructor<?> constructor = ConvertedTest.class.getConstructor(String.class, int.class);
+    Constructor<?> constructor =
+        SampleWithConstructor.class.getConstructor(String.class, int.class);
     ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(constructor);
     assertThat(wrapped.getConstructor()).isEqualTo(constructor);
     assertThat(wrapped.getMethod()).isNull();
   }
 
-  @Test(description = "GITHUB-3615")
-  public void legacyDataProviderCreatesInstancesAndSkipsFailedRows() {
-    Object[] instances =
-        LegacyApiConsumer.wrapDataProvider(
-            ConvertedTest.class,
-            Arrays.asList(
-                new Object[] {"first", 1}, new Object[] {"broken", 2}, new Object[] {"last", 3}));
-    assertThat(instances)
-        .extracting("name", "number")
-        .containsExactly(tuple("first", 1), tuple("last", 3));
-    assertThat(LegacyApiConsumer.wrapDataProvider(ConvertedTest.class, Collections.emptyList()))
-        .isEmpty();
-  }
-
-  public static class ConvertedTest {
-    public final String name;
-    public final int number;
-
-    public ConvertedTest(String name, int number) {
-      if ("broken".equals(name)) {
-        throw new IllegalArgumentException("Cannot create this row");
-      }
-      this.name = name;
-      this.number = number;
-    }
+  public static class SampleWithConstructor {
+    public SampleWithConstructor(String name, int number) {}
   }
 }

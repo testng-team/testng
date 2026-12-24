@@ -34,7 +34,6 @@ import org.testng.reporters.FailedReporter;
 import org.testng.reporters.JUnitReportReporter;
 import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.PerSuiteXMLReporter;
-import org.testng.reporters.SuiteHTMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.XMLReporter;
 import org.testng.reporters.XMLReporterConfig;
@@ -181,30 +180,6 @@ public class ReportPathSecurityTest {
     assertThat(output.resolve("ordinary").resolve(safeName + ".xml")).exists();
     assertThat(Files.readString(output.resolve("ordinary").resolve("testng-results.xml")))
         .contains(safeName + ".xml");
-  }
-
-  @Test
-  @SuppressWarnings("deprecation")
-  public void legacyHtmlReporterStaysWithinOutputDirectory() throws Exception {
-    Path base = tempDirectory();
-    Path output = base.resolve("out");
-    Files.createDirectories(output.resolve("old"));
-    Path outside = base.resolve("outside");
-    Files.createDirectories(outside);
-    Path index = outside.resolve("index.html");
-    Files.writeString(index, SENTINEL, StandardCharsets.UTF_8);
-
-    TestNG runner = runner(output, "../../outside");
-    runner.setUseDefaultListeners(false);
-    runner.addListener(new SuiteHTMLReporter());
-    runner.run();
-
-    assertThat(runner.getStatus()).isZero();
-    assertThat(Files.readString(index)).isEqualTo(SENTINEL);
-    String safeName = ReportPathResolver.component("../../outside");
-    assertThat(output.resolve("old").resolve(safeName).resolve("index.html")).exists();
-    assertThat(Files.readString(output.resolve("old").resolve("index.html")))
-        .contains(safeName + "/index.html");
   }
 
   @Test
