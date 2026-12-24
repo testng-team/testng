@@ -77,7 +77,7 @@ buildParameters {
         description.set("Skip the Modernizer audit of legacy API usages")
     }
     bool("failOnModernizer") {
-        defaultValue.set(false)
+        defaultValue.set(true)
         description.set("Fail the modernizer task when it reports violations")
     }
     bool("skipApiCompatibility") {
