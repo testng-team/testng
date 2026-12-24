@@ -69,16 +69,16 @@ public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
   /** {@inheritDoc} */
   @Override
   protected Object[] matchingArguments(final Parameter[] parameters, final Object[] arguments) {
-    final Class<?>[] classes = ReflectionRecipes.classesFromParameters(parameters);
-    final Object[] objects = new Object[classes.length];
-    final Class<?> componentType = classes[classes.length - 1].getComponentType();
-    final Object array = Array.newInstance(componentType, arguments.length - classes.length + 1);
-    System.arraycopy(arguments, 0, objects, 0, classes.length - 1);
+    final int arrayIndex = parameters.length - 1;
+    final Object[] objects = new Object[parameters.length];
+    final Class<?> componentType = parameters[arrayIndex].getType().getComponentType();
+    final Object array = Array.newInstance(componentType, arguments.length - arrayIndex);
+    System.arraycopy(arguments, 0, objects, 0, arrayIndex);
     int j = 0;
-    for (int i = classes.length - 1; i < arguments.length; i++, j++) {
+    for (int i = arrayIndex; i < arguments.length; i++, j++) {
       Array.set(array, j, arguments[i]);
     }
-    objects[classes.length - 1] = array;
+    objects[arrayIndex] = array;
     return objects;
   }
 }
