@@ -13,7 +13,8 @@ public final class ParameterMatcher {
    * Checks whether the arguments fit the parameters one to one.
    *
    * @param parameters the parameters.
-   * @param args the arguments. {@code null} fits each type that is not primitive.
+   * @param args the arguments. The array must not be {@code null}. An argument in it can be {@code
+   *     null}, which fits each type that is not primitive.
    * @return {@code true} when there are as many arguments as parameters, and each argument fits its
    *     parameter.
    */
@@ -30,7 +31,8 @@ public final class ParameterMatcher {
    * {@code {a, b, {c1, c2}}}. A varargs parameter {@code C...} is the same as {@code C[]}.
    *
    * @param parameters the parameters.
-   * @param args the arguments. {@code null} fits each type that is not primitive.
+   * @param args the arguments. The array must not be {@code null}. An argument in it can be {@code
+   *     null}, which fits each type that is not primitive.
    * @return {@code true} when the arguments fit. {@code false} when the last parameter is not an
    *     array.
    */
