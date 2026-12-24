@@ -78,10 +78,24 @@ public class CommandLineConsumerTest {
     assertThat(work.resolve("xml/suite.xml")).content().contains("example.NotOnTheClasspath");
   }
 
-  private Result java(String classPath, String mainClass, String... arguments) throws Exception {
+  /** The XML file declares UTF-8, whatever the default charset of the JVM is. */
+  @Test
+  public void theConverterWritesUtf8() throws Exception {
+    Files.writeString(work.resolve("accent.yaml"), "name: caf\u00e9\n");
+    String classPath =
+        property("testng.modulePath") + File.pathSeparator + property("testng.yamlPath");
+
+    Result result =
+        java(classPath, "-Dfile.encoding=ISO-8859-1", CONVERTER, "-d", "accent-xml", "accent.yaml");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(work.resolve("accent-xml/accent.xml")).content().contains("caf\u00e9");
+  }
+
+  private Result java(String classPath, String... arguments) throws Exception {
     List<String> command = new ArrayList<>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-    command.addAll(List.of("-classpath", classPath, mainClass));
+    command.addAll(List.of("-classpath", classPath));
     command.addAll(List.of(arguments));
     // The output goes to a file, so a child that hangs cannot block a read.
     Path log = Files.createTempFile(work, "child", ".log");

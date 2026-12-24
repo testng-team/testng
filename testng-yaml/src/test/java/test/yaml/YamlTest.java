@@ -7,10 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -215,7 +215,15 @@ public class YamlTest extends SimpleBaseTest {
     };
   }
 
-  private static XmlSuite parseYaml(String fileName, String yaml) throws FileNotFoundException {
+  @Test
+  public void withoutAStreamTheFileIsRead() throws IOException {
+    assertThat(Yaml.parse(getPathToResource("yaml/a1.yaml"), null, false).getName())
+        .isEqualTo("SingleSuite");
+    assertThatThrownBy(() -> Yaml.parse("missing.yaml", null, false))
+        .isInstanceOf(NoSuchFileException.class);
+  }
+
+  private static XmlSuite parseYaml(String fileName, String yaml) throws IOException {
     byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
     return Yaml.parse(fileName, new ByteArrayInputStream(bytes), false);
   }

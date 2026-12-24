@@ -1,8 +1,9 @@
 package org.testng.yaml;
 
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -39,15 +40,17 @@ public final class Yaml {
    * @param is the content to read, or null to read {@code filePath}
    * @param loadClasses whether a {@code <class>} entry should be resolved against the classpath
    * @return the parsed suite
-   * @throws FileNotFoundException if {@code is} is null and {@code filePath} does not exist
+   * @throws IOException if {@code is} is null and {@code filePath} cannot be read
    * @throws TestNGException if the document is malformed or uses a key outside the schema
    */
   public static XmlSuite parse(String filePath, @Nullable InputStream is, boolean loadClasses)
-      throws FileNotFoundException {
-    org.yaml.snakeyaml.Yaml y = new org.yaml.snakeyaml.Yaml(YamlSchema.constructor(loadClasses));
+      throws IOException {
     if (is == null) {
-      is = new FileInputStream(filePath);
+      try (InputStream file = Files.newInputStream(Path.of(filePath))) {
+        return parse(filePath, file, loadClasses);
+      }
     }
+    org.yaml.snakeyaml.Yaml y = new org.yaml.snakeyaml.Yaml(YamlSchema.constructor(loadClasses));
     XmlSuite result;
     try {
       result = y.load(is);
