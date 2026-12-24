@@ -72,6 +72,29 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
+  @Test(description = "GITHUB-2736. ServiceLoader finds the parser in the module org.testng.yaml")
+  public void aNamedModuleRunsItsTestsFromAYamlSuite() throws Exception {
+    Path suite = work.resolve("suite.yaml");
+    write(
+        suite,
+        "name: yaml-suite",
+        "tests:",
+        "  - name: yaml-test",
+        "    classes:",
+        "      - com.example.consumer.ConsumerTest");
+
+    ChildRun run =
+        runConsumer(
+            jars("testng.modulePath") + File.pathSeparator + jars("testng.yamlPath"),
+            List.of(),
+            List.of(suite.toString()));
+
+    assertThat(run.exitCode()).as("a YAML suite on the module path:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("RAN IN " + MODULE + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
   @Test(description = "GITHUB-3746")
   public void aScriptSelectsTheTestsOfANamedModule() throws Exception {
     ChildRun run =
