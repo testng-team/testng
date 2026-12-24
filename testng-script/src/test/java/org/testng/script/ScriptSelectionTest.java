@@ -1,4 +1,4 @@
-package test.methodselectors;
+package org.testng.script;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -11,6 +11,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.testng.IAlterSuiteListener;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
@@ -24,6 +25,8 @@ import org.testng.xml.XmlMethodSelector;
 import org.testng.xml.XmlScript;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
+import test.methodselectors.SampleTest;
+import test.methodselectors.Test2MethodSelector;
 
 public class ScriptSelectionTest {
   private static final String PROPERTY = RuntimeBehavior.SCRIPT_SELECTION_ENABLED;
@@ -368,7 +371,7 @@ public class ScriptSelectionTest {
     return script;
   }
 
-  private static void setProperty(String value) {
+  private static void setProperty(@Nullable String value) {
     if (value == null) {
       System.clearProperty(PROPERTY);
     } else {

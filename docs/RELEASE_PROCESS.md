@@ -155,10 +155,12 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-script
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-script/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
    - https://repo1.maven.org/maven2/org/testng/testng-bom/
 
@@ -219,7 +221,8 @@ After the workflow completes:
 
 4. **Find your deployment**:
 
-   - You should see a deployment for `org.testng:testng`, `org.testng:testng-bom`, `org.testng:testng-cli` and `org.testng:testng-yaml`
+   - You should see a deployment for `org.testng:testng`, `org.testng:testng-bom`, `org.testng:testng-cli`,
+     `org.testng:testng-script` and `org.testng:testng-yaml`
    - Status will be "PENDING" or "VALIDATED"
 
 5. **Review the deployment**:
@@ -243,10 +246,12 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-script
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-script/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
    - https://repo1.maven.org/maven2/org/testng/testng-bom/
 

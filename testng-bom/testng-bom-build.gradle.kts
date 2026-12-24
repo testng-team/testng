@@ -11,6 +11,7 @@ dependencies {
         // Has its own version, because it is released from its own repository.
         api(libs.testng.asserts)
         api(projects.testngCli)
+        api(projects.testngScript)
         api(projects.testngYaml)
     }
 }

@@ -18,8 +18,7 @@ import org.testng.log4testng.Logger;
 import org.testng.xml.XmlTest;
 
 /**
- * Helpers that match the parameters of a method to a set of arguments, and that add the values that
- * TestNG injects.
+ * Helpers that read the parameters of a method, and that add the values that TestNG injects.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
  */
@@ -133,104 +132,6 @@ public final class ReflectionRecipes {
       return new Parameter[] {};
     }
     return constructor.getParameters();
-  }
-
-  /**
-   * Checks whether the arguments fit the parameters when the last parameter is an array. See {@link
-   * #matchArrayEnding(Class[], Object[])}.
-   *
-   * @param parameters the parameters.
-   * @param param the arguments.
-   * @return {@code true} when the arguments fit.
-   */
-  public static boolean matchArrayEnding(final Parameter[] parameters, final Object[] param) {
-    return matchArrayEnding(classesFromParameters(parameters), param);
-  }
-
-  /**
-   * Checks whether the arguments fit the types when the last type is an array. The first arguments
-   * must fit the first types, one to one. Each argument after them must fit the element type of the
-   * array, and there must be at least one such argument.
-   *
-   * <p>For example, the types {@code {A, B, C[]}} fit the arguments {@code {a, b, c1, c2}} as
-   * {@code {a, b, {c1, c2}}}. A varargs parameter {@code C...} is the same as {@code C[]}.
-   *
-   * @param classes the types.
-   * @param args the arguments.
-   * @return {@code true} when the arguments fit. {@code false} when the last type is not an array.
-   */
-  public static boolean matchArrayEnding(final Class<?>[] classes, final Object[] args) {
-    if (classes.length < 1) {
-      return false;
-    }
-    if (!classes[classes.length - 1].isArray()) {
-      return false;
-    }
-    boolean matching = true;
-    int i = 0;
-    if (classes.length <= args.length) {
-      for (final Class<?> clazz : classes) {
-        if (i >= classes.length - 1) {
-          break;
-        }
-        matching = ReflectionRecipes.isInstanceOf(clazz, args[i]);
-        i++;
-        if (!matching) {
-          break;
-        }
-      }
-    } else {
-      matching = false;
-    }
-
-    if (matching) {
-      final Class<?> componentType = classes[classes.length - 1].getComponentType();
-      for (; i < args.length; i++) {
-        matching = ReflectionRecipes.isInstanceOf(componentType, args[i]);
-        if (!matching) {
-          break;
-        }
-      }
-    }
-
-    return matching;
-  }
-
-  /**
-   * Checks whether the arguments fit the parameters one to one. See {@link #exactMatch(Class[],
-   * Object[])}.
-   *
-   * @param parameters the parameters.
-   * @param args the arguments.
-   * @return {@code true} when the arguments fit.
-   */
-  public static boolean exactMatch(final Parameter[] parameters, final Object[] args) {
-    return exactMatch(classesFromParameters(parameters), args);
-  }
-
-  /**
-   * Checks whether the arguments fit the types one to one.
-   *
-   * @param classes the types.
-   * @param args the arguments.
-   * @return {@code true} when there are as many arguments as types, and each argument fits its
-   *     type.
-   */
-  public static boolean exactMatch(final Class<?>[] classes, final Object[] args) {
-    boolean matching = true;
-    if (classes.length == args.length) {
-      int i = 0;
-      for (final Class<?> clazz : classes) {
-        matching = ReflectionRecipes.isInstanceOf(clazz, args[i]);
-        i++;
-        if (!matching) {
-          break;
-        }
-      }
-    } else {
-      matching = false;
-    }
-    return matching;
   }
 
   /**

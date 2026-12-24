@@ -7,6 +7,7 @@ import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.testng.internal.parameters.ParameterMatcher;
 
 /**
  * Matches when the arguments fit the parameters one to one. It first leaves out all the parameters
@@ -38,7 +39,7 @@ public class DirectMethodMatcher extends AbstractNodeMethodMatcher {
   /** {@inheritDoc} */
   @Override
   protected boolean match(final Parameter[] parameters, final Object[] arguments) {
-    return ReflectionRecipes.exactMatch(parameters, getContext().getArguments());
+    return ParameterMatcher.exactMatch(parameters, getContext().getArguments());
   }
 
   /** {@inheritDoc} */

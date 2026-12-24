@@ -90,6 +90,7 @@ dependencies {
     nmcpAggregation(project(":testng"))
     nmcpAggregation(project(":testng-bom"))
     nmcpAggregation(project(":testng-cli"))
+    nmcpAggregation(project(":testng-script"))
     nmcpAggregation(project(":testng-yaml"))
 }
 
