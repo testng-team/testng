@@ -91,6 +91,19 @@ val movedToTestngAsserts = listOf(
     AcceptedApiBreak(it, CLASS_REMOVED, "#3953", notDeprecatedReason = "Moved to org.testng:testng-asserts")
 }
 
+// The argument matching moved to org.testng.internal.parameters.ParameterMatcher (#3371).
+val movedToParameterMatcher = listOf("exactMatch", "matchArrayEnding").flatMap { method ->
+    listOf("java.lang.reflect.Parameter[]", "java.lang.Class[]").map { types ->
+        AcceptedApiBreak(
+            "org.testng.internal.reflect.ReflectionRecipes",
+            METHOD_REMOVED,
+            "#3967",
+            ApiElement.method(method, types, "java.lang.Object[]"),
+            notDeprecatedReason = "Internal. The matching rules are in ParameterMatcher",
+        )
+    }
+}
+
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
 // PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
 // removed: org.testng.cli.jcommander.Converter replaces it.
@@ -220,7 +233,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
-        ),
+        ) + movedToParameterMatcher,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

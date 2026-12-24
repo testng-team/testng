@@ -7,6 +7,7 @@ import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.testng.internal.parameters.ParameterMatcher;
 
 /**
  * Matches when the last parameter is an array that takes the trailing arguments, and those
@@ -16,7 +17,7 @@ import java.util.Set;
  * resolver owns still counts there.
  *
  * @author <a href="mailto:nitin.matrix@gmail.com">Nitin Verma</a>
- * @see ReflectionRecipes#matchArrayEnding(Class[], Object[])
+ * @see ParameterMatcher#matchArrayEnding(Parameter[], Object[])
  */
 public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
 
@@ -40,12 +41,12 @@ public class ArrayEndingMethodMatcher extends AbstractNodeMethodMatcher {
   /**
    * {@inheritDoc}
    *
-   * @see ReflectionRecipes#matchArrayEnding(Class[], Object[])
+   * @see ParameterMatcher#matchArrayEnding(Parameter[], Object[])
    */
   @Override
   protected boolean match(final Parameter[] parameters, final Object[] arguments) {
     return isTail(parameters)
-        && ReflectionRecipes.matchArrayEnding(parameters, getContext().getArguments());
+        && ParameterMatcher.matchArrayEnding(parameters, getContext().getArguments());
   }
 
   /**

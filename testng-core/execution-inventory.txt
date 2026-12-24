@@ -729,6 +729,8 @@ org.testng.internal.issue573.IssueTest#packageScanRunsTheSamplesOfTheListedEntri
 org.testng.internal.listeners.parameterindex.ParameterIndexListenerTest#listenerShouldReceiveRightParameterIndexTest	PASS 1
 org.testng.internal.objects.GuiceHelperTest#getInjector_spiModule_injectorHasModule	PASS 1
 org.testng.internal.objects.InstanceCreatorTest#testCreateInstance1WithOneArgStringParamForConstructor	PASS 1
+org.testng.internal.parameters.ParameterMatcherTest#exactMatchComparesOneToOne	PASS 14
+org.testng.internal.parameters.ParameterMatcherTest#matchArrayEndingComparesTheTrailingArgumentsWithTheElementType	PASS 15
 org.testng.internal.protocols.ProcessorTest#aBrokenLinkIsNotADirectory	PASS 1
 org.testng.internal.protocols.ProcessorTest#aBundleThatCannotBeReadStopsTheScan	PASS 1
 org.testng.internal.protocols.ProcessorTest#aBundleWithoutAFileHasNoClasses	PASS 1
