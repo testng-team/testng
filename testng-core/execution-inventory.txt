@@ -709,7 +709,7 @@ org.testng.internal.UtilsTest#shortStackTraceKeepsTheMessageAndTheCauses	PASS 1
 org.testng.internal.UtilsTest#splitCommaSeparatedTrimsEveryPieceAndDropsTheEmptyOnes	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralDoesNotReadTheSeparatorAsAPattern	PASS 1
 org.testng.internal.UtilsTest#splitOnLiteralMatchesStringSplit	PASS 9
-org.testng.internal.UtilsTest#theRootOfADriveCanBeTheOutputDirectory	PASS@Windows|SKIP@!Windows 3
+org.testng.internal.UtilsTest#theRootOfADriveCanBeTheOutputDirectory	PASS@Windows|SKIP 3
 org.testng.internal.UtilsTest#toStringIsFailsafeAgainstAnError	PASS 1
 org.testng.internal.UtilsTest#toStringOfAnArrayIsFailsafeToo	PASS 1
 org.testng.internal.UtilsTest#toStringShouldBeFailsafe	PASS 1
