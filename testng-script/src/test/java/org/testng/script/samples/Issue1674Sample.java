@@ -1,8 +1,8 @@
-package org.testng.xml.issue1674;
+package org.testng.script.samples;
 
 import org.testng.annotations.Test;
 
-public class Testclass {
+public class Issue1674Sample {
   @Test
   public void testMethod() {}
 }
