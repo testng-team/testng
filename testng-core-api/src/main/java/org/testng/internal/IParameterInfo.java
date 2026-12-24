@@ -14,15 +14,6 @@ public interface IParameterInfo {
   @Nullable
   Object getInstance();
 
-  /**
-   * @return - The index of the factory <em>invocation</em> that produced this instance. A factory
-   *     method returning several instances from one invocation gives all of them the same value.
-   * @deprecated - As of TestNG <code>v7.13.0</code>. Use {@link IFactoryInstance#getIndex()}, which
-   *     identifies the instance rather than the invocation.
-   */
-  @Deprecated
-  int getIndex();
-
   /** @return - The parameters associated with the factory method as an array. */
   Object[] getParameters();
 

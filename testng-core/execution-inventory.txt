@@ -564,7 +564,6 @@ org.testng.factory.issue3111.FactoryInstanceTest#indicesSelectWithoutRenumbering
 org.testng.factory.issue3111.FactoryInstanceTest#instancesOfOneInvocationAreNumberedApartButShareItsParameters	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#parametersAreCopiedSoACallerCannotCorruptThem	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#readingTheMetadataOfALazyInstanceDoesNotCreateIt	PASS 1
-org.testng.factory.issue3111.FactoryInstanceTest#theDeprecatedIndexKeepsMeaningTheInvocation	PASS 1
 org.testng.factory.issue3111.FactoryInstanceTest#theFactoryIsDescribedWithoutLeakingItsImplementation	PASS 1
 org.testng.factory.issue326.IssueTest#testToCheckParallelExecutionOfInstancesWithOneThreadPerInstance	PASS 1
 org.testng.factory.issue3576.IssueTest#pooledInvocationsKeepTheirFactoryParameters	PASS 2
@@ -676,7 +675,6 @@ org.testng.internal.MethodSortingTest#instancesOfTheSameMethodAreOrderedByTheirI
 org.testng.internal.MethodSortingTest#theComparisonIsAntisymmetric	PASS 1
 org.testng.internal.ParametersTest#filterOutInJectedTypesFromOptionalValuesTest	PASS 1
 org.testng.internal.RunInfoTest#equalPrioritySelectorsAreInvokedInInsertionOrder	PASS 1
-org.testng.internal.TestListenerHelperTest#testCreateListenerFactory	PASS 2
 org.testng.internal.TestListenerHelperTest#testFindAllListenersDuplicateListenerFactories	PASS 1
 org.testng.internal.TestListenerHelperTest#testFindAllListenersErrorCondition	PASS 1
 org.testng.internal.TestListenerHelperTest#testfindAllListeners	PASS 3

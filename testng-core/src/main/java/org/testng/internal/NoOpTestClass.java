@@ -198,10 +198,6 @@ public class NoOpTestClass implements ITestClass, IObject {
     return testClass;
   }
 
-  @Deprecated
-  @Override
-  public void addInstance(Object instance) {}
-
   @Override
   public void addObject(IdentifiableObject instance) {}
 
