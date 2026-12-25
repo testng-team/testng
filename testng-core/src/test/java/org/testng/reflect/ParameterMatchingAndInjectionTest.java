@@ -174,7 +174,7 @@ public class ParameterMatchingAndInjectionTest {
     log.debug("args: " + Arrays.asList(args));
     final Object[] injectedArgs =
         ParameterInjector.inject(
-            parameters, InjectableParameter.Assistant.ALL_INJECTS, args, (Method) null, null, null);
+            parameters, InjectableParameter.Assistant.ALL_INJECTS, args, null, null, null);
     log.debug("injectedArgs: " + Arrays.asList(injectedArgs));
     assertThat(injectedArgs.length).isEqualTo(parameters.length);
   }
@@ -198,7 +198,7 @@ public class ParameterMatchingAndInjectionTest {
                       getMethodParameters(ParameterMatchingAndInjectionTest.class, "oneInt"),
                       InjectableParameter.Assistant.ALL_INJECTS,
                       new Object[] {1, "leftover"},
-                      (Method) null,
+                      null,
                       null,
                       null))
           .isInstanceOf(MethodMatcherException.class)
