@@ -38,7 +38,7 @@ public class LegacyApiConsumer {
     return new ConstructorOrMethod(constructor);
   }
 
-  /** Calls each accessor that {@code org.testng.IConstructorOrMethod} declares since 8.0. */
+  /** Calls the five accessors of 7.13.0 that {@code org.testng.IConstructorOrMethod} also has. */
   public static List<Object> describe(ConstructorOrMethod member) {
     return Arrays.asList(
         member.getMethod(),

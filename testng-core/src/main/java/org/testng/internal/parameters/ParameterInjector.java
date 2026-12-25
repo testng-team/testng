@@ -1,6 +1,5 @@
 package org.testng.internal.parameters;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -119,7 +118,7 @@ public final class ParameterInjector {
       final @Nullable Method injectionMethod,
       final @Nullable ITestContext context,
       final @Nullable ITestResult testResult) {
-    return nativelyInject(
+    return inject(
         parameters, filters, ResolvedParameters.none(), args, injectionMethod, context, testResult);
   }
 
@@ -147,18 +146,6 @@ public final class ParameterInjector {
       final ResolvedParameters resolved,
       final Object[] args,
       final @Nullable Method injectionMethod,
-      final @Nullable ITestContext context,
-      final @Nullable ITestResult testResult) {
-    return nativelyInject(
-        parameters, filters, resolved, args, injectionMethod, context, testResult);
-  }
-
-  private static Object[] nativelyInject(
-      final Parameter[] parameters,
-      final @Nullable Set<InjectableParameter> filters,
-      final ResolvedParameters resolved,
-      final Object[] args,
-      final @Nullable Object injectionMethod,
       final @Nullable ITestContext context,
       final @Nullable ITestResult testResult) {
     final Set<InjectableParameter> injects =
@@ -216,23 +203,10 @@ public final class ParameterInjector {
     if (!queue.backingList.isEmpty()) {
       String prefix =
           "Missing one or more parameters that are being injected by the data provider. "
-              + "Please add the below arguments to the ";
-      final String msg;
-      if (injectionMethod instanceof Constructor) {
-        msg =
-            MethodMatcherException.generateConstructorMessage(
-                prefix + "constructor.",
-                (Constructor<?>) injectionMethod,
-                queue.backingList.toArray());
-      } else if (injectionMethod instanceof Method || injectionMethod == null) {
-        msg =
-            MethodMatcherException.generateMessage(
-                prefix + "method.", (Method) injectionMethod, queue.backingList.toArray());
-      } else {
-        throw new TestNGException(
-            "Injection holder must be a method or constructor, got "
-                + injectionMethod.getClass().getName());
-      }
+              + "Please add the below arguments to the method.";
+      final String msg =
+          MethodMatcherException.generateMessage(
+              prefix, injectionMethod, queue.backingList.toArray());
 
       boolean block = RuntimeBehavior.useStrictParameterMatching();
       if (block) {
@@ -245,31 +219,6 @@ public final class ParameterInjector {
     }
     final Object[] injectedArray = new Object[arguments.size()];
     return arguments.toArray(injectedArray);
-  }
-
-  /**
-   * Builds the arguments to call a constructor with, as {@link #inject(Parameter[], Set, Object[],
-   * Method, ITestContext, ITestResult)} does for a method.
-   *
-   * @param parameters the parameters.
-   * @param filters the kinds of parameter to inject. {@code null} means none.
-   * @param args the values from the caller.
-   * @param constructor the constructor. The warning names it. It is also the value for the first
-   *     {@code Method} parameter that this method fills in.
-   * @param context the value for an {@code ITestContext} parameter. Its current {@code XmlTest} is
-   *     the value for an {@code XmlTest} parameter. It can be {@code null}.
-   * @param testResult the value for an {@code ITestResult} parameter, or {@code null}.
-   * @return the arguments. When there is no filter, {@code args} itself.
-   */
-  public static Object[] inject(
-      final Parameter[] parameters,
-      final @Nullable Set<InjectableParameter> filters,
-      final Object[] args,
-      final Constructor<?> constructor,
-      final @Nullable ITestContext context,
-      final @Nullable ITestResult testResult) {
-    return nativelyInject(
-        parameters, filters, ResolvedParameters.none(), args, constructor, context, testResult);
   }
 
   private static boolean canInject(

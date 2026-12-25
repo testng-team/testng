@@ -1,8 +1,6 @@
 package org.testng.internal.parameters;
 
 import java.lang.reflect.Array;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
@@ -56,19 +54,6 @@ public class MethodMatcherException extends TestNGException {
   }
 
   /**
-   * Builds a message that names the constructor, its parameters and the arguments.
-   *
-   * @param message the start of the message.
-   * @param constructor the constructor.
-   * @param args the arguments.
-   * @return the message.
-   */
-  public static String generateConstructorMessage(
-      final String message, final Constructor constructor, final Object[] args) {
-    return generateMessage(message, constructor, "Constructor", args);
-  }
-
-  /**
    * Builds a message that names the method, its parameters and the arguments.
    *
    * @param message the start of the message.
@@ -78,20 +63,12 @@ public class MethodMatcherException extends TestNGException {
    */
   public static String generateMessage(
       final String message, final @Nullable Method method, final Object[] args) {
-    return generateMessage(message, method, "Method", args);
-  }
-
-  private static String generateMessage(
-      final String message,
-      final @Nullable Executable executable,
-      final String prefix,
-      final Object[] args) {
     final StringBuilder sb = new StringBuilder();
-    sb.append(message).append("\n").append(prefix).append(": ");
-    if (executable != null) {
-      sb.append(executable.getName())
+    sb.append(message).append("\nMethod: ");
+    if (method != null) {
+      sb.append(method.getName())
           .append("(")
-          .append(Arrays.toString(executable.getParameters()))
+          .append(Arrays.toString(method.getParameters()))
           .append(")");
     } else {
       sb.append("null");

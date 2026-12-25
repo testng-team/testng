@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.testng.DataProviderHolder;
 import org.testng.IDataProviderInterceptor;
@@ -156,14 +157,40 @@ public class Parameters {
   }
 
   /**
+   * Fails when a constructor with {@code @Parameters} has a parameter of a type that TestNG
+   * injects. Such a constructor takes only named values, from a system property, testng.xml or
+   * {@code @Optional}.
+   *
+   * @param ctor the constructor.
+   * @throws TestNGException when a parameter has such a type.
+   */
+  public static void rejectInjectedTypes(Constructor<?> ctor) {
+    String rejected =
+        Arrays.stream(ctor.getParameterTypes())
+            .filter(INJECTED_TYPES::contains)
+            .distinct()
+            .map(Class::getTypeName)
+            .collect(Collectors.joining(", "));
+    if (!rejected.isEmpty()) {
+      throw new TestNGException(
+          "TestNG does not inject "
+              + rejected
+              + " into a constructor annotated with @Parameters: "
+              + ctor
+              + ".\nDepending on the parameter type, native injection is supported in specific test"
+              + " or configuration methods.\nFor more information on native dependency injection"
+              + " please refer to https://testng.org/#_dependency_injection");
+    }
+  }
+
+  /**
    * Creates the arguments for a constructor of a test class, from the names that its
    * {@code @Parameters} annotation gives.
    *
    * @param ctor the constructor.
    * @param methodAnnotation the name of the annotation, for the error messages.
    * @param finder the annotation finder.
-   * @param parameterNames the names of the testng.xml parameters, one for each parameter that
-   *     TestNG does not inject.
+   * @param parameterNames the names of the testng.xml parameters, one for each parameter.
    * @param params the testng.xml parameters.
    * @param xmlSuite the suite. Its file name is in the error messages.
    * @return the arguments.
@@ -253,22 +280,6 @@ public class Parameters {
     }
 
     checkParameterTypes(constructor.getName(), parameterTypes, methodAnnotation, parameterNames);
-    List<Object> vResult = new ArrayList<>();
-
-    if (canInject(methodAnnotation)) {
-      Parameter[] paramsArray = constructor.getParameters();
-      Object[] inject =
-          ParameterInjector.inject(
-              paramsArray,
-              InjectableParameter.Assistant.ALL_INJECTS,
-              new Object[0],
-              constructor,
-              params.context,
-              params.testResult);
-      if (inject != null) {
-        vResult.addAll(Arrays.asList(inject));
-      }
-    }
     List<Object> consParams =
         createParams(
             constructor.getName(),
@@ -279,9 +290,7 @@ public class Parameters {
             parameterNames,
             params,
             xmlSuite);
-    vResult.addAll(consParams);
-
-    return vResult.toArray(new Object[0]);
+    return consParams.toArray(new Object[0]);
   }
 
   private static List<Object> createParams(

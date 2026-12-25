@@ -1,7 +1,6 @@
 package org.testng.internal.parameters;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.testng.internal.parameters.InjectableParameter.Assistant.ALL_INJECTS;
@@ -94,10 +93,6 @@ public class ParameterInjectorTest {
   }
 
   @SuppressWarnings("unused")
-  private static final class Built {
-    Built(ITestContext context, int number) {}
-  }
-
   private static Method methodOf(String name) {
     return Arrays.stream(Targets.class.getDeclaredMethods())
         .filter(candidate -> candidate.getName().equals(name))
@@ -226,30 +221,5 @@ public class ParameterInjectorTest {
     ITestContext context = mock(ITestContext.class);
     assertThat(inject(parametersOf("twoContexts"), ALL_INJECTS, args(), CURRENT, context, null))
         .containsExactly(context, context);
-  }
-
-  @Test
-  public void injectForAConstructorNamesItWhenArgumentsAreLeftOver() {
-    ITestContext context = mock(ITestContext.class);
-    Constructor<?> constructor = Built.class.getDeclaredConstructors()[0];
-    Parameter[] parameters = constructor.getParameters();
-    assertThat(inject(parameters, ALL_INJECTS, args(1), constructor, context, null))
-        .containsExactly(context, 1);
-    String previous = System.getProperty("strictParameterMatch");
-    System.setProperty("strictParameterMatch", "true");
-    try {
-      assertThatThrownBy(
-              () -> inject(parameters, ALL_INJECTS, args(1, "extra"), constructor, context, null))
-          .isInstanceOf(MethodMatcherException.class)
-          .hasMessageContaining("Please add the below arguments to the constructor.")
-          .hasMessageContaining("Constructor: " + Built.class.getName())
-          .hasMessageContaining("extra");
-    } finally {
-      if (previous == null) {
-        System.clearProperty("strictParameterMatch");
-      } else {
-        System.setProperty("strictParameterMatch", previous);
-      }
-    }
   }
 }
