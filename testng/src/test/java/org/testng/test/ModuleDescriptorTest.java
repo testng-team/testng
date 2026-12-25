@@ -2,8 +2,6 @@ package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.lang.module.ModuleDescriptor;
 import java.lang.module.ModuleDescriptor.Requires;
 import java.lang.module.ModuleFinder;
@@ -16,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.jar.JarFile;
-import java.util.spi.ToolProvider;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testng.TestNG;
@@ -70,8 +67,12 @@ public class ModuleDescriptorTest {
         .containsExactlyInAnyOrderElementsOf(expected);
     assertThat(descriptor().exports())
         .filteredOn(ModuleDescriptor.Exports::isQualified)
-        .extracting(Object::toString)
-        .containsExactly("org.testng.xml.internal to [org.testng.cli]");
+        .singleElement()
+        .satisfies(
+            export -> {
+              assertThat(export.source()).isEqualTo("org.testng.xml.internal");
+              assertThat(export.targets()).containsExactly("org.testng.cli");
+            });
   }
 
   @Test
@@ -88,30 +89,29 @@ public class ModuleDescriptorTest {
    * because it cannot know that a dependency is optional.
    */
   @Test
-  public void theDescriptorRequiresWhatTheBytecodeUses() {
-    StringWriter output = new StringWriter();
-    PrintWriter writer = new PrintWriter(output);
+  public void theDescriptorRequiresWhatTheBytecodeUses() throws Exception {
     List<Path> modulePath = new ArrayList<>(ConsumerModules.jars("testng.modulePath"));
     modulePath.addAll(ConsumerModules.jars("testng.guicePath"));
-    int exitCode =
-        ToolProvider.findFirst("jdeps")
-            .orElseThrow()
-            .run(
-                writer,
-                writer,
+
+    Result check =
+        modules.execute(
+            Path.of(System.getProperty("java.home"), "bin", "jdeps"),
+            List.of(
+                // The tool translates its messages, and the assertions read them.
+                "-J-Duser.language=en",
                 "--multi-release",
                 "base",
                 "--module-path",
                 ConsumerModules.path(modulePath),
                 "--check",
-                "org.testng");
+                "org.testng"));
 
-    assertThat(exitCode).as("jdeps --check:%n%s", output).isZero();
-    assertThat(output.toString()).doesNotContain("Missing dependencies");
-    Map<String, Boolean> suggested = suggestedRequires(output.toString());
+    assertThat(check.exitCode()).as("jdeps --check:%n%s", check.output()).isZero();
+    assertThat(check.output()).doesNotContain("Missing dependencies");
+    Map<String, Boolean> suggested = suggestedRequires(check.output());
     Set<Requires> declared = descriptor().requires();
     assertThat(declared)
-        .as("jdeps --check:%n%s", output)
+        .as("jdeps --check:%n%s", check.output())
         .extracting(Requires::name)
         .containsExactlyInAnyOrderElementsOf(suggested.keySet());
     assertThat(declared)
@@ -294,21 +294,39 @@ public class ModuleDescriptorTest {
     return jars;
   }
 
-  /** The lines {@code requires [transitive] name;} that follow the title of the suggestion. */
+  /**
+   * Reads the suggestion of {@code jdeps --check}, which has no format for programs. The result has
+   * the name of each module, and whether the suggestion has {@code transitive}. The output is:
+   *
+   * <pre>
+   * org.testng (file:///path/testng.jar)
+   *   [Module descriptor]
+   *     requires org.slf4j (@2.0.18);
+   *   [Suggested module descriptor for org.testng]
+   *     requires mandated java.base;
+   *     requires transitive java.xml;
+   *     requires org.slf4j;
+   *   [Transitive reduced graph for org.testng]
+   *     requires org.slf4j;
+   * </pre>
+   */
   private static Map<String, Boolean> suggestedRequires(String output) {
-    return output
-        .lines()
-        .dropWhile(line -> !line.contains("[Suggested module descriptor"))
-        .skip(1)
-        .map(String::trim)
-        .takeWhile(line -> line.startsWith("requires "))
-        .map(line -> line.replace(";", "").split(" "))
-        .collect(
-            Collectors.toMap(
-                words -> words[words.length - 1],
-                words -> List.of(words).contains("transitive"),
-                (first, second) -> first,
-                TreeMap::new));
+    Map<String, Boolean> requires =
+        output
+            .lines()
+            .dropWhile(line -> !line.contains("[Suggested module descriptor"))
+            .skip(1)
+            .map(String::trim)
+            .takeWhile(line -> line.startsWith("requires "))
+            .map(line -> line.replace(";", "").split(" "))
+            .collect(
+                Collectors.toMap(
+                    words -> words[words.length - 1],
+                    words -> List.of(words).contains("transitive"),
+                    (first, second) -> first,
+                    TreeMap::new));
+    assertThat(requires).as("the suggestion of this output:%n%s", output).isNotEmpty();
+    return requires;
   }
 
   private static ModuleDescriptor descriptor() {
