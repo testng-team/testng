@@ -313,6 +313,8 @@ public class XmlValidationTest {
       // On the other systems, these are not the URLs of a network share.
       systemIds.add("file://127.0.0.1/missing/suite.dtd");
       systemIds.add("file:////127.0.0.1/missing/suite.dtd");
+      // The XML parser makes a file: URL of it.
+      systemIds.add("\\\\127.0.0.1\\missing\\suite.dtd");
     }
     for (String systemId : systemIds) {
       String suite =
@@ -331,6 +333,43 @@ public class XmlValidationTest {
       } finally {
         System.clearProperty(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
       }
+    }
+  }
+
+  /** The scheme of a URL has no case. The port is closed, so a request would fail differently. */
+  @Test
+  public void aDtdWithAnHttpUrlNeedsTheOption() {
+    for (String scheme : List.of("http", "HTTP")) {
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + scheme
+              + "://127.0.0.1:1/suite.dtd\"><suite name=\"s\"><test name=\"t\"/></suite>";
+
+      assertThatThrownBy(() -> parse(suite))
+          .as(scheme)
+          .hasStackTraceContaining(RuntimeBehavior.TESTNG_USE_UNSECURED_URL);
+    }
+  }
+
+  /**
+   * TestNG uses its own DTD. On Windows, the XML parser makes a {@code file:} URL of the paths with
+   * a drive, and the file does not exist.
+   */
+  @Test
+  public void aSystemIdThatIsNotAUrlGivesTheDtdOfTestNG() {
+    List<String> systemIds =
+        new ArrayList<>(List.of("C:\\suites\\suite.dtd", "C:/suites/suite.dtd"));
+    if (File.separatorChar != '\\') {
+      // On Windows, this is a file on a network share.
+      systemIds.add("\\\\server\\share\\suite.dtd");
+    }
+    for (String systemId : systemIds) {
+      String suite =
+          "<!DOCTYPE suite SYSTEM \""
+              + systemId
+              + "\"><suite name=\"s\"><test name=\"t\"/></suite>";
+
+      assertThat(parse(suite).getName()).as(systemId).isEqualTo("s");
     }
   }
 
