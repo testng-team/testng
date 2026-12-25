@@ -1,4 +1,4 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.objects.pojo.CreationAttributes;

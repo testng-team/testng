@@ -1,4 +1,4 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,6 +14,7 @@ import org.testng.annotations.Test;
 import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
+import org.testng.internal.objects.InstanceCreator;
 import org.testng.internal.samples.classhelper.issue1456.TestClassSample;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;

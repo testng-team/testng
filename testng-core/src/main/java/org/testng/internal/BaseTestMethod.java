@@ -31,7 +31,7 @@ import org.testng.annotations.CustomAttribute;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.annotations.DisabledRetryAnalyzer;
 import org.testng.internal.annotations.IAnnotationFinder;
-import org.testng.internal.objects.Dispenser;
+import org.testng.internal.instance.Dispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
 import org.testng.internal.result.IInvocationStatus;

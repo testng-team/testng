@@ -137,7 +137,6 @@ val movedToInternalResult = listOf(
     "org.testng.internal.Attributes",
     "org.testng.internal.ITestResultNotifier",
     "org.testng.internal.LiteWeightTestNGMethod",
-    "org.testng.internal.TestResult",
     "org.testng.internal.invokers.IInvocationStatus",
 ).map {
     AcceptedApiBreak(it, CLASS_REMOVED, "#4029", notDeprecatedReason = "Internal, moved to org.testng.internal.result")
@@ -147,6 +146,7 @@ val movedToInternalResult = listOf(
     "org.testng.internal.ConfigurationMethod" to "org.testng.internal.invokers.IInvocationStatus",
     "org.testng.internal.FactoryMethod" to "org.testng.internal.invokers.IInvocationStatus",
     "org.testng.internal.TestNGMethod" to "org.testng.internal.invokers.IInvocationStatus",
+    "org.testng.internal.TestResult" to "org.testng.internal.invokers.IInvocationStatus",
 ).map { (className, moved) ->
     AcceptedApiBreak(
         className, INTERFACE_REMOVED, "#4029", ApiElement.implementedInterface(moved),
@@ -196,6 +196,20 @@ val movedToInternalConcurrent = listOf(
             notDeprecatedReason = "Internal, ThreadExecutionException moved to org.testng.internal.concurrent",
         )
     }
+}
+
+// They moved to org.testng.internal.instance, with the same names (#4026).
+val movedToInternalInstance = listOf(
+    "DefaultTestObjectFactory",
+    "Dispenser",
+    "GuiceBackedInjectorFactory",
+    "IObjectDispenser",
+    "ObjectFactoryImpl",
+).map {
+    AcceptedApiBreak(
+        "org.testng.internal.objects.$it", CLASS_REMOVED, "#4038",
+        notDeprecatedReason = "Internal, moved to org.testng.internal.instance",
+    )
 }
 
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
@@ -295,6 +309,7 @@ val removedDeprecatedMethods = listOf(
         "org.testng.ITestObjectFactory", "org.testng.internal.TestNGClassFinder", "java.lang.Class",
         "org.testng.ITestContext",
     ),
+    "org.testng.internal.TestResult" to ApiElement.method("setParameterIndex", "int"),
     "org.testng.reporters.AbstractXmlReporter" to ApiElement.method(
         "setDurationAttributes",
         "org.testng.reporters.XMLReporterConfig", "java.util.Properties", "java.util.Date", "java.util.Date",
@@ -377,7 +392,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
         ) + reflectionRecipes + classHelper + movedToInternalParameters + movedToInternalResult +
-            movedToInternalConcurrent,
+            movedToInternalConcurrent + movedToInternalInstance,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
