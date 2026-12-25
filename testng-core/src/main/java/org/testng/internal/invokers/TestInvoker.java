@@ -600,6 +600,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   private DataProviderHolder buildDataProviderHolder() {
+    @SuppressWarnings("removal")
     DataProviderHolder holder = new DataProviderHolder(m_configuration);
     holder.addListeners(dataProviderListeners());
     holder.addInterceptors(this.holder.getInterceptors());

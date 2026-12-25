@@ -39,7 +39,10 @@ public class ClassMethodMap {
    * @param methods The test methods to put in the lists.
    * @param xmlMethodSelector The selector that decides which test methods the run includes. When it
    *     is {@code null}, this map keeps every test method.
+   * @deprecated TestNG creates this object, and a parameter has an internal type. TestNG 9.0
+   *     removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public ClassMethodMap(
       List<ITestNGMethod> methods, @Nullable XmlMethodSelector xmlMethodSelector) {
     for (ITestNGMethod m : methods) {

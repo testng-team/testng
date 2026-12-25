@@ -36,6 +36,7 @@ public class SuiteRunnerIssueTestSample {
     final boolean useDefaultListeners = true;
 
     LocalFactory factory = new LocalFactory(configuration, useDefaultListeners);
+    @SuppressWarnings("removal")
     SuiteRunner suiteRunner =
         new SuiteRunner(
             configuration,

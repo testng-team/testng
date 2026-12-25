@@ -1862,6 +1862,7 @@ public class TestNG {
     for (XmlSuite childSuite : xmlSuite.getChildSuites()) {
       runSuitesSequentially(childSuite, suiteRunnerMap, verbose, defaultSuiteName);
     }
+    @SuppressWarnings("removal")
     SuiteRunnerWorker srw =
         new SuiteRunnerWorker(
             suiteRunnerMap.require(xmlSuite), suiteRunnerMap, verbose, defaultSuiteName);
@@ -1941,11 +1942,13 @@ public class TestNG {
 
   /** Creates the runner of a suite, with the listeners of this object. */
   private SuiteRunner createSuiteRunner(XmlSuite xmlSuite) {
+    @SuppressWarnings("removal")
     DataProviderHolder holder = new DataProviderHolder(m_configuration);
     holder.addListeners(m_dataProviderListeners.values());
     holder.addInterceptors(m_dataProviderInterceptors.values());
     TestListenersContainer container =
         new TestListenersContainer(getTestListeners(), this.exitCodeListener);
+    @SuppressWarnings("removal")
     SuiteRunner result =
         new SuiteRunner(
             getConfiguration(),

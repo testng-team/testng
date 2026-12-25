@@ -36,7 +36,10 @@ public class SuiteRunnerWorker implements IWorker<ISuite> {
    *     results.
    * @param verbose the verbose level. Above 0, the worker prints the suite file before the run.
    * @param defaultSuiteName the name to print when the suite has no file.
+   * @deprecated TestNG creates this object, and a parameter has an internal type. TestNG 9.0
+   *     removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public SuiteRunnerWorker(
       ISuite suiteRunner, SuiteRunnerMap suiteRunnerMap, int verbose, String defaultSuiteName) {
     m_suiteRunnerMap = suiteRunnerMap;

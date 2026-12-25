@@ -42,6 +42,7 @@ public class SuiteWorkerFactory implements IThreadWorkerFactory<ISuite> {
   public List<IWorker<ISuite>> createWorkers(List<ISuite> suites) {
     List<IWorker<ISuite>> suiteWorkers = new ArrayList<>();
     for (ISuite suiteRunner : suites) {
+      @SuppressWarnings("removal")
       SuiteRunnerWorker worker =
           new SuiteRunnerWorker(suiteRunner, m_suiteRunnerMap, m_verbose, m_defaultSuiteName);
       suiteWorkers.add(worker);

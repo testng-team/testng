@@ -156,6 +156,7 @@ public class BaseTest extends BaseDistributedTest {
     setTests(m_failedConfigs, m);
   }
 
+  @SuppressWarnings("removal")
   protected void run() {
     assertThat(getTest())
         .withFailMessage("Test wasn't set, maybe @Configuration methodSetUp() was never called")

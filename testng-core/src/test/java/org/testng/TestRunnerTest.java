@@ -200,6 +200,7 @@ public class TestRunnerTest {
                 listeners,
                 classListeners,
                 (ISuiteRunnerListener) suite);
+    @SuppressWarnings("removal")
     SuiteRunner suite =
         new SuiteRunner(configuration, xmlSuite, outputDir, factory, MethodSorting.NONE);
     return factory.newTestRunner(suite, xmlTest, emptyList(), emptyList());

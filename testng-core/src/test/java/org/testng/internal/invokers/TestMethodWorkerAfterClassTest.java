@@ -182,6 +182,7 @@ public class TestMethodWorkerAfterClassTest {
    * Equal test instances of one test class, the test methods of each instance, and one worker for
    * each instance. All the workers share one {@link ClassMethodMap}, as in a parallel run.
    */
+  @SuppressWarnings("removal")
   private static final class Fixture {
     private final ITestNGMethod afterClass = mock(ITestNGMethod.class);
     private final AfterClassConfigInfo testClass = new AfterClassConfigInfo(afterClass);
