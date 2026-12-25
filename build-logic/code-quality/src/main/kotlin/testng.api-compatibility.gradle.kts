@@ -3,6 +3,8 @@ import buildlogic.ApiElement
 import buildlogic.configureApiCompatibilityGate
 import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.CONSTRUCTOR_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.INTERFACE_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED_IN_SUPERCLASS
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
@@ -127,6 +129,46 @@ val movedToInternalParameters = listOf(
     )
 }
 
+// They moved to org.testng.internal.result, with the same names (#4026). The other entries are the
+// types that implement them or have them in a signature.
+val movedToInternalResult = listOf(
+    "org.testng.internal.Attributes",
+    "org.testng.internal.ITestResultNotifier",
+    "org.testng.internal.LiteWeightTestNGMethod",
+    "org.testng.internal.TestResult",
+    "org.testng.internal.invokers.IInvocationStatus",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#4029", notDeprecatedReason = "Internal, moved to org.testng.internal.result")
+} + listOf(
+    "org.testng.TestRunner" to "org.testng.internal.ITestResultNotifier",
+    "org.testng.internal.BaseTestMethod" to "org.testng.internal.invokers.IInvocationStatus",
+    "org.testng.internal.ConfigurationMethod" to "org.testng.internal.invokers.IInvocationStatus",
+    "org.testng.internal.FactoryMethod" to "org.testng.internal.invokers.IInvocationStatus",
+    "org.testng.internal.TestNGMethod" to "org.testng.internal.invokers.IInvocationStatus",
+).map { (className, moved) ->
+    AcceptedApiBreak(
+        className, INTERFACE_REMOVED, "#4029", ApiElement.implementedInterface(moved),
+        notDeprecatedReason = "Internal interface, moved to org.testng.internal.result",
+    )
+} + listOf(
+    AcceptedApiBreak(
+        "org.testng.internal.invokers.Invoker", CONSTRUCTOR_REMOVED, "#4029",
+        ApiElement.constructor(
+            "org.testng.internal.IConfiguration", "org.testng.ITestContext",
+            "org.testng.internal.ITestResultNotifier", "org.testng.SuiteRunState", "boolean",
+            "java.util.Collection", "java.util.List", "org.testng.DataProviderHolder",
+            "org.testng.internal.ParameterResolverHolder", "org.testng.IConfigurationListener",
+            "org.testng.ISuiteRunnerListener",
+        ),
+        notDeprecatedReason = "Internal, a parameter type moved to org.testng.internal.result",
+    ),
+    AcceptedApiBreak(
+        "org.testng.internal.invokers.ITestInvoker", METHOD_RETURN_TYPE_CHANGED, "#4029",
+        ApiElement.method("getNotifier"),
+        notDeprecatedReason = "Internal, the return type moved to org.testng.internal.result",
+    ),
+)
+
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
 // PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
 // removed: org.testng.cli.jcommander.Converter replaces it.
@@ -224,7 +266,6 @@ val removedDeprecatedMethods = listOf(
         "org.testng.ITestObjectFactory", "org.testng.internal.TestNGClassFinder", "java.lang.Class",
         "org.testng.ITestContext",
     ),
-    "org.testng.internal.TestResult" to ApiElement.method("setParameterIndex", "int"),
     "org.testng.reporters.AbstractXmlReporter" to ApiElement.method(
         "setDurationAttributes",
         "org.testng.reporters.XMLReporterConfig", "java.util.Properties", "java.util.Date", "java.util.Date",
@@ -301,7 +342,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
-        ) + reflectionRecipes + classHelper + movedToInternalParameters,
+        ) + reflectionRecipes + classHelper + movedToInternalParameters + movedToInternalResult,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache

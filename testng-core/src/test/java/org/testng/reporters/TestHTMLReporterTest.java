@@ -26,7 +26,7 @@ import org.testng.ITestResult;
 import org.testng.TestNG;
 import org.testng.annotations.CustomAttribute;
 import org.testng.annotations.Test;
-import org.testng.internal.TestResult;
+import org.testng.internal.result.TestResult;
 import org.testng.reporters.samples.PassingSample;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;

@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.internal.result;
 
 import static java.util.Objects.requireNonNull;
 
@@ -23,7 +23,9 @@ import org.testng.Reporter;
 import org.testng.TestNGException;
 import org.testng.collections.Lists;
 import org.testng.collections.Objects;
-import org.testng.internal.invokers.IInvocationStatus;
+import org.testng.internal.IParameterInfo;
+import org.testng.internal.RuntimeBehavior;
+import org.testng.internal.Utils;
 import org.testng.log4testng.Logger;
 
 /** This class represents the result of a test. */

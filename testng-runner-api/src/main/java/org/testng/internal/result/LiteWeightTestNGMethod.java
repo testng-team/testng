@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.internal.result;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -18,6 +18,8 @@ import org.testng.IRetryAnalyzer;
 import org.testng.ITestClass;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
+import org.testng.internal.ConstructorOrMethod;
+import org.testng.internal.Utils;
 import org.testng.xml.XmlTest;
 
 public class LiteWeightTestNGMethod implements ITestNGMethod {

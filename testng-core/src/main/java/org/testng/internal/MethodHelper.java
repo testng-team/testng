@@ -31,8 +31,8 @@ import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.collections.Pair;
-import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.internal.reflect.MethodDiscovery;
+import org.testng.internal.result.IInvocationStatus;
 import org.testng.util.TimeUtils;
 import org.testng.xml.XmlTest;
 

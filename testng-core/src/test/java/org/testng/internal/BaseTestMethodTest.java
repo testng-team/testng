@@ -28,6 +28,7 @@ import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
 import org.testng.internal.dynamicgraph.FakeTestClass;
+import org.testng.internal.result.TestResult;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 

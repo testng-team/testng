@@ -14,7 +14,7 @@ import org.testng.ITestClass;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.Test;
-import org.testng.internal.TestResult;
+import org.testng.internal.result.TestResult;
 
 /**
  * The store and what it holds, on their own, with results built by hand: no TestNG run, so nothing
