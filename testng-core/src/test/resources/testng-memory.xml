@@ -11,6 +11,7 @@
       <class name="org.testng.issue2892.DiagnosticLogTest"/>
       <class name="org.testng.reporters.issue1259.JqReportMemoryTest"/>
       <class name="org.testng.reporters.spillfailure.BrokenSpillTest"/>
+      <class name="test.xml.DtdOverHttpsTest"/>
     </classes>
   </test>
 </suite>

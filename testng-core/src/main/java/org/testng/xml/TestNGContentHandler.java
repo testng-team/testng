@@ -29,10 +29,8 @@ import org.testng.internal.UrlUtils;
 import org.testng.internal.Utils;
 import org.testng.internal.protocols.UnhandledIOException;
 import org.testng.log4testng.Logger;
-import org.testng.util.Strings;
 import org.testng.xml.internal.Parser;
 import org.xml.sax.Attributes;
-import org.xml.sax.EntityResolver;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
@@ -74,28 +72,12 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   private @Nullable Map<String, String> m_currentClassParameters;
   private @Nullable Include m_currentInclude;
 
-  // This resolver follows the answer at https://stackoverflow.com/a/29751441/679824
-  private final EntityResolver m_redirectionAwareResolver =
-      (publicId, systemId) -> {
-        URL url = new URL(systemId);
-        InputStream stream = getClass().getResourceAsStream(url.getPath());
-        if (stream == null) {
-          String msg =
-              ("Failed to read [%s] from CLASSPATH. " + "Attempting to read from [%s].")
-                  .formatted(url.getPath(), systemId);
-          Logger.getLogger(getClass()).warn(msg);
-          // Buffer the remote DTD so this resolver owns and closes every connection stream.
-          return new InputSource(new ByteArrayInputStream(readUrl(url, true)));
-        }
-        // Buffer the classpath DTD so this resolver, rather than SAX, owns and closes the stream.
-        try (InputStream input = stream) {
-          return new InputSource(new ByteArrayInputStream(input.readAllBytes()));
-        }
-      };
-
   static byte[] readUrl(URL url, boolean followRedirect) throws IOException {
+    requireSecured(url);
     URLConnection connection = url.openConnection();
     configureConnection(connection);
+    // A jar in the cache stays open, and Windows cannot delete it.
+    connection.setUseCaches(false);
     if (!(connection instanceof HttpURLConnection)) {
       try (InputStream input = connection.getInputStream()) {
         return input.readAllBytes();
@@ -110,7 +92,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
           && (status == HttpURLConnection.HTTP_MOVED_TEMP
               || status == HttpURLConnection.HTTP_MOVED_PERM
               || status == HttpURLConnection.HTTP_SEE_OTHER)) {
-        return readUrl(new URL(url, httpConnection.getHeaderField("Location")), false);
+        return readUrl(redirectTarget(url, httpConnection.getHeaderField("Location")), false);
       }
       try (InputStream input = httpConnection.getInputStream()) {
         return input.readAllBytes();
@@ -118,6 +100,22 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     } finally {
       httpConnection.disconnect();
     }
+  }
+
+  private static URL redirectTarget(URL url, @Nullable String location) throws IOException {
+    if (location == null || location.isEmpty()) {
+      throw new IOException("The redirect of " + url + " has no location");
+    }
+    URL target;
+    try {
+      target = url.toURI().resolve(location).toURL();
+    } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
+      throw new IOException("The redirect of " + url + " is not a URL: " + location, e);
+    }
+    if (RuntimeBehavior.useSecuredUrlForDtd() && !"https".equals(target.getProtocol())) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
+    }
+    return target;
   }
 
   static void configureConnection(URLConnection connection) {
@@ -230,80 +228,109 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     // the parse, when it reads a suite with validation on. See XMLParser#registerLexicalHandler.
     m_doctypeDeclared = true;
 
-    // Before skipConsideringSystemId, which looks for the file and so contacts the server.
-    if (RuntimeBehavior.useSecuredUrlForDtd() && isOnNetworkShare(systemId)) {
-      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
-    }
-    if (skipConsideringSystemId(systemId)) {
-      InputStream stream = loadDtdUsingClassLoader();
-      if (stream != null) {
-        // Buffer the classpath DTD so this resolver, rather than SAX, owns and closes the stream.
-        try (InputStream input = stream) {
-          return new InputSource(new ByteArrayInputStream(input.readAllBytes()));
-        }
+    URL url = toUrl(systemId);
+    if (url != null && !TestNGURLs.isDTDDomainInternallyKnownToTestNG(url)) {
+      // Before isMissingFile, which looks for the file and so contacts the server.
+      requireSecured(url);
+      if (!isMissingFile(url)) {
+        return loadDtd(url);
       }
-      // The DTD is not on the classpath, so this code fetches it from the TestNG site over https.
-      String msg =
-          "couldn't find in classpath "
-              + systemId
-              + "\n"
-              + "Fetching it from "
-              + Parser.HTTPS_TESTNG_DTD_URL;
-      Logger.getLogger(TestNGContentHandler.class).warn(msg);
-      // SLF4J drops the message when no provider is on the class path, so print it too.
-      System.out.println("WARNING: " + msg);
-      return m_redirectionAwareResolver.resolveEntity(publicId, Parser.HTTPS_TESTNG_DTD_URL);
     }
-    // The system id is not empty, not a TestNG URL, and not a missing local file. It can be a DTD
-    // on another host, or a local entity file.
-    if (RuntimeBehavior.useSecuredUrlForDtd() && isUnsecuredUrl(systemId)) {
-      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
+
+    InputStream stream = loadDtdUsingClassLoader();
+    if (stream != null) {
+      // Buffer the classpath DTD so this resolver, rather than SAX, owns and closes the stream.
+      try (InputStream input = stream) {
+        return new InputSource(new ByteArrayInputStream(input.readAllBytes()));
+      }
     }
-    return m_redirectionAwareResolver.resolveEntity(publicId, systemId);
+    // The DTD is not on the classpath, so this code fetches it from the TestNG site over https.
+    String msg =
+        "couldn't find in classpath "
+            + systemId
+            + "\n"
+            + "Fetching it from "
+            + Parser.HTTPS_TESTNG_DTD_URL;
+    Logger.getLogger(TestNGContentHandler.class).warn(msg);
+    // SLF4J drops the message when no provider is on the class path, so print it too.
+    System.out.println("WARNING: " + msg);
+    return loadDtd(URI.create(Parser.HTTPS_TESTNG_DTD_URL).toURL());
   }
 
-  private static boolean skipConsideringSystemId(String systemId) {
-    return Strings.isNullOrEmpty(systemId)
-        || TestNGURLs.isDTDDomainInternallyKnownToTestNG(systemId)
-        || isMalformedFileSystemBasedSystemId(systemId);
-  }
-
-  private static boolean isMalformedFileSystemBasedSystemId(String systemId) {
+  /**
+   * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd} on
+   * Linux, or when it is a {@code file:} URL without a correct path. The XML parser has already
+   * made a relative system id absolute and escaped its spaces. On Windows, it has also made a
+   * {@code file:} URL of a path.
+   */
+  private static @Nullable URL toUrl(@Nullable String systemId) {
+    if (systemId == null) {
+      return null;
+    }
     try {
-      URL url = new URL(systemId.trim());
-      return "file".equals(url.getProtocol()) && !Files.isRegularFile(UrlUtils.toPath(url));
-    } catch (MalformedURLException | UnhandledIOException e) {
-      return true;
+      URL url = new URI(systemId.trim()).toURL();
+      if (isFile(url)) {
+        UrlUtils.toPath(url);
+      }
+      return url;
+    } catch (URISyntaxException
+        | MalformedURLException
+        | IllegalArgumentException
+        | UnhandledIOException e) {
+      return null;
+    }
+  }
+
+  private static void requireSecured(URL url) {
+    if (RuntimeBehavior.useSecuredUrlForDtd() && !isSecured(url)) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
     }
   }
 
   /**
-   * Tells whether the system id is a file on another computer, such as {@code
-   * file://server/share/suite.dtd} on Windows. To open it, Windows sends the credentials of the
-   * user to the server. Does not access the file.
+   * Tells whether TestNG can read the URL without the {@value
+   * RuntimeBehavior#TESTNG_USE_UNSECURED_URL} option. Does not access the URL.
    */
-  private static boolean isOnNetworkShare(@Nullable String systemId) {
-    if (systemId == null) {
-      return false;
+  private static boolean isSecured(URL url) {
+    if (isFile(url)) {
+      // On Windows, file://server/share/suite.dtd is a file on another computer. To open it,
+      // Windows sends the credentials of the user to the server. Do not test the host of the URL:
+      // file:////server/share/suite.dtd has none.
+      return !UrlUtils.toPath(url).toString().startsWith("\\\\");
     }
-    try {
-      URL url = new URL(systemId.trim());
-      // Not the host of the URL: file:////server/share/suite.dtd has none.
-      return "file".equals(url.getProtocol()) && UrlUtils.toPath(url).toString().startsWith("\\\\");
-    } catch (MalformedURLException | UnhandledIOException e) {
-      return false;
+    if ("jar".equals(url.getProtocol())) {
+      // The file of jar:http://server/a.jar!/suite.dtd is the URL of the archive and the entry. The
+      // JDK splits them at the first "!/". The name of the entry can be an incorrect file name. The
+      // URL of the archive can have a query, which getPath() does not return.
+      String file = url.getFile();
+      URL archive = toUrl(file.substring(0, file.indexOf("!/")));
+      return archive != null && isSecured(archive);
     }
+    return "https".equals(url.getProtocol());
   }
 
-  private static boolean isUnsecuredUrl(String str) {
-    URI uri;
-    try {
-      uri = new URI(str);
-    } catch (URISyntaxException e) {
-      throw new RuntimeException(e);
+  private static boolean isFile(URL url) {
+    return "file".equals(url.getProtocol());
+  }
+
+  private static boolean isMissingFile(URL url) {
+    return isFile(url) && !Files.isRegularFile(UrlUtils.toPath(url));
+  }
+
+  private InputSource loadDtd(URL url) throws IOException {
+    InputStream stream = getClass().getResourceAsStream(url.getPath());
+    if (stream == null) {
+      String msg =
+          "Failed to read [%s] from CLASSPATH. Attempting to read from [%s]."
+              .formatted(url.getPath(), url);
+      Logger.getLogger(getClass()).warn(msg);
+      // Buffer the remote DTD so this resolver owns and closes every connection stream.
+      return new InputSource(new ByteArrayInputStream(readUrl(url, true)));
     }
-    // The scheme is null for a local path.
-    return "http".equals(uri.getScheme());
+    // Buffer the classpath DTD so this resolver, rather than SAX, owns and closes the stream.
+    try (InputStream input = stream) {
+      return new InputSource(new ByteArrayInputStream(input.readAllBytes()));
+    }
   }
 
   private InputStream loadDtdUsingClassLoader() {

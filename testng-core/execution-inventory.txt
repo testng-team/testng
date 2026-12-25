@@ -1509,8 +1509,11 @@ org.testng.xml.XmlTestTest#testNameMatchesAnyWithRegex	PASS 1
 org.testng.xml.XmlTestTest#testNullOrEmptyParameter	PASS 2
 org.testng.xml.XmlTestTest#testXMLClassesInCloneMethod	PASS 1
 org.testng.xml.XmlValidationTest#aDoctypeFoundBeforeTheParseIsEnoughToReportViolations	PASS 1
+org.testng.xml.XmlValidationTest#aDtdInALocalJarNeedsNoOption	PASS 1
 org.testng.xml.XmlValidationTest#aDtdOnANetworkShareNeedsTheOption	PASS 1
+org.testng.xml.XmlValidationTest#aDtdWithoutHttpsNeedsTheOption	PASS 1
 org.testng.xml.XmlValidationTest#aLocalDtdIsUsedWhenItsDirectoryHasSpecialCharacters	PASS 1
+org.testng.xml.XmlValidationTest#aSystemIdThatIsNotAUrlGivesTheDtdOfTestNG	PASS 1
 org.testng.xml.XmlValidationTest#anExternalDoctypeIsStillDetectedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anInternalSubsetIsMissedWithoutLexicalEvents	PASS 1
 org.testng.xml.XmlValidationTest#anUndeclaredPrefixIsRejectedOnlyWhereTheSchemaApplies	PASS 1
@@ -2151,6 +2154,7 @@ test.verify.VerifyTest#verifyBaseClassTestListener	PASS 1
 test.verify.VerifyTest#verifyTestListener	PASS 1
 test.verify.VerifyTest#verifyWithAnnotation	PASS 1
 test.verify.VerifyTest#verifyWithoutAnnotation	PASS 1
+test.xml.TestNGContentHandlerTest#aRedirectToNoUrlIsAnError	PASS 1
 test.xml.TestNGContentHandlerTest#ensureAppropriateConnectionObjectsAreUsed	PASS 1
 test.xml.TestNGContentHandlerTest#resolverBuffersAndClosesExternalDtd	PASS 1
 test.xml.TestNGContentHandlerTest#resolverConfiguresDtdConnectionTimeouts	PASS 1
