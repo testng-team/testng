@@ -917,6 +917,7 @@ org.testng.listeners.ListenerTest#suiteListenersShouldBeOnlyRunOnceWithManyTests
 org.testng.listeners.ListenerTest#suiteListenersShouldWork	PASS 1
 org.testng.listeners.ListenerTest#testFailATestFromOnTestStart	PASS 1
 org.testng.listeners.ListenerTest#testListenerCallInvocation	PASS 1
+org.testng.listeners.ListenerOrderTest#noListenerComesBeforeTheInternalOne	PASS 1
 org.testng.listeners.ListenerOrderTest#theComparatorDoesNotMoveAnInternalListener	PASS 1
 org.testng.listeners.ListenerOrderTest#theOrderOfAListenerComesBeforeTheComparator	PASS 2
 org.testng.listeners.ListenersTest#ensureDuplicateListenersAreNotWiredInAcrossSuites	PASS 4

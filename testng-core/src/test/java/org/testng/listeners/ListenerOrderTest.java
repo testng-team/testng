@@ -28,7 +28,9 @@ import org.testng.ListenerComparator;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.testng.internal.ListenerOrderDeterminer;
 import org.testng.internal.reporters.ParameterSnapshotRecorder;
+import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.listeners.samples.issue4034.PlainSample;
 import test.SimpleBaseTest;
 
@@ -112,6 +114,27 @@ public class ListenerOrderTest extends SimpleBaseTest {
     assertThat(compared)
         .contains(a.getClass(), b.getClass())
         .doesNotContain(ParameterSnapshotRecorder.class);
+  }
+
+  @Test
+  public void noListenerComesBeforeTheInternalOne() {
+    ITestListener internal = new ParameterSnapshotRecorder(new ParameterSnapshots());
+    ITestListener lowest =
+        new ITestListener() {
+          @Override
+          public int listenerOrder() {
+            return Integer.MIN_VALUE;
+          }
+        };
+    ListenerComparator internalLast =
+        (left, right) -> Boolean.compare(left.equals(internal), right.equals(internal));
+    List<ITestListener> listeners = List.of(lowest, internal);
+
+    assertThat(ListenerOrderDeterminer.order(listeners, internalLast))
+        .containsExactly(internal, lowest);
+    assertThat(ListenerOrderDeterminer.reversedOrder(listeners, internalLast))
+        .containsExactly(lowest, internal);
+    assertThat(ListenerOrderDeterminer.order(listeners, null)).containsExactly(internal, lowest);
   }
 
   /** META-INF/services of the test resources also registers listeners. */

@@ -25,9 +25,9 @@ public interface ITestNGListener {
    * them. The exceptions are {@link IClassListener} and {@link IDataProviderListener}: TestNG calls
    * them in the same order before and after.
    *
-   * <p>TestNG does not use this number to order the {@link IReporter} implementations. It calls the
-   * listeners of an IDE (integrated development environment) after all the others, whatever they
-   * return here.
+   * <p>TestNG does not use this number to order the {@link IReporter} implementations. The
+   * listeners of an IDE (integrated development environment) come after all the others for the
+   * events of a suite, of a {@code <test>} and of a method, whatever they return here.
    *
    * <p>TestNG can call this method many times. Always return the same number.
    *

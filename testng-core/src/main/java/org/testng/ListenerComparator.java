@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.testng.internal.reporters.ParameterSnapshotRecorder;
 
 /**
  * Sets the order in which TestNG runs its listeners.
@@ -67,7 +68,11 @@ public interface ListenerComparator extends Comparator<ITestNGListener> {
   }
 
   private static Comparator<ITestNGListener> byOrderThen(@Nullable ListenerComparator comparator) {
-    Comparator<ITestNGListener> byOrder = Comparator.comparingInt(ListenerComparator::orderOf);
+    // The other listeners read what this internal one records, so no listener comes before it.
+    Comparator<ITestNGListener> byOrder =
+        Comparator.<ITestNGListener, Boolean>comparing(
+                listener -> !(listener instanceof ParameterSnapshotRecorder))
+            .thenComparingInt(ListenerComparator::orderOf);
     return comparator == null ? byOrder : byOrder.thenComparing(comparator);
   }
 

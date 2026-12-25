@@ -26,7 +26,7 @@ import org.testng.ITestResult;
  * <p>{@code SuiteRunner} adds it as a listener to each {@code TestRunner} of the suite, so no
  * invoker needs to know about the snapshots. It goes before the listeners that the runner already
  * has. A reporter that learns that an invocation starts must find the snapshot already taken.
- * {@link #listenerOrder()} keeps it there when the runner sorts its listeners.
+ * {@link org.testng.ListenerComparator} keeps it there when the runner sorts its listeners.
  */
 public final class ParameterSnapshotRecorder implements ITestListener, IConfigurationListener {
 
@@ -39,11 +39,6 @@ public final class ParameterSnapshotRecorder implements ITestListener, IConfigur
    */
   public ParameterSnapshotRecorder(ParameterSnapshots snapshots) {
     this.snapshots = snapshots;
-  }
-
-  @Override
-  public int listenerOrder() {
-    return Integer.MIN_VALUE;
   }
 
   @Override
