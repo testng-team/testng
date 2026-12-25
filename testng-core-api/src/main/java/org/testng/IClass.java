@@ -52,12 +52,16 @@ public interface IClass {
    *
    * @param create a value that the implementation passes on when it creates an instance.
    * @return the instances.
-   * @deprecated since TestNG 7.10.0.
+   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. TestNG
+   *     9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
   Object[] getInstances(boolean create);
 
-  /** @deprecated since TestNG 7.10.0. */
-  @Deprecated
+  /**
+   * @deprecated Read the instances with {@link ITestNGMethod#getInstance()}. TestNG 9.0 removes
+   *     this method.
+   */
+  @Deprecated(forRemoval = true, since = "7.10.0")
   long @Nullable [] getInstanceHashCodes();
 }

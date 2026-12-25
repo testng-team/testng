@@ -171,13 +171,15 @@ public class NoOpTestClass implements ITestClass, IObject {
     return m_instanceHashes;
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public long[] getInstanceHashCodes() {
     return getObjectHashCodes();
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public Object[] getInstances(boolean reuse) {
     return Arrays.stream(m_instances).map(IdentifiableObject::getInstance).toArray(Object[]::new);

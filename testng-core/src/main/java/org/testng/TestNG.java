@@ -586,10 +586,12 @@ public class TestNG {
    * Sets the parallel mode, by name.
    *
    * @param parallel the name of the mode, such as {@code methods} or {@code classes}.
-   * @deprecated Use {@link #setParallel(XmlSuite.ParallelMode)} instead.
+   * @deprecated Use {@link #setParallel(XmlSuite.ParallelMode)} instead. TestNG 9.0 removes this
+   *     method.
    */
-  @Deprecated
-  // TODO: krmahadevan: Gradle uses this method. Removing it breaks the Gradle build.
+  @Deprecated(forRemoval = true)
+  // Gradle calls this method when its test task sets the parallel mode. Check it before the
+  // removal.
   public void setParallel(String parallel) {
     setParallel(XmlSuite.ParallelMode.getValidParallel(parallel));
   }
@@ -1142,10 +1144,10 @@ public class TestNG {
    *
    * @param listener the listener to add.
    * @throws TestNGException if {@code listener} is not an {@link ITestNGListener}.
-   * @deprecated Use {@link #addListener(ITestNGListener)} instead.
+   * @deprecated Use {@link #addListener(ITestNGListener)} instead. TestNG 9.0 removes this method.
    */
-  // TODO: remove this method later. Caution: IntelliJ uses it. Check with @akozlova first.
-  @Deprecated
+  // Gradle, Maven Surefire 3.5 and IntelliJ call this method. Check them before the removal.
+  @Deprecated(forRemoval = true)
   public void addListener(Object listener) {
     if (!(listener instanceof ITestNGListener)) {
       // A setter throws. Only a command line runner turns a bad value into an exit code.
@@ -1998,9 +2000,10 @@ public class TestNG {
    * @deprecated since 7.13. The command line code is in the {@code testng-cli} module. Use {@code
    *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}. This method
    *     only changes to stay in line with a bug fix in {@code CliConfigurer}, such as GITHUB-3565,
-   *     so that subclasses such as {@code RemoteTestNG} keep working. TestNG 8.0 will remove it.
+   *     so that subclasses such as {@code RemoteTestNG} keep working. TestNG 9.0 removes it.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   protected void configure(CommandLineArgs cla) {
     Optional.ofNullable(cla.useGlobalThreadPool).ifPresent(this::shouldUseGlobalThreadPool);
     Optional.ofNullable(cla.shareThreadPoolForDataProviders)
@@ -2317,9 +2320,9 @@ public class TestNG {
    * Does nothing. Maven Surefire calls this method, so keep it until Surefire stops calling it.
    *
    * @param path not used.
-   * @deprecated This method does nothing.
+   * @deprecated This method does nothing, so remove the call. TestNG 9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true)
   public void setSourcePath(String path) {
     // Nothing to do
   }
@@ -2345,10 +2348,11 @@ public class TestNG {
    *
    * @param cmdLineArgs the values, keyed by option name, such as {@code -groups}.
    * @deprecated The command line code is in the {@code testng-cli} module. Use {@code
-   *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}.
+   *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}. TestNG 9.0
+   *     removes this method.
    */
-  @SuppressWarnings({"unchecked"})
-  @Deprecated
+  @SuppressWarnings({"unchecked", "removal"})
+  @Deprecated(forRemoval = true)
   public void configure(Map cmdLineArgs) {
     CommandLineArgs result = new CommandLineArgs();
 
@@ -2709,15 +2713,15 @@ public class TestNG {
     return m_configFailurePolicy;
   }
 
-  // Deprecated: remove it in the next major version.
   /**
    * Returns the TestNG object that was created last. After {@link #run()} ends, it returns {@code
    * null}.
    *
    * @return the TestNG object, or {@code null}.
-   * @deprecated since 5.1.
+   * @deprecated Keep a reference to the TestNG object that you create. TestNG 9.0 removes this
+   *     method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "5.1")
   public static @Nullable TestNG getDefault() {
     return m_instance;
   }
