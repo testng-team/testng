@@ -31,8 +31,6 @@ module org.testng {
   exports org.testng;
   exports org.testng.annotations;
   exports org.testng.collections;
-  exports org.testng.internal;
-  exports org.testng.internal.annotations;
   exports org.testng.log;
   exports org.testng.log4testng;
   exports org.testng.reporters;
@@ -41,6 +39,12 @@ module org.testng {
   exports org.testng.thread;
   exports org.testng.util;
   exports org.testng.xml;
+
+  // Temporary compatibility exports, for internal types that the public API exposes. Maven Surefire
+  // 3.5 and older also needs them. GITHUB-4028 has the migration plan.
+  exports org.testng.internal;
+  exports org.testng.internal.annotations;
+
   // The converter calls the suite parser.
   exports org.testng.xml.internal to
       org.testng.cli;
