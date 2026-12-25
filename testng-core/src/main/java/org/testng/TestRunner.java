@@ -1280,7 +1280,8 @@ public class TestRunner
   }
 
   /** Returns the time when this {@code <test>} started, as a {@link Date}. */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   @Override
   public Date getStartDate() {
     return Date.from(m_startInstant);
@@ -1290,7 +1291,8 @@ public class TestRunner
    * Returns the time when this {@code <test>} ended, as a {@link Date}, or {@code null} while it
    * still runs.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   @Override
   public @Nullable Date getEndDate() {
     return m_endInstant == null ? null : Date.from(m_endInstant);

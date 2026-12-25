@@ -189,7 +189,8 @@ class TestClass extends NoOpTestClass implements ITestClass, ITestClassConfigInf
     }
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public Object[] getInstances(boolean create) {
     return iClass.getInstances(create);

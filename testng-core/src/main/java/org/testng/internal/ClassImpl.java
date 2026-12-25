@@ -108,7 +108,8 @@ public class ClassImpl implements IClass, IObject {
     return m_instanceHashCodes;
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public long[] getInstanceHashCodes() {
     return getObjectHashCodes();
@@ -149,7 +150,8 @@ public class ClassImpl implements IClass, IObject {
     return m_defaultInstance;
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public Object[] getInstances(boolean create) {
     return Arrays.stream(getObjects(create, ""))

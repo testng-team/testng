@@ -8,9 +8,12 @@ import org.testng.internal.IResultListener2;
  * A listener that does nothing. TestNG does not use it. TestNG finds the exit code with {@link
  * org.testng.internal.ExitCodeListener}.
  *
- * @deprecated since TestNG <code>v7.10.0</code>.
+ * @deprecated Implement {@link org.testng.ITestListener} and {@link
+ *     org.testng.IConfigurationListener} directly. {@link IResultListener2}, which this class
+ *     implements, joins these two interfaces and adds no methods, but it is internal. TestNG 9.0
+ *     removes this class.
  */
-@Deprecated
+@Deprecated(forRemoval = true, since = "7.10.0")
 public class ExitCodeListener implements IResultListener2 {
 
   @Override

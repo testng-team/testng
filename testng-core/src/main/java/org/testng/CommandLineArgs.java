@@ -25,9 +25,9 @@ import org.testng.xml.XmlSuite;
  * also uses some of these names as map keys.
  *
  * @deprecated since 7.13. Use {@code org.testng.cli.CliOptions} from the {@code testng-cli} module.
- *     TestNG 8.0 will remove this class.
+ *     TestNG 9.0 removes this class.
  */
-@Deprecated
+@Deprecated(forRemoval = true, since = "7.13.0")
 public class CommandLineArgs {
 
   /** The XML suite files to run. */
