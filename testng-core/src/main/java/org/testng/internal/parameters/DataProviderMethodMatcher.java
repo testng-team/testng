@@ -1,11 +1,10 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
-import static org.testng.internal.reflect.InjectableParameter.Assistant.ALL_INJECTS;
-import static org.testng.internal.reflect.InjectableParameter.Assistant.NONE;
+import static org.testng.internal.parameters.InjectableParameter.Assistant.ALL_INJECTS;
+import static org.testng.internal.parameters.InjectableParameter.Assistant.NONE;
 
 import java.lang.reflect.Parameter;
 import org.jspecify.annotations.Nullable;
-import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * Checks whether a data provider row fits a test method. It tries {@link DirectMethodMatcher}

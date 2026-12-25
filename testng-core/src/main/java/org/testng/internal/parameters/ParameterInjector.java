@@ -15,9 +15,6 @@ import org.testng.ITestResult;
 import org.testng.TestNGException;
 import org.testng.annotations.NoInjection;
 import org.testng.internal.RuntimeBehavior;
-import org.testng.internal.reflect.InjectableParameter;
-import org.testng.internal.reflect.MethodMatcherException;
-import org.testng.internal.reflect.ResolvedParameters;
 import org.testng.log4testng.Logger;
 import org.testng.xml.XmlTest;
 

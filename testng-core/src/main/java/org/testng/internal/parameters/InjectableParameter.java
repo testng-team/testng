@@ -1,8 +1,7 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import java.util.EnumSet;
 import java.util.Set;
-import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * Kinds of parameter that TestNG fills in itself, without a value from the caller. {@link

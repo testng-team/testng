@@ -1,4 +1,4 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 /**
  * Checks whether a set of arguments fits the parameters of a method, and builds the arguments to

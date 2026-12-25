@@ -1,10 +1,9 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import java.lang.reflect.Parameter;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * A matcher that tries sets of injectables in order. For each set, it leaves out the parameters

@@ -26,7 +26,7 @@ import org.testng.internal.IConfiguration;
 import org.testng.internal.ObjectBag;
 import org.testng.internal.Parameters;
 import org.testng.internal.invokers.ITestInvoker.FailureContext;
-import org.testng.internal.reflect.MethodMatcherException;
+import org.testng.internal.parameters.MethodMatcherException;
 import org.testng.internal.thread.Async;
 import org.testng.internal.thread.TestNGThreadFactory;
 import org.testng.internal.thread.ThreadUtil;

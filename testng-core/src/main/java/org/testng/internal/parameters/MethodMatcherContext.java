@@ -1,4 +1,4 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;

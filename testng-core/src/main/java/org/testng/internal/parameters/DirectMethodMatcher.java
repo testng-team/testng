@@ -1,13 +1,12 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
-import static org.testng.internal.reflect.InjectableParameter.Assistant.ALL_INJECTS;
-import static org.testng.internal.reflect.InjectableParameter.Assistant.NONE;
+import static org.testng.internal.parameters.InjectableParameter.Assistant.ALL_INJECTS;
+import static org.testng.internal.parameters.InjectableParameter.Assistant.NONE;
 
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import org.testng.internal.parameters.ParameterMatcher;
 
 /**
  * Matches when the arguments fit the parameters one to one. It first leaves out all the parameters
