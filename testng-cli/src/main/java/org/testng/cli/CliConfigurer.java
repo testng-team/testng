@@ -12,7 +12,7 @@ import org.testng.ITestNGListenerFactory;
 import org.testng.ITestObjectFactory;
 import org.testng.ListenerComparator;
 import org.testng.TestNG;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.Utils;
 import org.testng.xml.XmlPackage;
 import org.testng.xml.XmlSuite;
@@ -120,7 +120,7 @@ public final class CliConfigurer {
         .ifPresent(testng::setEmptyDataProviderBehavior);
 
     Optional.ofNullable(cli.listenerFactory)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ITestNGListenerFactory.class::isAssignableFrom)
         .map(it -> it.asSubclass(ITestNGListenerFactory.class))
         .ifPresent(testng::setListenerFactoryClass);
@@ -128,7 +128,7 @@ public final class CliConfigurer {
     Optional.ofNullable(cli.generateResultsPerSuite).ifPresent(testng::setGenerateResultsPerSuite);
 
     Optional.ofNullable(cli.listenerComparator)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ListenerComparator.class::isAssignableFrom)
         .map(it -> it.asSubclass(ListenerComparator.class))
         .ifPresent(testng::setListenerComparatorClass);
@@ -137,13 +137,13 @@ public final class CliConfigurer {
       testng.setVerbose(cli.verbose);
     }
     if (cli.dependencyInjectorFactoryClass != null) {
-      Class<?> clazz = ClassHelper.forName(cli.dependencyInjectorFactoryClass);
+      Class<?> clazz = ClassLookup.forName(cli.dependencyInjectorFactoryClass);
       if (clazz != null && IInjectorFactory.class.isAssignableFrom(clazz)) {
         testng.setInjectorFactoryClass(clazz.asSubclass(IInjectorFactory.class));
       }
     }
     Optional.ofNullable(cli.threadPoolFactoryClass)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(IExecutorServiceFactory.class::isAssignableFrom)
         .map(it -> it.asSubclass(IExecutorServiceFactory.class))
         .ifPresent(testng::setExecutorServiceFactoryClass);
@@ -156,7 +156,7 @@ public final class CliConfigurer {
     if (null != testClasses) {
       List<Class<?>> classes = new ArrayList<>();
       for (String c : Utils.splitCommaSeparated(testClasses)) {
-        classes.add(ClassHelper.fileToClass(c));
+        classes.add(ClassLookup.fileToClass(c));
       }
 
       testng.setTestClasses(classes.toArray(new Class[0]));
@@ -219,7 +219,7 @@ public final class CliConfigurer {
       List<Class<? extends ITestNGListener>> classes = new ArrayList<>();
 
       for (String cls : strs) {
-        Class<?> clazz = ClassHelper.fileToClass(cls);
+        Class<?> clazz = ClassLookup.fileToClass(cls);
         if (ITestNGListener.class.isAssignableFrom(clazz)) {
           classes.add(clazz.asSubclass(ITestNGListener.class));
         }
@@ -247,11 +247,11 @@ public final class CliConfigurer {
     if (cli.objectFactory != null) {
       testng.setObjectFactory(
           CliConfigurer.<ITestObjectFactory>uncheckedSubclass(
-              ClassHelper.fileToClass(cli.objectFactory)));
+              ClassLookup.fileToClass(cli.objectFactory)));
     }
     if (cli.testRunnerFactory != null) {
       testng.setTestRunnerFactoryClass(
-          CliConfigurer.uncheckedSubclass(ClassHelper.fileToClass(cli.testRunnerFactory)));
+          CliConfigurer.uncheckedSubclass(ClassLookup.fileToClass(cli.testRunnerFactory)));
     }
 
     testng.addReporter(cli.reporter);

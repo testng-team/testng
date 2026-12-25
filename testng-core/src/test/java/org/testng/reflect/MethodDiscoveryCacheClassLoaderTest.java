@@ -8,16 +8,16 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Set;
 import org.testng.annotations.Test;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.reflect.MethodDiscovery;
 import org.testng.reflect.samples.LoneClass;
 
 /**
- * Proves the main reason for memoizing {@link ClassHelper#getAvailableMethods(Class)} on {@link
+ * Proves the main reason for memoizing {@link MethodDiscovery#getAvailableMethods(Class)} on {@link
  * ClassValue}: looking a class's methods up does not keep that class (or its class loader) alive.
  * The per-class table lives inside the class itself, so once the class is unreachable the whole
  * thing can be collected.
  */
-public class ClassHelperCacheClassLoaderTest {
+public class MethodDiscoveryCacheClassLoaderTest {
 
   @Test(description = "GITHUB-3437")
   public void lookingUpAvailableMethodsDoesNotPinTheClassLoader() throws Exception {
@@ -29,9 +29,9 @@ public class ClassHelperCacheClassLoaderTest {
   }
 
   /**
-   * Loads {@link LoneClass} through a throwaway loader, asks {@link ClassHelper} for its available
-   * methods, and returns a weak reference to that loader. When this method returns, the loader and
-   * its class are reachable only through the class's own {@link ClassValue} slot.
+   * Loads {@link LoneClass} through a throwaway loader, asks {@link MethodDiscovery} for its
+   * available methods, and returns a weak reference to that loader. When this method returns, the
+   * loader and its class are reachable only through the class's own {@link ClassValue} slot.
    */
   private static WeakReference<ClassLoader> lookupThroughThrowawayLoader() throws Exception {
     ClassLoader loader = new SingleClassLoader(LoneClass.class.getName());
@@ -40,7 +40,7 @@ public class ClassHelperCacheClassLoaderTest {
         .as("the class must belong to the throwaway loader, not the app loader")
         .isSameAs(loader);
 
-    Set<Method> methods = ClassHelper.getAvailableMethods(loaded);
+    Set<Method> methods = MethodDiscovery.getAvailableMethods(loaded);
     assertThat(methods).isNotEmpty();
     assertThat(methods.iterator().next().getDeclaringClass()).isSameAs(loaded);
 

@@ -8,7 +8,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 
 /** Utility class for object instantiations. */
 public final class InstanceCreator {
@@ -24,7 +24,7 @@ public final class InstanceCreator {
   // overload of the same shape, so the signature is not ours to change.
   @SuppressWarnings("TypeParameterUnusedInFormals")
   public static <T> T newInstance(String className, Object... parameters) {
-    Class<?> clazz = ClassHelper.forName(className);
+    Class<?> clazz = ClassLookup.forName(className);
     Objects.requireNonNull(clazz, "Could not find a valid class");
     return (T) newInstance(clazz, parameters);
   }
