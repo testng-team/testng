@@ -3,26 +3,112 @@ package org.testng.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.UUID;
+import java.io.IOException;
+import java.io.InputStream;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 public class ClassLookupTest {
 
-  @Test
-  public void aClassLoaderThatThrowsNoClassDefFoundErrorIsSkipped() {
-    ClassLookup.addClassLoader(
-        new ClassLoader() {
-          @Override
-          public Class<?> loadClass(String name) {
-            throw new NoClassDefFoundError();
-          }
-        });
+  private static final String NAME = ClassLookupTest.class.getName();
 
-    assertThat(ClassLookup.forName(UUID.randomUUID().toString())).isNull();
-    assertThat(ClassLookup.forName(ClassLookupTest.class.getName()))
-        .isEqualTo(ClassLookupTest.class);
+  @Test
+  public void theContextClassLoaderComesBeforeTheAddedOnes() throws Exception {
+    assertThat(forName(finds(String.class), finds(Integer.class))).isEqualTo(String.class);
+  }
+
+  @Test
+  public void theAddedClassLoadersComeBeforeTheOneOfTestNG() throws Exception {
+    assertThat(forName(findsNothing(), findsNothing(), finds(Integer.class)))
+        .isEqualTo(Integer.class);
+  }
+
+  @Test
+  public void theClassLoaderOfTestNGComesLast() throws Exception {
+    assertThat(forName(findsNothing(), findsNothing())).isEqualTo(ClassLookupTest.class);
+  }
+
+  @Test
+  public void aPropertyLeavesOutTheClassLoaderOfTestNG() throws Exception {
+    String property = "skip.caller.clsLoader";
+    String before = System.getProperty(property);
+    System.setProperty(property, "true");
+    try {
+      assertThat(forName(findsNothing(), findsNothing())).isNull();
+      assertThat(forName(findsNothing(), finds(Integer.class))).isEqualTo(Integer.class);
+    } finally {
+      if (before == null) {
+        System.clearProperty(property);
+      } else {
+        System.setProperty(property, before);
+      }
+    }
+  }
+
+  /**
+   * Looks up {@link #NAME} with a new copy of {@link ClassLookup}. The class loaders that a test
+   * adds stay in a static list, so the copy keeps them out of the other tests.
+   */
+  private static Class<?> forName(ClassLoader context, ClassLoader... added) throws Exception {
+    Class<?> lookup = new ClassLookupCopy().loadClass(ClassLookup.class.getName());
+    assertThat(lookup).isNotEqualTo(ClassLookup.class);
+    for (ClassLoader loader : added) {
+      lookup.getMethod("addClassLoader", ClassLoader.class).invoke(null, loader);
+    }
+    Thread thread = Thread.currentThread();
+    ClassLoader before = thread.getContextClassLoader();
+    thread.setContextClassLoader(context);
+    try {
+      return (Class<?>) lookup.getMethod("forName", String.class).invoke(null, NAME);
+    } finally {
+      thread.setContextClassLoader(before);
+    }
+  }
+
+  private static ClassLoader finds(Class<?> result) {
+    return new ClassLoader(null) {
+      @Override
+      public Class<?> loadClass(String name) {
+        return result;
+      }
+    };
+  }
+
+  private static ClassLoader findsNothing() {
+    return new ClassLoader(null) {
+      @Override
+      public Class<?> loadClass(String name) throws ClassNotFoundException {
+        throw new ClassNotFoundException(name);
+      }
+    };
+  }
+
+  /** Defines its own {@link ClassLookup}, and takes every other class from TestNG. */
+  private static final class ClassLookupCopy extends ClassLoader {
+
+    private ClassLookupCopy() {
+      super(ClassLookup.class.getClassLoader());
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      if (!name.equals(ClassLookup.class.getName())) {
+        return super.loadClass(name, resolve);
+      }
+      synchronized (getClassLoadingLock(name)) {
+        Class<?> loaded = findLoadedClass(name);
+        if (loaded != null) {
+          return loaded;
+        }
+        try (InputStream in = getResourceAsStream(name.replace('.', '/') + ".class")) {
+          byte[] bytes = in.readAllBytes();
+          return defineClass(name, bytes, 0, bytes.length);
+        } catch (IOException e) {
+          throw new ClassNotFoundException(name, e);
+        }
+      }
+    }
   }
 
   @DataProvider

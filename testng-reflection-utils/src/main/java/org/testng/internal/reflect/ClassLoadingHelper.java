@@ -15,6 +15,8 @@ public final class ClassLoadingHelper {
    * {@code com}, {@code foo} and {@code A}, so the index is 3. The next path often has the same
    * root, so this index is tried first.
    */
+  // TODO every caller shares this index, and a shorter path fails. See
+  // https://github.com/testng-team/testng/issues/4021
   private static int lastGoodRootIndex = -1;
 
   private ClassLoadingHelper() {}

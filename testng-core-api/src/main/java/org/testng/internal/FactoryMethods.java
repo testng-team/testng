@@ -16,17 +16,15 @@ public final class FactoryMethods {
   private FactoryMethods() {}
 
   /**
-   * For the given class, returns the method annotated with &#64;Factory or null if none is found.
-   * This method does not search up the superclass hierarchy. If more than one method is @Factory
-   * annotated, a TestNGException is thrown.
+   * Finds every method and every constructor of a class that has a {@code @Factory} annotation. The
+   * methods come first. They include the ones that the class inherits, as {@link
+   * MethodDiscovery#getAvailableMethods(Class)} gives them. The constructors are only the ones that
+   * the class declares. A disabled factory is in the list too.
    *
-   * @param cls The class to search for the @Factory annotation.
-   * @param finder The finder (JDK 1.4 or JDK 5.0+) use to search for the annotation.
-   * @return the @Factory <CODE>methods</CODE>
+   * @param cls the class to search.
+   * @param finder finds the annotations.
+   * @return the factories, or an empty list when the class has none. There can be more than one.
    */
-  // Code smell: The javadocs for this method says that if more than one Factory method is found
-  // an exception is thrown. But the method is not doing that. This needs more investigation for
-  // regression side effects before being addressed.
   public static List<ConstructorOrMethod> findDeclaredFactoryMethods(
       Class<?> cls, IAnnotationFinder finder) {
     List<ConstructorOrMethod> result = new ArrayList<>();
