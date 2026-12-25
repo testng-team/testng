@@ -50,7 +50,7 @@ public class DiagnosticLogTest {
         "WARN org.testng.internal.parameters.ParameterInjector - " + PARAMETERS,
         ":::WARNING:::\n" + PARAMETERS
       },
-      {"unnamed", "WARN org.testng.internal.TestResult - " + UNNAMED, "Warning: " + UNNAMED},
+      {"unnamed", "WARN org.testng.internal.result.TestResult - " + UNNAMED, "Warning: " + UNNAMED},
       {"threadCount", "WARN org.testng.xml.XmlSuite - " + THREAD_COUNT, THREAD_COUNT},
       {"junit", "WARN org.testng.xml.TestNGContentHandler - " + JUNIT, JUNIT},
       {"dtd", "WARN org.testng.xml.TestNGContentHandler - " + NO_DTD, "WARNING: " + NO_DTD},

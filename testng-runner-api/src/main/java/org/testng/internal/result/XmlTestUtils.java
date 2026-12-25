@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.internal.result;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -6,11 +6,11 @@ import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlTest;
 
-final class XmlTestUtils {
+public final class XmlTestUtils {
 
   private XmlTestUtils() {}
 
-  static Map<String, String> findMethodParameters(
+  public static Map<String, String> findMethodParameters(
       XmlTest test, @Nullable String className, String methodName) {
     Map<String, String> result = test.getAllParameters();
     for (XmlClass xmlClass : test.getXmlClasses()) {
