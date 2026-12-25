@@ -157,6 +157,7 @@ public class TestNGClassFinder extends BaseClassFinder {
     }
   }
 
+  @SuppressWarnings("removal")
   private void processMethod(
       IConfiguration configuration, IClass ic, ConstructorOrMethod factoryMethod) {
     if (!factoryMethod.getEnabled()) {

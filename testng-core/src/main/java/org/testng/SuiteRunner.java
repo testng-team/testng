@@ -88,7 +88,10 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * @param outputDir the directory for the reports.
    * @param runnerFactory the factory that creates the {@link TestRunner} of each {@code <test>}.
    * @param comparator the comparator that orders the test methods.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -111,7 +114,11 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    *     of your own, TestNG adds a {@code TextReporter} to each {@link TestRunner}, whatever this
    *     value is.
    * @param comparator the comparator that orders the test methods.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @SuppressWarnings("removal")
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -152,7 +159,10 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * @param holder the data provider listeners and interceptors.
    * @param comparator the comparator that orders the test methods.
    * @throws IllegalArgumentException when {@code comparator} is {@code null}.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   protected SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -784,6 +794,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
         Collection<IInvokedMethodListener> listeners,
         List<IClassListener> classListeners,
         Map<Class<? extends IDataProviderListener>, IDataProviderListener> dataProviderListeners) {
+      @SuppressWarnings("removal")
       DataProviderHolder holder = new DataProviderHolder(this.configuration);
       holder.addListeners(dataProviderListeners.values());
       return newTestRunner(suite, test, listeners, classListeners, holder);
@@ -863,6 +874,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
         Collection<IInvokedMethodListener> listeners,
         List<IClassListener> classListeners,
         Map<Class<? extends IDataProviderListener>, IDataProviderListener> dataProviderListeners) {
+      @SuppressWarnings("removal")
       DataProviderHolder holder = new DataProviderHolder(configuration);
       holder.addListeners(dataProviderListeners.values());
       return newTestRunner(suite, test, listeners, classListeners, holder);

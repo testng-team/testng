@@ -283,7 +283,8 @@ public interface ITestNGMethod extends Cloneable {
    *
    * @return the method or the constructor
    * @throws UnsupportedOperationException in memory friendly mode ({@code testng.memory.friendly}),
-   *     when this object comes from an {@link ITestResult} or an {@link IInvokedMethod}
+   *     when this object is a light copy. A copy can come from an {@link ITestResult}, from an
+   *     {@link IInvokedMethod}, or from the dependencies of another method
    */
   ConstructorOrMethod getConstructorOrMethod();
 

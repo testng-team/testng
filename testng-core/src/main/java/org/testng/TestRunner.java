@@ -301,6 +301,7 @@ public class TestRunner
    * @param comparator the comparator that orders the test methods.
    * @param suiteRunner the runner of the suite, which this runner calls back.
    */
+  @SuppressWarnings("removal")
   public TestRunner(
       IConfiguration configuration,
       ISuite suite,
@@ -338,6 +339,7 @@ public class TestRunner
    * @param suiteRunner the runner of the suite, which this runner calls back.
    */
   /* /!\ testng-remote calls this constructor. Talk to the TestNG team before you change it. */
+  @SuppressWarnings("removal")
   public TestRunner(
       IConfiguration configuration,
       ISuite suite,
@@ -635,6 +637,7 @@ public class TestRunner
     }
   }
 
+  @SuppressWarnings("removal")
   private void initMethods() {
 
     //
@@ -1100,6 +1103,7 @@ public class TestRunner
   }
 
   /** Runs the method interceptors on {@code methods}, and returns the methods to run, in order. */
+  @SuppressWarnings("removal")
   private ITestNGMethod[] intercept(ITestNGMethod[] methods) {
 
     // An interceptor gets every test method of this <test>, also the methods that take part in a

@@ -25,7 +25,10 @@ public class DataProviderHolder {
    *
    * @param configuration the configuration that gives the listener comparator. The holder sorts the
    *     listeners and the interceptors with it.
+   * @deprecated TestNG creates this object, and a parameter has an internal type. TestNG 9.0
+   *     removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public DataProviderHolder(IConfiguration configuration) {
     this.listenerComparator = Objects.requireNonNull(configuration).getListenerComparator();
   }
