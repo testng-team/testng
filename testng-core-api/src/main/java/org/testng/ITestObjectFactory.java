@@ -2,7 +2,7 @@ package org.testng;
 
 import java.lang.reflect.Constructor;
 import org.jspecify.annotations.Nullable;
-import org.testng.internal.instance.InstanceCreator;
+import org.testng.internal.objects.InstanceCreator;
 
 /** Parent interface of all the object factories. */
 public interface ITestObjectFactory {

@@ -1,4 +1,4 @@
-package org.testng.internal.instance;
+package org.testng.internal.objects;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;

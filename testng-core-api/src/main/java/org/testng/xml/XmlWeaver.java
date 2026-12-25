@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.internal.ClassLookup;
 import org.testng.internal.RuntimeBehavior;
-import org.testng.internal.instance.InstanceCreator;
+import org.testng.internal.objects.InstanceCreator;
 
 /** A Utility class that helps represent a {@link XmlSuite} and {@link XmlTest} as String. */
 final class XmlWeaver {

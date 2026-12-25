@@ -2,7 +2,7 @@ package test.objectfactory.issue2676;
 
 import java.lang.reflect.Constructor;
 import org.testng.ITestObjectFactory;
-import org.testng.internal.instance.InstanceCreator;
+import org.testng.internal.objects.InstanceCreator;
 
 public class LoggingObjectFactorySample implements ITestObjectFactory {
 

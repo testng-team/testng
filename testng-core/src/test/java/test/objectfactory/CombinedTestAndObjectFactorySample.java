@@ -6,7 +6,7 @@ import java.lang.reflect.Constructor;
 import org.testng.ITestObjectFactory;
 import org.testng.annotations.ObjectFactory;
 import org.testng.annotations.Test;
-import org.testng.internal.instance.InstanceCreator;
+import org.testng.internal.objects.InstanceCreator;
 
 public class CombinedTestAndObjectFactorySample implements ITestObjectFactory {
 

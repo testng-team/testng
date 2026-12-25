@@ -14,7 +14,6 @@ import org.testng.annotations.Test;
 import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
-import org.testng.internal.instance.InstanceCreator;
 import org.testng.internal.samples.classhelper.issue1456.TestClassSample;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;

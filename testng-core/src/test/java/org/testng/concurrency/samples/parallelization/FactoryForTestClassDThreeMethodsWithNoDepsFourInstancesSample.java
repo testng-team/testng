@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.testng.TestNGException;
 import org.testng.annotations.Factory;
-import org.testng.internal.instance.InstanceCreator;
+import org.testng.internal.objects.InstanceCreator;
 
 public class FactoryForTestClassDThreeMethodsWithNoDepsFourInstancesSample {
   @Factory
