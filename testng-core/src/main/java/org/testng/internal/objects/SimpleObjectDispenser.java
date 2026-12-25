@@ -216,7 +216,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
    *
    * @return the constructor, or {@code null} when no constructor has either annotation.
    * @throws TestNGException when {@code @Parameters} names more or fewer values than the
-   *     constructor has parameters.
+   *     constructor has parameters, or when the constructor needs an injected value.
    */
   private static <T> @Nullable Constructor<T> findAnnotatedConstructor(
       IAnnotationFinder finder, Class<T> declaringClass) {
@@ -226,6 +226,10 @@ class SimpleObjectDispenser implements IObjectDispenser {
       IParametersAnnotation parametersAnnotation =
           finder.findAnnotation(result, IParametersAnnotation.class);
       if (parametersAnnotation != null) {
+        // A factory finds its arguments in another way, which can inject some of these types.
+        if (finder.findAnnotation(result, IFactoryAnnotation.class) == null) {
+          Parameters.rejectInjectedTypes(result);
+        }
         String[] parameters = parametersAnnotation.getValue();
         Class<?>[] parameterTypes = result.getParameterTypes();
         if (parameters.length != parameterTypes.length) {
