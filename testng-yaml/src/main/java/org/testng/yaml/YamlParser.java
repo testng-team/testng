@@ -32,7 +32,7 @@ public class YamlParser implements ISuiteParser {
   private static boolean hasFileScheme(String fileName) {
     try {
       String scheme = URI.create(fileName).getScheme();
-      return scheme == null || scheme.equalsIgnoreCase("file");
+      return scheme == null || "file".equalsIgnoreCase(scheme);
     } catch (IllegalArgumentException e) {
       // The text is not a valid URI, for example a Windows path, so it is a file.
       return true;

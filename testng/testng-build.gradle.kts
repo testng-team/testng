@@ -167,6 +167,12 @@ val cliPath = configurations.create("cliPath") {
     isCanBeResolved = true
 }
 
+val guicePath = configurations.create("guicePath") {
+    description = "Guice and its dependencies, for ModuleDescriptorTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 val yamlPath = configurations.create("yamlPath") {
     description = "What a consumer resolves for org.testng:testng-yaml, org.testng:testng included"
     isCanBeConsumed = false
@@ -182,6 +188,8 @@ val scriptPath = configurations.create("scriptPath") {
 dependencies {
     assertionsPath(libs.testng.asserts)
     cliPath(projects.testngCli)
+    guicePath(platform("com.google.inject:guice-bom:7.0.0"))
+    guicePath("com.google.inject:guice")
     scriptPath(projects.testngCli)
     scriptPath(projects.testngScript)
     scriptPath("org.apache-extras.beanshell:bsh:2.0b6")
@@ -214,6 +222,15 @@ tasks.test {
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
+    })
+}
+
+// ModuleDescriptorTest gives Guice to jdeps and to a module that uses it (#3456).
+tasks.test {
+    val guice: FileCollection = guicePath
+    inputs.files(guice).withPropertyName("guicePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.guicePath=${guice.joinToString(File.pathSeparator)}")
     })
 }
 

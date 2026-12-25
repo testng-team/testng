@@ -5,8 +5,10 @@
  * in any release.
  *
  * <p>{@code org.testng.internal} and {@code org.testng.internal.annotations} have types that the
- * public API returns, such as {@code ConstructorOrMethod}. Maven Surefire 3.5 and older also
- * implements {@code org.testng.internal.IResultListener}.
+ * public API uses, such as {@code ConstructorOrMethod}, {@code IConfiguration} and {@code
+ * IAnnotationFinder}. Maven Surefire 3.5 and older also implements {@code
+ * org.testng.internal.IResultListener}. GITHUB-4028 lists each use, and tracks the replacements that
+ * let a later release close both packages.
  *
  * <p>Code that needs another internal package adds it with the {@code --add-exports} option.
  *
@@ -15,8 +17,11 @@
  */
 @SuppressWarnings("module") // The build compiles this file without org.testng.cli.
 module org.testng {
+  // IReporterConfig sets the properties of a reporter with java.beans.
   requires java.desktop;
-  requires java.logging;
+  // Transitive: org.testng.log.TextFormatter extends a class of java.util.logging.
+  requires transitive java.logging;
+  // Transitive: org.testng.xml.XMLParser and TestNGContentHandler use the SAX types.
   requires transitive java.xml;
   requires org.slf4j;
   // Not transitive: javac would then need both on the module path of every consumer.
