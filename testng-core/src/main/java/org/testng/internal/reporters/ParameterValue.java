@@ -1,5 +1,6 @@
 package org.testng.internal.reporters;
 
+import java.lang.ref.WeakReference;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.Utils;
 
@@ -40,14 +41,19 @@ public final class ParameterValue {
   /**
    * The value for a parameter that got {@code null}. It has no state, so all such values share it.
    */
-  private static final ParameterValue ABSENT = new ParameterValue(true, null, "null");
+  private static final ParameterValue ABSENT = new ParameterValue(null, null, "null");
 
-  private final boolean isNull;
+  /**
+   * The object that this text describes, or {@code null} when the parameter got {@code null}. The
+   * reference is weak, so a listener can still release a large value during the run.
+   */
+  private final @Nullable WeakReference<Object> source;
+
   private final @Nullable String value;
   private final String rendered;
 
-  private ParameterValue(boolean isNull, @Nullable String value, String rendered) {
-    this.isNull = isNull;
+  private ParameterValue(@Nullable Object parameter, @Nullable String value, String rendered) {
+    this.source = parameter == null ? null : new WeakReference<>(parameter);
     this.value = value;
     this.rendered = rendered;
   }
@@ -70,7 +76,7 @@ public final class ParameterValue {
     // text, so the toString() method of the value does not run again. When toString() returned
     // null, Utils treats the text as empty. Passing "" keeps that result.
     return new ParameterValue(
-        false, value, Utils.toString(value == null ? "" : value, parameterType));
+        parameter, value, Utils.toString(value == null ? "" : value, parameterType));
   }
 
   /**
@@ -80,7 +86,18 @@ public final class ParameterValue {
    * @return {@code true} when the value is {@code null}.
    */
   public boolean isNull() {
-    return isNull;
+    return source == null;
+  }
+
+  /**
+   * Returns whether this text describes {@code parameter} itself, and not an equal object. It stays
+   * {@code true} when a test changes the state of the object.
+   *
+   * @param parameter a value that a result holds now.
+   * @return {@code true} when TestNG captured this text from {@code parameter}.
+   */
+  boolean describes(@Nullable Object parameter) {
+    return parameter == null ? source == null : source != null && source.refersTo(parameter);
   }
 
   /**
@@ -118,6 +135,6 @@ public final class ParameterValue {
    *     agree.
    */
   public @Nullable String plain() {
-    return isNull ? "null" : value;
+    return isNull() ? "null" : value;
   }
 }

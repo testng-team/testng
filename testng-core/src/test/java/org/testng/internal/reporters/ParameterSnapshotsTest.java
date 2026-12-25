@@ -165,6 +165,66 @@ public class ParameterSnapshotsTest {
     assertThat(parameter.renderings()).isZero();
   }
 
+  @Test(description = "GITHUB-4044: a report shows the value that a listener put in the result")
+  public void aReplacedValueIsReportedAndRenderedOnce() {
+    CountingParameter secret = new CountingParameter("secret");
+    CountingParameter mask = new CountingParameter("mask");
+    ITestResult result = resultOf(secret);
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+
+    result.setParameters(new Object[] {mask});
+
+    assertThat(reportedBy(snapshots, result)).containsExactly("mask");
+    assertThat(reportedBy(snapshots, result)).containsExactly("mask");
+    assertThat(mask.renderings()).isEqualTo(1);
+  }
+
+  @Test(description = "Hiding one value does not lose the first state of the other ones")
+  public void theOtherValuesKeepTheTextOfTheirInvocation() {
+    StringBuilder changedByTheTest = new StringBuilder("before");
+    ITestResult result = resultOf(changedByTheTest, "secret");
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+
+    changedByTheTest.append(" and after");
+    result.setParameters(new Object[] {changedByTheTest, "mask"});
+
+    assertThat(reportedBy(snapshots, result)).containsExactly("before", "mask");
+  }
+
+  @Test(description = "A listener can replace a value by null, and null by a value")
+  public void nullIsAReplacementLikeAnother() {
+    ITestResult result = resultOf("secret", "", "");
+    result.setParameters(new Object[] {"secret", null, null});
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+
+    result.setParameters(new Object[] {null, "value", null});
+
+    assertThat(reportedBy(snapshots, result)).containsExactly("null", "value", "null");
+  }
+
+  @Test(description = "A listener can also remove the values")
+  public void removedValuesAreNotReported() {
+    ITestResult result = resultOf("user", "secret");
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+
+    result.setParameters(new Object[] {"user"});
+    ParameterSnapshot tooFew =
+        requireNonNull(ParameterSnapshots.reportedParametersOf(snapshots, result));
+    assertThat(tooFew.hasCountMismatch()).isTrue();
+    assertThat(tooFew.values()).isEmpty();
+
+    result.setParameters(new Object[0]);
+    assertThat(ParameterSnapshots.reportedParametersOf(snapshots, result)).isNull();
+  }
+
+  private static List<String> reportedBy(ParameterSnapshots snapshots, ITestResult result) {
+    return requireNonNull(ParameterSnapshots.reportedParametersOf(snapshots, result)).plainValues();
+  }
+
   private static ParameterSnapshots requestedSnapshots() {
     ParameterSnapshots snapshots = new ParameterSnapshots();
     snapshots.requestCapture();
