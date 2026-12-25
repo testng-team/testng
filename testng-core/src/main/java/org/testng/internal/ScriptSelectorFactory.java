@@ -11,7 +11,7 @@ import org.testng.xml.XmlScript;
  */
 public final class ScriptSelectorFactory {
 
-  private static final String IMPLEMENTATION = "org.testng.script.ScriptEngineSelectors";
+  private static final String IMPLEMENTATION = "org.testng.script.internal.ScriptEngineSelectors";
 
   private ScriptSelectorFactory() {}
 

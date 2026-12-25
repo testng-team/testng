@@ -57,7 +57,7 @@ public interface DefaultReporters {
   /** Holds the answer of {@link #installed()}, which the first call computes. */
   final class Installed {
 
-    private static final String IMPLEMENTATION = "org.testng.reporters.BuiltInReporters";
+    private static final String IMPLEMENTATION = "org.testng.internal.reporters.BuiltInReporters";
 
     private static final DefaultReporters REPORTERS = load();
 

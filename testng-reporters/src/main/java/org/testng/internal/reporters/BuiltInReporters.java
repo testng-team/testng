@@ -1,11 +1,16 @@
-package org.testng.reporters;
+package org.testng.internal.reporters;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.testng.IReporter;
 import org.testng.ITestListener;
 import org.testng.internal.RuntimeBehavior;
-import org.testng.internal.reporters.DefaultReporters;
+import org.testng.reporters.EmailableReporter2;
+import org.testng.reporters.JUnitReportReporter;
+import org.testng.reporters.JUnitXMLReporter;
+import org.testng.reporters.PerSuiteXMLReporter;
+import org.testng.reporters.TestHTMLReporter;
+import org.testng.reporters.XMLReporter;
 import org.testng.reporters.jq.Main;
 
 /**

@@ -1,4 +1,4 @@
-package org.testng.script;
+package org.testng.script.internal;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
