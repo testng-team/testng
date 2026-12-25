@@ -44,7 +44,39 @@ dependencies {
     shadedDependencyElements(projects.testngReporters)
 }
 
+// testng.jar is the only jar that has all the packages of the org.testng module, so its descriptor is
+// compiled here, against the classes of the modules that mergedJar merges.
+val compileModuleInfo = tasks.register<JavaCompile>("compileModuleInfo") {
+    description = "Compiles the module descriptor of testng.jar"
+    val mergedModules: FileCollection = configurations.mergedJars.get()
+    inputs.files(mergedModules).withPropertyName("mergedModules").withNormalizer(ClasspathNormalizer::class.java)
+    source("src/main/module")
+    classpath = files()
+    modularity.inferModulePath.set(false)
+    destinationDirectory.set(layout.buildDirectory.dir("classes/java/moduleInfo"))
+    // Third-party jars only: the merged modules are patched into org.testng.
+    val requiredModules = configurations.shadedDependencyFullRuntimeClasspath.get().incoming.artifactView {
+        componentFilter { it is ModuleComponentIdentifier }
+    }.files
+    inputs.files(requiredModules).withPropertyName("requiredModules").withNormalizer(ClasspathNormalizer::class.java)
+    options.javaModuleVersion.set(project.version.toString())
+    options.compilerArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "--module-path", requiredModules.asPath,
+            "--patch-module", "org.testng=${mergedModules.asPath}",
+        )
+    })
+}
+
+tasks.mergedSourcesJar {
+    from("src/main/module")
+}
+
 tasks.mergedJar {
+    // Shadow leaves out module descriptors, because those of merged jars do not describe the result.
+    // No merged jar has one: this is the descriptor of testng.jar itself.
+    excludes.remove("module-info.class")
+    from(compileModuleInfo)
     // No two modules declare the same service today; this future-proofs the merge if they ever do
     mergeServiceFiles()
     manifest {
@@ -53,9 +85,6 @@ tasks.mergedJar {
         val name = rootProject.property("project.name").toString()
         val vendor = rootProject.property("project.vendor.name").toString()
         attributes(
-            // Java 9 module name
-            "Automatic-Module-Name" to project.group,
-
             // BND Plugin instructions (for OSGi)
             "Bundle-ManifestVersion" to 2,
             "Bundle-Name" to name,
@@ -138,6 +167,12 @@ val cliPath = configurations.create("cliPath") {
     isCanBeResolved = true
 }
 
+val guicePath = configurations.create("guicePath") {
+    description = "Guice and its dependencies, for ModuleDescriptorTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 val yamlPath = configurations.create("yamlPath") {
     description = "What a consumer resolves for org.testng:testng-yaml, org.testng:testng included"
     isCanBeConsumed = false
@@ -153,6 +188,8 @@ val scriptPath = configurations.create("scriptPath") {
 dependencies {
     assertionsPath(libs.testng.asserts)
     cliPath(projects.testngCli)
+    guicePath(platform("com.google.inject:guice-bom:7.0.0"))
+    guicePath("com.google.inject:guice")
     scriptPath(projects.testngCli)
     scriptPath(projects.testngScript)
     scriptPath("org.apache-extras.beanshell:bsh:2.0b6")
@@ -185,6 +222,15 @@ tasks.test {
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
+    })
+}
+
+// ModuleDescriptorTest gives Guice to jdeps and to a module that uses it (#3456).
+tasks.test {
+    val guice: FileCollection = guicePath
+    inputs.files(guice).withPropertyName("guicePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.guicePath=${guice.joinToString(File.pathSeparator)}")
     })
 }
 
