@@ -1,4 +1,4 @@
-package org.testng.internal.thread;
+package org.testng.internal.concurrent;
 
 /**
  * Wraps an exception that a task on another thread threw. For example, it carries the cause of an

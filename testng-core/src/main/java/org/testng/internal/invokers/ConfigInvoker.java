@@ -44,10 +44,10 @@ import org.testng.internal.TestListenerHelper;
 import org.testng.internal.Utils;
 import org.testng.internal.XmlClasses;
 import org.testng.internal.annotations.AnnotationHelper;
+import org.testng.internal.concurrent.ThreadUtil;
 import org.testng.internal.result.IInvocationStatus;
 import org.testng.internal.result.ITestResultNotifier;
 import org.testng.internal.result.TestResult;
-import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 

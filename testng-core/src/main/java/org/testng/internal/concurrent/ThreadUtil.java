@@ -1,4 +1,4 @@
-package org.testng.internal.thread;
+package org.testng.internal.concurrent;
 
 import java.util.ArrayList;
 import java.util.List;

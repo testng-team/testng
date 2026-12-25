@@ -1,4 +1,4 @@
-/** The threads TestNG runs work on, and the exceptions a worker reports back through. */
+/** The exception that TestNG reports when a method runs longer than its timeout. */
 @NullMarked
 package org.testng.internal.thread;
 

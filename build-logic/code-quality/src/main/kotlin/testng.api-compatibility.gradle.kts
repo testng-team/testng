@@ -5,6 +5,8 @@ import buildlogic.exportedPackages
 import japicmp.model.JApiCompatibilityChangeType.CLASS_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.CONSTRUCTOR_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.INTERFACE_REMOVED
+import japicmp.model.JApiCompatibilityChangeType.METHOD_NO_LONGER_THROWS_CHECKED_EXCEPTION
+import japicmp.model.JApiCompatibilityChangeType.METHOD_NOW_THROWS_CHECKED_EXCEPTION
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED
 import japicmp.model.JApiCompatibilityChangeType.METHOD_REMOVED_IN_SUPERCLASS
 import japicmp.model.JApiCompatibilityChangeType.METHOD_RETURN_TYPE_CHANGED
@@ -168,6 +170,33 @@ val movedToInternalResult = listOf(
         notDeprecatedReason = "Internal, the return type moved to org.testng.internal.result",
     ),
 )
+
+// They moved to org.testng.internal.concurrent, with the same names (#4026). invokeWithTimeout
+// declares one of them, ThreadExecutionException.
+val movedToInternalConcurrent = listOf(
+    "Async",
+    "ExecutionOutcome",
+    "TestNGThreadFactory",
+    "ThreadExecutionException",
+    "ThreadUtil",
+).map {
+    AcceptedApiBreak(
+        "org.testng.internal.thread.$it", CLASS_REMOVED, "#4035",
+        notDeprecatedReason = "Internal, moved to org.testng.internal.concurrent",
+    )
+} + listOf(METHOD_NOW_THROWS_CHECKED_EXCEPTION, METHOD_NO_LONGER_THROWS_CHECKED_EXCEPTION).flatMap { change ->
+    val parameters = arrayOf(
+        "org.testng.internal.IConfiguration", "org.testng.ITestNGMethod", "java.lang.Object",
+        "java.lang.Object[]", "org.testng.ITestResult",
+    )
+    listOf(parameters, parameters + "org.testng.IHookable").map {
+        AcceptedApiBreak(
+            "org.testng.internal.invokers.MethodInvocationHelper", change, "#4035",
+            ApiElement.method("invokeWithTimeout", *it),
+            notDeprecatedReason = "Internal, ThreadExecutionException moved to org.testng.internal.concurrent",
+        )
+    }
+}
 
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
 // PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
@@ -342,7 +371,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 ),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
-        ) + reflectionRecipes + classHelper + movedToInternalParameters + movedToInternalResult,
+        ) + reflectionRecipes + classHelper + movedToInternalParameters + movedToInternalResult +
+            movedToInternalConcurrent,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
