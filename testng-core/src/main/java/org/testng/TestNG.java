@@ -28,7 +28,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import org.jspecify.annotations.Nullable;
 import org.testng.SuiteRunner.TestListenersContainer;
 import org.testng.annotations.ITestAnnotation;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.Configuration;
 import org.testng.internal.DynamicGraph;
 import org.testng.internal.ExitCode;
@@ -784,7 +784,7 @@ public class TestNG {
     //
     Set<Class> classes = new HashSet<>();
     for (String m : commandLineMethods) {
-      Class c = ClassHelper.forName(splitMethod(m)[0]);
+      Class c = ClassLookup.forName(splitMethod(m)[0]);
       if (c != null) {
         classes.add(c);
       }
@@ -1502,7 +1502,7 @@ public class TestNG {
     IObjectDispenser dispenser = Dispenser.newInstance(m_objectFactory);
     GuiceContext context = new GuiceContext(s, this.m_configuration);
     for (String listenerName : s.getListeners()) {
-      Class<?> listenerClass = ClassHelper.forName(listenerName);
+      Class<?> listenerClass = ClassLookup.forName(listenerName);
 
       // Fail when the listener class is not on the class path
       if (listenerClass == null) {
@@ -2011,7 +2011,7 @@ public class TestNG {
         .ifPresent(this::setEmptyDataProviderBehavior);
 
     Optional.ofNullable(cla.listenerFactory)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ITestNGListenerFactory.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (ITestNGListenerFactory) it)
@@ -2020,7 +2020,7 @@ public class TestNG {
     Optional.ofNullable(cla.generateResultsPerSuite).ifPresent(this::setGenerateResultsPerSuite);
 
     Optional.ofNullable(cla.listenerComparator)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ListenerComparator.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (ListenerComparator) it)
@@ -2030,14 +2030,14 @@ public class TestNG {
       setVerbose(cla.verbose);
     }
     if (cla.dependencyInjectorFactoryClass != null) {
-      Class<?> clazz = ClassHelper.forName(cla.dependencyInjectorFactoryClass);
+      Class<?> clazz = ClassLookup.forName(cla.dependencyInjectorFactoryClass);
       if (clazz != null && IInjectorFactory.class.isAssignableFrom(clazz)) {
         m_configuration.setInjectorFactory(
             m_objectFactory.newInstance((Class<IInjectorFactory>) clazz));
       }
     }
     Optional.ofNullable(cla.threadPoolFactoryClass)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(IExecutorServiceFactory.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (IExecutorServiceFactory) it)
@@ -2051,7 +2051,7 @@ public class TestNG {
     if (null != testClasses) {
       List<Class<?>> classes = new ArrayList<>();
       for (String c : Utils.splitCommaSeparated(testClasses)) {
-        classes.add(ClassHelper.fileToClass(c));
+        classes.add(ClassLookup.fileToClass(c));
       }
 
       setTestClasses(classes.toArray(new Class[0]));
@@ -2114,7 +2114,7 @@ public class TestNG {
       List<Class<? extends ITestNGListener>> classes = new ArrayList<>();
 
       for (String cls : strs) {
-        Class<?> clazz = ClassHelper.fileToClass(cls);
+        Class<?> clazz = ClassLookup.fileToClass(cls);
         if (ITestNGListener.class.isAssignableFrom(clazz)) {
           classes.add((Class<? extends ITestNGListener>) clazz);
         }
@@ -2141,11 +2141,11 @@ public class TestNG {
 
     if (cla.objectFactory != null) {
       setObjectFactory(
-          (Class<? extends ITestObjectFactory>) ClassHelper.fileToClass(cla.objectFactory));
+          (Class<? extends ITestObjectFactory>) ClassLookup.fileToClass(cla.objectFactory));
     }
     if (cla.testRunnerFactory != null) {
       setTestRunnerFactoryClass(
-          (Class<? extends ITestRunnerFactory>) ClassHelper.fileToClass(cla.testRunnerFactory));
+          (Class<? extends ITestRunnerFactory>) ClassLookup.fileToClass(cla.testRunnerFactory));
     }
 
     ReporterConfig reporterConfig = ReporterConfig.deserialize(cla.reporter);
@@ -2556,7 +2556,7 @@ public class TestNG {
    */
   private @Nullable IReporter newReporterInstance(ReporterConfig config) {
 
-    Class<?> reporterClass = ClassHelper.forName(config.getClassName());
+    Class<?> reporterClass = ClassLookup.forName(config.getClassName());
     if (reporterClass == null) {
       return null;
     }
@@ -2767,7 +2767,7 @@ public class TestNG {
    */
   public void addClassLoader(final ClassLoader loader) {
     if (loader != null) {
-      ClassHelper.addClassLoader(loader);
+      ClassLookup.addClassLoader(loader);
     }
   }
 

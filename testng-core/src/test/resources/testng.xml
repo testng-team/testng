@@ -311,7 +311,7 @@
     <class name="org.testng.reflect.ParameterMatchingAndInjectionTest" />
     <class name="org.testng.reflect.TestMethodMatcher" />
     <class name="org.testng.reflect.ExecutableCacheClassLoaderTest" />
-    <class name="org.testng.reflect.ClassHelperCacheClassLoaderTest" />
+    <class name="org.testng.reflect.MethodDiscoveryCacheClassLoaderTest" />
     <class name="org.testng.reflect.InterningRegressionTest" />
   </classes>
   </test>
@@ -834,8 +834,10 @@
       <class name="org.testng.internal.UtilsTest" />
       <class name="org.testng.internal.ConstructorOrMethodTest"/>
       <class name="org.testng.internal.ExecutableCacheTest"/>
-      <class name="org.testng.internal.ClassHelperTest"/>
-      <class name="org.testng.internal.ClassHelperCacheTest"/>
+      <class name="org.testng.internal.XmlClassesTest"/>
+      <class name="org.testng.internal.reflect.MethodDiscoveryTest"/>
+      <class name="org.testng.internal.ClassLookupTest"/>
+      <class name="org.testng.internal.reflect.MethodDiscoveryCacheTest"/>
       <class name="org.testng.internal.TestResultParametersTest"/>
       <class name="org.testng.internal.ParametersTest"/>
       <class name="org.testng.internal.objects.InstanceCreatorTest"/>

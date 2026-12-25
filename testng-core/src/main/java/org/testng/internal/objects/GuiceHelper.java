@@ -29,7 +29,7 @@ import org.testng.annotations.Guice;
 import org.testng.collections.ListMultiMap;
 import org.testng.collections.Lists;
 import org.testng.collections.Maps;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.invokers.objects.GuiceContext;
 
@@ -162,7 +162,7 @@ class GuiceHelper {
     if (isStringEmpty(this.parentModule)) {
       return null;
     }
-    Class<?> parentModule = ClassHelper.forName(this.parentModule);
+    Class<?> parentModule = ClassLookup.forName(this.parentModule);
     if (parentModule == null) {
       throw new TestNGException("Cannot load parent Guice module class: " + this.parentModule);
     }

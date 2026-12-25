@@ -59,6 +59,7 @@ import org.testng.internal.objects.pojo.CreationAttributes;
 import org.testng.internal.parameters.ParameterInjector;
 import org.testng.internal.reflect.DataProviderMethodMatcher;
 import org.testng.internal.reflect.InjectableParameter;
+import org.testng.internal.reflect.MethodDiscovery;
 import org.testng.internal.reflect.MethodMatcher;
 import org.testng.internal.reflect.MethodMatcherContext;
 import org.testng.internal.reflect.ResolvedParameters;
@@ -749,7 +750,7 @@ public class Parameters {
       shouldBeStatic = true;
     }
 
-    for (Method m : ClassHelper.getAvailableMethods(cls)) {
+    for (Method m : MethodDiscovery.getAvailableMethods(cls)) {
       IDataProviderAnnotation dp = finder.findAnnotation(m, IDataProviderAnnotation.class);
       if (dp == null || !name.equals(getDataProviderName(dp, m))) {
         continue;

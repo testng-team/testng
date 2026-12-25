@@ -7,7 +7,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.collections.Objects;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 
 /** This class describes the tag <code>&lt;class&gt;</code> in testng.xml. */
 public class XmlClass implements Cloneable {
@@ -67,7 +67,7 @@ public class XmlClass implements Cloneable {
 
   /** Resolves {@link #m_name}, caches it in {@link #m_class} and hands it back. */
   private Class<?> loadClass() {
-    Class<?> cls = ClassHelper.forName(m_name);
+    Class<?> cls = ClassLookup.forName(m_name);
 
     if (null == cls) {
       throw new TestNGException("Cannot find class in classpath: " + m_name);

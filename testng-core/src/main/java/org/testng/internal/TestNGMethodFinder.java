@@ -23,6 +23,7 @@ import org.testng.annotations.IConfigurationAnnotation;
 import org.testng.annotations.ITestAnnotation;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.reflect.MethodDiscovery;
 import org.testng.xml.XmlTest;
 
 /**
@@ -143,7 +144,7 @@ public class TestNGMethodFinder implements ITestMethodFinder {
       final Class<?> clazz, final MethodType configurationType) {
     List<ITestNGMethod> vResult = new ArrayList<>();
 
-    Set<Method> methods = ClassHelper.getAvailableMethodsExcludingDefaults(clazz);
+    Set<Method> methods = MethodDiscovery.getAvailableMethodsExcludingDefaults(clazz);
 
     for (Method m : methods) {
       IConfigurationAnnotation configuration =

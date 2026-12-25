@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.internal.reflect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,12 +20,12 @@ import org.testng.annotations.Factory;
 import org.testng.annotations.Test;
 
 /**
- * Cache-semantics coverage for {@link ClassHelper#getAvailableMethods(Class)} beyond the Method
- * identity check in {@link ClassHelperTest}. GITHUB-3437 is about repeated hierarchy scans on the
- * hot paths, especially {@code Parameters.findDataProvider}, so these tests pin call counts and the
- * edges the cache introduces.
+ * Cache-semantics coverage for {@link MethodDiscovery#getAvailableMethods(Class)} beyond the Method
+ * identity check in {@link MethodDiscoveryTest}. GITHUB-3437 is about repeated hierarchy scans on
+ * the hot paths, especially {@code Parameters.findDataProvider}, so these tests pin call counts and
+ * the edges the cache introduces.
  */
-public class ClassHelperCacheTest {
+public class MethodDiscoveryCacheTest {
 
   private static final int LOOKUPS = 200;
   private static final int FACTORY_INSTANCES = 100;
@@ -75,24 +75,24 @@ public class ClassHelperCacheTest {
 
   @Test
   public void nullAndObjectLookupsAreEmptyAndDoNotScan() {
-    int before = ClassHelper.availableMethodsComputes.get();
+    int before = MethodDiscovery.availableMethodsComputes.get();
 
-    Set<Method> fromNull = ClassHelper.getAvailableMethods(null);
-    Set<Method> fromObject = ClassHelper.getAvailableMethods(Object.class);
+    Set<Method> fromNull = MethodDiscovery.getAvailableMethods(null);
+    Set<Method> fromObject = MethodDiscovery.getAvailableMethods(Object.class);
 
     assertThat(fromNull).isEmpty();
     assertThat(fromObject).isEmpty();
     fromNull.clear();
     fromObject.clear();
-    assertThat(ClassHelper.getAvailableMethods(null)).isEmpty();
-    assertThat(ClassHelper.getAvailableMethods(Object.class)).isEmpty();
-    assertThat(ClassHelper.availableMethodsComputes.get()).isEqualTo(before);
+    assertThat(MethodDiscovery.getAvailableMethods(null)).isEmpty();
+    assertThat(MethodDiscovery.getAvailableMethods(Object.class)).isEmpty();
+    assertThat(MethodDiscovery.availableMethodsComputes.get()).isEqualTo(before);
   }
 
   @Test
   public void cacheEntriesAreIsolatedBetweenSubclassesSharingASuperclass() {
-    Set<Method> fromA = ClassHelper.getAvailableMethods(ChildA.class);
-    Set<Method> fromB = ClassHelper.getAvailableMethods(ChildB.class);
+    Set<Method> fromA = MethodDiscovery.getAvailableMethods(ChildA.class);
+    Set<Method> fromB = MethodDiscovery.getAvailableMethods(ChildB.class);
 
     assertThat(names(fromA)).contains("shared", "onlyA").doesNotContain("onlyB");
     assertThat(names(fromB)).contains("shared", "onlyB").doesNotContain("onlyA");
@@ -103,7 +103,7 @@ public class ClassHelperCacheTest {
     assertThat(sharedFromB.getDeclaringClass()).isEqualTo(SuperType.class);
 
     Map<String, Method> firstA = byKey(fromA);
-    Map<String, Method> secondA = byKey(ClassHelper.getAvailableMethods(ChildA.class));
+    Map<String, Method> secondA = byKey(MethodDiscovery.getAvailableMethods(ChildA.class));
     firstA.forEach((key, method) -> assertThat(secondA.get(key)).isSameAs(method));
   }
 
@@ -118,7 +118,7 @@ public class ClassHelperCacheTest {
         Callable<Set<Method>> task =
             () -> {
               startTogether.await();
-              return ClassHelper.getAvailableMethods(ChildA.class);
+              return MethodDiscovery.getAvailableMethods(ChildA.class);
             };
         results.add(pool.submit(task));
       }
@@ -137,14 +137,14 @@ public class ClassHelperCacheTest {
 
   @Test
   public void repeatedLookupsDoNotRescanTheHierarchy() {
-    ClassHelper.getAvailableMethods(ChildB.class);
-    int before = ClassHelper.availableMethodsComputes.get();
+    MethodDiscovery.getAvailableMethods(ChildB.class);
+    int before = MethodDiscovery.availableMethodsComputes.get();
 
     for (int i = 0; i < LOOKUPS; i++) {
-      assertThat(ClassHelper.getAvailableMethods(ChildB.class)).isNotEmpty();
+      assertThat(MethodDiscovery.getAvailableMethods(ChildB.class)).isNotEmpty();
     }
 
-    assertThat(ClassHelper.availableMethodsComputes.get() - before)
+    assertThat(MethodDiscovery.availableMethodsComputes.get() - before)
         .as("repeated getAvailableMethods calls must be cache hits")
         .isZero();
   }
@@ -152,8 +152,8 @@ public class ClassHelperCacheTest {
   @Test
   public void repeatedDataProviderInvocationsDoNotRescanTheTestClass() {
     RowTest.invocations.set(0);
-    ClassHelper.getAvailableMethods(RowTest.class);
-    int before = ClassHelper.availableMethodsComputes.get();
+    MethodDiscovery.getAvailableMethods(RowTest.class);
+    int before = MethodDiscovery.availableMethodsComputes.get();
 
     TestNG tng = new TestNG(false);
     tng.setTestClasses(new Class[] {RowFactory.class});
@@ -162,7 +162,7 @@ public class ClassHelperCacheTest {
 
     assertThat(tng.getStatus()).isZero();
     assertThat(RowTest.invocations.get()).isEqualTo(FACTORY_INSTANCES);
-    assertThat(ClassHelper.availableMethodsComputes.get() - before)
+    assertThat(MethodDiscovery.availableMethodsComputes.get() - before)
         .as(
             "after warming RowTest, findDataProvider must not scan it once per factory instance;"
                 + " leftover computes are other classes the nested run sees for the first time")

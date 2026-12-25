@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.internal.protocols.Input;
 import org.testng.internal.protocols.Processor;
 import org.testng.internal.protocols.UnhandledIOException;
+import org.testng.internal.reflect.ClassLoadingHelper;
 
 /**
  * Utility class that finds all the classes in a given package.
@@ -82,7 +83,7 @@ public class PackageUtils {
 
     // go through additional class loaders
     List<ClassLoader> allClassLoaders =
-        ClassHelper.appendContextualClassLoaders(new ArrayList<>(classLoaders));
+        ClassLoadingHelper.withContextClassLoader(new ArrayList<>(classLoaders));
 
     return allClassLoaders.stream()
         .filter(Objects::nonNull)

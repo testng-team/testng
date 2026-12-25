@@ -32,6 +32,7 @@ import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.collections.Pair;
 import org.testng.internal.invokers.IInvocationStatus;
+import org.testng.internal.reflect.MethodDiscovery;
 import org.testng.util.TimeUtils;
 import org.testng.xml.XmlTest;
 
@@ -933,7 +934,7 @@ public class MethodHelper {
    */
   protected static @Nullable String calculateMethodCanonicalName(
       Class<?> methodClass, String methodName) {
-    Set<Method> methods = ClassHelper.getAvailableMethods(methodClass); // TESTNG-139
+    Set<Method> methods = MethodDiscovery.getAvailableMethods(methodClass); // TESTNG-139
     return methods.stream()
         .filter(method -> methodName.equals(method.getName()))
         .findFirst()

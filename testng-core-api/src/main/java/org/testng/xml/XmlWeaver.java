@@ -3,7 +3,7 @@ package org.testng.xml;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.objects.InstanceCreator;
 
@@ -35,7 +35,7 @@ final class XmlWeaver {
     if (instance != null) {
       return instance;
     }
-    Class<?> clazz = ClassHelper.forName(getClassName());
+    Class<?> clazz = ClassLookup.forName(getClassName());
     if (clazz == null || !IWeaveXml.class.isAssignableFrom(clazz)) {
       String msg =
           "In order for "
@@ -86,7 +86,7 @@ final class XmlWeaver {
     if (testMode) {
       return null;
     }
-    Class<?> clazzName = ClassHelper.forName(clazz);
+    Class<?> clazzName = ClassLookup.forName(clazz);
     if (clazzName != null && IWeaveXml.class.isAssignableFrom(clazzName)) {
       return InstanceCreator.newInstance((Class<IWeaveXml>) clazzName);
     }
