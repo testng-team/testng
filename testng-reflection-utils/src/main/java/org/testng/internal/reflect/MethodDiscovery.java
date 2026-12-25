@@ -58,7 +58,8 @@ public final class MethodDiscovery {
 
   /**
    * Returns the methods that the class declares, and the ones that it inherits by the access rules
-   * of Java. It leaves out {@code main} and the methods of {@link Object}.
+   * of Java. It leaves out the methods of {@link Object}, and a {@code main} method that the class
+   * itself declares, but not one that it inherits.
    *
    * @param clazz the class, or {@code null}.
    * @return the methods, in a set that the caller can change. It is empty for {@code null} and for
