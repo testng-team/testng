@@ -6,14 +6,19 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
+import org.testng.IRetryAnalyzer;
+import org.testng.ITestListener;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.ConstructorOrMethod;
+import org.testng.internal.TestResult;
+import org.testng.internal.objects.InstanceCreator;
 
 /**
  * Calls the API of the release named by {@code apiBaselineVersion}.
@@ -55,6 +60,55 @@ public class LegacyApiConsumer {
     @Override
     public void beforeInvocation(IInvokedMethod method, ITestResult result) {
       members.add(describe(method.getTestMethod().getConstructorOrMethod()));
+    }
+  }
+
+  /**
+   * Uses {@code TestResult} as published tools do: Carina casts the result in its retry analyzer.
+   *
+   * <p>This class and {@link LegacyInstances} are nested, so that a class that the JVM does not
+   * find fails only their own tests.
+   */
+  public static class LegacyRetryAnalyzer implements IRetryAnalyzer {
+    private int retries;
+
+    @Override
+    public boolean retry(ITestResult result) {
+      return retries++ < 1 && ((TestResult) result).getParameterIndex() == 0;
+    }
+  }
+
+  /** Copies the attributes of a result with the static method of {@code TestResult}. */
+  public static class LegacyResultCopier implements ITestListener {
+    private final ITestResult copy;
+
+    public LegacyResultCopier(ITestResult copy) {
+      this.copy = copy;
+    }
+
+    @Override
+    public void onTestSuccess(ITestResult result) {
+      TestResult.copyAttributes(result, copy);
+    }
+  }
+
+  /** Creates objects as the Zebrunner agent does, with {@code InstanceCreator}. */
+  public static class LegacyInstances {
+    public static Object fromAMethodReference(Class<?> type) {
+      Function<Class<?>, Object> creator = InstanceCreator::newInstance;
+      return creator.apply(type);
+    }
+
+    public static Object fromAClass(Class<?> type, Object... arguments) {
+      return InstanceCreator.newInstance(type, arguments);
+    }
+
+    public static Object fromAName(String type, Object... arguments) {
+      return InstanceCreator.newInstance(type, arguments);
+    }
+
+    public static Object fromAConstructor(Constructor<?> constructor, Object... arguments) {
+      return InstanceCreator.newInstance(constructor, arguments);
     }
   }
 
