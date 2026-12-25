@@ -9,16 +9,6 @@ import org.jspecify.annotations.Nullable;
 /** Loads classes by name, or by the path of their file. */
 public final class ClassLoadingHelper {
 
-  /**
-   * The index of the first segment of the last path that belonged to the class name. For {@code
-   * c:/java/classes/com/foo/A.class}, the segments are {@code c:}, {@code java}, {@code classes},
-   * {@code com}, {@code foo} and {@code A}, so the index is 3. The next path often has the same
-   * root, so this index is tried first.
-   */
-  // TODO every caller shares this index, and a shorter path fails. See
-  // https://github.com/testng-team/testng/issues/4021
-  private static int lastGoodRootIndex = -1;
-
   private ClassLoadingHelper() {}
 
   /**
@@ -78,23 +68,11 @@ public final class ClassLoadingHelper {
     }
     String[] segments = file.substring(0, extensionIndex).split("[/\\\\]", -1);
 
-    if (lastGoodRootIndex != -1) {
-      StringBuilder className = new StringBuilder(segments[lastGoodRootIndex]);
-      for (int i = lastGoodRootIndex + 1; i < segments.length; i++) {
-        className.append(".").append(segments[i]);
-      }
-      Class<?> result = loader.apply(className.toString());
-      if (result != null) {
-        return result;
-      }
-    }
-
     String className = "";
     for (int i = segments.length - 1; i >= 0; i--) {
       className = className.isEmpty() ? segments[i] : segments[i] + "." + className;
       Class<?> result = loader.apply(className);
       if (result != null) {
-        lastGoodRootIndex = i;
         return result;
       }
     }
