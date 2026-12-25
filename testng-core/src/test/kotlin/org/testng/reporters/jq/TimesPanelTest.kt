@@ -11,7 +11,7 @@ import org.testng.ITestContext
 import org.testng.ITestResult
 import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
-import org.testng.internal.TestResult
+import org.testng.internal.result.TestResult
 import org.testng.internal.paramhandler.FakeSuite
 import org.testng.reporters.XMLStringBuffer
 import org.testng.xml.XmlClass

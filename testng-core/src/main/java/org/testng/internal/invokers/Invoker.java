@@ -13,9 +13,9 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.SuiteRunState;
 import org.testng.internal.IConfiguration;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.ParameterResolverHolder;
 import org.testng.internal.Utils;
+import org.testng.internal.result.ITestResultNotifier;
 
 /**
  * The {@link IInvoker} of a {@code <test>}. It makes one {@link ConfigInvoker} and one {@link

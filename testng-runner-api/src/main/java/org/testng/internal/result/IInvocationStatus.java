@@ -1,4 +1,4 @@
-package org.testng.internal.invokers;
+package org.testng.internal.result;
 
 /** Helps keep track of when a method was invoked */
 public interface IInvocationStatus {

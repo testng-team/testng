@@ -10,10 +10,10 @@ import org.testng.ITestResult;
 import org.testng.SkipException;
 import org.testng.SuiteRunState;
 import org.testng.internal.IConfiguration;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.ListenerOrderDeterminer;
 import org.testng.internal.Utils;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.result.ITestResultNotifier;
 
 /**
  * The base class of the test invoker and the configuration invoker. It keeps the objects that both

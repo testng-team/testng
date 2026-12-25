@@ -15,9 +15,9 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestObjectFactory;
 import org.testng.ITestResult;
 import org.testng.internal.Parameters;
-import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.result.TestResult;
 import org.testng.util.Strings;
 import org.testng.xml.XmlSuite;
 
