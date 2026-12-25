@@ -6,9 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 import org.testng.IClassListener;
 import org.testng.IConfigurationListener;
 import org.testng.IDataProviderListener;
@@ -18,6 +16,7 @@ import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ISuite;
 import org.testng.ISuiteListener;
+import org.testng.ISuiteResult;
 import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
@@ -28,10 +27,10 @@ import org.testng.ListenerComparator;
 import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import org.testng.internal.ListenerOrderDeterminer;
-import org.testng.internal.reporters.ParameterSnapshotRecorder;
+import org.testng.internal.reporters.ParameterSnapshotReader;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.listeners.samples.issue4034.PlainSample;
+import org.testng.xml.XmlSuite;
 import test.SimpleBaseTest;
 
 /** GITHUB-4034. A listener asks for its place with {@link ITestNGListener#listenerOrder()}. */
@@ -96,45 +95,44 @@ public class ListenerOrderTest extends SimpleBaseTest {
     assertThat(calls).containsExactlyInAnyOrderEntriesOf(expectedCalls);
   }
 
-  /** The internal listener that records the parameters must stay first. */
-  @Test
-  public void theComparatorDoesNotMoveAnInternalListener() {
-    Set<Class<?>> compared = ConcurrentHashMap.newKeySet();
-    ListenerComparator comparator =
-        (left, right) -> {
-          compared.add(left.getClass());
-          compared.add(right.getClass());
-          return 0;
-        };
-    Recorder a = new Recorder("a") {};
-    Recorder b = new Recorder("b") {};
-
-    run(comparator, List.of(a, b));
-
-    assertThat(compared)
-        .contains(a.getClass(), b.getClass())
-        .doesNotContain(ParameterSnapshotRecorder.class);
+  @DataProvider
+  public Object[][] maskers() {
+    ListenerComparator maskerFirst =
+        (left, right) -> Boolean.compare(right instanceof Masker, left instanceof Masker);
+    return new Object[][] {{null, -1}, {maskerFirst, 0}};
   }
 
-  @Test
-  public void noListenerComesBeforeTheInternalOne() {
-    ITestListener internal = new ParameterSnapshotRecorder(new ParameterSnapshots());
-    ITestListener lowest =
-        new ITestListener() {
+  /**
+   * TestNG stores the parameters for the reports when a test starts. A listener that comes before
+   * this can hide a value from the reports.
+   */
+  @Test(dataProvider = "maskers")
+  public void aListenerThatComesFirstChangesTheReportedParameters(
+      ListenerComparator comparator, int order) {
+    TestNG testng = create(PlainSample.class);
+    testng.setUseDefaultListeners(false);
+    if (comparator != null) {
+      testng.setListenerComparator(comparator);
+    }
+    List<String> reported = new ArrayList<>();
+    ParameterSnapshotReader reporter =
+        new ParameterSnapshotReader() {
           @Override
-          public int listenerOrder() {
-            return Integer.MIN_VALUE;
+          public void generateReport(
+              List<XmlSuite> xmlSuites, List<ISuite> suites, String outputDirectory) {
+            for (ISuiteResult result : suites.get(0).getResults().values()) {
+              for (ITestResult test : result.getTestContext().getPassedTests().getAllResults()) {
+                reported.addAll(ParameterSnapshots.reportedPlainValuesOf(test));
+              }
+            }
           }
         };
-    ListenerComparator internalLast =
-        (left, right) -> Boolean.compare(left.equals(internal), right.equals(internal));
-    List<ITestListener> listeners = List.of(lowest, internal);
+    testng.addListener(reporter);
+    testng.addListener(new Masker(order));
 
-    assertThat(ListenerOrderDeterminer.order(listeners, internalLast))
-        .containsExactly(internal, lowest);
-    assertThat(ListenerOrderDeterminer.reversedOrder(listeners, internalLast))
-        .containsExactly(lowest, internal);
-    assertThat(ListenerOrderDeterminer.order(listeners, null)).containsExactly(internal, lowest);
+    testng.run();
+
+    assertThat(reported).containsExactly("masked");
   }
 
   /** META-INF/services of the test resources also registers listeners. */
@@ -159,6 +157,24 @@ public class ListenerOrderTest extends SimpleBaseTest {
     testng.run();
     assertThat(testng.getStatus()).isZero();
     return calls;
+  }
+
+  private static class Masker implements ITestListener {
+    private final int order;
+
+    Masker(int order) {
+      this.order = order;
+    }
+
+    @Override
+    public int listenerOrder() {
+      return order;
+    }
+
+    @Override
+    public void onTestStart(ITestResult result) {
+      result.setParameters(new Object[] {"masked"});
+    }
   }
 
   private static class First extends Recorder {

@@ -2220,9 +2220,9 @@ public class TestRunner
    * order of the list, and {@link #addTestListener} adds a listener at the end. At the end, this
    * listener would hear of a test start only after the reporters looked for what it records.
    *
-   * <p>The position is the only difference from {@link #addTestListener}. A {@link
-   * ListenerComparator} sorts the whole list later, but it keeps {@code ParameterSnapshotRecorder}
-   * first.
+   * <p>The position is the only difference from {@link #addTestListener}. {@link
+   * ITestNGListener#listenerOrder()} and a {@link ListenerComparator} sort the whole list later,
+   * and can still put another listener before this one.
    *
    * @param listener an internal listener that the other listeners depend on.
    */
@@ -2322,7 +2322,7 @@ public class TestRunner
    *
    * <ul>
    *   <li>{@link ITestNGListener#listenerOrder()} and a {@code ListenerComparator} sort this list
-   *       before the reversal. {@code ParameterSnapshotRecorder} stays first.
+   *       before the reversal, and can move any listener.
    *   <li>TestNG puts the preferential listeners after the regular ones.
    *   <li>The invoker adds {@link ConfigurationListener} after the reversal. So the result goes
    *       into {@code m_passedConfigurations}, where the reports read it, only after every listener
