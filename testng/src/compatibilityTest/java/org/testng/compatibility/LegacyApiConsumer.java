@@ -1,8 +1,15 @@
 package org.testng.compatibility;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import org.testng.IInvokedMethod;
+import org.testng.IInvokedMethodListener;
+import org.testng.ITestNGMethod;
+import org.testng.ITestResult;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
@@ -29,6 +36,48 @@ public class LegacyApiConsumer {
 
   public static ConstructorOrMethod constructorOrMethod(Constructor<?> constructor) {
     return new ConstructorOrMethod(constructor);
+  }
+
+  /** Calls each accessor that {@code org.testng.IConstructorOrMethod} declares since 8.0. */
+  public static List<Object> describe(ConstructorOrMethod member) {
+    return Arrays.asList(
+        member.getMethod(),
+        member.getConstructor(),
+        member.getName(),
+        member.getDeclaringClass(),
+        Arrays.asList(member.getParameterTypes()));
+  }
+
+  /** A listener is the most common caller of {@code getConstructorOrMethod()}. */
+  public static class LegacyListener implements IInvokedMethodListener {
+    public final List<List<Object>> members = new ArrayList<>();
+
+    @Override
+    public void beforeInvocation(IInvokedMethod method, ITestResult result) {
+      members.add(describe(method.getTestMethod().getConstructorOrMethod()));
+    }
+  }
+
+  /** A subclass whose own method has the name and the type of one that 8.0 adds. */
+  public static class LegacyMember extends ConstructorOrMethod {
+    public LegacyMember(Method method) {
+      super(method);
+    }
+
+    public Executable getExecutable() {
+      throw unused();
+    }
+  }
+
+  /**
+   * An implementation of {@code ITestNGMethod} that builds the internal type. It is an interface,
+   * so that the test can make a proxy of it and does not write the other sixty methods.
+   */
+  public interface LegacyTestMethod extends ITestNGMethod {
+    @Override
+    default ConstructorOrMethod getConstructorOrMethod() {
+      return new ConstructorOrMethod(getRealClass().getMethods()[0]);
+    }
   }
 
   private static UnsupportedOperationException unused() {
