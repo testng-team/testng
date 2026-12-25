@@ -90,6 +90,13 @@ public class PropertyUtils {
       return;
     }
 
+    // Checked before the conversion, which throws for a value or a type that it cannot convert
+    PropertyDescriptor propDesc = getPropertyDescriptor(instance.getClass(), name);
+    if (propDesc != null && propDesc.getWriteMethod() == null) {
+      LOGGER.warn("Cannot set property " + name + " with value " + value + ". It has no setter");
+      return;
+    }
+
     Object realValue = convertType(propClass, value, name);
     // TODO: Here the property desc is searched again
     setPropertyRealValue(instance, name, realValue);
@@ -144,6 +151,10 @@ public class PropertyUtils {
     }
 
     Method method = propDesc.getWriteMethod();
+    if (method == null) {
+      LOGGER.warn("Cannot set property " + name + " with value " + value + ". It has no setter");
+      return;
+    }
     try {
       method.invoke(instance, value);
     } catch (IllegalAccessException | InvocationTargetException iae) {

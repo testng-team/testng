@@ -1041,6 +1041,7 @@
     <classes>
       <class name="org.testng.reporters.AbstractXmlReporterDurationTest"/>
       <class name="org.testng.reporters.XMLReporterConfigTest"/>
+      <class name="org.testng.reporters.PojoReporterConfigTest"/>
     </classes>
   </test>
 
