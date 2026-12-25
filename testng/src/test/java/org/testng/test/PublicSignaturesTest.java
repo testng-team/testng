@@ -19,11 +19,11 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
-import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.internal.IConfiguration;
 
 /**
- * GITHUB-4028. The public API of the published jar uses some internal types. TestNG 9.0 removes
+ * GITHUB-4028. The public API of the published jars uses some internal types. TestNG 9.0 removes
  * these uses. Until then, this test stops a new one.
  */
 public class PublicSignaturesTest {
@@ -60,23 +60,55 @@ public class PublicSignaturesTest {
 
   @Test
   public void noOtherSignatureUsesAnInternalType() throws Exception {
+    Set<Path> jars = new TreeSet<>();
+    // A signature of testng.jar uses Guice, which is optional.
+    for (String path :
+        List.of(
+            "testng.modulePath",
+            "testng.yamlPath",
+            "testng.scriptModulePath",
+            "testng.guicePath")) {
+      jars.addAll(ConsumerModules.jars(path));
+    }
+    List<Path> published =
+        jars.stream().filter(jar -> jar.getFileName().toString().startsWith("testng-")).toList();
+    assertThat(published)
+        .extracting(jar -> jar.getFileName().toString().replaceFirst("-[0-9].*", ""))
+        .containsExactlyInAnyOrder("testng", "testng-cli", "testng-script", "testng-yaml");
+
     Set<String> uses = new TreeSet<>();
-    // A signature of the published jar also uses Guice, which is optional.
-    try (URLClassLoader withGuice =
-        new URLClassLoader(urls(), ClassLoader.getPlatformClassLoader())) {
-      for (Class<?> type : publicTypes(withGuice)) {
-        signatureTypes(type)
-            .filter(used -> isInternal(used.getName()))
-            .forEach(used -> uses.add(shortName(type) + " -> " + shortName(used)));
+    try (URLClassLoader loader =
+        new URLClassLoader(urls(jars), ClassLoader.getPlatformClassLoader())) {
+      for (Path jar : published) {
+        for (Class<?> type : publicTypes(jar, loader)) {
+          signatureTypes(type)
+              .filter(used -> isInternal(used.getName()))
+              .forEach(used -> uses.add(shortName(type) + " -> " + shortName(used)));
+        }
       }
     }
 
     assertThat(uses).containsExactlyInAnyOrderElementsOf(KNOWN_USES);
   }
 
-  private static URL[] urls() throws Exception {
-    List<Path> jars = new ArrayList<>(ConsumerModules.jars("testng.modulePath"));
-    jars.addAll(ConsumerModules.jars("testng.guicePath"));
+  /** A signature can hide a type in the owner of an inner type. */
+  @Test
+  public void theOwnerOfAnInnerTypeCounts() throws Exception {
+    Type inner = Holder.class.getDeclaredMethod("inner").getGenericReturnType();
+
+    assertThat(classesIn(inner)).contains(Outer.Inner.class, IConfiguration.class);
+  }
+
+  private static class Outer<T> {
+    @SuppressWarnings("ClassCanBeStatic") // A static type has no parameterized owner.
+    class Inner {}
+  }
+
+  private interface Holder {
+    Outer<IConfiguration>.Inner inner();
+  }
+
+  private static URL[] urls(Set<Path> jars) throws Exception {
     List<URL> urls = new ArrayList<>();
     for (Path jar : jars) {
       urls.add(jar.toUri().toURL());
@@ -84,11 +116,9 @@ public class PublicSignaturesTest {
     return urls.toArray(new URL[0]);
   }
 
-  private static List<Class<?>> publicTypes(ClassLoader loader) throws Exception {
-    Class<?> testng = loader.loadClass(TestNG.class.getName());
-    URL jar = testng.getProtectionDomain().getCodeSource().getLocation();
+  private static List<Class<?>> publicTypes(Path jar, ClassLoader loader) throws Exception {
     List<Class<?>> types = new ArrayList<>();
-    try (JarFile file = new JarFile(Path.of(jar.toURI()).toFile())) {
+    try (JarFile file = new JarFile(jar.toFile())) {
       List<String> names =
           file.stream()
               .map(Object::toString)
@@ -104,7 +134,6 @@ public class PublicSignaturesTest {
         }
       }
     }
-    assertThat(types).as("the public types of %s", jar).contains(testng);
     return types;
   }
 
@@ -168,8 +197,12 @@ public class PublicSignaturesTest {
     }
     if (type instanceof ParameterizedType) {
       ParameterizedType generic = (ParameterizedType) type;
-      return Stream.concat(
-          classesIn(generic.getRawType()), classesIn(generic.getActualTypeArguments()));
+      Type owner = generic.getOwnerType();
+      return Stream.of(
+              owner == null ? Stream.<Class<?>>empty() : classesIn(owner),
+              classesIn(generic.getRawType()),
+              classesIn(generic.getActualTypeArguments()))
+          .flatMap(classes -> classes);
     }
     if (type instanceof GenericArrayType) {
       return classesIn(((GenericArrayType) type).getGenericComponentType());
