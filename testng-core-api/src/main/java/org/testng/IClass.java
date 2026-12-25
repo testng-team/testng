@@ -47,13 +47,25 @@ public interface IClass {
   Class<?> getRealClass();
 
   /**
-   * Returns the instances on which TestNG calls the test methods. Without a {@code @Factory}, this
-   * is usually one instance.
+   * Returns the instances of this class. Without a {@code @Factory}, this is usually one instance.
+   * When a {@code @Factory} created the instances, this method can return internal objects that
+   * hold them, in place of the instances.
    *
-   * @param create a value that the implementation passes on when it creates an instance.
+   * @param create {@code true} to throw an exception in some of the cases where TestNG cannot
+   *     create an instance. With {@code false} too, this method can create the instance of a class
+   *     that has no {@code @Factory}.
    * @return the instances.
-   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. It
-   *     creates a lazy instance that does not exist yet. TestNG 9.0 removes this method.
+   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. The
+   *     result is not the same:
+   *     <ul>
+   *       <li>It is always the test instance, also with a {@code @Factory}.
+   *       <li>All the test methods of one instance return the same object. To have each instance
+   *           once, compare the objects with {@code ==} and drop the duplicates.
+   *       <li>For a lazy {@code @Factory}, the first call runs the constructor. {@code
+   *           getInstances} never does. To tell the instances apart without their constructor, use
+   *           {@link ITestNGMethod#getFactoryInstance()}.
+   *     </ul>
+   *     TestNG 9.0 removes this method.
    */
   @Deprecated(forRemoval = true, since = "7.10.0")
   Object[] getInstances(boolean create);
