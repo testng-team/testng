@@ -36,8 +36,8 @@ public class DataProviderHolder {
   /**
    * Returns the data provider listeners.
    *
-   * @return the listeners, in the order of the listener comparator when there is one. You cannot
-   *     change the returned collection.
+   * @return the listeners, in the order of the listener comparator when there is one, then of
+   *     {@link ITestNGListener#listenerOrder()}. You cannot change the returned collection.
    */
   public Collection<IDataProviderListener> getListeners() {
     return sort(listeners.values(), listenerComparator);
@@ -46,8 +46,8 @@ public class DataProviderHolder {
   /**
    * Returns the data provider interceptors.
    *
-   * @return the interceptors, in the order of the listener comparator when there is one. You cannot
-   *     change the returned collection.
+   * @return the interceptors, in the order of the listener comparator when there is one, then of
+   *     {@link ITestNGListener#listenerOrder()}. You cannot change the returned collection.
    */
   public Collection<IDataProviderInterceptor> getInterceptors() {
     return sort(interceptors, listenerComparator);

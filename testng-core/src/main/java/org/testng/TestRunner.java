@@ -402,7 +402,7 @@ public class TestRunner
             : new InstanceOrderingMethodInterceptor();
     m_methodInterceptors.clear();
     // Put the built-in interceptor first. The interceptors of the user run after it, so they
-    // decide the final order. A ListenerComparator can change this order.
+    // decide the final order. A ListenerComparator or listenerOrder() can change this order.
     m_methodInterceptors.add(builtinInterceptor);
 
     List<XmlPackage> m_packageNamesFromXml = getAllPackages();
@@ -482,7 +482,11 @@ public class TestRunner
    * <test>}.
    *
    * @return the invoker.
+   * @deprecated The return type is internal. A listener that called this method to change its place
+   *     among the listeners overrides {@link ITestNGListener#listenerOrder()} instead. TestNG 9.0
+   *     removes this method from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public IInvoker getInvoker() {
     return m_invoker;
   }
@@ -2216,8 +2220,9 @@ public class TestRunner
    * order of the list, and {@link #addTestListener} adds a listener at the end. At the end, this
    * listener would hear of a test start only after the reporters looked for what it records.
    *
-   * <p>The position is the only difference from {@link #addTestListener}. A {@link
-   * ListenerComparator} sorts the whole list later, and can still move this listener.
+   * <p>The position is the only difference from {@link #addTestListener}. {@link
+   * ITestNGListener#listenerOrder()} and a {@link ListenerComparator} sort the whole list later,
+   * and can still put another listener before this one.
    *
    * @param listener an internal listener that the other listeners depend on.
    */
@@ -2244,7 +2249,9 @@ public class TestRunner
    *   <li>An {@link IHookable} or an {@link IConfigurable} replaces the one that the configuration
    *       had. The configuration holds one of each.
    *   <li>A new {@link IExecutionListener} gets its {@code onExecutionStart} call at once, because
-   *       the run has already started. TestNG keeps one execution listener of each class.
+   *       the run has already started. So {@link ITestNGListener#listenerOrder()} and a {@link
+   *       ListenerComparator} do not change the order of these calls. TestNG keeps one execution
+   *       listener of each class.
    * </ul>
    *
    * @param listener the listener to add.
@@ -2316,8 +2323,8 @@ public class TestRunner
    * <p>Do not depend on this order, because other code can change it:
    *
    * <ul>
-   *   <li>A {@code ListenerComparator} sorts this list before the reversal, and can move any
-   *       listener.
+   *   <li>{@link ITestNGListener#listenerOrder()} and a {@code ListenerComparator} sort this list
+   *       before the reversal, and can move any listener.
    *   <li>TestNG puts the preferential listeners after the regular ones.
    *   <li>The invoker adds {@link ConfigurationListener} after the reversal. So the result goes
    *       into {@code m_passedConfigurations}, where the reports read it, only after every listener

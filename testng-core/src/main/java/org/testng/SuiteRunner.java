@@ -403,6 +403,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     }
   }
 
+  @SuppressWarnings("removal")
   private void privateRun() {
 
     // A map keeps each method once, and a linked map keeps the order.

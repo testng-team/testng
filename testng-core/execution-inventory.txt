@@ -917,6 +917,12 @@ org.testng.listeners.ListenerTest#suiteListenersShouldBeOnlyRunOnceWithManyTests
 org.testng.listeners.ListenerTest#suiteListenersShouldWork	PASS 1
 org.testng.listeners.ListenerTest#testFailATestFromOnTestStart	PASS 1
 org.testng.listeners.ListenerTest#testListenerCallInvocation	PASS 1
+org.testng.listeners.ListenerOrderTest#aListenerThatComesFirstChangesTheReportedParameters	PASS 2
+org.testng.listeners.ListenerOrderTest#aListenerThatTestNGFindsLateStartsAtOnce	PASS 1
+org.testng.listeners.ListenerOrderTest#aNegativeOrderPutsAnInterceptorBeforePreserveOrder	PASS 2
+org.testng.listeners.ListenerOrderTest#theComparatorComesBeforeTheOrderOfAListener	PASS 3
+org.testng.listeners.ListenerOrderTest#theListenerOfAnIdeStaysLast	PASS 1
+org.testng.listeners.ListenerOrderTest#theOrderAppliesToFailuresAndSkips	PASS 1
 org.testng.listeners.ListenersTest#ensureDuplicateListenersAreNotWiredInAcrossSuites	PASS 4
 org.testng.listeners.ListenersTest#ensureInheritanceIsHandledWhenDealingWithListeners	PASS 1
 org.testng.listeners.ListenersTest#ensureListenerFailureDoesNotBreakTestNG	PASS 2

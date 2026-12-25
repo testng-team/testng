@@ -14,6 +14,7 @@ Next release: 8.0.0.
 
 ### Changed
 
+- [GITHUB-4034](https://github.com/testng-team/testng/issues/4034): A listener can now ask for its place among the listeners. Override the new method ITestNGListener.listenerOrder(): the listener with the lowest number comes first at the start of a suite or a method, and last at the end. The default is 0. A ListenerComparator has the final say: TestNG uses the number for the listeners that the comparator finds equal. TestRunner.getInvoker() is now deprecated for removal, because a listener needed it only to change its place, and its return type is internal. TestNG 9.0 removes it from the public API (Julien Herr)
 - [GITHUB-3653](https://github.com/testng-team/testng/issues/3653): Twelve deprecated APIs are now deprecated for removal, and TestNG 9.0 removes them. They stay in 8.0 because Gradle, Maven Surefire, the JUnit engine for TestNG, Selenide or QAF still use them. The compiler now reports a removal warning for each use. @SuppressWarnings("removal") hides it, and @SuppressWarnings("deprecation") does not. In your code, make these changes (Julien Herr)
   - TestNG.addListener(Object): call addListener(ITestNGListener).
   - TestNG.setParallel(String): call setParallel(XmlSuite.ParallelMode).
