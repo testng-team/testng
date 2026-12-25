@@ -1,14 +1,12 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
-import static org.testng.internal.reflect.InjectableParameter.Assistant.ALL_INJECTS;
+import static org.testng.internal.parameters.InjectableParameter.Assistant.ALL_INJECTS;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import org.testng.internal.parameters.ParameterInjector;
-import org.testng.internal.parameters.ParameterMatcher;
 
 /**
  * Matches when the last parameter is an array that takes the trailing arguments, and those

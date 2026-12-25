@@ -1,4 +1,4 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -17,7 +17,7 @@ import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
 import org.testng.internal.Utils;
-import org.testng.internal.parameters.ParameterInjector;
+import org.testng.internal.reflect.TypeAssignability;
 
 /**
  * The parameters of one test method that an {@link IParameterResolver} owns. Such a parameter takes

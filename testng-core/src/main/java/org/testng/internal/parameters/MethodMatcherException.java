@@ -1,4 +1,4 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
@@ -7,7 +7,6 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
-import org.testng.internal.parameters.ParameterInjector;
 
 /**
  * Thrown when the arguments do not fit the parameters of a method. A {@link MethodMatcher} throws

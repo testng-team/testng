@@ -22,7 +22,7 @@ import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.collections.Pair;
-import org.testng.internal.reflect.MethodMatcherException;
+import org.testng.internal.parameters.MethodMatcherException;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlSuite;

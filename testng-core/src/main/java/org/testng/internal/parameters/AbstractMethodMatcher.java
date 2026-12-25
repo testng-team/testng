@@ -1,4 +1,4 @@
-package org.testng.internal.reflect;
+package org.testng.internal.parameters;
 
 import org.jspecify.annotations.Nullable;
 
