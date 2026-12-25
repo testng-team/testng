@@ -14,7 +14,7 @@ public class LocalClassListener implements IClassListener {
   public void onBeforeClass(ITestClass testClass) {
     methods =
         Arrays.stream(testClass.getTestMethods())
-            .map(each -> each.getConstructorOrMethod().getMethod().getName())
+            .map(each -> each.getExecutable().getName())
             .collect(Collectors.toList());
   }
 

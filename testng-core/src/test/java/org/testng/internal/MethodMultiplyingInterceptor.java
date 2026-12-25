@@ -19,11 +19,7 @@ public class MethodMultiplyingInterceptor extends TestListenerAdapter
     for (IMethodInstance method : methods) {
       newMethods.add(method);
       TestClassSample.Occurs occurs =
-          method
-              .getMethod()
-              .getConstructorOrMethod()
-              .requireMethod()
-              .getAnnotation(TestClassSample.Occurs.class);
+          method.getMethod().getExecutable().getAnnotation(TestClassSample.Occurs.class);
       if (occurs == null) {
         continue;
       }

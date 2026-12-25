@@ -11,7 +11,7 @@ public class ITestNGMethodSample {
   @DataProvider(name = "dp1")
   public Object[][] createData(ITestNGMethod m) {
     assertThat(m.getMethodName()).isEqualTo("test1");
-    assertThat(m.getConstructorOrMethod().getMethod().getName()).isEqualTo("test1");
+    assertThat(m.getExecutable().getName()).isEqualTo("test1");
     assertThat(m.getRealClass()).isEqualTo(ITestNGMethodSample.class);
 
     return new Object[][] {{"Cedric"}, {"Alois"}};

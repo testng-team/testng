@@ -13,7 +13,7 @@ public class SimpleErrorSniffingListener implements IDataProviderListener {
 
   @Override
   public void onDataProviderFailure(ITestNGMethod method, ITestContext ctx, RuntimeException t) {
-    this.testMethod = method.getConstructorOrMethod().getMethod();
+    this.testMethod = (Method) method.getExecutable();
     this.dataProvider = method.getDataProviderMethod().getMethod();
     this.exception = t.getCause();
   }

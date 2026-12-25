@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.inject.Named;
 import java.lang.annotation.Annotation;
-import java.lang.reflect.Method;
+import java.lang.reflect.Executable;
 import org.testng.IHookCallBack;
 import org.testng.IHookable;
 import org.testng.ITestResult;
@@ -15,7 +15,7 @@ public class HookSuccessDynamicParametersSample implements IHookable {
 
   @Override
   public void run(IHookCallBack callBack, ITestResult testResult) {
-    Method method = testResult.getMethod().getConstructorOrMethod().getMethod();
+    Executable method = testResult.getMethod().getExecutable();
     for (int i = 0; i < callBack.getParameters().length; i++) {
       Annotation[] annotations = method.getParameterAnnotations()[i];
       for (Annotation annotation : annotations) {
