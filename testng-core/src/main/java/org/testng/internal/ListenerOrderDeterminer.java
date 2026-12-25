@@ -46,13 +46,12 @@ public final class ListenerOrderDeterminer {
               .anyMatch(each -> clazz.getPackage().getName().contains(each));
 
   /**
-   * Sorts the listeners by {@link ITestNGListener#listenerOrder()} and {@code comparator}, then
+   * Sorts the listeners by {@code comparator} and {@link ITestNGListener#listenerOrder()}, then
    * moves the preferential listeners to the end.
    *
    * @param original the listeners. The result leaves out each {@code null} element. The sort runs
    *     first, so a non-null {@code comparator} can receive a {@code null} element.
-   * @param comparator the comparator for the listeners that ask for the same place, or {@code null}
-   *     to keep the order that they have in {@code original}.
+   * @param comparator the comparator, or {@code null} to use only the numbers of the listeners.
    * @return a new list: the listeners of the user, then the preferential listeners.
    */
   public static <T extends ITestNGListener> List<T> order(
@@ -65,13 +64,12 @@ public final class ListenerOrderDeterminer {
   }
 
   /**
-   * Sorts the listeners by {@link ITestNGListener#listenerOrder()} and {@code comparator}, then
+   * Sorts the listeners by {@code comparator} and {@link ITestNGListener#listenerOrder()}, then
    * reverses them, but keeps the preferential listeners at the end.
    *
    * @param original the listeners. The result leaves out each {@code null} element. The sort runs
    *     first, so a non-null {@code comparator} can receive a {@code null} element.
-   * @param comparator the comparator for the listeners that ask for the same place, or {@code null}
-   *     to keep the order that they have in {@code original}.
+   * @param comparator the comparator, or {@code null} to use only the numbers of the listeners.
    * @return a new list: the listeners of the user in reverse order, then the preferential listeners
    *     in reverse order.
    */

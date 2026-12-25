@@ -402,7 +402,7 @@ public class TestRunner
             : new InstanceOrderingMethodInterceptor();
     m_methodInterceptors.clear();
     // Put the built-in interceptor first. The interceptors of the user run after it, so they
-    // decide the final order. A ListenerComparator can change this order.
+    // decide the final order. A ListenerComparator or listenerOrder() can change this order.
     m_methodInterceptors.add(builtinInterceptor);
 
     List<XmlPackage> m_packageNamesFromXml = getAllPackages();
@@ -2249,7 +2249,9 @@ public class TestRunner
    *   <li>An {@link IHookable} or an {@link IConfigurable} replaces the one that the configuration
    *       had. The configuration holds one of each.
    *   <li>A new {@link IExecutionListener} gets its {@code onExecutionStart} call at once, because
-   *       the run has already started. TestNG keeps one execution listener of each class.
+   *       the run has already started. So {@link ITestNGListener#listenerOrder()} and a {@link
+   *       ListenerComparator} do not change the order of these calls. TestNG keeps one execution
+   *       listener of each class.
    * </ul>
    *
    * @param listener the listener to add.

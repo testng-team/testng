@@ -11,6 +11,11 @@ import java.util.List;
  * methods, and the methods that other methods depend on. The interceptor returns the methods to
  * run, in the order that it wants.
  *
+ * <p>By default, the interceptors of the user run after the one of TestNG that applies {@code
+ * preserve-order}. An interceptor that runs before it, because of a negative {@link
+ * ITestNGListener#listenerOrder()} or of a {@code ListenerComparator}, can lose its order: TestNG
+ * then puts the methods back in the order of their {@code <include>} tags.
+ *
  * <p>TestNG can still change that order. A method that must run after another method still does,
  * wherever the list puts it. The order that {@code preserve-order} or {@code group-by-instances}
  * sets can also win over the list. In a parallel {@code <test>}, methods can run at the same time.

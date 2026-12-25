@@ -7,21 +7,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.testng.IClassListener;
-import org.testng.IConfigurationListener;
-import org.testng.IDataProviderListener;
-import org.testng.IDataProviderMethod;
-import org.testng.IExecutionListener;
-import org.testng.IInvokedMethod;
-import org.testng.IInvokedMethodListener;
+import org.testng.IMethodInstance;
+import org.testng.IMethodInterceptor;
+import org.testng.IReporter;
 import org.testng.ISuite;
-import org.testng.ISuiteListener;
 import org.testng.ISuiteResult;
-import org.testng.ITestClass;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestNGListener;
-import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.ListenerComparator;
 import org.testng.TestNG;
@@ -29,8 +22,17 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.internal.reporters.ParameterSnapshotReader;
 import org.testng.internal.reporters.ParameterSnapshots;
+import org.testng.listeners.samples.issue4034.FailingConfigurationSample;
+import org.testng.listeners.samples.issue4034.FailingSample;
+import org.testng.listeners.samples.issue4034.LateListenersSample;
 import org.testng.listeners.samples.issue4034.PlainSample;
+import org.testng.listeners.samples.issue4034.Recorder;
+import org.testng.listeners.samples.issue4034.TwoMethodsSample;
+import org.testng.listeners.samples.issue4034.com.intellij.rt.IdeListener;
+import org.testng.xml.XmlClass;
+import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlSuite;
+import org.testng.xml.XmlTest;
 import test.SimpleBaseTest;
 
 /** GITHUB-4034. A listener asks for its place with {@link ITestNGListener#listenerOrder()}. */
@@ -56,27 +58,42 @@ public class ListenerOrderTest extends SimpleBaseTest {
           "onTestSuccess",
           "afterInvocation(test)");
 
-  /** TestNG does not reverse the listeners for the end of these events. */
+  private static final List<String> FAILURE_EVENTS =
+      List.of(
+          "onTestFailure",
+          "onTestFailedButWithinSuccessPercentage",
+          "onTestFailedWithTimeout",
+          "onTestSkipped",
+          "onConfigurationFailure",
+          "onConfigurationSkip");
+
+  /** TestNG calls the listeners in the same order for all these events. */
   private static final List<String> SAME_ORDER_EVENTS =
       List.of(
           "onBeforeClass",
           "onAfterClass",
+          "intercept(methods)",
+          "intercept(rows)",
           "beforeDataProviderExecution",
           "afterDataProviderExecution");
 
   @DataProvider
   public Object[][] comparators() {
     ListenerComparator reversedNames = (left, right) -> nameOf(right).compareTo(nameOf(left));
+    // It finds all the listeners of this test equal.
+    ListenerComparator reportersLast =
+        (left, right) -> Boolean.compare(left instanceof IReporter, right instanceof IReporter);
     return new Object[][] {
       // Without a comparator, TestNG gives no order to two data provider listeners or class
       // listeners.
       {null, List.of("first", "a", "last")},
-      {reversedNames, List.of("first", "b", "a", "last")},
+      {reportersLast, List.of("first", "a", "last")},
+      {reversedNames, List.of("last", "first", "b", "a")},
     };
   }
 
   @Test(dataProvider = "comparators")
-  public void theOrderOfAListenerComesBeforeTheComparator(
+  public void theComparatorComesBeforeTheOrderOfAListener(
       ListenerComparator comparator, List<String> expected) {
     List<Recorder> listeners = new ArrayList<>(List.of(new Last(), new Recorder("a") {}));
     if (expected.contains("b")) {
@@ -84,15 +101,85 @@ public class ListenerOrderTest extends SimpleBaseTest {
     }
     listeners.add(new First());
 
-    Map<String, List<String>> calls = run(comparator, listeners);
+    Map<String, List<String>> calls = run(comparator, listeners, PlainSample.class);
 
-    List<String> reversed = new ArrayList<>(expected);
-    Collections.reverse(reversed);
     Map<String, List<String>> expectedCalls = new TreeMap<>();
     START_EVENTS.forEach(event -> expectedCalls.put(event, expected));
     SAME_ORDER_EVENTS.forEach(event -> expectedCalls.put(event, expected));
-    END_EVENTS.forEach(event -> expectedCalls.put(event, reversed));
+    END_EVENTS.forEach(event -> expectedCalls.put(event, reversed(expected)));
     assertThat(calls).containsExactlyInAnyOrderEntriesOf(expectedCalls);
+  }
+
+  @Test
+  public void theOrderAppliesToFailuresAndSkips() {
+    List<Recorder> listeners = List.of(new Last(), new Recorder("a") {}, new First());
+
+    Map<String, List<String>> calls =
+        run(null, listeners, FailingSample.class, FailingConfigurationSample.class);
+
+    assertThat(calls).containsKeys(FAILURE_EVENTS.toArray(new String[0]));
+    for (String event : FAILURE_EVENTS) {
+      List<String> names = calls.get(event);
+      for (int i = 0; i < names.size(); i += 3) {
+        assertThat(names.subList(i, i + 3)).as(event).containsExactly("last", "a", "first");
+      }
+    }
+  }
+
+  @Test
+  public void theListenerOfAnIdeStaysLast() {
+    List<Recorder> listeners = List.of(new IdeListener(), new Last(), new First());
+
+    Map<String, List<String>> calls = run(null, listeners, PlainSample.class);
+
+    Map<String, List<String>> expectedCalls = new TreeMap<>();
+    START_EVENTS.forEach(event -> expectedCalls.put(event, List.of("first", "last", "ide")));
+    END_EVENTS.forEach(event -> expectedCalls.put(event, List.of("last", "first", "ide")));
+    // These events do not know the listeners of an IDE.
+    SAME_ORDER_EVENTS.forEach(event -> expectedCalls.put(event, List.of("ide", "first", "last")));
+    assertThat(calls).containsExactlyInAnyOrderEntriesOf(expectedCalls);
+  }
+
+  /** The run has started when TestNG reads the annotation, so it calls each listener at once. */
+  @Test
+  public void aListenerThatTestNGFindsLateStartsAtOnce() {
+    LateListenersSample.CALLS.clear();
+
+    create(LateListenersSample.class).run();
+
+    assertThat(LateListenersSample.CALLS)
+        .containsExactly("start last", "start first", "finish last", "finish first");
+  }
+
+  @DataProvider
+  public Object[][] interceptors() {
+    return new Object[][] {
+      {0, List.of("two", "one")},
+      // The interceptor of TestNG runs after this one, and applies preserve-order again.
+      {-1, List.of("one", "two")},
+    };
+  }
+
+  @Test(dataProvider = "interceptors")
+  public void aNegativeOrderPutsAnInterceptorBeforePreserveOrder(int order, List<String> expected) {
+    XmlTest test = createXmlTest(createXmlSuite("suite"), "test");
+    XmlClass xmlClass = new XmlClass(TwoMethodsSample.class);
+    xmlClass.setIncludedMethods(List.of(new XmlInclude("one", 0), new XmlInclude("two", 1)));
+    test.getXmlClasses().add(xmlClass);
+    TestNG testng = create(test.getSuite());
+    testng.addListener(new Reverser(order));
+    List<String> methods = new ArrayList<>();
+    testng.addListener(
+        new ITestListener() {
+          @Override
+          public void onTestStart(ITestResult result) {
+            methods.add(result.getName());
+          }
+        });
+
+    testng.run();
+
+    assertThat(methods).isEqualTo(expected);
   }
 
   @DataProvider
@@ -138,24 +225,29 @@ public class ListenerOrderTest extends SimpleBaseTest {
   /** META-INF/services of the test resources also registers listeners. */
   private static String nameOf(ITestNGListener listener) {
     return listener instanceof Recorder
-        ? ((Recorder) listener).name
+        ? ((Recorder) listener).name()
         : listener.getClass().getName();
   }
 
+  private static List<String> reversed(List<String> names) {
+    List<String> result = new ArrayList<>(names);
+    Collections.reverse(result);
+    return result;
+  }
+
   private static Map<String, List<String>> run(
-      ListenerComparator comparator, List<Recorder> listeners) {
+      ListenerComparator comparator, List<Recorder> listeners, Class<?>... samples) {
     Map<String, List<String>> calls = new TreeMap<>();
-    TestNG testng = create(PlainSample.class);
+    TestNG testng = create(samples);
     testng.setUseDefaultListeners(false);
     if (comparator != null) {
       testng.setListenerComparator(comparator);
     }
     for (Recorder listener : listeners) {
-      listener.calls = calls;
+      listener.recordTo(calls);
       testng.addListener(listener);
     }
     testng.run();
-    assertThat(testng.getStatus()).isZero();
     return calls;
   }
 
@@ -174,6 +266,26 @@ public class ListenerOrderTest extends SimpleBaseTest {
     @Override
     public void onTestStart(ITestResult result) {
       result.setParameters(new Object[] {"masked"});
+    }
+  }
+
+  private static class Reverser implements IMethodInterceptor {
+    private final int order;
+
+    Reverser(int order) {
+      this.order = order;
+    }
+
+    @Override
+    public int listenerOrder() {
+      return order;
+    }
+
+    @Override
+    public List<IMethodInstance> intercept(List<IMethodInstance> methods, ITestContext context) {
+      List<IMethodInstance> result = new ArrayList<>(methods);
+      Collections.reverse(result);
+      return result;
     }
   }
 
@@ -196,114 +308,6 @@ public class ListenerOrderTest extends SimpleBaseTest {
     @Override
     public int listenerOrder() {
       return 1;
-    }
-  }
-
-  /** Abstract, because TestNG keeps one listener of each class. */
-  private abstract static class Recorder
-      implements IExecutionListener,
-          ISuiteListener,
-          ITestListener,
-          IClassListener,
-          IConfigurationListener,
-          IDataProviderListener,
-          IInvokedMethodListener {
-
-    private final String name;
-    private Map<String, List<String>> calls;
-
-    Recorder(String name) {
-      this.name = name;
-    }
-
-    private void record(String event) {
-      calls.computeIfAbsent(event, key -> new ArrayList<>()).add(name);
-    }
-
-    private static String kind(IInvokedMethod method) {
-      return method.isTestMethod() ? "(test)" : "(configuration)";
-    }
-
-    @Override
-    public void onExecutionStart() {
-      record("onExecutionStart");
-    }
-
-    @Override
-    public void onExecutionFinish() {
-      record("onExecutionFinish");
-    }
-
-    @Override
-    public void onStart(ISuite suite) {
-      record("onStart(ISuite)");
-    }
-
-    @Override
-    public void onFinish(ISuite suite) {
-      record("onFinish(ISuite)");
-    }
-
-    @Override
-    public void onStart(ITestContext context) {
-      record("onStart(ITestContext)");
-    }
-
-    @Override
-    public void onFinish(ITestContext context) {
-      record("onFinish(ITestContext)");
-    }
-
-    @Override
-    public void onBeforeClass(ITestClass testClass) {
-      record("onBeforeClass");
-    }
-
-    @Override
-    public void onAfterClass(ITestClass testClass) {
-      record("onAfterClass");
-    }
-
-    @Override
-    public void beforeConfiguration(ITestResult result) {
-      record("beforeConfiguration");
-    }
-
-    @Override
-    public void onConfigurationSuccess(ITestResult result) {
-      record("onConfigurationSuccess");
-    }
-
-    @Override
-    public void beforeDataProviderExecution(
-        IDataProviderMethod dataProvider, ITestNGMethod method, ITestContext context) {
-      record("beforeDataProviderExecution");
-    }
-
-    @Override
-    public void afterDataProviderExecution(
-        IDataProviderMethod dataProvider, ITestNGMethod method, ITestContext context) {
-      record("afterDataProviderExecution");
-    }
-
-    @Override
-    public void beforeInvocation(IInvokedMethod method, ITestResult result) {
-      record("beforeInvocation" + kind(method));
-    }
-
-    @Override
-    public void afterInvocation(IInvokedMethod method, ITestResult result) {
-      record("afterInvocation" + kind(method));
-    }
-
-    @Override
-    public void onTestStart(ITestResult result) {
-      record("onTestStart");
-    }
-
-    @Override
-    public void onTestSuccess(ITestResult result) {
-      record("onTestSuccess");
     }
   }
 }

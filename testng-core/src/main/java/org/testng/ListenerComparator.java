@@ -10,8 +10,16 @@ import org.jspecify.annotations.Nullable;
 /**
  * Sets the order in which TestNG runs its listeners.
  *
- * <p>A listener can ask for a place of its own with {@link ITestNGListener#listenerOrder()}. This
- * place comes first: the comparator orders only the listeners that return the same number.
+ * <p>A listener can ask for a place with {@link ITestNGListener#listenerOrder()}. The comparator
+ * has the final say: TestNG uses that number only for the listeners that the comparator finds
+ * equal. To follow the numbers first, and to order only the listeners that return the same number,
+ * write:
+ *
+ * <pre>{@code
+ * Comparator<ITestNGListener> comparator =
+ *     Comparator.comparingInt(ITestNGListener::listenerOrder).thenComparing(mine);
+ * testng.setListenerComparator(comparator::compare);
+ * }</pre>
  *
  * <p>TestNG does <em>not</em> use it to order the {@link IReporter} implementations.
  *
@@ -27,12 +35,12 @@ import org.jspecify.annotations.Nullable;
 @FunctionalInterface
 public interface ListenerComparator extends Comparator<ITestNGListener> {
   /**
-   * Returns the listeners of a list in the order of {@link ITestNGListener#listenerOrder()}, then
-   * in the order of a comparator.
+   * Returns the listeners of a list in the order of a comparator, then in the order of {@link
+   * ITestNGListener#listenerOrder()}.
    *
    * @param list the listeners to sort.
-   * @param comparator the comparator for the listeners that ask for the same place, or {@code null}
-   *     to keep the order that they have in {@code list}.
+   * @param comparator the comparator, or {@code null} to use only the numbers of the listeners.
+   *     Listeners that both find equal keep their order in {@code list}.
    * @return a read-only list. It is a sorted copy of {@code list}. When {@code comparator} is
    *     {@code null} and no listener asks for a place, it is a view of {@code list}, not a copy.
    */
@@ -42,17 +50,17 @@ public interface ListenerComparator extends Comparator<ITestNGListener> {
       return Collections.unmodifiableList(list);
     }
     List<T> original = new ArrayList<>(list);
-    original.sort(byOrderThen(comparator));
+    sortInPlace(original, comparator);
     return Collections.unmodifiableList(original);
   }
 
   /**
-   * Returns the listeners of a collection in the order of {@link ITestNGListener#listenerOrder()},
-   * then in the order of a comparator.
+   * Returns the listeners of a collection in the order of a comparator, then in the order of {@link
+   * ITestNGListener#listenerOrder()}.
    *
    * @param list the listeners to sort.
-   * @param comparator the comparator for the listeners that ask for the same place, or {@code null}
-   *     to keep the order that they have in {@code list}.
+   * @param comparator the comparator, or {@code null} to use only the numbers of the listeners.
+   *     Listeners that both find equal keep their order in {@code list}.
    * @return a read-only collection. It is a sorted copy of {@code list}. When {@code comparator} is
    *     {@code null} and no listener asks for a place, it is a view of {@code list}, not a copy.
    */
@@ -62,13 +70,17 @@ public interface ListenerComparator extends Comparator<ITestNGListener> {
       return Collections.unmodifiableCollection(list);
     }
     List<T> original = new ArrayList<>(list);
-    original.sort(byOrderThen(comparator));
+    sortInPlace(original, comparator);
     return Collections.unmodifiableCollection(original);
   }
 
-  private static Comparator<ITestNGListener> byOrderThen(@Nullable ListenerComparator comparator) {
-    Comparator<ITestNGListener> byOrder = Comparator.comparingInt(ListenerComparator::orderOf);
-    return comparator == null ? byOrder : byOrder.thenComparing(comparator);
+  /** The sorts are stable, so the second one keeps the order of the first for equal listeners. */
+  private static void sortInPlace(
+      List<? extends ITestNGListener> list, @Nullable ListenerComparator comparator) {
+    list.sort(Comparator.comparingInt(ListenerComparator::orderOf));
+    if (comparator != null) {
+      list.sort(comparator);
+    }
   }
 
   /** A list can hold a {@code null} listener, which asks for no place. */
