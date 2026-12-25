@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.Utils;
-import org.testng.internal.thread.TestNGThreadFactory;
+import org.testng.internal.concurrent.TestNGThreadFactory;
 import org.testng.internal.thread.graph.GraphOrchestrator;
 import org.testng.log4testng.Logger;
 import org.testng.thread.IThreadWorkerFactory;

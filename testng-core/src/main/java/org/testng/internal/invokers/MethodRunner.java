@@ -25,11 +25,11 @@ import org.testng.collections.CollectionUtils;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.ObjectBag;
 import org.testng.internal.Parameters;
+import org.testng.internal.concurrent.Async;
+import org.testng.internal.concurrent.TestNGThreadFactory;
+import org.testng.internal.concurrent.ThreadUtil;
 import org.testng.internal.invokers.ITestInvoker.FailureContext;
 import org.testng.internal.parameters.MethodMatcherException;
-import org.testng.internal.thread.Async;
-import org.testng.internal.thread.TestNGThreadFactory;
-import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlSuite;
 
 /** The default {@link IMethodRunner}. */

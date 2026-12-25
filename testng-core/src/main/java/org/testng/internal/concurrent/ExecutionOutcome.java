@@ -1,4 +1,4 @@
-package org.testng.internal.thread;
+package org.testng.internal.concurrent;
 
 import java.util.Collections;
 import java.util.List;
