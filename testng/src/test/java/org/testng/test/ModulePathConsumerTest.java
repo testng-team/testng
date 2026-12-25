@@ -93,9 +93,9 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  /** One list of exported packages, for the module path and for OSGi. */
+  /** Both have the same public packages. The OSGi bundle also exports more internal ones. */
   @Test(description = "GITHUB-3456")
-  public void theDescriptorExportsThePackagesOfTheOsgiBundle() throws Exception {
+  public void theDescriptorExportsThePublicPackagesAndThreeInternalOnes() throws Exception {
     Path jar = Path.of(TestNG.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     ModuleDescriptor descriptor =
         ModuleFinder.of(jar).find("org.testng").orElseThrow().descriptor();
@@ -103,12 +103,18 @@ public class ModulePathConsumerTest {
     try (JarFile file = new JarFile(jar.toFile())) {
       osgiExports = file.getManifest().getMainAttributes().getValue("Export-Package");
     }
+    List<String> expected =
+        new ArrayList<>(
+            Stream.of(osgiExports.split(",")).filter(name -> !name.contains("internal")).toList());
+    expected.add("org.testng.internal");
+    expected.add("org.testng.internal.annotations");
+    expected.add("org.testng.xml.internal");
 
     assertThat(descriptor.isAutomatic()).as("%s has a module descriptor", jar).isFalse();
     assertThat(descriptor.exports())
         .allSatisfy(export -> assertThat(export.isQualified()).isFalse())
         .extracting(ModuleDescriptor.Exports::source)
-        .containsExactlyInAnyOrder(osgiExports.split(","));
+        .containsExactlyInAnyOrderElementsOf(expected);
   }
 
   @Test(description = "GITHUB-2736. ServiceLoader finds the parser in the module org.testng.yaml")

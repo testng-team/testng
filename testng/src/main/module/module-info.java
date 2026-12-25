@@ -1,9 +1,18 @@
 /**
  * TestNG, a testing framework.
  *
- * <p>This module exports the packages that the OSGi bundle exports. Some of them are internal, and
- * TestNG can change them in any release. They stay exported because tools use them: for example,
- * Maven Surefire implements {@code org.testng.internal.IResultListener}.
+ * <p>This module exports the public packages, and only three internal ones. TestNG can change these
+ * three in any release:
+ *
+ * <ul>
+ *   <li>{@code org.testng.internal} and {@code org.testng.internal.annotations} have types that the
+ *       public API returns, such as {@code ConstructorOrMethod}. Maven Surefire 3.5 and older also
+ *       implements {@code org.testng.internal.IResultListener}.
+ *   <li>{@code org.testng.xml.internal} has the parser that testng-yaml uses. That jar can be on the
+ *       class path, and only an export to every module reaches the class path.
+ * </ul>
+ *
+ * <p>Code that needs another internal package adds it with the {@code --add-exports} option.
  *
  * <p>A test module opens its packages to {@code org.testng}. A test module that uses {@code @Guice}
  * also requires {@code com.google.guice}.
@@ -22,14 +31,6 @@ module org.testng {
   exports org.testng.collections;
   exports org.testng.internal;
   exports org.testng.internal.annotations;
-  exports org.testng.internal.collections;
-  exports org.testng.internal.invokers;
-  exports org.testng.internal.invokers.objects;
-  exports org.testng.internal.objects;
-  exports org.testng.internal.objects.pojo;
-  exports org.testng.internal.reflect;
-  exports org.testng.internal.thread;
-  exports org.testng.internal.thread.graph;
   exports org.testng.log;
   exports org.testng.log4testng;
   exports org.testng.reporters;
