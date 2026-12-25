@@ -73,8 +73,11 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   private @Nullable Include m_currentInclude;
 
   static byte[] readUrl(URL url, boolean followRedirect) throws IOException {
+    requireSecured(url);
     URLConnection connection = url.openConnection();
     configureConnection(connection);
+    // A jar in the cache stays open, and Windows cannot delete it.
+    connection.setUseCaches(false);
     if (!(connection instanceof HttpURLConnection)) {
       try (InputStream input = connection.getInputStream()) {
         return input.readAllBytes();
@@ -100,14 +103,19 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   }
 
   private static URL redirectTarget(URL url, @Nullable String location) throws IOException {
-    if (location == null) {
+    if (location == null || location.isEmpty()) {
       throw new IOException("The redirect of " + url + " has no location");
     }
+    URL target;
     try {
-      return url.toURI().resolve(location).toURL();
+      target = url.toURI().resolve(location).toURL();
     } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
       throw new IOException("The redirect of " + url + " is not a URL: " + location, e);
     }
+    if (RuntimeBehavior.useSecuredUrlForDtd() && !"https".equals(target.getProtocol())) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
+    }
+    return target;
   }
 
   static void configureConnection(URLConnection connection) {
@@ -223,9 +231,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     URL url = toUrl(systemId);
     if (url != null && !TestNGURLs.isDTDDomainInternallyKnownToTestNG(url)) {
       // Before isMissingFile, which looks for the file and so contacts the server.
-      if (RuntimeBehavior.useSecuredUrlForDtd() && (isHttp(url) || isOnNetworkShare(url))) {
-        throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
-      }
+      requireSecured(url);
       if (!isMissingFile(url)) {
         return loadDtd(url);
       }
@@ -253,44 +259,62 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
 
   /**
    * Returns the URL of a system id, or null when it is not one, such as {@code C:\suite.dtd} on
-   * Linux. The XML parser has already made a relative system id absolute and escaped its spaces. On
-   * Windows, it has also made a {@code file:} URL of a path.
+   * Linux, or when it is a {@code file:} URL without a correct path. The XML parser has already
+   * made a relative system id absolute and escaped its spaces. On Windows, it has also made a
+   * {@code file:} URL of a path.
    */
   private static @Nullable URL toUrl(@Nullable String systemId) {
     if (systemId == null) {
       return null;
     }
     try {
-      return new URI(systemId.trim()).toURL();
-    } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
+      URL url = new URI(systemId.trim()).toURL();
+      if (isFile(url)) {
+        UrlUtils.toPath(url);
+      }
+      return url;
+    } catch (URISyntaxException
+        | MalformedURLException
+        | IllegalArgumentException
+        | UnhandledIOException e) {
       return null;
     }
   }
 
-  private static boolean isHttp(URL url) {
-    return "http".equals(url.getProtocol());
-  }
-
-  private static boolean isMissingFile(URL url) {
-    try {
-      return "file".equals(url.getProtocol()) && !Files.isRegularFile(UrlUtils.toPath(url));
-    } catch (UnhandledIOException e) {
-      return true;
+  private static void requireSecured(URL url) {
+    if (RuntimeBehavior.useSecuredUrlForDtd() && !isSecured(url)) {
+      throw new TestNGException(RuntimeBehavior.unsecuredUrlDocumentation());
     }
   }
 
   /**
-   * Tells whether the URL is a file on another computer, such as {@code
-   * file://server/share/suite.dtd} on Windows. To open it, Windows sends the credentials of the
-   * user to the server. Does not access the file.
+   * Tells whether TestNG can read the URL without the {@value
+   * RuntimeBehavior#TESTNG_USE_UNSECURED_URL} option. Does not access the URL.
    */
-  private static boolean isOnNetworkShare(URL url) {
-    try {
-      // Not the host of the URL: file:////server/share/suite.dtd has none.
-      return "file".equals(url.getProtocol()) && UrlUtils.toPath(url).toString().startsWith("\\\\");
-    } catch (UnhandledIOException e) {
-      return false;
+  private static boolean isSecured(URL url) {
+    if (isFile(url)) {
+      // On Windows, file://server/share/suite.dtd is a file on another computer. To open it,
+      // Windows sends the credentials of the user to the server. Do not test the host of the URL:
+      // file:////server/share/suite.dtd has none.
+      return !UrlUtils.toPath(url).toString().startsWith("\\\\");
     }
+    if ("jar".equals(url.getProtocol())) {
+      // The file of jar:http://server/a.jar!/suite.dtd is the URL of the archive and the entry. The
+      // JDK splits them at the first "!/". The name of the entry can be an incorrect file name. The
+      // URL of the archive can have a query, which getPath() does not return.
+      String file = url.getFile();
+      URL archive = toUrl(file.substring(0, file.indexOf("!/")));
+      return archive != null && isSecured(archive);
+    }
+    return "https".equals(url.getProtocol());
+  }
+
+  private static boolean isFile(URL url) {
+    return "file".equals(url.getProtocol());
+  }
+
+  private static boolean isMissingFile(URL url) {
+    return isFile(url) && !Files.isRegularFile(UrlUtils.toPath(url));
   }
 
   private InputSource loadDtd(URL url) throws IOException {

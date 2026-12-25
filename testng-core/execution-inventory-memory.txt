@@ -6,3 +6,9 @@ org.testng.reporters.issue1259.JqReportMemoryTest#aReportLargerThanTheHeapIsGene
 org.testng.reporters.issue1259.JqReportMemoryTest#anAbsentChildLogIsNotAnError	PASS 1
 org.testng.reporters.issue1259.JqReportMemoryTest#theOutOfMemoryFrameNamesWhereTheChildDied	PASS 1
 org.testng.reporters.spillfailure.BrokenSpillTest#aRunWhoseBuffersCannotSpillStillFinishes	PASS 1
+test.xml.DtdOverHttpsTest#aRedirectOfAJarToHttpIsNotFollowed	PASS 1
+test.xml.DtdOverHttpsTest#aRedirectToALocalFileNeedsTheOption	PASS 1
+test.xml.DtdOverHttpsTest#aRedirectToHttpNeedsTheOption	PASS 1
+test.xml.DtdOverHttpsTest#aRedirectToHttpsNeedsNoOption	PASS 1
+test.xml.DtdOverHttpsTest#anArchiveUrlCanHaveAQuery	PASS 1
+test.xml.DtdOverHttpsTest#anHttpUrlIsRefusedBeforeTheRequest	PASS 1
