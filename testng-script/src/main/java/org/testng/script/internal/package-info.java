@@ -3,6 +3,6 @@
  * this package. It is not an extension point.
  */
 @NullMarked
-package org.testng.script;
+package org.testng.script.internal;
 
 import org.jspecify.annotations.NullMarked;

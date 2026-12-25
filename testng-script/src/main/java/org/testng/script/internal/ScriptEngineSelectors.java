@@ -1,4 +1,4 @@
-package org.testng.script;
+package org.testng.script.internal;
 
 import java.util.HashMap;
 import java.util.Locale;

@@ -8,6 +8,7 @@ import org.assertj.core.api.AbstractThrowableAssert;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.internal.ScriptSelectorFactory;
+import org.testng.script.internal.ScriptEngineSelectors;
 import org.testng.xml.XmlScript;
 
 /**
