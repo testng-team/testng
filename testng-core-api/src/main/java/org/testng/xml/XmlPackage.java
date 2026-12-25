@@ -3,6 +3,7 @@ package org.testng.xml;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.internal.PackageUtils;
@@ -16,6 +17,9 @@ public class XmlPackage {
   private List<String> m_include = new ArrayList<>();
   private List<String> m_exclude = new ArrayList<>();
   private @Nullable List<XmlClass> m_xmlClasses;
+  private @Nullable String m_scannedName;
+  private @Nullable List<String> m_scannedInclude;
+  private @Nullable List<String> m_scannedExclude;
 
   public XmlPackage() {}
 
@@ -54,14 +58,32 @@ public class XmlPackage {
     m_name = name;
   }
 
+  /**
+   * Returns the classes that match the package name and filters.
+   *
+   * <p>You can edit the returned list. Each call returns the same list as long as the name and
+   * filters match those from the last scan. If they differ, even after you edit a filter list in
+   * place, the next call scans the package again and returns a new list without your edits to the
+   * old one.
+   */
   public List<XmlClass> getXmlClasses() {
     List<XmlClass> xmlClasses = m_xmlClasses;
-    if (null == xmlClasses) {
+    if (xmlClasses == null
+        || !Objects.equals(m_name, m_scannedName)
+        || !Objects.equals(m_include, m_scannedInclude)
+        || !Objects.equals(m_exclude, m_scannedExclude)) {
       xmlClasses = initializeXmlClasses();
+      m_scannedName = m_name;
+      m_scannedInclude = snapshot(m_include);
+      m_scannedExclude = snapshot(m_exclude);
       m_xmlClasses = xmlClasses;
     }
 
     return xmlClasses;
+  }
+
+  private static @Nullable List<String> snapshot(@Nullable List<String> filters) {
+    return filters == null ? null : new ArrayList<>(filters);
   }
 
   private List<XmlClass> initializeXmlClasses() {
