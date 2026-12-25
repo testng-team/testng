@@ -95,7 +95,7 @@ public class ModulePathConsumerTest {
 
   /** Both have the same public packages. The OSGi bundle also exports more internal ones. */
   @Test(description = "GITHUB-3456")
-  public void theDescriptorExportsThePublicPackagesAndThreeInternalOnes() throws Exception {
+  public void theDescriptorExportsThePublicPackagesAndTwoInternalOnes() throws Exception {
     Path jar = Path.of(TestNG.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     ModuleDescriptor descriptor =
         ModuleFinder.of(jar).find("org.testng").orElseThrow().descriptor();
@@ -108,13 +108,16 @@ public class ModulePathConsumerTest {
             Stream.of(osgiExports.split(",")).filter(name -> !name.contains("internal")).toList());
     expected.add("org.testng.internal");
     expected.add("org.testng.internal.annotations");
-    expected.add("org.testng.xml.internal");
 
     assertThat(descriptor.isAutomatic()).as("%s has a module descriptor", jar).isFalse();
     assertThat(descriptor.exports())
-        .allSatisfy(export -> assertThat(export.isQualified()).isFalse())
+        .filteredOn(export -> !export.isQualified())
         .extracting(ModuleDescriptor.Exports::source)
         .containsExactlyInAnyOrderElementsOf(expected);
+    assertThat(descriptor.exports())
+        .filteredOn(ModuleDescriptor.Exports::isQualified)
+        .extracting(Object::toString)
+        .containsExactly("org.testng.xml.internal to [org.testng.cli]");
   }
 
   @Test(description = "GITHUB-2736. ServiceLoader finds the parser in the module org.testng.yaml")

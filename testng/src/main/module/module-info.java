@@ -1,22 +1,19 @@
 /**
  * TestNG, a testing framework.
  *
- * <p>This module exports the public packages, and only three internal ones. TestNG can change these
- * three in any release:
+ * <p>This module exports the public packages, and only two internal ones. TestNG can change these two
+ * in any release.
  *
- * <ul>
- *   <li>{@code org.testng.internal} and {@code org.testng.internal.annotations} have types that the
- *       public API returns, such as {@code ConstructorOrMethod}. Maven Surefire 3.5 and older also
- *       implements {@code org.testng.internal.IResultListener}.
- *   <li>{@code org.testng.xml.internal} has the parser that testng-yaml uses. That jar can be on the
- *       class path, and only an export to every module reaches the class path.
- * </ul>
+ * <p>{@code org.testng.internal} and {@code org.testng.internal.annotations} have types that the
+ * public API returns, such as {@code ConstructorOrMethod}. Maven Surefire 3.5 and older also
+ * implements {@code org.testng.internal.IResultListener}.
  *
  * <p>Code that needs another internal package adds it with the {@code --add-exports} option.
  *
  * <p>A test module opens its packages to {@code org.testng}. A test module that uses {@code @Guice}
  * also requires {@code com.google.guice}.
  */
+@SuppressWarnings("module") // The build compiles this file without org.testng.cli.
 module org.testng {
   requires java.desktop;
   requires java.logging;
@@ -39,7 +36,9 @@ module org.testng {
   exports org.testng.thread;
   exports org.testng.util;
   exports org.testng.xml;
-  exports org.testng.xml.internal;
+  // The converter calls the suite parser.
+  exports org.testng.xml.internal to
+      org.testng.cli;
 
   uses org.testng.IModule;
   uses org.testng.ITestNGCliRunner;

@@ -2,11 +2,11 @@ package org.testng.yaml;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 import org.testng.xml.ISuiteParser;
 import org.testng.xml.XmlSuite;
-import org.testng.xml.internal.Parser;
 
 public class YamlParser implements ISuiteParser {
 
@@ -22,7 +22,20 @@ public class YamlParser implements ISuiteParser {
 
   @Override
   public boolean accept(String fileName) {
-    return Parser.hasFileScheme(fileName)
-        && (fileName.endsWith(".yaml") || fileName.endsWith(".yml"));
+    return hasFileScheme(fileName) && (fileName.endsWith(".yaml") || fileName.endsWith(".yml"));
+  }
+
+  /**
+   * Same rule as the XML parser of TestNG. Its method is in a package that the {@code org.testng}
+   * module does not export to this one.
+   */
+  private static boolean hasFileScheme(String fileName) {
+    try {
+      String scheme = URI.create(fileName).getScheme();
+      return scheme == null || scheme.equalsIgnoreCase("file");
+    } catch (IllegalArgumentException e) {
+      // The text is not a valid URI, for example a Windows path, so it is a file.
+      return true;
+    }
   }
 }
