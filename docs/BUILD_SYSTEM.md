@@ -78,7 +78,7 @@ Build parameters are defined in `build-logic/build-parameters/build.gradle.kts` 
 -PskipAutostyle=true          # Skip code formatting checks
 -PskipErrorProne=true         # Skip Error Prone checks
 -PskipModernizer=true         # Skip the Modernizer audit
--PfailOnModernizer=true       # Fail the modernizer task on violations (default: false)
+-PfailOnModernizer=false      # Only log the violations of the modernizer task (default: true)
 -PskipApiCompatibility=true   # Skip the japicmp API compatibility check
 -PfailOnApiCompatibility=false # Only report API incompatibilities (default: true, fail)
 -PapiBaselineVersion=7.13.0   # Release the API is compared with (default: 7.13.0)
@@ -433,13 +433,13 @@ The task leaves out the rules against `Collections.emptyList()`, `emptyMap()`, `
 `singletonList(Object)`. `testng.modernizer.gradle.kts` in `build-logic/code-quality` lists them with
 the reasons.
 
-The task runs in audit mode. It logs each violation as a warning on the console. The warning gives
-the source file, the line and the suggested replacement. The build continues.
-`build/reports/modernizer/report.txt` holds only the count. A run that Gradle takes from the cache
-prints no warnings. `--rerun` makes Gradle run each `modernizer` task again.
+A violation fails the build. The task logs the source file, the line and the suggested replacement on
+the console. `build/reports/modernizer/report.txt` holds only the count. Change the call. If the old
+call must stay, exclude its exact signature in `testng.modernizer.gradle.kts`, with the reason.
 
-Use `-PfailOnModernizer=true` to make a violation fail the build. Use `--no-parallel` to keep the
-warnings of different modules apart.
+Use `-PfailOnModernizer=false` to log the violations as warnings and continue the build. A run that
+Gradle takes from the cache prints no warnings. `--rerun` makes Gradle run each `modernizer` task
+again. Use `--no-parallel` to keep the warnings of different modules apart.
 
 `:testng:japicmp` (part of `check`) compares the jar consumers get, the merged jar, with the
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of

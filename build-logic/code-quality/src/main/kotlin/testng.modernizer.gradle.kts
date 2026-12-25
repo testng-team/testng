@@ -26,7 +26,7 @@ pluginManager.withPlugin("java") {
             // List.of(Object) rejects a null element. singletonList accepts it.
             "java/util/Collections.singletonList:(Ljava/lang/Object;)Ljava/util/List;",
         )
-        // Audit mode: the plugin logs each violation as a warning. The build goes on.
+        // -PfailOnModernizer=false only logs each violation as a warning. The build goes on.
         failOnViolations.set(buildParameters.failOnModernizer)
     }
     // includeTestClasses only selects the classes that the task reads. The plugin still declares

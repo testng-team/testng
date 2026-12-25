@@ -144,8 +144,10 @@ public class PackageUtils {
       return null;
     }
     try {
-      return new File(fragment).getCanonicalPath();
-    } catch (IOException e) {
+      // Not toRealPath: the class loader of the JDK uses the canonical path. Before JDK 24, the two
+      // paths of a link are different on Windows.
+      return Path.of(fragment).toFile().getCanonicalPath();
+    } catch (IOException | InvalidPathException e) {
       // The entry as written can still match.
       return null;
     }
