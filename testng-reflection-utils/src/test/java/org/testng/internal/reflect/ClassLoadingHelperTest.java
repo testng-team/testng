@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.testng.annotations.Test;
 
 public class ClassLoadingHelperTest {
@@ -44,6 +45,25 @@ public class ClassLoadingHelperTest {
     assertThat(found).isEqualTo(String.class);
     assertThat(calls).containsExactly("first", "second", "third");
     assertThat(errors).containsExactly(linkage, missing);
+  }
+
+  @Test
+  public void aPathCanBeShorterThanTheRootOfThePathBefore() {
+    Map<String, Class<?>> classes = Map.of("com.foo.A", String.class, "B", Integer.class);
+
+    assertThat(ClassLoadingHelper.loadClassOfFile("/java/classes/com/foo/A.class", classes::get))
+        .isEqualTo(String.class);
+    assertThat(ClassLoadingHelper.loadClassOfFile("B.class", classes::get))
+        .isEqualTo(Integer.class);
+  }
+
+  @Test
+  public void aPathGivesTheSameClassWhateverTheCallsBefore() {
+    Map<String, Class<?>> classes = Map.of("foo.A", String.class, "com.foo.A", Integer.class);
+    ClassLoadingHelper.loadClassOfFile("/x/com/foo/B.class", Map.of("com.foo.B", Long.class)::get);
+
+    assertThat(ClassLoadingHelper.loadClassOfFile("/x/com/foo/A.class", classes::get))
+        .isEqualTo(String.class);
   }
 
   private interface Lookup {

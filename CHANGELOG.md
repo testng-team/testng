@@ -60,6 +60,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- [GITHUB-4021](https://github.com/testng-team/testng/issues/4021): TestNG no longer stops with an ArrayIndexOutOfBoundsException when the command line names test classes by the path of their file, and a path is shorter than the one before. The class that a path gives no longer depends on the paths before it (Julien Herr)
 - When the server of a DTD redirects to no URL, or to one that TestNG cannot use, the error now gives the URL of the DTD and the target of the redirect. Before, it did not give the URL of the DTD (Julien Herr)
 - A suite file whose DTD has an http URL in capitals, such as HTTP://example.com/suite.dtd, now needs -Dtestng.dtd.http=true, as with http. TestNG read this DTD without the option (Julien Herr)
 - [GITHUB-4007](https://github.com/testng-team/testng/issues/4007): The HTML pages of TestHTMLReporter, a default listener, now have their style sheet. Each page links to testng.css in the output directory, and only SuiteHTMLReporter wrote that file. TestHTMLReporter now writes it, so a default run has one more file in the output directory. TestNG keeps a testng.css that is already there (Julien Herr)
