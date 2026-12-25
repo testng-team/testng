@@ -45,6 +45,7 @@ import test.retryAnalyzer.issue2798.TestClassSample;
 import test.retryAnalyzer.issue3231.InvocationCountRetrySample;
 import test.retryAnalyzer.issue3231.MutationSample;
 import test.retryAnalyzer.issue3231.RetryLimitSample;
+import test.retryAnalyzer.issue3916.ParallelRowsRetrySample;
 import test.retryAnalyzer.successpercentage.RetriedInvocationsSample;
 import test.retryAnalyzer.successpercentage.RetriedRowsSample;
 
@@ -417,6 +418,18 @@ public class RetryAnalyzerTest extends SimpleBaseTest {
       "afterSuite"
     };
     assertThat(listener.getInvokedMethodNames()).containsExactly(expected);
+  }
+
+  @Test(description = "GITHUB-3916")
+  public void testParallelRowsShareOneRetryAnalyzer() {
+    ParallelRowsRetrySample.reset();
+    TestNG tng = create(ParallelRowsRetrySample.class);
+    tng.run();
+    // Four parallel rows with no parameters share one analyzer, as serial rows do. The analyzer
+    // allows one retry in all, so the four rows run five times between them. Before the fix each
+    // row created its own analyzer and every row was retried once: four analyzers, eight runs.
+    assertThat(ParallelRowsRetrySample.analyzersCreated.get()).isEqualTo(1);
+    assertThat(ParallelRowsRetrySample.invocations.get()).isEqualTo(5);
   }
 
   private ITestResult runAssertions(Set<ITestResult> results, String methodName) {
