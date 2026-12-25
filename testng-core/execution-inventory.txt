@@ -799,6 +799,7 @@ org.testng.internal.reporters.ParameterSnapshotsTest#aLiveRequestDoesNotCancelAL
 org.testng.internal.reporters.ParameterSnapshotsTest#aRenderingThatThrowsIsNotAnError	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#aReplacedValueIsReportedAndRenderedOnce	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#aStoreReadAfterTheInvocationsKeepsWhatIsOfferedBack	PASS 1
+org.testng.internal.reporters.ParameterSnapshotsTest#aValueThatComesBackIsReportedInItsStateAtThatTime	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#discardedResultsAreForgotten	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#nothingIsCapturedUntilItIsRequested	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#nullIsAReplacementLikeAnother	PASS 1
@@ -2089,7 +2090,7 @@ test.reports.XmlReporterTest#ensureResultsThatFailWithinSuccessPercentageAreCoun
 test.reports.XmlReporterTest#ensureStackTraceHasLineFeedsTest	PASS 1
 test.reports.XmlReporterTest#ensureStackTraceKeepsTheTabsOfItsFramesTest	PASS 1
 test.reports.XmlReporterTest#testMethod	PASS 1
-test.reports.issue4044.Issue4044Test#theReportsShowTheValueThatAListenerSet	PASS 6
+test.reports.issue4044.Issue4044Test#theReportsShowTheValueThatAListenerSet	PASS 24
 test.retryAnalyzer.ExitCodeTest#exitWithNonzeroOnSkips	PASS 1
 test.retryAnalyzer.ExitCodeTest#exitWithNonzeroOnSkips1	PASS 1
 test.retryAnalyzer.ExitCodeTest#exitsWithNonzeroOnFailure	PASS 1

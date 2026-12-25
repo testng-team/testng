@@ -91,17 +91,20 @@ public final class ParameterSnapshot {
         || parameterTypes.length != expectedCount) {
       return of(parameters, parameterTypes);
     }
-    List<ParameterValue> updated = new ArrayList<>(values);
-    boolean replaced = false;
-    for (int i = 0; i < updated.size(); i++) {
-      if (!updated.get(i).describes(parameters[i])) {
+    // Most invocations have no replaced value, so copy the list only for the first one.
+    List<ParameterValue> updated = null;
+    for (int i = 0; i < values.size(); i++) {
+      if (!values.get(i).describes(parameters[i])) {
+        if (updated == null) {
+          updated = new ArrayList<>(values);
+        }
         updated.set(i, ParameterValue.of(parameters[i], parameterTypes[i]));
-        replaced = true;
       }
     }
-    return replaced
-        ? new ParameterSnapshot(suppliedCount, expectedCount, Collections.unmodifiableList(updated))
-        : this;
+    return updated == null
+        ? this
+        : new ParameterSnapshot(
+            suppliedCount, expectedCount, Collections.unmodifiableList(updated));
   }
 
   /**

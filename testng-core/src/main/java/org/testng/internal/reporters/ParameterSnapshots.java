@@ -241,7 +241,19 @@ public final class ParameterSnapshots {
     return captured != null ? snapshots.updated(result, captured) : snapshotOf(result);
   }
 
-  /** Stores the updated snapshot too, so the text of a replaced value is also taken only once. */
+  /**
+   * Returns the snapshot for what the result holds now, and stores it. So the text of a replaced
+   * value is also taken only once.
+   *
+   * <p>The store keeps only the last snapshot. When a report reads a replacement, and a listener
+   * then puts the first object back, that object counts as a new replacement. The next report shows
+   * its state at that time, not its state when the invocation started.
+   *
+   * <p>The readers of one result must read it one after the other. The built-in reporters do: a
+   * live reporter reads on the thread that calls the listeners, and the other ones read when the
+   * {@code <test>} or the run ends. Two readers at the same time could each take the text of a
+   * replaced value. Neither of them would show the value that the listener replaced.
+   */
   private @Nullable ParameterSnapshot updated(ITestResult result, ParameterSnapshot captured) {
     ParameterSnapshot updated =
         captured.updatedFrom(result.getParameters(), result.getMethod().getParameterTypes());

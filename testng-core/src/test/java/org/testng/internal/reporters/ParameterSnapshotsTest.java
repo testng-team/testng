@@ -205,6 +205,25 @@ public class ParameterSnapshotsTest {
     assertThat(reportedBy(snapshots, result)).containsExactly("null", "value", "null");
   }
 
+  @Test(description = "An object that a listener puts back counts as a new replacement")
+  public void aValueThatComesBackIsReportedInItsStateAtThatTime() {
+    StringBuilder first = new StringBuilder("before");
+    ITestResult result = resultOf(first);
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+    first.append(" and after");
+
+    // No report reads the replacement, so the store still has the first text.
+    result.setParameters(new Object[] {"mask"});
+    result.setParameters(new Object[] {first});
+    assertThat(reportedBy(snapshots, result)).containsExactly("before");
+
+    result.setParameters(new Object[] {"mask"});
+    assertThat(reportedBy(snapshots, result)).containsExactly("mask");
+    result.setParameters(new Object[] {first});
+    assertThat(reportedBy(snapshots, result)).containsExactly("before and after");
+  }
+
   @Test(description = "A listener can also remove the values")
   public void removedValuesAreNotReported() {
     ITestResult result = resultOf("user", "secret");

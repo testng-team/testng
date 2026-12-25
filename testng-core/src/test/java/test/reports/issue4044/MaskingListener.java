@@ -15,7 +15,10 @@ class MaskingListener implements ITestListener, IInvokedMethodListener, IConfigu
   enum Event {
     TEST_START,
     BEFORE_INVOCATION,
-    TEST_SUCCESS
+    AFTER_INVOCATION,
+    TEST_SUCCESS,
+    TEST_FAILURE,
+    TEST_SKIPPED
   }
 
   private final Event event;
@@ -39,8 +42,25 @@ class MaskingListener implements ITestListener, IInvokedMethodListener, IConfigu
   }
 
   @Override
+  public void afterInvocation(IInvokedMethod method, ITestResult result) {
+    if (method.isTestMethod()) {
+      maskIn(Event.AFTER_INVOCATION, result);
+    }
+  }
+
+  @Override
   public void onTestSuccess(ITestResult result) {
     maskIn(Event.TEST_SUCCESS, result);
+  }
+
+  @Override
+  public void onTestFailure(ITestResult result) {
+    maskIn(Event.TEST_FAILURE, result);
+  }
+
+  @Override
+  public void onTestSkipped(ITestResult result) {
+    maskIn(Event.TEST_SKIPPED, result);
   }
 
   /** The configuration method gets the row as one value, an array. */

@@ -39,6 +39,21 @@ public interface ITestResult extends IAttributes, Comparable<ITestResult> {
   /** @return The parameters this method was invoked with. */
   Object[] getParameters();
 
+  /**
+   * Sets the parameters that this result holds. The test method does not get them: it runs with its
+   * own values.
+   *
+   * <p>A listener can use this method to hide a value, such as a password, from the reports of
+   * TestNG. The reports show the last value that a listener set before TestNG wrote them. For a
+   * value that no listener replaced, they show its state when the invocation started.
+   *
+   * <p>Replace the object, and do not only change its state. For example, a call to {@code put} on
+   * a {@code Map} parameter does not change the reports, because a test can make the same call. If
+   * you must change the object itself, do it in {@link ITestListener#onTestStart}, and return a
+   * negative number from {@link ITestNGListener#listenerOrder()}.
+   *
+   * @param parameters the parameters, one for each parameter of the method.
+   */
   void setParameters(Object[] parameters);
 
   /** @return The test class used this object is a result for. */
