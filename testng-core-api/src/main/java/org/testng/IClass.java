@@ -52,14 +52,16 @@ public interface IClass {
    *
    * @param create a value that the implementation passes on when it creates an instance.
    * @return the instances.
-   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. TestNG
-   *     9.0 removes this method.
+   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. It
+   *     creates a lazy instance that does not exist yet. TestNG 9.0 removes this method.
    */
   @Deprecated(forRemoval = true, since = "7.10.0")
   Object[] getInstances(boolean create);
 
   /**
-   * @deprecated Read the instances with {@link ITestNGMethod#getInstance()}. TestNG 9.0 removes
+   * @deprecated Call {@link ITestNGMethod#getInstanceHashCodes()} on a test method of the class,
+   *     which returns the same values. To tell the instances of a factory apart, prefer {@link
+   *     ITestNGMethod#getFactoryInstance()}. Neither creates a lazy instance. TestNG 9.0 removes
    *     this method.
    */
   @Deprecated(forRemoval = true, since = "7.10.0")
