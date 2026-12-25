@@ -15,7 +15,7 @@ import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.testng.internal.objects.InstanceCreator;
+import org.testng.internal.instance.InstanceCreator;
 
 public class FakeInjector implements Injector {
 

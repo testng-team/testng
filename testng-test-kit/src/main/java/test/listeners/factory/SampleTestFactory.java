@@ -2,7 +2,7 @@ package test.listeners.factory;
 
 import org.testng.ITestNGListener;
 import org.testng.ITestNGListenerFactory;
-import org.testng.internal.objects.InstanceCreator;
+import org.testng.internal.instance.InstanceCreator;
 
 public class SampleTestFactory implements ITestNGListenerFactory {
 

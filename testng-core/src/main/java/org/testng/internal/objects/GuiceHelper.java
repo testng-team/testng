@@ -31,6 +31,7 @@ import org.testng.collections.Lists;
 import org.testng.collections.Maps;
 import org.testng.internal.ClassLookup;
 import org.testng.internal.annotations.AnnotationHelper;
+import org.testng.internal.instance.InstanceCreator;
 import org.testng.internal.invokers.objects.GuiceContext;
 
 class GuiceHelper {
