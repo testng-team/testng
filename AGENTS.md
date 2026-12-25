@@ -237,8 +237,8 @@ Three things that are not documented elsewhere and cost tool calls to discover:
   `build-logic/*/src/main/kotlin/testng.*.gradle.kts` — prefer changing a convention over repeating
   configuration per module.
 - **Size package-scoped work by the package union, never by module.** A package is not confined to
-  one module: ten span two or more, `org.testng.internal` across three (core, core-api,
-  runner-api). Where a `package-info.java` annotation then lands decides which half is covered — see
+  one module: eight span two or more, `org.testng.reporters` across three (core, core-api,
+  reporters). Where a `package-info.java` annotation then lands decides which half is covered — see
   *Declaring a package null-marked* below.
 
 The `guice` optional feature is hand-rolled rather than declared with

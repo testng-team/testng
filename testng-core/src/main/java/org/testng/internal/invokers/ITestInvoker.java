@@ -15,7 +15,7 @@ import org.testng.ITestResult;
 import org.testng.TestNGException;
 import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.IConfiguration;
-import org.testng.internal.ITestResultNotifier;
+import org.testng.internal.result.ITestResultNotifier;
 import org.testng.xml.XmlSuite;
 
 /** Runs test methods, and reports their results. {@link TestInvoker} is the implementation. */

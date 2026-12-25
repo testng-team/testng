@@ -1,4 +1,4 @@
-package org.testng.internal;
+package org.testng.internal.result;
 
 import java.util.List;
 import java.util.Set;

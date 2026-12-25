@@ -7,7 +7,7 @@ import java.util.List;
 import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
-import org.testng.internal.TestResult;
+import org.testng.internal.result.TestResult;
 
 public class ParameterIndexTestListener implements ITestListener {
 
