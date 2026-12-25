@@ -482,7 +482,11 @@ public class TestRunner
    * <test>}.
    *
    * @return the invoker.
+   * @deprecated The return type is internal. A listener that called this method to change its place
+   *     among the listeners overrides {@link ITestNGListener#listenerOrder()} instead. TestNG 9.0
+   *     removes this method from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public IInvoker getInvoker() {
     return m_invoker;
   }
@@ -2216,8 +2220,9 @@ public class TestRunner
    * order of the list, and {@link #addTestListener} adds a listener at the end. At the end, this
    * listener would hear of a test start only after the reporters looked for what it records.
    *
-   * <p>The position is the only difference from {@link #addTestListener}. A {@link
-   * ListenerComparator} sorts the whole list later, and can still move this listener.
+   * <p>The position is the only difference from {@link #addTestListener}. TestNG sorts the whole
+   * list later, so an internal listener that must stay first also returns the lowest {@link
+   * ITestNGListener#listenerOrder()}.
    *
    * @param listener an internal listener that the other listeners depend on.
    */
@@ -2316,8 +2321,8 @@ public class TestRunner
    * <p>Do not depend on this order, because other code can change it:
    *
    * <ul>
-   *   <li>A {@code ListenerComparator} sorts this list before the reversal, and can move any
-   *       listener.
+   *   <li>{@link ITestNGListener#listenerOrder()} and a {@code ListenerComparator} sort this list
+   *       before the reversal. An internal listener stays first when it returns the lowest number.
    *   <li>TestNG puts the preferential listeners after the regular ones.
    *   <li>The invoker adds {@link ConfigurationListener} after the reversal. So the result goes
    *       into {@code m_passedConfigurations}, where the reports read it, only after every listener

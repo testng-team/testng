@@ -226,6 +226,7 @@
       <class name="org.testng.listeners.github1735.ExecutionListenerTest"/>
       <class name="org.testng.listeners.github1602.IssueTest"/>
       <class name="org.testng.listeners.issue1777.IssueTest"/>
+      <class name="org.testng.listeners.ListenerOrderTest"/>
       <class name="org.testng.listeners.ListenersTest"/>
       <class name="org.testng.skip.github1632.IssueTest"/>
       <class name="org.testng.listeners.issue2220.IssueTest"/>

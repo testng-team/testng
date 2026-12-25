@@ -26,6 +26,7 @@ import org.testng.ITestResult;
  * <p>{@code SuiteRunner} adds it as a listener to each {@code TestRunner} of the suite, so no
  * invoker needs to know about the snapshots. It goes before the listeners that the runner already
  * has. A reporter that learns that an invocation starts must find the snapshot already taken.
+ * {@link #listenerOrder()} keeps it there when the runner sorts its listeners.
  */
 public final class ParameterSnapshotRecorder implements ITestListener, IConfigurationListener {
 
@@ -41,6 +42,11 @@ public final class ParameterSnapshotRecorder implements ITestListener, IConfigur
   }
 
   @Override
+  public int listenerOrder() {
+    return Integer.MIN_VALUE;
+  }
+
+  @Override
   public void onTestStart(ITestResult result) {
     snapshots.captureIfAbsent(result);
   }
@@ -53,8 +59,8 @@ public final class ParameterSnapshotRecorder implements ITestListener, IConfigur
   @Override
   public void onConfigurationSuccess(ITestResult result) {
     // Offer the snapshot back, and do not drop it here. TestNG tells the configuration listeners
-    // about the end of a method in reverse order. With the default order, this listener is first
-    // in the list, so it hears after the built-in reporters. The store decides whether to drop the
+    // about the end of a method in reverse order. This listener is first in the list, so it hears
+    // after the built-in reporters. The store decides whether to drop the
     // snapshot. See ParameterSnapshots#discard.
     snapshots.discard(result);
   }
