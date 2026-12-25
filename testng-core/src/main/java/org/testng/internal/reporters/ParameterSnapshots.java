@@ -205,7 +205,12 @@ public final class ParameterSnapshots {
   }
 
   /**
-   * Returns what a reporter prints for a result. That is the values that its invocation ran with.
+   * Returns what a reporter prints for a result. That is the values that its invocation ran with,
+   * except those that a listener replaced in the result. A listener does that to hide a value, such
+   * as a password, so the reports must not show the first one.
+   *
+   * <p>TestNG sees that a value is another object. It cannot see that a listener changed the state
+   * of the same object, because a test can do that too. Then the report shows the first state.
    *
    * <p>When the store has no snapshot, this method uses the values of the result itself. For
    * example, these results have no snapshot:
@@ -229,8 +234,33 @@ public final class ParameterSnapshots {
    */
   public static @Nullable ParameterSnapshot reportedParametersOf(
       @Nullable ParameterSnapshots snapshots, ITestResult result) {
-    ParameterSnapshot captured = snapshots != null ? snapshots.find(result) : null;
-    return captured != null ? captured : snapshotOf(result);
+    if (snapshots == null) {
+      return snapshotOf(result);
+    }
+    ParameterSnapshot captured = snapshots.find(result);
+    return captured != null ? snapshots.updated(result, captured) : snapshotOf(result);
+  }
+
+  /**
+   * Returns the snapshot for what the result holds now, and stores it. So the text of a replaced
+   * value is also taken only once.
+   *
+   * <p>The store keeps only the last snapshot. When a report reads a replacement, and a listener
+   * then puts the first object back, that object counts as a new replacement. The next report shows
+   * its state at that time, not its state when the invocation started.
+   *
+   * <p>The readers of one result must read it one after the other. The built-in reporters do: a
+   * live reporter reads on the thread that calls the listeners, and the other ones read when the
+   * {@code <test>} or the run ends. Two readers at the same time could each take the text of a
+   * replaced value. Neither of them would show the value that the listener replaced.
+   */
+  private @Nullable ParameterSnapshot updated(ITestResult result, ParameterSnapshot captured) {
+    ParameterSnapshot updated =
+        captured.updatedFrom(result.getParameters(), result.getMethod().getParameterTypes());
+    if (updated != null && updated != captured) {
+      snapshots.replace(new ResultKey(result), captured, updated);
+    }
+    return updated;
   }
 
   /**

@@ -84,6 +84,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- [GITHUB-4044](https://github.com/testng-team/testng/issues/4044): Fixed a regression introduced in 7.13.0 where built-in reports ignored parameter replacements made by listeners, potentially exposing sensitive values. Unchanged parameters retain their original invocation snapshots. The Javadoc of ITestResult.setParameters says how to hide a value (Julien Herr)
 - [GITHUB-4025](https://github.com/testng-team/testng/issues/4025): When a constructor with @Parameters, and without @Factory, has a parameter of a type that TestNG injects, such as Method or ITestContext, the error now names this type and says that TestNG does not inject it there. TestNG already rejected such a constructor, with a message such as "requires 2 parameters but 2 were supplied" (Julien Herr)
 - [GITHUB-4021](https://github.com/testng-team/testng/issues/4021): TestNG no longer stops with an ArrayIndexOutOfBoundsException when the command line names test classes by the path of their file, and a path is shorter than the one before. When several class names fit a path, TestNG now always takes the shortest one. Before, the result could depend on the paths before it (Julien Herr)
 - When the server of a DTD redirects to no URL, or to one that TestNG cannot use, the error now gives the URL of the DTD and the target of the redirect. Before, it did not give the URL of the DTD (Julien Herr)
