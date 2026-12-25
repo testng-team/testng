@@ -37,6 +37,27 @@ public class TestNGMethod extends BaseTestMethod {
   private boolean isDataDriven = false;
   private CustomAttribute[] m_attributes = NO_ATTRIBUTES;
   private @Nullable IDataProviderMethod dataProviderMethod = null;
+  // The class that will run this method, handed over by method discovery while no instance
+  // exists yet. Null when the declaring class is the answer.
+  private @Nullable Class<?> m_runningClass;
+
+  /** {@inheritDoc} */
+  @Override
+  public Class<?> runningClass() {
+    if (isInstanceInstantiated()) {
+      Object object = getInstance();
+      if (object != null) {
+        return object.getClass();
+      }
+    }
+    if (m_runningClass != null) {
+      // A template that discovery built has no instance yet, but it knows the class that will
+      // run the method. Every read of the method answers for that class, so the group reads
+      // share the entry of the copy that binding creates later.
+      return m_runningClass;
+    }
+    return super.runningClass();
+  }
 
   /**
    * Creates the test method and reads its settings from {@code @Test} and from the {@code <test>}.
@@ -55,8 +76,64 @@ public class TestNGMethod extends BaseTestMethod {
       IAnnotationFinder finder,
       XmlTest xmlTest,
       IObject.@Nullable IdentifiableObject instance) {
-    this(objectFactory, method, finder, instance);
+    this(objectFactory, method, finder, xmlTest, instance, null);
+  }
+
+  /**
+   * Creates the test method and reads its settings the way {@link #TestNGMethod(ITestObjectFactory,
+   * Method, IAnnotationFinder, XmlTest, IObject.IdentifiableObject)} does, and reads the
+   * {@code @Test} for {@code runningClass} while the method has no instance yet.
+   *
+   * <p>Method discovery creates the template with the class that runs the method, and binding hands
+   * that class over to the copy it makes of the template. So the template and the copy share the
+   * annotation instance, and the annotation transformers answer once per class that runs the
+   * method. Without the handover, the copy of an inherited method that a lazy {@code @Factory} has
+   * not created an instance of would read the annotation for the declaring class, and the
+   * transformers would answer a second time for a class that runs nothing.
+   *
+   * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
+   * @param method the test method.
+   * @param finder finds the {@code @Test} annotation.
+   * @param xmlTest the {@code <test>} that runs the method.
+   * @param instance the instance that runs the method, or {@code null} when there is none yet.
+   * @param runningClass the class that will run the method, or {@code null} to read the annotation
+   *     for the class of {@code instance} when it exists, and for the declaring class otherwise.
+   */
+  public TestNGMethod(
+      ITestObjectFactory objectFactory,
+      Method method,
+      IAnnotationFinder finder,
+      XmlTest xmlTest,
+      IObject.@Nullable IdentifiableObject instance,
+      @Nullable Class<?> runningClass) {
+    super(objectFactory, method.getName(), new ConstructorOrMethod(method), finder, instance);
+    m_runningClass = runningClass;
     init(xmlTest);
+  }
+
+  /**
+   * Creates the test method the way {@link #TestNGMethod(ITestObjectFactory, Method,
+   * IAnnotationFinder, XmlTest, IObject.IdentifiableObject, Class)} does with no instance.
+   *
+   * <p>This is a factory rather than a constructor so that a call such as {@code new
+   * TestNGMethod(factory, method, finder, xmlTest, null)} keeps matching only the constructor that
+   * takes the instance: two five-argument constructors whose fifth parameters are unrelated would
+   * make that null-literal call ambiguous.
+   *
+   * @param objectFactory creates the objects that the method needs, such as its retry analyzer.
+   * @param method the test method.
+   * @param finder finds the {@code @Test} annotation.
+   * @param xmlTest the {@code <test>} that runs the method.
+   * @param runningClass the class that will run the method, or {@code null} to read the annotation
+   *     for the declaring class.
+   */
+  public static TestNGMethod forRunningClass(
+      ITestObjectFactory objectFactory,
+      Method method,
+      IAnnotationFinder finder,
+      XmlTest xmlTest,
+      @Nullable Class<?> runningClass) {
+    return new TestNGMethod(objectFactory, method, finder, xmlTest, null, runningClass);
   }
 
   /**
@@ -104,8 +181,20 @@ public class TestNGMethod extends BaseTestMethod {
     }
     setInvocationNumbers(xmlTest.getInvocationNumbers(className + "." + m_method.getName()));
 
+    // Read the annotation for the class that runs the method. An inherited method is read once
+    // per subclass, and a class-level @Ignore of that subclass reaches the method only when the
+    // transformers see the subclass. A template that discovery built hands that class over,
+    // which is what keeps its read on the entry of the copy that binding creates later.
+    Class<?> testClass;
+    if (isInstanceInstantiated() && getInstance() != null) {
+      testClass = getInstance().getClass();
+    } else if (m_runningClass != null) {
+      testClass = m_runningClass;
+    } else {
+      testClass = getRealClass();
+    }
     ITestAnnotation testAnnotation =
-        AnnotationHelper.findTest(getAnnotationFinder(), m_method.requireMethod());
+        AnnotationHelper.findTest(getAnnotationFinder(), testClass, m_method.requireMethod());
 
     if (testAnnotation == null) {
       // Try on the class
@@ -199,6 +288,12 @@ public class TestNGMethod extends BaseTestMethod {
             getConstructorOrMethod().requireMethod(),
             getAnnotationFinder(),
             cloneInstance());
+    // The constructor that made the copy hands no running class over, so carry the one this
+    // method answers for: a pooled invocation runs each of its invocations on a copy, and the
+    // copy of a bound method whose lazy @Factory product does not exist yet has no instance
+    // either. The class stays then the only annotation context the copy has, and dropping it
+    // would make the copy read the @Test for the declaring class of an inherited method.
+    clone.m_runningClass = m_runningClass;
     clone.setXmlTest(getXmlTest());
     clone.setXmlOccurrence(getXmlClass(), getXmlInclude(), getXmlOccurrenceIndex());
     ITestClass tc = getTestClass();

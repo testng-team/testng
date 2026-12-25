@@ -19,6 +19,7 @@ import org.testng.annotations.IDataProviderAnnotation;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParametersAnnotation;
 import org.testng.annotations.ITestAnnotation;
+import org.testng.annotations.Test;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.TestNGMethod;
 import org.testng.internal.Utils;
@@ -86,6 +87,21 @@ public class AnnotationHelper {
    */
   public static @Nullable ITestAnnotation findTest(IAnnotationFinder finder, Method m) {
     return finder.findAnnotation(m, ITestAnnotation.class);
+  }
+
+  /**
+   * Returns the {@code @Test} of a method, read for the class that runs it. The annotation
+   * transformers see that class, so a class-level {@code @Ignore} of it reaches the method. The
+   * default finder does not look at the class for a method annotation.
+   *
+   * @param finder finds the annotation.
+   * @param testClass the class that runs the method.
+   * @param m the method.
+   * @return the annotation, or {@code null} when there is none.
+   */
+  public static @Nullable ITestAnnotation findTest(
+      IAnnotationFinder finder, Class<?> testClass, Method m) {
+    return finder.findAnnotation(testClass, m, ITestAnnotation.class);
   }
 
   /**
@@ -349,10 +365,14 @@ public class AnnotationHelper {
         boolean hasClassAnnotation = isAnnotationPresent(annotationFinder, cls, annotationClass);
         Method[] methods = ReflectionHelper.getLocalMethods(cls);
         for (Method m : methods) {
-          boolean hasMethodAnnotation = isAnnotationPresent(annotationFinder, m, annotationClass);
+          // The presence of the method's own @Test needs no class, and reading it straight off
+          // the method keeps the scan from creating transformed entries for class levels that
+          // run nothing: the entry the transformer answers on is the one the template below
+          // creates for the class that runs the method.
+          boolean hasMethodAnnotation = hasOwnTestAnnotation(m);
           boolean hasTestNGAnnotation =
               isAnnotationPresent(annotationFinder, m, IFactoryAnnotation.class)
-                  || isAnnotationPresent(annotationFinder, m, ITestAnnotation.class)
+                  || hasOwnTestAnnotation(m)
                   || isAnnotationPresent(annotationFinder, m);
           boolean isPublic = Modifier.isPublic(m.getModifiers());
           boolean isSynthetic = m.isSynthetic();
@@ -396,7 +416,13 @@ public class AnnotationHelper {
 
             String key = createMethodKey(m);
             vResult.computeIfAbsent(
-                key, k -> new TestNGMethod(objectFactory, m, annotationFinder, xmlTest, null));
+                key,
+                k ->
+                    // The template carries the class that runs the method, so it reads the
+                    // annotation for the same class the bound copy reads later: the transformer
+                    // answers once per running class, not once per declaring level.
+                    TestNGMethod.forRunningClass(
+                        objectFactory, m, annotationFinder, xmlTest, rootClass));
           }
         } // for
         // Then search the superclass.
@@ -454,6 +480,13 @@ public class AnnotationHelper {
       }
     }
     return found;
+  }
+
+  // Reads the @Test off the method itself. A lookup through the finder would create the wrapped
+  // annotation of the method for no class in particular, and the transformer would answer for it
+  // once more than the classes that run the method do.
+  private static boolean hasOwnTestAnnotation(Method m) {
+    return m.isAnnotationPresent(Test.class);
   }
 
   private static boolean isAnnotationPresent(

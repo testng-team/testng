@@ -673,7 +673,7 @@ public class Parameters {
     }
 
     // @Test(dataProvider) on a method
-    ITestAnnotation result = AnnotationHelper.findTest(finder, m.getMethod());
+    ITestAnnotation result = AnnotationHelper.findTest(finder, clazz.getRealClass(), m.getMethod());
     if (result != null) {
       // A @Test on the class can name a data provider too.
       ITestAnnotation classLevel = AnnotationHelper.findTest(finder, clazz.getRealClass());
