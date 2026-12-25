@@ -15,6 +15,7 @@ import org.testng.DataProviderHolder;
 import org.testng.IDataProviderInterceptor;
 import org.testng.IDataProviderListener;
 import org.testng.IFactory;
+import org.testng.IFactoryInstance;
 import org.testng.IInstanceInfo;
 import org.testng.ITestContext;
 import org.testng.ITestMethodFinder;
@@ -41,6 +42,9 @@ public class FactoryMethod extends BaseTestMethod {
   private final ITestContext m_testContext;
   private @Nullable String m_factoryCreationFailedMessage = null;
   private final DataProviderHolder holder;
+  // The class under scan that the factory runs for: a factory declared on a superclass runs for
+  // the subclass that inherits it.
+  private final Class<?> ownerClass;
   private final boolean m_lazy;
 
   /**
@@ -90,22 +94,33 @@ public class FactoryMethod extends BaseTestMethod {
       ITestContext testContext,
       ITestObjectFactory objectFactory,
       DataProviderHolder holder,
-      IConfiguration configuration) {
+      IConfiguration configuration,
+      Class<?> ownerClass) {
     super(objectFactory, com.getName(), com, annotationFinder, identifiable);
     this.holder = holder;
+    this.ownerClass = ownerClass;
     Object instance = IObject.IdentifiableObject.unwrap(identifiable);
+    if (instance instanceof InstanceInfoParameterInfo) {
+      // The IInstanceInfo return form of a factory hands its instance over inside a wrapper that
+      // carries the factory data of the result slot. This factory runs on the instance that the
+      // wrapper holds, and the declaring class check answers for it as well, while the method
+      // keeps the wrapper, so the reads that decide the run keep the factory data of the slot. A
+      // nested factory of the instance would otherwise be read for the wrapper itself, and
+      // discovery would stop with a mismatch between two names of the same class. A wrapper that
+      // a direct factory result carries keeps the declaring class check it has always answered
+      // for, which is the answer that GITHUB-553 records.
+      instance = ((InstanceInfoParameterInfo) instance).getInstance();
+    }
     init(instance, annotationFinder, com);
     Utils.checkInstanceOrStatic(instance, com.getMethod());
     Utils.checkReturnType(com.getMethod(), Object[].class, IInstanceInfo[].class);
     Class<?> declaringClass = com.getDeclaringClass();
     if (instance != null && !declaringClass.isAssignableFrom(instance.getClass())) {
-      Object embedded = IParameterInfo.embeddedInstance(instance);
-      Class<?> cls = (embedded != null ? embedded : instance).getClass();
       String msg =
           "Found a default constructor and also a Factory method when working with "
               + declaringClass.getName()
               + ". Root cause: Mismatch between instance/method classes:["
-              + cls.getName()
+              + instance.getClass().getName()
               + "] ["
               + declaringClass.getName()
               + "]";
@@ -233,7 +248,20 @@ public class FactoryMethod extends BaseTestMethod {
           Objects.requireNonNull(factoryAnnotation, "no @Factory annotation on a factory method")
               .getIndices();
       int position = 0;
-      IFactory factory = new FactoryDescriptor(getConstructorOrMethod(), m_lazy);
+      // The factory that produced the instance that this factory runs on hands its own
+      // descriptor over: the instances that this call creates carry the chain of their
+      // factories, so the class that owns each factory of the chain stays with the run that
+      // runs one of the instances.
+      FactoryDescriptor parent = null;
+      IParameterInfo instanceInfo = getFactoryParameterInfo();
+      if (instanceInfo != null) {
+        IFactoryInstance parentInstance = instanceInfo.getFactoryInstance();
+        if (parentInstance != null && parentInstance.getFactory() instanceof FactoryDescriptor) {
+          parent = (FactoryDescriptor) parentInstance.getFactory();
+        }
+      }
+      IFactory factory =
+          new FactoryDescriptor(getConstructorOrMethod(), m_lazy, ownerClass, parent);
       for (Object @Nullable [] parameters :
           CollectionUtils.asIterable(parameterHolder.parameters)) {
         if (parameters == null) {
