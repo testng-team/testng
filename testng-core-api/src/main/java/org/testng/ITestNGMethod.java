@@ -275,8 +275,11 @@ public interface ITestNGMethod extends Cloneable {
    * Returns the Java method or constructor that this object describes.
    *
    * <p>Use the result as an {@link IConstructorOrMethod}. The return type is an internal class only
-   * to keep the code that is already compiled working. It becomes {@link IConstructorOrMethod} in
-   * TestNG 9.
+   * to keep the code that is already compiled working. The compiled code of a call still names that
+   * class, also when the variable has the public type.
+   *
+   * <p>The return type becomes {@link IConstructorOrMethod} in TestNG 9. The code that calls this
+   * method, and the classes that implement it, must then be compiled again.
    *
    * @return the method or the constructor
    */

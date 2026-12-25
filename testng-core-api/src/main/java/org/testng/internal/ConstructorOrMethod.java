@@ -65,6 +65,39 @@ public class ConstructorOrMethod implements IConstructorOrMethod {
     return member;
   }
 
+  @Override
+  public Class<?> getDeclaringClass() {
+    return member.getDeclaringClass();
+  }
+
+  @Override
+  public String getName() {
+    return member.getName();
+  }
+
+  @Override
+  public Class<?>[] getParameterTypes() {
+    return member.getParameterTypes(); // the JDK returns a fresh copy each call
+  }
+
+  /**
+   * @return the wrapped member if it is a method, or {@code null} if it is a constructor. Prefer
+   *     {@link #requireMethod()} unless the null is what you are testing for.
+   */
+  @Override
+  public @Nullable Method getMethod() {
+    return member instanceof Method ? (Method) member : null;
+  }
+
+  /**
+   * @return the wrapped member if it is a constructor, or {@code null} if it is a method. Prefer
+   *     {@link #requireConstructor()} unless the null is what you are testing for.
+   */
+  @Override
+  public @Nullable Constructor<?> getConstructor() {
+    return member instanceof Constructor ? (Constructor<?>) member : null;
+  }
+
   /**
    * The wrapped member as a {@link Method}, for the callers that only ever see a test or a
    * configuration method.
