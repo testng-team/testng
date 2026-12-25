@@ -132,7 +132,7 @@ public class InvokedMethodNameListener implements IInvokedMethodListener, ITestL
 
   private static String getName(ITestResult result) {
     String testName = result.getName();
-    String methodName = result.getMethod().getExecutable().getName();
+    String methodName = result.getMethod().getConstructorOrMethod().getName();
     String name;
     if (testName.contains(methodName)) {
       name = methodName;

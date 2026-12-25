@@ -18,7 +18,11 @@ public class SkipMonitoringListener implements IInvokedMethodListener {
   @Override
   public void beforeInvocation(IInvokedMethod iInvokedMethod, ITestResult iTestResult) {
     SkipTest skipTest =
-        iInvokedMethod.getTestMethod().getExecutable().getAnnotation(SkipTest.class);
+        iInvokedMethod
+            .getTestMethod()
+            .getConstructorOrMethod()
+            .getMethod()
+            .getAnnotation(SkipTest.class);
     if (skipTest != null) {
       throw new SkipException("skip");
     }

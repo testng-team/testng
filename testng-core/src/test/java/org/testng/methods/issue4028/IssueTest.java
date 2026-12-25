@@ -1,43 +1,57 @@
 package org.testng.methods.issue4028;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Executable;
-import org.testng.ITestNGMethod;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import org.testng.IConstructorOrMethod;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
-import org.testng.internal.WrappedTestNGMethod;
-import org.testng.methods.samples.issue4028.ExecutableSample;
-import org.testng.methods.samples.issue4028.ExecutableSample.Recorder;
+import org.testng.internal.ConstructorOrMethod;
+import org.testng.methods.samples.issue4028.MembersSample;
+import org.testng.methods.samples.issue4028.MembersSample.Recorder;
 import test.SimpleBaseTest;
 
 public class IssueTest extends SimpleBaseTest {
 
   @Test(description = "GITHUB-4028")
-  public void theExecutableIsTheJavaMethodOrConstructor() throws Exception {
-    Recorder.EXECUTABLES.clear();
-    TestNG testng = create(ExecutableSample.class);
+  public void aListenerGetsTheMembersInThePublicType() throws Exception {
+    Recorder.MEMBERS.clear();
+    TestNG testng = create(MembersSample.class);
     testng.addListener(new Recorder());
 
     testng.run();
 
     assertThat(testng.getStatus()).isZero();
-    assertThat(Recorder.EXECUTABLES)
+    assertThat(Recorder.MEMBERS)
+        .extracting(IConstructorOrMethod::getExecutable)
         .containsExactly(
-            ExecutableSample.class.getConstructor(String.class),
-            ExecutableSample.class.getMethod("configuration"),
-            ExecutableSample.class.getMethod("test"));
+            MembersSample.class.getConstructor(String.class),
+            MembersSample.class.getMethod("configuration"),
+            MembersSample.class.getMethod("test"));
   }
 
-  /** The wrapped object can implement only the new method. */
   @Test(description = "GITHUB-4028")
-  public void aWrappedMethodAsksTheObjectThatItWraps() throws Exception {
-    Executable executable = ExecutableSample.class.getMethod("test");
-    ITestNGMethod wrapped = mock(ITestNGMethod.class);
-    when(wrapped.getExecutable()).thenReturn(executable);
+  public void thePublicTypeDescribesAMethod() throws Exception {
+    Method method = String.class.getMethod("charAt", int.class);
+    IConstructorOrMethod member = new ConstructorOrMethod(method);
 
-    assertThat(new WrappedTestNGMethod(wrapped).getExecutable()).isEqualTo(executable);
+    assertThat(member.getExecutable()).isEqualTo(method);
+    assertThat(member.getMethod()).isEqualTo(method);
+    assertThat(member.getConstructor()).isNull();
+    assertThat(member.getDeclaringClass()).isEqualTo(String.class);
+    assertThat(member.getName()).isEqualTo("charAt");
+    assertThat(member.getParameterTypes()).containsExactly(int.class);
+  }
+
+  @Test(description = "GITHUB-4028")
+  public void thePublicTypeDescribesAConstructor() throws Exception {
+    Constructor<?> constructor = String.class.getConstructor(char[].class);
+    IConstructorOrMethod member = new ConstructorOrMethod(constructor);
+
+    assertThat(member.getExecutable()).isEqualTo(constructor);
+    assertThat(member.getMethod()).isNull();
+    assertThat(member.getConstructor()).isEqualTo(constructor);
+    assertThat(member.getName()).isEqualTo("java.lang.String");
   }
 }

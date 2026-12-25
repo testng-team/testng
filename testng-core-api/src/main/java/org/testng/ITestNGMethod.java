@@ -1,8 +1,5 @@
 package org.testng;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Executable;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -277,32 +274,12 @@ public interface ITestNGMethod extends Cloneable {
   /**
    * Returns the Java method or constructor that this object describes.
    *
-   * <p>It is a {@link Method} for a test method and for a configuration method. It is a {@link
-   * Constructor} for a factory on a constructor. Both types have the name, the parameters and the
-   * annotations:
-   *
-   * <pre>
-   * Test test = testNGMethod.getExecutable().getAnnotation(Test.class);
-   * </pre>
-   *
-   * <p>Use {@code instanceof Method} when you need the {@link Method} itself.
+   * <p>Use the result as an {@link IConstructorOrMethod}. The return type is an internal class only
+   * to keep the code that is already compiled working. It becomes {@link IConstructorOrMethod} in
+   * TestNG 9.
    *
    * @return the method or the constructor
-   * @since 8.0.0
    */
-  default Executable getExecutable() {
-    ConstructorOrMethod member = getConstructorOrMethod();
-    Method method = member.getMethod();
-    return method != null ? method : member.requireConstructor();
-  }
-
-  /**
-   * Returns the Java method or constructor in an internal type of TestNG.
-   *
-   * @return the wrapper of the method or the constructor
-   * @deprecated use {@link #getExecutable()}, which returns a type of the JDK.
-   */
-  @Deprecated(forRemoval = true, since = "8.0.0")
   ConstructorOrMethod getConstructorOrMethod();
 
   /**

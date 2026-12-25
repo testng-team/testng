@@ -1,6 +1,6 @@
 package org.testng.methodinterceptors.samples.issue1726;
 
-import java.lang.reflect.Executable;
+import java.lang.reflect.Method;
 import java.util.Comparator;
 import java.util.List;
 import org.testng.IMethodInstance;
@@ -19,7 +19,7 @@ public class PriorityInterceptor implements IMethodInterceptor {
 
   private static int getPriority(IMethodInstance mi) {
     int result = 0;
-    Executable method = mi.getMethod().getExecutable();
+    Method method = mi.getMethod().getConstructorOrMethod().getMethod();
     Priority a1 = method.getAnnotation(Priority.class);
     if (a1 != null) {
       return a1.value();

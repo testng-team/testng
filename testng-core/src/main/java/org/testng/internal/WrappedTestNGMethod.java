@@ -1,6 +1,5 @@
 package org.testng.internal;
 
-import java.lang.reflect.Executable;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -397,11 +396,6 @@ public class WrappedTestNGMethod implements ITestNGMethod, IInstanceIdentity {
   @Override
   public @Nullable XmlTest getXmlTest() {
     return testNGMethod.getXmlTest();
-  }
-
-  @Override
-  public Executable getExecutable() {
-    return testNGMethod.getExecutable();
   }
 
   @Override

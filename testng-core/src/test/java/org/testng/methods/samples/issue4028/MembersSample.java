@@ -1,8 +1,8 @@
 package org.testng.methods.samples.issue4028;
 
-import java.lang.reflect.Executable;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.testng.IConstructorOrMethod;
 import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
 import org.testng.ITestNGMethod;
@@ -12,25 +12,25 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Factory;
 import org.testng.annotations.Test;
 
-public class ExecutableSample {
+public class MembersSample {
 
   /** Records what each object that TestNG gives to a user describes. */
   public static class Recorder implements IInvokedMethodListener {
 
-    public static final List<Executable> EXECUTABLES = new CopyOnWriteArrayList<>();
+    public static final List<IConstructorOrMethod> MEMBERS = new CopyOnWriteArrayList<>();
 
     @Override
     public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
-      EXECUTABLES.add(method.getTestMethod().getExecutable());
+      MEMBERS.add(method.getTestMethod().getConstructorOrMethod());
     }
   }
 
   @Factory(dataProvider = "names")
-  public ExecutableSample(String name) {}
+  public MembersSample(String name) {}
 
   @DataProvider
   public static Object[][] names(ITestNGMethod factory) {
-    Recorder.EXECUTABLES.add(factory.getExecutable());
+    Recorder.MEMBERS.add(factory.getConstructorOrMethod());
     return new Object[][] {{"one"}};
   }
 

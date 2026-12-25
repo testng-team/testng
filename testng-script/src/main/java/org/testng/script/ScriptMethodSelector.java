@@ -1,6 +1,5 @@
 package org.testng.script;
 
-import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,8 +47,7 @@ class ScriptMethodSelector implements Predicate<ITestNGMethod> {
   private static void setContext(
       ScriptEngine engine, Map<String, String> groups, ITestNGMethod tm) {
     ScriptContext context = engine.getContext();
-    Executable executable = tm.getExecutable();
-    Method method = executable instanceof Method ? (Method) executable : null;
+    Method method = tm.getConstructorOrMethod().getMethod();
     context.setAttribute("method", method, ScriptContext.ENGINE_SCOPE);
     context.setAttribute("groups", groups, ScriptContext.ENGINE_SCOPE);
     context.setAttribute("testngMethod", tm, ScriptContext.ENGINE_SCOPE);

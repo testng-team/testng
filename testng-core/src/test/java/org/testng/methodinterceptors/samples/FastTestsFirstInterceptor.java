@@ -15,7 +15,7 @@ public class FastTestsFirstInterceptor implements IMethodInterceptor {
   public List<IMethodInstance> intercept(List<IMethodInstance> methods, ITestContext context) {
     List<IMethodInstance> result = new ArrayList<>();
     for (IMethodInstance m : methods) {
-      Test test = m.getMethod().getExecutable().getAnnotation(Test.class);
+      Test test = m.getMethod().getConstructorOrMethod().getMethod().getAnnotation(Test.class);
       Set<String> groups = new HashSet<>(Arrays.asList(test.groups()));
       if (groups.contains("fast")) {
         result.add(0, m);
