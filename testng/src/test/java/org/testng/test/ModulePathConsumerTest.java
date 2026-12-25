@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,9 +17,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -70,6 +74,41 @@ public class ModulePathConsumerTest {
     assertThat(run.output())
         .contains("RAN IN " + MODULE + " WITH org.testng")
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  /**
+   * The JVM gets no {@code --add-modules} option, so it resolves only what the descriptors require.
+   * An automatic {@code org.testng} module left SLF4J out, and the run stopped.
+   */
+  @Test(description = "GITHUB-3456")
+  public void aNamedModuleStartsTestngWithoutAddingModules() throws Exception {
+    ChildRun run =
+        runConsumer(
+            jars("testng.modulePath"), List.of("--module", MODULE + "/" + MODULE + ".Main"));
+
+    assertThat(run.exitCode()).as("a module that calls TestNG:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("LISTENER IN " + MODULE)
+        .contains("RAN IN " + MODULE + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  /** One list of exported packages, for the module path and for OSGi. */
+  @Test(description = "GITHUB-3456")
+  public void theDescriptorExportsThePackagesOfTheOsgiBundle() throws Exception {
+    Path jar = Path.of(TestNG.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    ModuleDescriptor descriptor =
+        ModuleFinder.of(jar).find("org.testng").orElseThrow().descriptor();
+    String osgiExports;
+    try (JarFile file = new JarFile(jar.toFile())) {
+      osgiExports = file.getManifest().getMainAttributes().getValue("Export-Package");
+    }
+
+    assertThat(descriptor.isAutomatic()).as("%s has a module descriptor", jar).isFalse();
+    assertThat(descriptor.exports())
+        .allSatisfy(export -> assertThat(export.isQualified()).isFalse())
+        .extracting(ModuleDescriptor.Exports::source)
+        .containsExactlyInAnyOrder(osgiExports.split(","));
   }
 
   @Test(description = "GITHUB-2736. ServiceLoader finds the parser in the module org.testng.yaml")
@@ -144,8 +183,24 @@ public class ModulePathConsumerTest {
 
   private record ChildRun(int exitCode, String output) {}
 
+  /** Runs the consumer through the command line of TestNG, with every jar as a module. */
   private ChildRun runConsumer(String modulePath, List<String> jvmArgs, List<String> testngArgs)
       throws Exception {
+    List<String> launch = new ArrayList<>(jvmArgs);
+    launch.addAll(
+        List.of(
+            "--add-modules",
+            "ALL-MODULE-PATH",
+            "--module",
+            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
+            "-d",
+            work.resolve("test-output").toString()));
+    launch.addAll(testngArgs);
+    return runConsumer(modulePath, launch);
+  }
+
+  /** Compiles the consumer, then starts a JVM with it on the module path and these arguments. */
+  private ChildRun runConsumer(String modulePath, List<String> launch) throws Exception {
     Path sources = work.resolve("src").resolve(MODULE);
     write(
         sources.resolve("module-info.java"),
@@ -171,6 +226,30 @@ public class ModulePathConsumerTest {
         "  @Test(groups = \"slow\") public void slow() {}",
         "}");
 
+    write(
+        sources.resolve("com/example/consumer/Main.java"),
+        "package com.example.consumer;",
+        "import org.testng.ISuite;",
+        "import org.testng.ISuiteListener;",
+        "import org.testng.TestNG;",
+        "import org.testng.annotations.Listeners;",
+        "public class Main {",
+        "  public static class Listener implements ISuiteListener {",
+        "    @Override public void onStart(ISuite suite) {",
+        "      System.out.println(\"LISTENER IN \" + getClass().getModule().getName());",
+        "    }",
+        "  }",
+        "  @Listeners(Listener.class)",
+        "  public static class ListenedTest extends ConsumerTest {}",
+        "  public static void main(String[] args) {",
+        "    TestNG testng = new TestNG();",
+        "    testng.setOutputDirectory(System.getProperty(\"consumer.output\"));",
+        "    testng.setTestClasses(new Class<?>[] {ListenedTest.class});",
+        "    testng.run();",
+        "    System.exit(testng.getStatus());",
+        "  }",
+        "}");
+
     Path classes = work.resolve("classes");
     JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
     String[] javacArgs = {
@@ -191,18 +270,12 @@ public class ModulePathConsumerTest {
 
     List<String> command = new ArrayList<>();
     command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
-    command.addAll(jvmArgs);
     command.addAll(
         List.of(
+            "-Dconsumer.output=" + work.resolve("test-output"),
             "--module-path",
-            modulePath + File.pathSeparator + classes.resolve(MODULE),
-            "--add-modules",
-            "ALL-MODULE-PATH",
-            "--module",
-            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
-            "-d",
-            work.resolve("test-output").toString()));
-    command.addAll(testngArgs);
+            modulePath + File.pathSeparator + classes.resolve(MODULE)));
+    command.addAll(launch);
     // The output goes to a file, so a child that hangs cannot block a read: the wait below is
     // what bounds the test.
     Path log = work.resolve("child.log");

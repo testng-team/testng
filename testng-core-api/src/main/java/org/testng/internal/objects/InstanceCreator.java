@@ -31,6 +31,9 @@ public final class InstanceCreator {
 
   public static <T> T newInstance(Class<T> clazz) {
     try {
+      // Unlike core reflection, a method handle needs the module of TestNG to read the module of
+      // the class. TestNG cannot name the modules of its users in its descriptor.
+      InstanceCreator.class.getModule().addReads(clazz.getModule());
       MethodHandle constructor =
           MethodHandles.lookup().findConstructor(clazz, MethodType.methodType(void.class));
       return (T) constructor.invoke();
