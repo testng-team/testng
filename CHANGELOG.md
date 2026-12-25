@@ -62,7 +62,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
-- [GITHUB-4025](https://github.com/testng-team/testng/issues/4025): When a constructor with @Parameters has a parameter of a type that TestNG injects, such as Method or ITestContext, the error now names this type and says that TestNG injects it only into methods. TestNG already rejected such a constructor, with a message such as "requires 2 parameters but 2 were supplied" (Julien Herr)
+- [GITHUB-4025](https://github.com/testng-team/testng/issues/4025): When a constructor with @Parameters, and without @Factory, has a parameter of a type that TestNG injects, such as Method or ITestContext, the error now names this type and says that TestNG does not inject it there. TestNG already rejected such a constructor, with a message such as "requires 2 parameters but 2 were supplied" (Julien Herr)
 - [GITHUB-4021](https://github.com/testng-team/testng/issues/4021): TestNG no longer stops with an ArrayIndexOutOfBoundsException when the command line names test classes by the path of their file, and a path is shorter than the one before. When several class names fit a path, TestNG now always takes the shortest one. Before, the result could depend on the paths before it (Julien Herr)
 - When the server of a DTD redirects to no URL, or to one that TestNG cannot use, the error now gives the URL of the DTD and the target of the redirect. Before, it did not give the URL of the DTD (Julien Herr)
 - A suite file whose DTD has an http URL in capitals, such as HTTP://example.com/suite.dtd, now needs -Dtestng.dtd.http=true, as with http. TestNG read this DTD without the option (Julien Herr)

@@ -85,4 +85,30 @@ public class InjectedTypeSamples {
       }
     }
   }
+
+  /**
+   * With {@code @Factory}, the row gives all the arguments. TestNG still wants one name in
+   * {@code @Parameters} for each parameter, but does not use the names.
+   */
+  public static class FactoryWithParameters {
+    private final Method method;
+
+    @Parameters({"unused", "unusedToo"})
+    @Factory(dataProvider = "rows")
+    public FactoryWithParameters(int number, Method method) {
+      this.method = method;
+    }
+
+    @DataProvider
+    public static Object[][] rows() throws NoSuchMethodException {
+      return new Object[][] {{1, FactoryWithParameters.class.getMethod("test")}};
+    }
+
+    @Test
+    public void test() {
+      if (!method.getName().equals("test")) {
+        throw new AssertionError("Unexpected method " + method);
+      }
+    }
+  }
 }

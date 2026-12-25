@@ -36,14 +36,22 @@ public class IssueTest extends SimpleBaseTest {
 
     assertThatThrownBy(testng::run)
         .isInstanceOf(TestNGException.class)
-        .hasMessageContaining("cannot inject " + types + " into the constructor")
+        .hasMessageContaining("does not inject " + types + " into a constructor")
         .hasMessageContaining(sample.getName())
-        .hasMessageContaining("@BeforeMethod");
+        .hasMessageContaining("Depending on the parameter type");
   }
 
-  @Test(description = "GITHUB-4025")
-  public void aFactoryConstructorCanTakeAMethodFromItsRow() {
-    TestNG testng = create(InjectedTypeSamples.FactoryWithAMethodInTheRow.class);
+  @DataProvider
+  public Object[][] factories() {
+    return new Object[][] {
+      {InjectedTypeSamples.FactoryWithAMethodInTheRow.class},
+      {InjectedTypeSamples.FactoryWithParameters.class},
+    };
+  }
+
+  @Test(description = "GITHUB-4025", dataProvider = "factories")
+  public void aFactoryConstructorCanTakeAMethodFromItsRow(Class<?> sample) {
+    TestNG testng = create(sample);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
 

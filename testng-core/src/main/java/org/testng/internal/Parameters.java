@@ -158,7 +158,8 @@ public class Parameters {
 
   /**
    * Fails when a constructor with {@code @Parameters} has a parameter of a type that TestNG
-   * injects. Such a constructor takes only values from testng.xml.
+   * injects. Such a constructor takes only named values, from a system property, testng.xml or
+   * {@code @Optional}.
    *
    * @param ctor the constructor.
    * @throws TestNGException when a parameter has such a type.
@@ -172,12 +173,13 @@ public class Parameters {
             .collect(Collectors.joining(", "));
     if (!rejected.isEmpty()) {
       throw new TestNGException(
-          "TestNG cannot inject "
+          "TestNG does not inject "
               + rejected
-              + " into the constructor "
+              + " into a constructor annotated with @Parameters: "
               + ctor
-              + ".\nA constructor with @Parameters takes only values from testng.xml. TestNG can "
-              + "inject this into a configuration method, such as one with @BeforeMethod.");
+              + ".\nDepending on the parameter type, native injection is supported in specific test"
+              + " or configuration methods.\nFor more information on native dependency injection"
+              + " please refer to https://testng.org/#_dependency_injection");
     }
   }
 

@@ -226,7 +226,7 @@ class SimpleObjectDispenser implements IObjectDispenser {
       IParametersAnnotation parametersAnnotation =
           finder.findAnnotation(result, IParametersAnnotation.class);
       if (parametersAnnotation != null) {
-        // A factory finds its arguments in another way, which can inject some of these types.
+        // A factory can have one of these types, for example when a data provider row gives it.
         if (finder.findAnnotation(result, IFactoryAnnotation.class) == null) {
           Parameters.rejectInjectedTypes(result);
         }
