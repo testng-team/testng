@@ -891,6 +891,12 @@ org.testng.listeners.ExecutionListenerTest#executionListenerAnnotation	PASS 1
 org.testng.listeners.ExecutionListenerTest#executionListenerWithXml	PASS 1
 org.testng.listeners.ExecutionListenerTest#executionListenerWithoutListener	PASS 1
 org.testng.listeners.ListenerInXmlTest#listenerInXmlShouldBeInvoked	PASS 1
+org.testng.listeners.ListenerOrderTest#aListenerThatComesFirstChangesTheReportedParameters	PASS 2
+org.testng.listeners.ListenerOrderTest#aListenerThatTestNGFindsLateStartsAtOnce	PASS 1
+org.testng.listeners.ListenerOrderTest#aNegativeOrderPutsAnInterceptorBeforePreserveOrder	PASS 2
+org.testng.listeners.ListenerOrderTest#theComparatorComesBeforeTheOrderOfAListener	PASS 3
+org.testng.listeners.ListenerOrderTest#theListenerOfAnIdeStaysLast	PASS 1
+org.testng.listeners.ListenerOrderTest#theOrderAppliesToFailuresAndSkips	PASS 1
 org.testng.listeners.ListenerTest#aggregateListeners	PASS 1
 org.testng.listeners.ListenerTest#classListenerShouldBeOnlyRunOnce	PASS 1
 org.testng.listeners.ListenerTest#classListenerShouldWork	PASS 1
@@ -917,12 +923,6 @@ org.testng.listeners.ListenerTest#suiteListenersShouldBeOnlyRunOnceWithManyTests
 org.testng.listeners.ListenerTest#suiteListenersShouldWork	PASS 1
 org.testng.listeners.ListenerTest#testFailATestFromOnTestStart	PASS 1
 org.testng.listeners.ListenerTest#testListenerCallInvocation	PASS 1
-org.testng.listeners.ListenerOrderTest#aListenerThatComesFirstChangesTheReportedParameters	PASS 2
-org.testng.listeners.ListenerOrderTest#aListenerThatTestNGFindsLateStartsAtOnce	PASS 1
-org.testng.listeners.ListenerOrderTest#aNegativeOrderPutsAnInterceptorBeforePreserveOrder	PASS 2
-org.testng.listeners.ListenerOrderTest#theComparatorComesBeforeTheOrderOfAListener	PASS 3
-org.testng.listeners.ListenerOrderTest#theListenerOfAnIdeStaysLast	PASS 1
-org.testng.listeners.ListenerOrderTest#theOrderAppliesToFailuresAndSkips	PASS 1
 org.testng.listeners.ListenersTest#ensureDuplicateListenersAreNotWiredInAcrossSuites	PASS 4
 org.testng.listeners.ListenersTest#ensureInheritanceIsHandledWhenDealingWithListeners	PASS 1
 org.testng.listeners.ListenersTest#ensureListenerFailureDoesNotBreakTestNG	PASS 2
