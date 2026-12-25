@@ -349,6 +349,11 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("privateMain", "java.lang.String[]", "org.testng.ITestListener")),
             AcceptedApiBreak(
+                "org.testng.util.Strings", METHOD_REMOVED, "#2766",
+                ApiElement.method("join", "java.lang.String", "java.lang.String[]"),
+                notDeprecatedReason = "Kept for a caller that does not exist, recorded in CHANGELOG.md. Use String.join.",
+            ),
+            AcceptedApiBreak(
                 "org.testng.internal.Utils", METHOD_REMOVED, "#3954",
                 ApiElement.method("writeFile", "java.lang.String", "java.lang.String", "java.lang.String"),
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. Use writeUtf8File.",
