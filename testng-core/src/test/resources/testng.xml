@@ -842,7 +842,7 @@
       <class name="org.testng.internal.reflect.MethodDiscoveryCacheTest"/>
       <class name="org.testng.internal.TestResultParametersTest"/>
       <class name="org.testng.internal.ParametersTest"/>
-      <class name="org.testng.internal.objects.InstanceCreatorTest"/>
+      <class name="org.testng.internal.instance.InstanceCreatorTest"/>
       <class name="org.testng.util.StringsTest"/>
       <class name="org.testng.reflect.TestFileToClass"/>
     </classes>
@@ -1094,7 +1094,7 @@
 
   <test name="GITHUB-2273">
     <classes>
-      <class name="org.testng.internal.objects.GuiceHelperTest"/>
+      <class name="org.testng.internal.instance.GuiceHelperTest"/>
     </classes>
   </test>
 

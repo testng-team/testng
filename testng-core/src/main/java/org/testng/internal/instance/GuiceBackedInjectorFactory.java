@@ -1,4 +1,4 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import com.google.inject.Guice;
 import com.google.inject.Injector;

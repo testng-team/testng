@@ -1,4 +1,4 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import static java.util.stream.Collectors.collectingAndThen;
 import static java.util.stream.Collectors.toList;
@@ -32,6 +32,7 @@ import org.testng.collections.Maps;
 import org.testng.internal.ClassLookup;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.invokers.objects.GuiceContext;
+import org.testng.internal.objects.InstanceCreator;
 
 class GuiceHelper {
   private final Map<List<Module>, Injector> m_injectors = new HashMap<>();

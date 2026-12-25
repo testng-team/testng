@@ -1,4 +1,4 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

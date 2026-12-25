@@ -198,6 +198,20 @@ val movedToInternalConcurrent = listOf(
     }
 }
 
+// They moved to org.testng.internal.instance, with the same names (#4026).
+val movedToInternalInstance = listOf(
+    "DefaultTestObjectFactory",
+    "Dispenser",
+    "GuiceBackedInjectorFactory",
+    "IObjectDispenser",
+    "ObjectFactoryImpl",
+).map {
+    AcceptedApiBreak(
+        "org.testng.internal.objects.$it", CLASS_REMOVED, "#4038",
+        notDeprecatedReason = "Internal, moved to org.testng.internal.instance",
+    )
+}
+
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
 // PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
 // removed: org.testng.cli.jcommander.Converter replaces it.
@@ -373,7 +387,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
                 notDeprecatedReason = "Internal, recorded in CHANGELOG.md. The directory is a Path.",
             ),
         ) + reflectionRecipes + classHelper + movedToInternalParameters + movedToInternalResult +
-            movedToInternalConcurrent,
+            movedToInternalConcurrent + movedToInternalInstance,
     )
 
     // A local copy: the lambda would otherwise capture this script, which the configuration cache
