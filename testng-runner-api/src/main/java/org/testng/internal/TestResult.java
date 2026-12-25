@@ -386,7 +386,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
 
   @Override
   public void setParameters(Object[] parameters) {
-    m_parameters = LegacyParameterSnapshotter.snapshot(parameters);
+    m_parameters = LegacyParameterSnapshotter.snapshot(parameters, m_parameters);
   }
 
   @Override

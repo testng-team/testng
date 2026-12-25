@@ -11,6 +11,7 @@ import org.testng.ITestResult;
 class MaskingListener implements ITestListener, IInvokedMethodListener, IConfigurationListener {
 
   static final String MASK = "a-hidden-value";
+  static final String CONFIGURATION_MASK = "a-hidden-row";
 
   enum Event {
     TEST_START,
@@ -66,7 +67,7 @@ class MaskingListener implements ITestListener, IInvokedMethodListener, IConfigu
   /** The configuration method gets the row as one value, an array. */
   @Override
   public void beforeConfiguration(ITestResult result) {
-    result.setParameters(new Object[] {MASK});
+    result.setParameters(new Object[] {CONFIGURATION_MASK});
   }
 
   private void maskIn(Event current, ITestResult result) {

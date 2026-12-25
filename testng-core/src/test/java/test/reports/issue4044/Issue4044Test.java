@@ -73,6 +73,8 @@ public class Issue4044Test extends SimpleBaseTest {
     assertThat(outcome.getFailedTests()).hasSize(sample == FailingLoginSample.class ? 1 : 0);
     assertThat(outcome.getSkippedTests()).hasSize(sample == SkippedLoginSample.class ? 1 : 0);
     assertThat(reportsWith(LoginSample.PASSWORD, output)).isEmpty();
+    assertThat(reportsWith(MaskingListener.CONFIGURATION_MASK, output))
+        .contains("testng-results.xml");
     // The reports list the invocation, with the value that nobody replaced.
     for (String expected : List.of(MaskingListener.MASK, "a-visible-user")) {
       assertThat(reportsWith(expected, output))

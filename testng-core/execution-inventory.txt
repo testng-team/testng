@@ -793,6 +793,7 @@ org.testng.internal.reporters.ParameterSnapshotWiringTest#aReporterThatCanOnlyRe
 org.testng.internal.reporters.ParameterSnapshotWiringTest#aReporterThatListensCaptures	PASS 1
 org.testng.internal.reporters.ParameterSnapshotWiringTest#aRunNobodyReadsRendersNothing	PASS 1
 org.testng.internal.reporters.ParameterSnapshotWiringTest#twoInterestedReportersRenderOnce	PASS 1
+org.testng.internal.reporters.ParameterSnapshotsTest#aClonedValueThatAListenerPassesOnKeepsItsText	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#aCountMismatchIsReportedInsteadOfTheValues	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#aLateRequestDoesNotCancelALiveOne	PASS 1
 org.testng.internal.reporters.ParameterSnapshotsTest#aLiveRequestDoesNotCancelALateOne	PASS 1

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -191,6 +192,19 @@ public class ParameterSnapshotsTest {
     result.setParameters(new Object[] {changedByTheTest, "mask"});
 
     assertThat(reportedBy(snapshots, result)).containsExactly("before", "mask");
+  }
+
+  @Test(description = "Neither does it lose the first state of a value that TestNG clones")
+  public void aClonedValueThatAListenerPassesOnKeepsItsText() {
+    StringBuilder changedByTheTest = new StringBuilder("before");
+    ITestResult result = resultOf(new ArrayList<>(List.of(changedByTheTest)), "secret");
+    ParameterSnapshots snapshots = requestedSnapshots();
+    snapshots.captureIfAbsent(result);
+
+    result.setParameters(new Object[] {result.getParameters()[0], "mask"});
+    changedByTheTest.append(" and after");
+
+    assertThat(reportedBy(snapshots, result)).containsExactly("[before]", "mask");
   }
 
   @Test(description = "A listener can replace a value by null, and null by a value")
