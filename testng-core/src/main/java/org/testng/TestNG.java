@@ -1627,8 +1627,11 @@ public class TestNG {
         }
       }
 
-      runExecutionListeners(false /* finish */);
-      exitCode = this.exitCodeListener.getStatus();
+      try {
+        runExecutionListeners(false /* finish */);
+      } finally {
+        exitCode = this.exitCodeListener.getStatus();
+      }
 
       if (exitCodeListener.noTestsFound()) {
         if (TestRunner.getVerbose() > 1) {
@@ -1671,24 +1674,59 @@ public class TestNG {
 
   private void runExecutionListeners(boolean start) {
     List<IExecutionListener> executionListeners =
-        ListenerOrderDeterminer.order(
-            m_configuration.getExecutionListeners(), m_configuration.getListenerComparator());
-    if (start) {
-      for (IExecutionListener l : executionListeners) {
-        l.onExecutionStart();
+        start
+            ? ListenerOrderDeterminer.order(
+                m_configuration.getExecutionListeners(), m_configuration.getListenerComparator())
+            : ListenerOrderDeterminer.reversedOrder(
+                m_configuration.getExecutionListeners(), m_configuration.getListenerComparator());
+    // Every listener gets its call, even when an earlier one throws: a failing listener must
+    // not stop the cleanup (or setup) of the listeners after it. The first failure is reported
+    // once all of them have run, with any later failures suppressed on it.
+    // Start contract: if a start listener fails, the suites do not run and no finish
+    // callbacks are made, so a listener that performed partial setup before another
+    // listener failed must clean up after itself. Finish listeners, by contrast, always
+    // all run once execution has started.
+    Throwable failure = null;
+    for (IExecutionListener l : executionListeners) {
+      try {
+        if (start) {
+          l.onExecutionStart();
+        } else {
+          l.onExecutionFinish();
+        }
+      } catch (RuntimeException | Error e) {
+        failure = mergeFailure(failure, e);
       }
-      // Call the exit code listener of TestNG after all the user listeners.
-      exitCodeListener.onExecutionStart();
-    } else {
-      List<IExecutionListener> executionListenersReversed =
-          ListenerOrderDeterminer.reversedOrder(
-              m_configuration.getExecutionListeners(), m_configuration.getListenerComparator());
-      for (IExecutionListener l : executionListenersReversed) {
-        l.onExecutionFinish();
-      }
-      // Call the exit code listener of TestNG after all the user listeners.
-      exitCodeListener.onExecutionFinish();
     }
+    try {
+      // Call the exit code listener of TestNG after all the user listeners.
+      if (start) {
+        exitCodeListener.onExecutionStart();
+      } else {
+        exitCodeListener.onExecutionFinish();
+      }
+    } catch (RuntimeException | Error e) {
+      failure = mergeFailure(failure, e);
+    }
+    if (failure instanceof Error) {
+      throw (Error) failure;
+    }
+    if (failure != null) {
+      throw (RuntimeException) failure;
+    }
+  }
+
+  // Identity check on purpose: addSuppressed rejects self-suppression, and Throwable
+  // subclasses may override equals().
+  @SuppressWarnings("ReferenceEquality")
+  private static Throwable mergeFailure(@Nullable Throwable failure, Throwable next) {
+    if (failure == null) {
+      return next;
+    }
+    if (next != failure) {
+      failure.addSuppressed(next);
+    }
+    return failure;
   }
 
   private static void usage() {

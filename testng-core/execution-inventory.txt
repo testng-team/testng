@@ -893,6 +893,9 @@ org.testng.listeners.ConfigurationListenerTest$Issue3166Sample#test	SKIP 1
 org.testng.listeners.EndMillisShouldNotBeZeroTest#f1	PASS 1
 org.testng.listeners.EndMillisShouldNotBeZeroTest#f2	PASS 1
 org.testng.listeners.ExecutionListenerAndSuiteListenerTest#executionListenerAndSuiteListenerTest	PASS 1
+org.testng.listeners.ExecutionListenerTest#aFailingTestStillProducesANonzeroStatusWhenFinishListenersThrow	PASS 1
+org.testng.listeners.ExecutionListenerTest#aThrowingFinishListenerDoesNotStopTheOtherFinishListeners	PASS 1
+org.testng.listeners.ExecutionListenerTest#aThrowingStartListenerDoesNotStopTheOtherStartListeners	PASS 1
 org.testng.listeners.ExecutionListenerTest#executionListenerAnnotation	PASS 1
 org.testng.listeners.ExecutionListenerTest#executionListenerWithXml	PASS 1
 org.testng.listeners.ExecutionListenerTest#executionListenerWithoutListener	PASS 1
