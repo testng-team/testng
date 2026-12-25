@@ -137,7 +137,6 @@ val movedToInternalResult = listOf(
     "org.testng.internal.Attributes",
     "org.testng.internal.ITestResultNotifier",
     "org.testng.internal.LiteWeightTestNGMethod",
-    "org.testng.internal.TestResult",
     "org.testng.internal.invokers.IInvocationStatus",
 ).map {
     AcceptedApiBreak(it, CLASS_REMOVED, "#4029", notDeprecatedReason = "Internal, moved to org.testng.internal.result")
@@ -147,6 +146,7 @@ val movedToInternalResult = listOf(
     "org.testng.internal.ConfigurationMethod" to "org.testng.internal.invokers.IInvocationStatus",
     "org.testng.internal.FactoryMethod" to "org.testng.internal.invokers.IInvocationStatus",
     "org.testng.internal.TestNGMethod" to "org.testng.internal.invokers.IInvocationStatus",
+    "org.testng.internal.TestResult" to "org.testng.internal.invokers.IInvocationStatus",
 ).map { (className, moved) ->
     AcceptedApiBreak(
         className, INTERFACE_REMOVED, "#4029", ApiElement.implementedInterface(moved),
@@ -295,6 +295,7 @@ val removedDeprecatedMethods = listOf(
         "org.testng.ITestObjectFactory", "org.testng.internal.TestNGClassFinder", "java.lang.Class",
         "org.testng.ITestContext",
     ),
+    "org.testng.internal.TestResult" to ApiElement.method("setParameterIndex", "int"),
     "org.testng.reporters.AbstractXmlReporter" to ApiElement.method(
         "setDurationAttributes",
         "org.testng.reporters.XMLReporterConfig", "java.util.Properties", "java.util.Date", "java.util.Date",

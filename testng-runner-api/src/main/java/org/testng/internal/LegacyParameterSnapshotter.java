@@ -1,4 +1,4 @@
-package org.testng.internal.result;
+package org.testng.internal;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;

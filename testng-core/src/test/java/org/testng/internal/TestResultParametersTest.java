@@ -10,7 +10,6 @@ import java.util.List;
 import org.testng.ITestClass;
 import org.testng.ITestNGMethod;
 import org.testng.annotations.Test;
-import org.testng.internal.result.TestResult;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 

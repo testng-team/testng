@@ -9,7 +9,6 @@ import org.testng.ITestClass;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.Test;
-import org.testng.internal.result.TestResult;
 
 public class TestResultMethodBindingTest {
 

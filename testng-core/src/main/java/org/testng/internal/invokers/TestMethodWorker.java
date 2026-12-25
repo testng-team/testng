@@ -33,8 +33,8 @@ import org.testng.internal.KeyAwareAutoCloseableLock;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestMethodComparator;
 import org.testng.internal.TestMethodContainer;
+import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
-import org.testng.internal.result.TestResult;
 import org.testng.thread.IWorker;
 
 /**
