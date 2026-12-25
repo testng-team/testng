@@ -41,13 +41,13 @@ import org.testng.internal.MethodHelper;
 import org.testng.internal.Parameters;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestListenerHelper;
+import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.internal.XmlClasses;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.concurrent.ThreadUtil;
 import org.testng.internal.result.IInvocationStatus;
 import org.testng.internal.result.ITestResultNotifier;
-import org.testng.internal.result.TestResult;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 

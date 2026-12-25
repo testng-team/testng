@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.testng.ITestContext;
 import org.testng.ITestObjectFactory;
 import org.testng.annotations.ObjectFactory;
-import org.testng.internal.objects.ObjectFactoryImpl;
+import org.testng.internal.instance.ObjectFactoryImpl;
 
 public class ContextAwareObjectFactoryFactory {
 

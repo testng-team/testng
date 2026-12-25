@@ -1,9 +1,10 @@
-package org.testng.internal.objects;
+package org.testng.internal.instance;
 
 import java.lang.reflect.Constructor;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestObjectFactory;
 import org.testng.TestNGException;
+import org.testng.internal.objects.InstanceCreator;
 
 /**
  * An {@link ITestObjectFactory} that can try a second constructor when the first one fails. A suite

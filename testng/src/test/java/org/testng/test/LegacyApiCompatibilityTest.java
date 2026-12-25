@@ -7,9 +7,15 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.testng.IConstructorOrMethod;
+import org.testng.ITestNGListener;
 import org.testng.ITestNGMethod;
+import org.testng.ITestResult;
+import org.testng.Reporter;
+import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.ITestOrConfiguration;
@@ -145,6 +151,76 @@ public class LegacyApiCompatibilityTest {
     IConstructorOrMethod member = testMethod.getConstructorOrMethod();
 
     assertThat(member.getExecutable()).isEqualTo(SampleWithTest.class.getMethods()[0]);
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void aLegacyRetryAnalyzerCastsTheResultOfARun() {
+    TestListenerAdapter results = new TestListenerAdapter();
+
+    run(FailsOnceSample.class, results);
+
+    assertThat(results.getFailedTests()).isEmpty();
+    assertThat(results.getSkippedTests()).hasSize(1);
+    assertThat(results.getPassedTests()).hasSize(1);
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void aLegacyListenerCopiesTheAttributesOfARun() {
+    Map<String, Object> copied = new HashMap<>();
+    ITestResult copy =
+        (ITestResult)
+            Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {ITestResult.class},
+                (proxy, method, arguments) -> {
+                  assertThat(method.getName()).isEqualTo("setAttribute");
+                  return copied.put((String) arguments[0], arguments[1]);
+                });
+
+    run(AttributeSample.class, new LegacyApiConsumer.LegacyResultCopier(copy));
+
+    assertThat(copied).containsExactly(Map.entry("key", "value"));
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void legacyCodeCreatesObjects() throws Exception {
+    Constructor<?> constructor =
+        SampleWithConstructor.class.getConstructor(String.class, int.class);
+
+    assertThat(LegacyApiConsumer.LegacyInstances.fromAMethodReference(SampleWithTest.class))
+        .isInstanceOf(SampleWithTest.class);
+    assertThat(
+            List.of(
+                LegacyApiConsumer.LegacyInstances.fromAClass(
+                    SampleWithConstructor.class, "name", 1),
+                LegacyApiConsumer.LegacyInstances.fromAName(
+                    SampleWithConstructor.class.getName(), "name", 1),
+                LegacyApiConsumer.LegacyInstances.fromAConstructor(constructor, "name", 1)))
+        .hasOnlyElementsOfType(SampleWithConstructor.class);
+  }
+
+  private static void run(Class<?> sample, ITestNGListener listener) {
+    TestNG testng = new TestNG(false);
+    testng.setVerbose(0);
+    testng.setTestClasses(new Class<?>[] {sample});
+    testng.addListener(listener);
+    testng.run();
+  }
+
+  public static class FailsOnceSample {
+    private int calls;
+
+    @Test(retryAnalyzer = LegacyApiConsumer.LegacyRetryAnalyzer.class)
+    public void test() {
+      assertThat(++calls).isEqualTo(2);
+    }
+  }
+
+  public static class AttributeSample {
+    @Test
+    public void test() {
+      Reporter.getCurrentTestResult().setAttribute("key", "value");
+    }
   }
 
   public static class SampleWithTest {

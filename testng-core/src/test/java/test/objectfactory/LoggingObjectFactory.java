@@ -1,7 +1,7 @@
 package test.objectfactory;
 
 import java.lang.reflect.Constructor;
-import org.testng.internal.objects.ObjectFactoryImpl;
+import org.testng.internal.instance.ObjectFactoryImpl;
 
 public class LoggingObjectFactory extends ObjectFactoryImpl {
 

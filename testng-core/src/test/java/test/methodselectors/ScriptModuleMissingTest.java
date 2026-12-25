@@ -23,7 +23,7 @@ public class ScriptModuleMissingTest extends SimpleBaseTest {
 
   @BeforeClass
   public void theModuleIsMissing() {
-    assertThatThrownBy(() -> Class.forName("org.testng.script.ScriptEngineSelectors"))
+    assertThatThrownBy(() -> Class.forName("org.testng.script.internal.ScriptEngineSelectors"))
         .isInstanceOf(ClassNotFoundException.class);
   }
 
