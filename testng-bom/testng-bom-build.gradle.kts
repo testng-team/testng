@@ -9,7 +9,7 @@ dependencies {
     constraints {
         api(projects.testng)
         // Has its own version, because it is released from its own repository.
-        api(libs.testng.asserts)
+        api(libs.testng.asserts2)
         api(projects.testngCli)
         api(projects.testngScript)
         api(projects.testngYaml)
