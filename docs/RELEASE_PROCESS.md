@@ -290,15 +290,22 @@ You need the inputs of the release build:
 Build the bundle, download the same files from Maven Central, and compare them:
 
 ```bash
-./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF
-scripts/bundle-checksums.sh build/nmcp/zip/*.zip > /tmp/SHA256SUMS
+(
+  set -e
+  dir=$(mktemp -d)
+  ./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF
+  scripts/bundle-checksums.sh build/nmcp/zip/*.zip > "$dir/SHA256SUMS"
 
-mkdir /tmp/central && cd /tmp/central
-while read -r _ path; do
-  curl -fsS --create-dirs -o "$path" "https://repo1.maven.org/maven2/${path#./}"
-done < /tmp/SHA256SUMS
-sha256sum -c /tmp/SHA256SUMS
+  cd "$dir"
+  while read -r _ path; do
+    curl -fsS --create-dirs -o "$path" "https://repo1.maven.org/maven2/${path#./}"
+  done < SHA256SUMS
+  sha256sum -c SHA256SUMS
+)
 ```
+
+A step that fails stops the commands, so only a list of `OK` lines is a success. The commands need
+`sha256sum`. On a Mac without it, install GNU `coreutils`.
 
 The script is not in the tags up to `v7.13.0`. For those, run the copy of `master` on the bundle.
 
