@@ -12,6 +12,7 @@ This document explains the complete release process for TestNG using the Maven C
   - [Option 1: Automatic Release (Recommended)](#option-1-automatic-release-recommended)
   - [Option 2: Manual Release](#option-2-manual-release)
 - [Snapshot Publishing](#snapshot-publishing)
+- [Pre-releases](#pre-releases)
 - [Post-Release Activities](#post-release-activities)
 - [Troubleshooting](#troubleshooting)
 
@@ -327,6 +328,43 @@ export CENTRAL_PORTAL_PASSWORD="your-token-password"
 ```
 
 **Note**: Use the environment variable names (`CENTRAL_PORTAL_*`), not the GitHub secret names (`NEXUS_*`).
+
+---
+
+## Pre-releases
+
+A pre-release, such as `8.0.0-beta1`, gives IDEs, build tools and libraries a fixed version to test
+before the final release. It uses the same workflow as a release. Only the steps in this section are
+different.
+
+Name it `<version>-beta<N>`, then `<version>-rc<N>`, and count from 1. Maven and Gradle place both
+before the final version. The build writes the OSGi version with a dot, `8.0.0.beta1`, because a
+framework refuses to install a bundle that has the hyphen. OSGi places `8.0.0.beta1` after `8.0.0`, so
+an OSGi user removes the pre-release before they install the final version.
+
+1. On `master`, set the version in `gradle.properties`, and leave `CHANGELOG.md` as it is. The
+   changes of a pre-release stay under `## [Unreleased]` until the final release.
+
+   ```properties
+   testng.version=8.0.0-beta1
+   ```
+
+2. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),
+   to look at the artifacts before they are public. A version on Maven Central is permanent, and this
+   includes a pre-release.
+3. [Create the Git tag](#1-create-git-tag) with `VERSION="8.0.0-beta1"`. The tag is `v8.0.0-beta1`.
+4. On `master`, set `testng.version` back to the final version, `8.0.0`. Until this commit, the
+   snapshots of `master` are `8.0.0-beta1-SNAPSHOT`, and `8.0.0-SNAPSHOT` gets no update.
+5. [Create the GitHub release](#3-create-github-release), and select **"Set as a pre-release"**. The
+   latest release of the project then stays the last final one. Link the `## [Unreleased]` section of
+   the changelog at the tag, because the section on `master` continues to change:
+
+   ```markdown
+   Changes so far: https://github.com/testng-team/testng/blob/v8.0.0-beta1/CHANGELOG.md#unreleased
+   ```
+
+6. [Send the announcement](#4-send-release-announcement). Say what to test, and where to report a
+   problem.
 
 ---
 
