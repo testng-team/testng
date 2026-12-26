@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<h:execution xmlns:h="https://schemas.opentest4j.org/reporting/hierarchy/0.2.0" xmlns="https://schemas.opentest4j.org/reporting/core/0.2.0" xmlns:java="https://schemas.opentest4j.org/reporting/java/0.2.0" xmlns:testng="https://testng.org/otr/experimental/0.1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://testng.org/otr/experimental/0.1.0 https://testng.org/otr/experimental/testng-otr-0.1.0.xsd">
+  <infrastructure>
+    <testng:run id="00000000-0000-0000-0000-000000000001"/>
+  </infrastructure>
+  <h:root duration="PT15S" name="Command line suite" start="2026-01-01T00:00:01Z">
+    <metadata>
+      <testng:node id="1" kind="SUITE"/>
+    </metadata>
+    <attachments>
+      <testng:configurations failed="0" passed="0" skipped="0"/>
+    </attachments>
+    <h:child duration="PT13S" name="Command line test" start="2026-01-01T00:00:02Z">
+      <metadata>
+        <testng:node id="2" kind="TEST" parentId="1"/>
+      </metadata>
+      <attachments>
+        <testng:configurations failed="0" passed="0" skipped="0"/>
+      </attachments>
+      <h:child duration="PT11S" name="org.testng.otr.samples.OutcomesSample" start="2026-01-01T00:00:03Z">
+        <metadata>
+          <testng:node id="3" kind="CLASS" parentId="2"/>
+        </metadata>
+        <sources>
+          <java:classSource className="org.testng.otr.samples.OutcomesSample"/>
+        </sources>
+        <h:child duration="PT1S" name="assertionFails" start="2026-01-01T00:00:04Z">
+          <metadata>
+            <testng:node id="4" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.OutcomesSample" methodName="assertionFails" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:05Z" number="1" resultId="00000000-0000-0000-0000-000000000002" retried="false" start="2026-01-01T00:00:05Z" status="FAILURE"/>
+            <testng:outcome attempts="1" history="COMPLETE" recovered="false" status="FAILURE"/>
+          </attachments>
+          <result status="FAILED">
+            <java:throwable assertionError="true" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: expected 3 but was 4
+	at org.testng.otr.samples.OutcomesSample.assertionFails(OutcomesSample.java)
+]]></java:throwable>
+          </result>
+        </h:child>
+        <h:child duration="PT1S" name="codeFails" start="2026-01-01T00:00:06Z">
+          <metadata>
+            <testng:node id="5" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.OutcomesSample" methodName="codeFails" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:07Z" number="1" resultId="00000000-0000-0000-0000-000000000003" retried="false" start="2026-01-01T00:00:07Z" status="FAILURE"/>
+            <testng:outcome attempts="1" history="COMPLETE" recovered="false" status="FAILURE"/>
+          </attachments>
+          <result status="FAILED">
+            <java:throwable assertionError="false" type="java.lang.IllegalStateException"><![CDATA[java.lang.IllegalStateException: no connection
+	at org.testng.otr.samples.OutcomesSample.codeFails(OutcomesSample.java)
+]]></java:throwable>
+          </result>
+        </h:child>
+        <h:child duration="PT1S" name="skipsItself" start="2026-01-01T00:00:08Z">
+          <metadata>
+            <testng:node id="6" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.OutcomesSample" methodName="skipsItself" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:09Z" number="1" resultId="00000000-0000-0000-0000-000000000004" retried="false" start="2026-01-01T00:00:09Z" status="SKIP"/>
+            <testng:outcome attempts="1" history="COMPLETE" recovered="false" status="SKIP"/>
+          </attachments>
+          <result status="SKIPPED">
+            <java:throwable assertionError="false" type="org.testng.SkipException"><![CDATA[org.testng.SkipException: no license on this machine
+	at org.testng.otr.samples.OutcomesSample.skipsItself(OutcomesSample.java)
+]]></java:throwable>
+          </result>
+        </h:child>
+        <h:child duration="PT1S" name="throwsTheExpectedException" start="2026-01-01T00:00:10Z">
+          <metadata>
+            <testng:node id="7" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.OutcomesSample" methodName="throwsTheExpectedException" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:11Z" number="1" resultId="00000000-0000-0000-0000-000000000005" retried="false" start="2026-01-01T00:00:11Z" status="SUCCESS"/>
+            <testng:outcome attempts="1" history="COMPLETE" passedWithThrowable="java.lang.IllegalArgumentException" recovered="false" status="SUCCESS"/>
+          </attachments>
+          <result status="SUCCESSFUL"/>
+        </h:child>
+        <h:child duration="PT1S" name="dependencyFails" start="2026-01-01T00:00:12Z">
+          <metadata>
+            <testng:node id="8" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.OutcomesSample" methodName="dependencyFails" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:13Z" number="1" resultId="00000000-0000-0000-0000-000000000006" retried="false" start="2026-01-01T00:00:13Z" status="SKIP"/>
+            <testng:outcome attempts="1" history="COMPLETE" recovered="false" status="SKIP">
+              <testng:skipCause configuration="false" method="org.testng.otr.samples.OutcomesSample.assertionFails"/>
+            </testng:outcome>
+          </attachments>
+          <result status="SKIPPED">
+            <java:throwable assertionError="false" type="java.lang.Throwable"><![CDATA[java.lang.Throwable: Method org.testng.otr.samples.OutcomesSample.dependencyFails() on instance org.testng.otr.samples.OutcomesSample@0 depends on not successfully finished methods 
+[org.testng.otr.samples.OutcomesSample.assertionFails() on instance org.testng.otr.samples.OutcomesSample@0]
+]]></java:throwable>
+          </result>
+        </h:child>
+      </h:child>
+    </h:child>
+  </h:root>
+</h:execution>

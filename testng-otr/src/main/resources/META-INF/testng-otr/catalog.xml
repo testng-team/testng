@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Maps the address of the experimental TestNG schema to the copy next to this file. -->
+<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+  <system systemId="https://testng.org/otr/experimental/testng-otr-0.1.0.xsd"
+          uri="testng-otr-0.1.0.xsd"/>
+</catalog>
