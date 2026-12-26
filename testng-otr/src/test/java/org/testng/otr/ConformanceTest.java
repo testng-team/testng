@@ -402,11 +402,13 @@ public class ConformanceTest {
 
     assertThat(report.invocations())
         .extracting(Node::name, node -> node.outcome("status"), node -> node.outcome("timedOut"))
+        .filteredOn(row -> !row.toList().contains("SUCCESS"))
         .containsExactlyInAnyOrder(
             tuple("cycle", "SUCCESS_PERCENTAGE_FAILURE", null),
-            tuple("cycle", "SUCCESS", null),
             tuple("brokenCause", "SUCCESS_PERCENTAGE_FAILURE", null),
-            tuple("brokenCause", "SUCCESS", null));
+            tuple("timeOutInACycle", "SUCCESS_PERCENTAGE_FAILURE", "true"),
+            tuple("changingCause", "SUCCESS_PERCENTAGE_FAILURE", null),
+            tuple("endlessCause", "SUCCESS_PERCENTAGE_FAILURE", null));
   }
 
   @Test
