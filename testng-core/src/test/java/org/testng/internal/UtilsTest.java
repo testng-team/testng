@@ -7,10 +7,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.testng.internal.Utils.join;
 import static test.TestHelper.createRandomDirectory;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.testng.SkipException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.XMLStringBuffer;
@@ -62,20 +69,213 @@ public class UtilsTest {
     };
   }
 
-  @Test(description = "The file is removed when the writer itself fails, not only the buffer")
-  public void aFileTheWriterCouldNotBeOpenedOnIsNotLeftBehind() throws Exception {
-    // The failure this stands in for is the disk filling up, which surfaces as an IOException from
-    // the final flush of the try-with-resources and leaves a nearly complete report rather than an
-    // obvious stub. That one cannot be provoked on every platform the build runs on; occupying the
-    // report's own path reaches the same catch by the one means that behaves identically
-    // everywhere, and asserts the same thing -- a report that could not be written leaves nothing.
+  /** The methods of {@link Utils} that write a text to a file. */
+  private enum FileWriterMethod {
+    STRING {
+      @Override
+      void write(@Nullable String directory, String fileName, String text) {
+        Utils.writeUtf8File(directory, fileName, text);
+      }
+    },
+    BUFFER {
+      @Override
+      void write(@Nullable String directory, String fileName, String text) {
+        XMLStringBuffer buffer = new XMLStringBuffer("");
+        buffer.getStringBuffer().append(text);
+        Utils.writeUtf8File(directory, fileName, buffer, null);
+      }
+    },
+    CALLBACK {
+      @Override
+      void write(@Nullable String directory, String fileName, String text) {
+        Utils.writeUtf8File(directory, fileName, writer -> writer.write(text));
+      }
+    };
+
+    abstract void write(@Nullable String directory, String fileName, String text);
+  }
+
+  @DataProvider(name = "writers")
+  public Object[][] writers() {
+    return Arrays.stream(FileWriterMethod.values())
+        .map(method -> new Object[] {method})
+        .toArray(Object[][]::new);
+  }
+
+  @DataProvider(name = "writersWithoutADirectory")
+  public Object[][] writersWithoutADirectory() {
+    return withEachWriter(null, "");
+  }
+
+  /** A name that no other file of the current directory has. */
+  private static final String REJECTED_FILE = "UtilsTest-rejected-" + UUID.randomUUID() + ".xml";
+
+  @DataProvider(name = "writersWithARejectedName")
+  public Object[][] writersWithARejectedName() {
+    return withEachWriter(
+        "/" + REJECTED_FILE,
+        Path.of(REJECTED_FILE).toAbsolutePath().toString(),
+        "../report.xml",
+        "sub/../../report.xml",
+        "",
+        ".",
+        "report\0.xml");
+  }
+
+  private static Object[][] withEachWriter(@Nullable String... values) {
+    return Arrays.stream(FileWriterMethod.values())
+        .flatMap(method -> Arrays.stream(values).map(value -> new Object[] {method, value}))
+        .toArray(Object[][]::new);
+  }
+
+  @Test(
+      dataProvider = "writersWithoutADirectory",
+      description = "A missing output directory means the current directory, not the root")
+  public void aFileWithoutAnOutputDirectoryGoesToTheCurrentDirectory(
+      FileWriterMethod method, @Nullable String outputDirectory) throws Exception {
+    String fileName = "UtilsTest-" + UUID.randomUUID() + ".txt";
+    Path expected = Path.of(fileName);
+    try {
+      method.write(outputDirectory, fileName, "text");
+
+      assertThat(read(expected)).isEqualTo("text");
+    } finally {
+      Files.deleteIfExists(expected);
+    }
+  }
+
+  @Test(dataProvider = "writers")
+  public void aFileCanBeInADirectoryThatDoesNotExist(FileWriterMethod method) throws Exception {
+    Path directory = createRandomDirectory().resolve("missing");
+
+    method.write(directory.toString(), "sub/report.xml", "text");
+
+    assertThat(read(directory.resolve("sub").resolve("report.xml"))).isEqualTo("text");
+  }
+
+  @Test(
+      dataProvider = "writers",
+      description = "Windows denies the creation of the root of a drive, even when it exists")
+  public void theRootOfADriveCanBeTheOutputDirectory(FileWriterMethod method) throws Exception {
+    Path root = Path.of("").toAbsolutePath().getRoot();
+    // The inventory records one outcome for each system, so the rights of the account do not decide
+    // on the other systems.
+    if (!System.getProperty("os.name").startsWith("Windows")) {
+      throw new SkipException("Only Windows denies the creation of the root of a drive");
+    }
+    // Known limitation: the inventory expects a pass on Windows, so verifyTestExecution reports a
+    // mismatch for an account that cannot write to the root of the drive.
+    if (!Files.isWritable(root)) {
+      throw new SkipException("This account cannot write to " + root);
+    }
+    String fileName = "UtilsTest-" + UUID.randomUUID() + ".txt";
+    Path file = root.resolve(fileName);
+
+    try {
+      method.write(root.toString(), fileName, "text");
+
+      assertThat(read(file)).isEqualTo("text");
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+
+  @Test(dataProvider = "writers")
+  public void aShorterTextReplacesTheWholeFile(FileWriterMethod method) throws Exception {
+    Path directory = createRandomDirectory();
+    Files.writeString(directory.resolve("report.xml"), "a text that is longer than the new one");
+
+    method.write(directory.toString(), "report.xml", "text");
+
+    assertThat(read(directory.resolve("report.xml"))).isEqualTo("text");
+  }
+
+  @Test(
+      dataProvider = "writersWithARejectedName",
+      description = "A file name is a path that stays in the output directory")
+  public void aNameThatIsNotInTheOutputDirectoryIsRejected(FileWriterMethod method, String rejected)
+      throws Exception {
+    Path parent = createRandomDirectory();
+    Path directory = parent.resolve("output");
+
+    method.write(directory.toString(), rejected, "text");
+
+    assertThat(parent).isEmptyDirectory();
+    assertThat(Path.of(REJECTED_FILE)).doesNotExist();
+  }
+
+  @Test(
+      dataProvider = "writers",
+      description = "The file is UTF-8, and half of a surrogate pair does not stop the report")
+  public void aFileIsUtf8(FileWriterMethod method) throws Exception {
+    Path directory = createRandomDirectory();
+
+    method.write(directory.toString(), "report.txt", "\u00e9 \u20ac \uD83D\uDE00 a\uD800b");
+
+    assertThat(read(directory.resolve("report.txt")))
+        .isEqualTo("\u00e9 \u20ac \uD83D\uDE00 a" + REPLACEMENT_CHAR + "b");
+  }
+
+  @Test(
+      dataProvider = "writers",
+      description = "A path that cannot be opened is not ours to delete")
+  public void aDirectoryWithTheNameOfTheFileStays(FileWriterMethod method) throws Exception {
     Path directory = createRandomDirectory();
     Path occupied = Files.createDirectory(directory.resolve("index.html"));
 
-    // An IOException is logged, not raised: writeUtf8File has never thrown one at its callers.
-    Utils.writeUtf8File(directory.toString(), "index.html", new XMLStringBuffer(""), null);
+    method.write(directory.toString(), "index.html", "text");
 
-    assertThat(occupied).doesNotExist();
+    assertThat(occupied).isEmptyDirectory();
+  }
+
+  @Test(dataProvider = "writers")
+  public void aSymbolicLinkIsNotFollowed(FileWriterMethod method) throws Exception {
+    Path directory = createRandomDirectory();
+    Path target = Files.writeString(directory.resolve("target.txt"), "target");
+    Path link = createLink(directory.resolve("report.xml"), target);
+
+    method.write(directory.toString(), "report.xml", "text");
+
+    assertThat(link).isSymbolicLink();
+    assertThat(read(target)).isEqualTo("target");
+  }
+
+  @Test
+  public void aResourceReplacesTheWholeFile() throws Exception {
+    Path file = createRandomDirectory().resolve("testng.css");
+    Files.writeString(file, "x".repeat(100_000));
+
+    Utils.writeResourceToFile(file, "testng.css", Utils.class);
+
+    try (InputStream resource = Utils.class.getResourceAsStream("/testng.css")) {
+      assertThat(file).hasBinaryContent(resource.readAllBytes());
+    }
+  }
+
+  @Test(description = "The link points to nothing, so the style sheet looks missing")
+  public void aResourceDoesNotReplaceASymbolicLink() throws Exception {
+    Path directory = createRandomDirectory();
+    Path target = directory.resolve("target.css");
+    Path link = createLink(directory.resolve("testng.css"), target);
+
+    assertThatThrownBy(() -> Utils.writeResourceToFile(link, "testng.css", Utils.class))
+        .isInstanceOf(IOException.class);
+
+    assertThat(link).isSymbolicLink();
+    assertThat(target).doesNotExist();
+  }
+
+  private static Path createLink(Path link, Path target) {
+    try {
+      return Files.createSymbolicLink(link, target);
+    } catch (IOException | UnsupportedOperationException e) {
+      throw new SkipException("This account cannot create a symbolic link", e);
+    }
+  }
+
+  private static String read(Path file) throws IOException {
+    // Reads the bytes as UTF-8, whatever the default charset is, and fails on a malformed byte.
+    return Files.readString(file, StandardCharsets.UTF_8);
   }
 
   /** Raises where a buffer whose temporary file has gone raises, which is on the way out. */

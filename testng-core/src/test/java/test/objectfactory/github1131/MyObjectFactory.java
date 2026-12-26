@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.testng.ITestObjectFactory;
 import org.testng.annotations.ObjectFactory;
-import org.testng.internal.objects.ObjectFactoryImpl;
+import org.testng.internal.instance.ObjectFactoryImpl;
 
 public class MyObjectFactory extends ObjectFactoryImpl {
 

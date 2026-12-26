@@ -168,15 +168,18 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     assertThat(testng.hasFailure()).isTrue();
   }
 
-  /** When the pool rejects each suite, nothing runs. The run fails: it does not end with 8. */
-  @Test(timeOut = 30_000)
-  public void aRunWhoseSuitesAreAllRejectedFails() {
+  /**
+   * When the pool rejects each suite, or cancels its task before it starts, nothing runs. The run
+   * fails: it does not end with 8.
+   */
+  @Test(dataProvider = "cancelInsteadOfReject", timeOut = 30_000)
+  public void aRunWhoseSuitesAreAllRejectedFails(boolean cancelInsteadOfReject) {
     XmlSuite first = createXmlSuite("first", "first-test", PassingSample.class);
     XmlSuite second = createXmlSuite("second", "second-test", PassingSample.class);
     TestNG testng = create(first, second);
     testng.setSuiteThreadPoolSize(2);
     RejectingExecutorServiceFactory factory =
-        new RejectingExecutorServiceFactory(false, "first", "second");
+        new RejectingExecutorServiceFactory(cancelInsteadOfReject, "first", "second");
     testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
@@ -189,6 +192,11 @@ public class RejectedWorkerTest extends SimpleBaseTest {
     assertThat(listener.getSkippedTests()).isEmpty();
     assertThat(testng.getStatus()).isEqualTo(ExitCode.FAILED);
     assertThat(testng.hasFailure()).isTrue();
+  }
+
+  @DataProvider
+  public Object[][] cancelInsteadOfReject() {
+    return new Object[][] {{false}, {true}};
   }
 
   /**
@@ -235,29 +243,39 @@ public class RejectedWorkerTest extends SimpleBaseTest {
   }
 
   /**
-   * A worker that is rejected still retires its methods from class completion and group
-   * bookkeeping, so the class teardown and after-groups configuration of the other method run.
+   * A worker that is rejected, or cancelled before it starts, still retires its methods from class
+   * completion and group bookkeeping. The class teardown and the teardown of the shared group then
+   * run once, after the last accepted method.
    */
-  @Test(timeOut = 30_000)
-  public void aRejectedMethodCompletesClassAndGroupBookkeeping() {
+  @Test(dataProvider = "cancelInsteadOfReject", timeOut = 30_000)
+  public void aRejectedMethodCompletesClassAndGroupBookkeeping(boolean cancelInsteadOfReject) {
     RejectedLifecycleSample.reset();
     XmlSuite suite = createXmlSuite("suite", "test", RejectedLifecycleSample.class);
     suite.setParallel(XmlSuite.ParallelMode.METHODS);
     suite.setThreadCount(2);
     TestNG testng = create(suite);
-    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory(false, "rejected"));
+    RejectingExecutorServiceFactory factory =
+        new RejectingExecutorServiceFactory(cancelInsteadOfReject, "rejected");
+    testng.setExecutorServiceFactory(factory);
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
 
     testng.run();
 
-    assertThat(listener.getPassedTests())
-        .singleElement()
-        .satisfies(result -> assertThat(result.getName()).isEqualTo("accepted"));
+    assertThat(factory.rejections()).isEqualTo(1);
+    assertThat(names(listener.getPassedTests())).containsExactlyInAnyOrder("opener", "accepted");
     assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
-    assertThat(RejectedLifecycleSample.afterClassRan()).isTrue();
-    // No method of the group started, so nothing set it up and its teardown does not run.
-    assertThat(RejectedLifecycleSample.afterGroupsRan()).isFalse();
+    assertThat(find(listener.getSkippedTests(), "rejected").getThrowable())
+        .isInstanceOf(
+            cancelInsteadOfReject
+                ? TestNGFutureTask.CancelledBeforeStartException.class
+                : RejectedExecutionException.class);
+    assertThat(RejectedLifecycleSample.afterClassRuns()).isEqualTo(1);
+    assertThat(RejectedLifecycleSample.EVENTS)
+        .startsWith("accepted")
+        .containsExactlyInAnyOrder("accepted", "after-shared-group", "after-class");
+    // No method of rejected-group started, so nothing set it up and its teardown does not run.
+    assertThat(RejectedLifecycleSample.afterGroupsRuns()).isZero();
   }
 
   /**
@@ -328,18 +346,20 @@ public class RejectedWorkerTest extends SimpleBaseTest {
   }
 
   /**
-   * A rejected method leaves its group however many invocations it has. The teardown of the group
-   * runs once, whether the rejected method or the accepted one is the last of the group.
+   * A method that is rejected, or cancelled before it starts, leaves its group however many
+   * invocations it has. The teardown of the group runs once, after the accepted method. That holds
+   * whether the rejected method or the accepted one is the last of the group.
    */
   @Test(dataProvider = "repeatedRejections", timeOut = 30_000)
   public void aRejectedMethodWithSeveralInvocationsLeavesItsGroup(
-      Class<?> sample, GroupCounters counters) {
+      Class<?> sample, GroupCounters counters, boolean cancelInsteadOfReject) {
     counters.reset();
     XmlSuite suite = createXmlSuite("suite", "test", sample);
     suite.setParallel(XmlSuite.ParallelMode.METHODS);
     suite.setThreadCount(2);
     TestNG testng = create(suite);
-    testng.setExecutorServiceFactory(new RejectingExecutorServiceFactory("rejected"));
+    testng.setExecutorServiceFactory(
+        new RejectingExecutorServiceFactory(cancelInsteadOfReject, "rejected"));
     TestListenerAdapter listener = new TestListenerAdapter();
     testng.addListener(listener);
 
@@ -347,15 +367,23 @@ public class RejectedWorkerTest extends SimpleBaseTest {
 
     assertThat(names(listener.getPassedTests())).containsExactly("accepted");
     assertThat(names(listener.getSkippedTests())).containsExactly("rejected");
+    assertThat(find(listener.getSkippedTests(), "rejected").getThrowable())
+        .isInstanceOf(
+            cancelInsteadOfReject
+                ? TestNGFutureTask.CancelledBeforeStartException.class
+                : RejectedExecutionException.class);
     assertThat(counters.beforeGroups).hasValue(1);
     assertThat(counters.afterGroups).as("teardown of the group").hasValue(1);
+    assertThat(counters.events).containsExactly("accepted", "after-groups");
   }
 
   @DataProvider
   public Object[][] repeatedRejections() {
     return new Object[][] {
-      {RejectedRepeatedLastSample.class, RejectedRepeatedLastSample.COUNTERS},
-      {RejectedRepeatedFirstSample.class, RejectedRepeatedFirstSample.COUNTERS},
+      {RejectedRepeatedLastSample.class, RejectedRepeatedLastSample.COUNTERS, false},
+      {RejectedRepeatedLastSample.class, RejectedRepeatedLastSample.COUNTERS, true},
+      {RejectedRepeatedFirstSample.class, RejectedRepeatedFirstSample.COUNTERS, false},
+      {RejectedRepeatedFirstSample.class, RejectedRepeatedFirstSample.COUNTERS, true},
     };
   }
 

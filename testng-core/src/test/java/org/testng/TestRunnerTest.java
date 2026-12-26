@@ -14,7 +14,7 @@ import org.testng.internal.Configuration;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.MethodSorting;
 import org.testng.internal.TestResult;
-import org.testng.internal.objects.DefaultTestObjectFactory;
+import org.testng.internal.instance.DefaultTestObjectFactory;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -200,6 +200,7 @@ public class TestRunnerTest {
                 listeners,
                 classListeners,
                 (ISuiteRunnerListener) suite);
+    @SuppressWarnings("removal")
     SuiteRunner suite =
         new SuiteRunner(configuration, xmlSuite, outputDir, factory, MethodSorting.NONE);
     return factory.newTestRunner(suite, xmlTest, emptyList(), emptyList());

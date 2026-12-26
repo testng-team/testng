@@ -25,7 +25,10 @@ public class DataProviderHolder {
    *
    * @param configuration the configuration that gives the listener comparator. The holder sorts the
    *     listeners and the interceptors with it.
+   * @deprecated TestNG creates this object, and a parameter has an internal type. TestNG 9.0
+   *     removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public DataProviderHolder(IConfiguration configuration) {
     this.listenerComparator = Objects.requireNonNull(configuration).getListenerComparator();
   }
@@ -33,8 +36,8 @@ public class DataProviderHolder {
   /**
    * Returns the data provider listeners.
    *
-   * @return the listeners, in the order of the listener comparator when there is one. You cannot
-   *     change the returned collection.
+   * @return the listeners, in the order of the listener comparator when there is one, then of
+   *     {@link ITestNGListener#listenerOrder()}. You cannot change the returned collection.
    */
   public Collection<IDataProviderListener> getListeners() {
     return sort(listeners.values(), listenerComparator);
@@ -43,8 +46,8 @@ public class DataProviderHolder {
   /**
    * Returns the data provider interceptors.
    *
-   * @return the interceptors, in the order of the listener comparator when there is one. You cannot
-   *     change the returned collection.
+   * @return the interceptors, in the order of the listener comparator when there is one, then of
+   *     {@link ITestNGListener#listenerOrder()}. You cannot change the returned collection.
    */
   public Collection<IDataProviderInterceptor> getInterceptors() {
     return sort(interceptors, listenerComparator);

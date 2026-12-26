@@ -10,10 +10,10 @@ import org.testng.ITestResult;
 import org.testng.SkipException;
 import org.testng.SuiteRunState;
 import org.testng.internal.IConfiguration;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.ListenerOrderDeterminer;
 import org.testng.internal.Utils;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.result.ITestResultNotifier;
 
 /**
  * The base class of the test invoker and the configuration invoker. It keeps the objects that both
@@ -136,11 +136,11 @@ class BaseInvoker {
         invoker.invokeListener(currentListener, invokedMethod);
       } catch (SkipException e) {
         String msg =
-            String.format(
-                "Caught a [%s] exception from one of listeners %s. Will mark [%s()] as SKIPPED.",
-                SkipException.class.getSimpleName(),
-                currentListener.getClass().getName(),
-                invokedMethod.getTestMethod().getQualifiedName());
+            "Caught a [%s] exception from one of listeners %s. Will mark [%s()] as SKIPPED."
+                .formatted(
+                    SkipException.class.getSimpleName(),
+                    currentListener.getClass().getName(),
+                    invokedMethod.getTestMethod().getQualifiedName());
         Utils.warn(msg);
         testResult.setStatus(ITestResult.SKIP);
         testResult.setThrowable(e);

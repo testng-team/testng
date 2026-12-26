@@ -21,10 +21,13 @@ public class RejectedRepeatedFirstSample {
   public void rejected() {}
 
   @Test(groups = "shared", dependsOnMethods = "rejected", alwaysRun = true)
-  public void accepted() {}
+  public void accepted() {
+    COUNTERS.events.add("accepted");
+  }
 
   @AfterGroups("shared")
   public void afterGroups() {
     COUNTERS.afterGroups.incrementAndGet();
+    COUNTERS.events.add("after-groups");
   }
 }

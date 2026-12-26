@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.testng.TestNGException;
 import org.testng.internal.PackageUtils;
 import org.testng.internal.Utils;
 import org.testng.internal.protocols.UnhandledIOException;
@@ -79,20 +80,12 @@ public class XmlPackage {
       for (String className : classes) {
         result.add(new XmlClass(className, index++, false /* don't load classes */));
       }
-    } catch (IOException | UnhandledIOException ioex) {
-      Utils.log("XmlPackage", 1, ioex.getMessage());
+    } catch (IOException | UnhandledIOException e) {
+      // Not a log: the suite would run without a part of its tests, and pass.
+      throw new TestNGException("Could not find the classes of the package " + name, e);
     }
 
     return result;
-  }
-
-  /**
-   * @deprecated Serialization has moved to {@code DefaultXmlWeaver}. This method always uses the
-   *     default serializer; it never honoured {@code -Dtestng.xml.weaver} and still does not.
-   */
-  @Deprecated
-  public String toXml(String indent) {
-    return DefaultXmlWeaver.asXmlFragment(this, indent);
   }
 
   @Override

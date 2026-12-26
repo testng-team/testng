@@ -1,17 +1,17 @@
 plugins {
-    // Note: un-comment a dependency in testng.published-java-library when testng-bom becomes published
-    id("testng.java-platform")
+    id("testng.published-java-platform")
 }
 
-// Add a convenience pom.xml that sets all the versions
+description = "The versions of the TestNG artifacts that work together"
+
+// Only the published artifacts. The other modules are merged into testng.jar.
 dependencies {
     constraints {
-        api(projects.testngApi)
-        api("org.testng:testng-asserts:1.0.1")
-        api(projects.testngCollections)
-        api(projects.testngCoreApi)
-        api(projects.testngCore)
-        api(projects.testngReflectionUtils)
-        api(projects.testngRunnerApi)
+        api(projects.testng)
+        // Has its own version, because it is released from its own repository.
+        api(libs.testng.asserts)
+        api(projects.testngCli)
+        api(projects.testngScript)
+        api(projects.testngYaml)
     }
 }

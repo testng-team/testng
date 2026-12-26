@@ -5,7 +5,7 @@ import org.testng.ITestContext;
 import org.testng.ITestNGListener;
 import org.testng.ITestNGListenerFactory;
 import org.testng.ITestObjectFactory;
-import org.testng.internal.objects.Dispenser;
+import org.testng.internal.instance.Dispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
 

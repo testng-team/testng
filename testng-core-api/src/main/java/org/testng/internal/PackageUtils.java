@@ -1,11 +1,8 @@
 package org.testng.internal;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.testng.internal.protocols.Input;
 import org.testng.internal.protocols.Processor;
 import org.testng.internal.protocols.UnhandledIOException;
+import org.testng.internal.reflect.ClassLoadingHelper;
 
 /**
  * Utility class that finds all the classes in a given package.
@@ -85,7 +83,7 @@ public class PackageUtils {
 
     // go through additional class loaders
     List<ClassLoader> allClassLoaders =
-        ClassHelper.appendContextualClassLoaders(new ArrayList<>(classLoaders));
+        ClassLoadingHelper.withContextClassLoader(new ArrayList<>(classLoaders));
 
     return allClassLoaders.stream()
         .filter(Objects::nonNull)
@@ -147,8 +145,10 @@ public class PackageUtils {
       return null;
     }
     try {
-      return new File(fragment).getCanonicalPath();
-    } catch (IOException e) {
+      // Not toRealPath: the class loader of the JDK uses the canonical path. Before JDK 24, the two
+      // paths of a link are different on Windows.
+      return Path.of(fragment).toFile().getCanonicalPath();
+    } catch (IOException | InvalidPathException e) {
       // The entry as written can still match.
       return null;
     }
@@ -190,7 +190,7 @@ public class PackageUtils {
       return true;
     }
 
-    String fileName = URLDecoder.decode(url.getFile(), UTF_8);
+    String fileName = UrlUtils.decode(url.getFile());
     // The file part of a jar URL starts with the URL of the archive, as in
     // "file:/repo/tests.jar!/org/acme/". Without the scheme, an absolute entry matches it the same
     // way it matches a directory.

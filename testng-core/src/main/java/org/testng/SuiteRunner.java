@@ -3,27 +3,27 @@ package org.testng;
 import static org.testng.internal.Utils.isStringBlank;
 
 import com.google.inject.Injector;
-import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.*;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.concurrent.ExecutionOutcome;
+import org.testng.internal.concurrent.ThreadUtil;
+import org.testng.internal.instance.ObjectFactoryImpl;
 import org.testng.internal.invokers.ConfigMethodArguments;
-import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.internal.invokers.IInvoker;
 import org.testng.internal.invokers.InvokedMethod;
-import org.testng.internal.objects.ObjectFactoryImpl;
+import org.testng.internal.reporters.DefaultReporters;
 import org.testng.internal.reporters.ParameterSnapshotRecorder;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.reporters.ReportPathResolver;
-import org.testng.internal.thread.ExecutionOutcome;
-import org.testng.internal.thread.ThreadUtil;
+import org.testng.internal.result.Attributes;
+import org.testng.internal.result.IInvocationStatus;
 import org.testng.log4testng.Logger;
-import org.testng.reporters.JUnitXMLReporter;
-import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -88,7 +88,10 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * @param outputDir the directory for the reports.
    * @param runnerFactory the factory that creates the {@link TestRunner} of each {@code <test>}.
    * @param comparator the comparator that orders the test methods.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -111,7 +114,11 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    *     of your own, TestNG adds a {@code TextReporter} to each {@link TestRunner}, whatever this
    *     value is.
    * @param comparator the comparator that orders the test methods.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @SuppressWarnings("removal")
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -152,7 +159,10 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
    * @param holder the data provider listeners and interceptors.
    * @param comparator the comparator that orders the test methods.
    * @throws IllegalArgumentException when {@code comparator} is {@code null}.
+   * @deprecated TestNG creates this object. Its configuration has an internal type. Run your suites
+   *     with {@link TestNG} instead. TestNG 9.0 removes this constructor from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   protected SuiteRunner(
       IConfiguration configuration,
       XmlSuite suite,
@@ -334,7 +344,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
 
   private void setOutputDir(String dir) {
     String resolved = isStringBlank(dir) && useDefaultListeners ? DEFAULT_OUTPUT_DIR : dir;
-    outputDir = null != resolved ? new File(resolved).getAbsolutePath() : null;
+    outputDir = null != resolved ? Path.of(resolved).toAbsolutePath().toString() : null;
   }
 
   private ITestRunnerFactory buildRunnerFactory(Comparator<ITestNGMethod> comparator) {
@@ -393,6 +403,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
     }
   }
 
+  @SuppressWarnings("removal")
   private void privateRun() {
 
     // A map keeps each method once, and a linked map keeps the order.
@@ -784,6 +795,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
         Collection<IInvokedMethodListener> listeners,
         List<IClassListener> classListeners,
         Map<Class<? extends IDataProviderListener>, IDataProviderListener> dataProviderListeners) {
+      @SuppressWarnings("removal")
       DataProviderHolder holder = new DataProviderHolder(this.configuration);
       holder.addListeners(dataProviderListeners.values());
       return newTestRunner(suite, test, listeners, classListeners, holder);
@@ -815,8 +827,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
               suiteRunner);
 
       if (useDefaultListeners) {
-        testRunner.addListener(new TestHTMLReporter());
-        testRunner.addListener(new JUnitXMLReporter());
+        DefaultReporters.installed().testListeners().forEach(testRunner::addListener);
 
         // TODO: TestNG adds these reporters only when the default listeners are on. Maven 2 runs
         // its own reporters, and these would also create directories and files there. Do users
@@ -864,6 +875,7 @@ public class SuiteRunner implements ISuite, ISuiteRunnerListener {
         Collection<IInvokedMethodListener> listeners,
         List<IClassListener> classListeners,
         Map<Class<? extends IDataProviderListener>, IDataProviderListener> dataProviderListeners) {
+      @SuppressWarnings("removal")
       DataProviderHolder holder = new DataProviderHolder(configuration);
       holder.addListeners(dataProviderListeners.values());
       return newTestRunner(suite, test, listeners, classListeners, holder);

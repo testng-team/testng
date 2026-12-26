@@ -30,7 +30,7 @@ import org.testng.internal.XmlMethodSelector;
 import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
-import org.testng.internal.objects.DefaultTestObjectFactory;
+import org.testng.internal.instance.DefaultTestObjectFactory;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -306,12 +306,6 @@ public class TestClassConfigurationLookupTest {
     @SuppressWarnings("deprecation")
     @Override
     public Object[] getInstances(boolean create) {
-      throw new UnsupportedOperationException("not reached while building a TestClass");
-    }
-
-    @SuppressWarnings("deprecation")
-    @Override
-    public void addInstance(Object instance) {
       throw new UnsupportedOperationException("not reached while building a TestClass");
     }
   }

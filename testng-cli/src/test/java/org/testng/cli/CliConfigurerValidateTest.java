@@ -1,14 +1,10 @@
 package org.testng.cli;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.util.Arrays;
 import java.util.Collections;
-import org.testng.CommandLineArgs;
-import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
@@ -72,62 +68,37 @@ public class CliConfigurerValidateTest {
   }
 
   @DataProvider
-  public Object[][] commandLines() {
+  public Object[][] commandLinesThatSelectSomething() {
     return new Object[][] {
-      {null, null, null, null, Collections.<String>emptyList()},
-      {"", null, null, null, Collections.<String>emptyList()},
-      {" , ,", null, null, null, Collections.<String>emptyList()},
-      {"", null, "fast", null, Collections.<String>emptyList()},
-      {"com.acme.Sample", null, null, null, Collections.<String>emptyList()},
-      {null, "tests.jar", null, null, Collections.<String>emptyList()},
-      {null, null, null, null, Collections.singletonList("com.acme.Sample.aMethod")},
-      {null, null, "fast", null, Collections.singletonList("com.acme.Sample.aMethod")},
-      {null, null, null, "slow", Collections.singletonList("com.acme.Sample.aMethod")},
-      {"com.acme.Sample", null, "fast", null, Collections.<String>emptyList()},
-      {null, "tests.jar", "fast", null, Collections.<String>emptyList()},
+      {"com.acme.Sample", null, null, null},
+      {null, "tests.jar", null, null},
+      {null, "tests.jar", "fast", null},
+      {null, null, null, "com.acme.Sample.aMethod"},
     };
   }
 
-  /**
-   * The frozen {@code TestNG.validateCommandLineParameters} must keep accepting and rejecting
-   * exactly what {@link CliConfigurer#validate} does, for as long as both exist.
-   */
-  @Test(dataProvider = "commandLines")
-  public void validationMatchesTheDeprecatedTestNgEntryPoint(
-      String testClass,
-      String testJar,
-      String groups,
-      String excludedGroups,
-      java.util.List<String> methods) {
+  @Test(dataProvider = "commandLinesThatSelectSomething")
+  public void aCommandLineThatSelectsSomethingIsAccepted(
+      String testClass, String testJar, String groups, String method) {
     CliOptions cli = new CliOptions();
     cli.testClass = testClass;
     cli.testJar = testJar;
     cli.groups = groups;
-    cli.excludedGroups = excludedGroups;
-    cli.commandLineMethods = methods;
-
-    @SuppressWarnings("deprecation")
-    CommandLineArgs args = new CommandLineArgs();
-    args.testClass = testClass;
-    args.testJar = testJar;
-    args.groups = groups;
-    args.excludedGroups = excludedGroups;
-    args.commandLineMethods = methods;
-
-    Throwable fromCli = catchThrowable(() -> CliConfigurer.validate(cli));
-    Throwable fromTestNg = catchThrowable(() -> LegacyValidator.validate(args));
-
-    assertThat(fromCli == null).isEqualTo(fromTestNg == null);
-    if (fromCli != null) {
-      assertThat(fromCli.getMessage()).isEqualTo(fromTestNg.getMessage());
+    if (method != null) {
+      cli.commandLineMethods = Collections.singletonList(method);
     }
+
+    assertThatCode(() -> CliConfigurer.validate(cli)).doesNotThrowAnyException();
   }
 
-  /** Gives access to the {@code protected static} validation kept on {@link TestNG}. */
-  private static final class LegacyValidator extends TestNG {
-    @SuppressWarnings("deprecation")
-    static void validate(CommandLineArgs args) {
-      validateCommandLineParameters(args);
-    }
+  @Test
+  public void excludedGroupsWithoutTestClassIsRejected() {
+    CliOptions cli = new CliOptions();
+    cli.commandLineMethods = Collections.singletonList("com.acme.Sample.aMethod");
+    cli.excludedGroups = "slow";
+
+    assertThatThrownBy(() -> CliConfigurer.validate(cli))
+        .isInstanceOf(CliParseException.class)
+        .hasMessageContaining("Groups option should be used with testclass option");
   }
 }

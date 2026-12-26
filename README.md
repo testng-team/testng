@@ -24,8 +24,17 @@ error unless the runner enables them. For example, this suite selects methods in
 
 Enabling scripts does not sandbox them. Enable this feature only for trusted suite definitions.
 
-Add a compatible script engine, such as BeanShell, to the test runtime classpath. For a direct JVM
-or command-line run, enable the feature in the JVM that runs TestNG:
+Add two artifacts to the test runtime classpath:
+
+- `org.testng:testng-script`, in the same version as `org.testng:testng`. TestNG 8 no longer includes
+  the code that runs scripts. A suite with a script fails without this artifact. If your launcher has
+  several class loaders, the one that loads TestNG must also find this artifact.
+- A script engine for the language, such as BeanShell. TestNG brings none.
+
+These two artifacts do not enable scripts. On the module path, also add the `java.scripting` module,
+for example with `--add-modules java.scripting`.
+
+For a direct JVM or command-line run, add `org.testng:testng-cli` and enable the feature in the JVM that runs TestNG:
 
 ```shell
 java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.cli.jcommander.JCommanderCliRunner testng.xml

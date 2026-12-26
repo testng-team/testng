@@ -2,20 +2,23 @@ package org.testng.internal;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,7 +48,6 @@ public final class Utils {
   };
   public static final char CHAR_REPLACEMENT = '_';
   public static final char UNICODE_REPLACEMENT = 0xFFFD;
-  private static final String FORMAT = String.format("[%s]", Utils.class.getSimpleName());
 
   private static final Logger LOG = Logger.getLogger(Utils.class);
 
@@ -86,163 +88,156 @@ public final class Utils {
     m_verbose = n;
   }
 
+  /**
+   * Writes a prefix and the content of a buffer to a file in the output directory. The rules for
+   * the directory, the file name, the text and the errors are those of {@link
+   * #writeUtf8File(String, String, String)}, but this method does not hold the whole text in
+   * memory, and a character that Unicode does not define stays as it is.
+   *
+   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
+   * @param fileName the path of the file, relative to the output directory.
+   * @param xsb the content.
+   * @param prefix the text to write before the content, or {@code null}.
+   */
   public static void writeUtf8File(
       @Nullable String outputDir, String fileName, XMLStringBuffer xsb, @Nullable String prefix) {
-    final File outDir = outputDir != null ? new File(outputDir) : new File("").getAbsoluteFile();
-    if (!outDir.exists()) {
-      boolean ignored = outDir.mkdirs();
-    }
-    final File file = new File(outDir, fileName);
+    writeUtf8File(
+        outputDir,
+        fileName,
+        writer -> {
+          if (prefix != null) {
+            writer.append(prefix);
+          }
+          xsb.toWriter(writer);
+        });
+  }
+
+  /**
+   * Writes a text to a file in the output directory. It creates the directories that do not exist,
+   * and it writes over a file that exists.
+   *
+   * <p>The file name is a path relative to the output directory. A name with a root, such as {@code
+   * /report.xml}, and a name that leaves the directory, such as {@code ../report.xml}, are errors.
+   * This check reads only the text of the name. It does not protect against a symbolic link in the
+   * directories of the path. The file itself must not be a symbolic link.
+   *
+   * <p>The file is always UTF-8. The character U+FFFD replaces a character that Unicode does not
+   * define and half of a surrogate pair, so that one parameter of a test cannot stop the report.
+   *
+   * <p>An {@link IOException} is logged, not thrown. No incomplete file stays after a failure.
+   *
+   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
+   * @param fileName the path of the file, relative to the output directory.
+   * @param sb the file content.
+   */
+  public static void writeUtf8File(@Nullable String outputDir, String fileName, String sb) {
+    writeUtf8File(outputDir, fileName, writer -> writer.write(escapeUnicode(sb)));
+  }
+
+  /** Writes the text of a file. */
+  @FunctionalInterface
+  public interface Content {
+    /**
+     * Writes the text.
+     *
+     * @param writer the writer of the file. The caller closes it.
+     * @throws IOException if the text cannot be written.
+     */
+    void writeTo(Writer writer) throws IOException;
+  }
+
+  /**
+   * Same as {@link #writeUtf8File(String, String, String)}, for a text that is not in memory. A
+   * character that Unicode does not define stays as it is.
+   *
+   * <p>An exception of {@code content} that is not an {@link IOException} is thrown again, after
+   * the incomplete file is deleted.
+   *
+   * @param outputDir the output directory. If {@code null} or empty, the current directory is used.
+   * @param fileName the path of the file, relative to the output directory.
+   * @param content writes the text.
+   */
+  public static void writeUtf8File(@Nullable String outputDir, String fileName, Content content) {
     try {
-      try (final OutputStreamWriter w =
-          new OutputStreamWriter(
-              Files.newOutputStream(
-                  file.toPath(),
-                  StandardOpenOption.CREATE,
-                  StandardOpenOption.TRUNCATE_EXISTING,
-                  StandardOpenOption.WRITE,
-                  LinkOption.NOFOLLOW_LINKS),
-              StandardCharsets.UTF_8)) {
-        if (prefix != null) {
-          w.append(prefix);
-        }
-        xsb.toWriter(w);
+      Path file = outputFile(outputDir, fileName);
+      // Outside the try block below: when the file cannot be opened, what is there is not ours.
+      Writer opened = openWriter(file);
+      try (Writer writer = opened) {
+        content.writeTo(writer);
       } catch (Throwable writingOut) {
-        // What reached the file is the prefix and whatever the buffer managed before it gave up,
-        // which for index.html is a page header and no body. Removing it leaves no report rather
-        // than one that opens and says nothing about why it is empty.
+        // The file holds only the start of the report, which for index.html is a page header and no
+        // body. Removing it leaves no report rather than one that opens and says nothing about why
+        // it is empty.
         //
         // Throwable rather than RuntimeException, because Error is its sibling and not its
         // subtype: GITHUB-1259 and GITHUB-2334 both end in an OutOfMemoryError inside the
         // reporter, which is the case this branch exists for and the one where the stub matters
         // most -- nothing downstream is going to write a better file over it. It also covers the
         // IOException the final flush raises when the disk fills, which the catch below reports.
-        boolean ignored = file.delete();
+        deleteAfterFailure(file, writingOut);
         throw writingOut;
       }
-    } catch (IOException ex) {
-      // Names the file: it was just removed, so this is the only record a report was expected
-      // there.
-      LOG.error("Could not write " + file, ex);
-    }
-  }
-
-  /**
-   * Writes the content of the sb string to the file named filename in outDir encoding the output as
-   * UTF-8. If outDir does not exist, it is created.
-   *
-   * @param outputDir the output directory (may not exist). If <code>null</code> then current
-   *     directory is used.
-   * @param fileName the filename
-   * @param sb the file content
-   */
-  public static void writeUtf8File(@Nullable String outputDir, String fileName, String sb) {
-    final String outDirPath = outputDir != null ? outputDir : "";
-    final File outDir = new File(outDirPath);
-    writeFile(outDir, fileName, escapeUnicode(sb), "UTF-8");
-  }
-
-  /**
-   * Writes the content of the sb string to the file named filename in outDir. If outDir does not
-   * exist, it is created.
-   *
-   * @param outputDir the output directory (may not exist). If <code>null</code> then current
-   *     directory is used.
-   * @param fileName the filename
-   * @param sb the file content
-   */
-  public static void writeFile(@Nullable String outputDir, String fileName, String sb) {
-    final String outDirPath = outputDir != null ? outputDir : "";
-    final File outDir = new File(outDirPath);
-    writeFile(outDir, fileName, sb, null);
-  }
-
-  /**
-   * Writes the content of the sb string to the file named filename in outDir. If outDir does not
-   * exist, it is created.
-   *
-   * @param outputFolder the output directory (may not exist). If <tt>null</tt> then current
-   *     directory is used.
-   * @param fileNameParameter the filename
-   * @param sb the file content
-   */
-  private static void writeFile(
-      @Nullable File outputFolder, String fileNameParameter, String sb, @Nullable String encoding) {
-    File outDir = outputFolder;
-    String fileName = fileNameParameter;
-    try {
-      if (outDir == null) {
-        outDir = new File("").getAbsoluteFile();
-      }
-      if (!outDir.exists()) {
-        boolean ignored = outDir.mkdirs();
-      }
-
-      fileName = replaceSpecialCharacters(fileName);
-      File outputFile = new File(outDir, fileName);
-      boolean ignored = outputFile.delete();
-      log(FORMAT, 3, "Attempting to create " + outputFile);
-      log(FORMAT, 3, "  Directory " + outDir + " exists: " + outDir.exists());
-      outputFile.createNewFile();
-      writeFile(outputFile, sb, encoding);
     } catch (IOException e) {
-      if (getVerbose() > 1) {
-        LOG.error(e.getMessage(), e);
-      } else {
-        log(FORMAT, 1, e.getMessage());
-      }
+      // Names the file: this is the only record that a report was expected there.
+      String directory =
+          outputDir == null || outputDir.isEmpty() ? "the current directory" : outputDir;
+      LOG.error("Could not write " + fileName + " in " + directory, e);
     }
   }
 
-  private static void writeFile(File outputFile, String sb, @Nullable String encoding) {
-    try (BufferedWriter fw = openWriter(outputFile, encoding)) {
-      fw.write(sb);
-
-      Utils.log("", 3, "Creating " + outputFile.getAbsolutePath());
-    } catch (IOException ex) {
-      if (getVerbose() > 1) {
-        LOG.error("ERROR WHILE WRITING TO " + outputFile, ex);
-      } else {
-        log(FORMAT, 1, "Error while writing to " + outputFile + ": " + ex.getMessage());
-      }
+  private static void deleteAfterFailure(Path file, Throwable failure) {
+    try {
+      Files.deleteIfExists(file);
+    } catch (IOException e) {
+      failure.addSuppressed(e);
     }
-    // ignore
   }
 
-  /**
-   * Open a BufferedWriter for the specified file. If output directory doesn't exist, it is created.
-   * If the output file exists, it is deleted. The output file is created in any case.
-   *
-   * @param outputDir output directory. If <code>null</code>, then current directory is used
-   * @param fileNameParameter file name
-   * @throws IOException if anything goes wrong while creating files.
-   */
-  public static BufferedWriter openWriter(@Nullable String outputDir, String fileNameParameter)
-      throws IOException {
-    String fileName = fileNameParameter;
-    String outDirPath = outputDir != null ? outputDir : "";
-    File outDir = new File(outDirPath);
-    if (!outDir.exists()) {
-      boolean ignored = outDir.mkdirs();
-    }
-    fileName = replaceSpecialCharacters(fileName);
-    File outputFile = new File(outDir, fileName);
-    boolean ignored = outputFile.delete();
-    return openWriter(outputFile, null);
+  private static BufferedWriter openWriter(Path file) throws IOException {
+    // Not Files.newBufferedWriter: it throws on half of a surrogate pair.
+    CharsetEncoder encoder =
+        StandardCharsets.UTF_8
+            .newEncoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .replaceWith(String.valueOf(UNICODE_REPLACEMENT).getBytes(StandardCharsets.UTF_8));
+    return new BufferedWriter(new OutputStreamWriter(openStream(file), encoder));
   }
 
-  private static BufferedWriter openWriter(File outputFile, @Nullable String encoding)
-      throws IOException {
-    if (!outputFile.exists()) {
-      boolean ignored = outputFile.createNewFile();
+  private static OutputStream openStream(Path file) throws IOException {
+    return Files.newOutputStream(
+        file,
+        StandardOpenOption.CREATE,
+        StandardOpenOption.TRUNCATE_EXISTING,
+        StandardOpenOption.WRITE,
+        LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /** Returns the path of a file in the output directory, and creates the missing directories. */
+  private static Path outputFile(@Nullable String outputDir, String fileName) throws IOException {
+    Path directory;
+    Path name;
+    try {
+      directory = Path.of(outputDir != null ? outputDir : "").toAbsolutePath();
+      name = Path.of(fileName).normalize();
+    } catch (InvalidPathException e) {
+      throw new IOException(e.getMessage(), e);
     }
-    OutputStreamWriter osw;
-    if (null != encoding) {
-      osw = new OutputStreamWriter(new FileOutputStream(outputFile), Charset.forName(encoding));
-    } else {
-      osw = new OutputStreamWriter(new FileOutputStream(outputFile));
+    // On Windows, "/report.xml" and "C:report.xml" have a root but are not absolute.
+    if (name.getRoot() != null || name.startsWith("..") || name.toString().isEmpty()) {
+      throw new IOException("Not a file name relative to the output directory: " + fileName);
     }
-    return new BufferedWriter(osw);
+    Path file = directory.resolve(name);
+    // The directory is absolute and the name is not empty, so the file has a parent.
+    createDirectories(Objects.requireNonNull(file.getParent()));
+    return file;
+  }
+
+  /** Creates a directory and its parents, when they do not exist. */
+  public static void createDirectories(Path directory) throws IOException {
+    // Windows denies the creation of the root of a drive, even when it exists.
+    if (!Files.isDirectory(directory)) {
+      Files.createDirectories(directory);
+    }
   }
 
   public static void log(String msg) {
@@ -352,20 +347,15 @@ public final class Utils {
     return strings.toArray(new String[0]);
   }
 
-  public static void writeResourceToFile(File file, String resourceName, Class<?> clasz)
+  public static void writeResourceToFile(Path file, String resourceName, Class<?> clasz)
       throws IOException {
-    InputStream inputStream = clasz.getResourceAsStream("/" + resourceName);
-    if (inputStream == null) {
-      LOG.error("Couldn't find resource on the class path: " + resourceName);
-      return;
-    }
-    try (inputStream) {
-      try (FileOutputStream outputStream = new FileOutputStream(file)) {
-        int nread;
-        byte[] buffer = new byte[4096];
-        while (0 < (nread = inputStream.read(buffer))) {
-          outputStream.write(buffer, 0, nread);
-        }
+    try (InputStream inputStream = clasz.getResourceAsStream("/" + resourceName)) {
+      if (inputStream == null) {
+        LOG.error("Couldn't find resource on the class path: " + resourceName);
+        return;
+      }
+      try (OutputStream out = openStream(file)) {
+        inputStream.transferTo(out);
       }
     }
   }

@@ -24,16 +24,16 @@ public class DefaultTestngOsgiOptions {
             .value(System.getProperty("testng.org.ops4j.pax.url.mvn.localRepository")),
         mavenBundle("org.testng", "testng").versionAsInProject(),
         mavenBundle("org.jcommander", "jcommander").versionAsInProject(),
-        // The TestNG bundle requires it optionally and serves the same classes from its own
-        // content without it (#3771); the assertions need AssertJ, which needs Byte Buddy.
+        // Fragments of the TestNG bundle, so the framework does not start them.
+        mavenBundle("org.testng", "testng-cli").versionAsInProject().noStart(),
+        mavenBundle("org.testng", "testng-yaml").versionAsInProject().noStart(),
+        // The TestNG bundle requires it optionally (#3197); the assertions need AssertJ, which
+        // needs Byte Buddy.
         mavenBundle("org.testng", "testng-asserts").versionAsInProject(),
         mavenBundle("org.assertj", "assertj-core").versionAsInProject(),
         mavenBundle("net.bytebuddy", "byte-buddy").versionAsInProject(),
         mavenBundle("com.google.inject", "guice").versionAsInProject(),
-        // Guice 6 imports both jakarta.inject and javax.inject
         mavenBundle("jakarta.inject", "jakarta.inject-api").versionAsInProject(),
-        mavenBundle("org.apache.servicemix.bundles", "org.apache.servicemix.bundles.javax-inject")
-            .versionAsInProject(),
         mavenBundle("org.yaml", "snakeyaml").versionAsInProject(),
         mavenBundle("com.google.guava", "guava").versionAsInProject(),
         mavenBundle("com.google.guava", "failureaccess").versionAsInProject(),

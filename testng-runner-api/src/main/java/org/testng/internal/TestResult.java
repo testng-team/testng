@@ -23,7 +23,10 @@ import org.testng.Reporter;
 import org.testng.TestNGException;
 import org.testng.collections.Lists;
 import org.testng.collections.Objects;
-import org.testng.internal.invokers.IInvocationStatus;
+import org.testng.internal.result.Attributes;
+import org.testng.internal.result.IInvocationStatus;
+import org.testng.internal.result.LiteWeightTestNGMethod;
+import org.testng.log4testng.Logger;
 
 /** This class represents the result of a test. */
 public class TestResult implements ITestResult, IInvocationStatus {
@@ -183,10 +186,12 @@ public class TestResult implements ITestResult, IInvocationStatus {
       // the result, for example the skipped result of a method that never runs.
       return;
     }
-    System.err.println(
-        String.format(
-            "Warning: [%s] implementation on class [%s] returned null. Defaulting to method name",
-            ITest.class.getName(), instance.getClass().getName()));
+    String message =
+        "[%s] implementation on class [%s] returned null. Defaulting to method name"
+            .formatted(ITest.class.getName(), instance.getClass().getName());
+    Logger.getLogger(TestResult.class).warn(message);
+    // SLF4J drops the message when no provider is on the class path, so print it too.
+    System.err.println("Warning: " + message);
   }
 
   /**
@@ -381,7 +386,7 @@ public class TestResult implements ITestResult, IInvocationStatus {
 
   @Override
   public void setParameters(Object[] parameters) {
-    m_parameters = LegacyParameterSnapshotter.snapshot(parameters);
+    m_parameters = LegacyParameterSnapshotter.snapshot(parameters, m_parameters);
   }
 
   @Override
@@ -448,10 +453,6 @@ public class TestResult implements ITestResult, IInvocationStatus {
   private void initParameterIndex(int index) {
     this.m_parameterIndex = index;
   }
-
-  /** @deprecated This method is a no-op and will be removed in a future release. */
-  @Deprecated(forRemoval = true)
-  public void setParameterIndex(int parameterIndex) {}
 
   @Override
   public int getParameterIndex() {

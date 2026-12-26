@@ -1,15 +1,22 @@
 package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.testng.IConstructorOrMethod;
+import org.testng.ITestNGListener;
+import org.testng.ITestNGMethod;
+import org.testng.ITestResult;
+import org.testng.Reporter;
+import org.testng.TestListenerAdapter;
+import org.testng.TestNG;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.annotations.Lazy;
@@ -18,8 +25,6 @@ import org.testng.compatibility.LegacyApiConsumer;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.annotations.FactoryAnnotation;
 import org.testng.internal.annotations.TestOrConfiguration;
-import org.testng.xml.XmlSuite;
-import org.testng.xml.internal.Parser;
 
 /**
  * Runs consumers compiled against the {@code apiBaselineVersion} release with the current merged
@@ -59,7 +64,7 @@ public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3640")
   public void legacyConstructorOrMethodWrapsAMethod() throws Exception {
-    Method method = ConvertedTest.class.getMethod("toString");
+    Method method = SampleWithConstructor.class.getMethod("toString");
     ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(method);
     assertThat(wrapped.getMethod()).isEqualTo(method);
     assertThat(wrapped.getConstructor()).isNull();
@@ -67,64 +72,163 @@ public class LegacyApiCompatibilityTest {
 
   @Test(description = "GITHUB-3640")
   public void legacyConstructorOrMethodWrapsAConstructor() throws Exception {
-    Constructor<?> constructor = ConvertedTest.class.getConstructor(String.class, int.class);
+    Constructor<?> constructor =
+        SampleWithConstructor.class.getConstructor(String.class, int.class);
     ConstructorOrMethod wrapped = LegacyApiConsumer.constructorOrMethod(constructor);
     assertThat(wrapped.getConstructor()).isEqualTo(constructor);
     assertThat(wrapped.getMethod()).isNull();
   }
 
-  @Test(description = "GITHUB-3615")
-  public void legacyDataProviderCreatesInstancesAndSkipsFailedRows() {
-    Object[] instances =
-        LegacyApiConsumer.wrapDataProvider(
-            ConvertedTest.class,
+  @Test(description = "GITHUB-4028")
+  public void legacyCodeReadsAMethod() throws Exception {
+    Method method = SampleWithConstructor.class.getMethod("equals", Object.class);
+    assertThat(LegacyApiConsumer.describe(LegacyApiConsumer.constructorOrMethod(method)))
+        .containsExactly(method, null, "equals", Object.class, List.of(Object.class));
+  }
+
+  @Test(description = "GITHUB-4028")
+  public void legacyCodeReadsAConstructor() throws Exception {
+    Constructor<?> constructor =
+        SampleWithConstructor.class.getConstructor(String.class, int.class);
+    assertThat(LegacyApiConsumer.describe(LegacyApiConsumer.constructorOrMethod(constructor)))
+        .containsExactly(
+            null,
+            constructor,
+            SampleWithConstructor.class.getName(),
+            SampleWithConstructor.class,
+            List.of(String.class, int.class));
+  }
+
+  @Test(description = "GITHUB-4028")
+  public void aLegacyListenerReadsTheMethodOfARun() throws Exception {
+    LegacyApiConsumer.LegacyListener listener = new LegacyApiConsumer.LegacyListener();
+    TestNG testng = new TestNG(false);
+    testng.setVerbose(0);
+    testng.setTestClasses(new Class<?>[] {SampleWithTest.class});
+    testng.addListener(listener);
+
+    testng.run();
+
+    assertThat(testng.getStatus()).isZero();
+    assertThat(listener.members)
+        .containsExactly(
             Arrays.asList(
-                new Object[] {"first", 1}, new Object[] {"broken", 2}, new Object[] {"last", 3}));
-    assertThat(instances)
-        .extracting("name", "number")
-        .containsExactly(tuple("first", 1), tuple("last", 3));
-    assertThat(LegacyApiConsumer.wrapDataProvider(ConvertedTest.class, Collections.emptyList()))
-        .isEmpty();
+                SampleWithTest.class.getMethod("test"),
+                null,
+                "test",
+                SampleWithTest.class,
+                List.of()));
   }
 
-  @Test(description = "GITHUB-3615")
-  public void legacyConverterCreatesYamlAndXmlSuites() throws Exception {
-    assertThat(LegacyApiConsumer.newConverter().getClass().getName())
-        .isEqualTo("org.testng.Converter");
-    Path directory = Files.createTempDirectory("legacy-converter");
-    Path input = directory.resolve("suite.xml");
-    Files.writeString(
-        input,
-        "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.0.dtd\">"
-            + "<suite name=\"legacy\"><test name=\"converted\"><classes>"
-            + "<class name=\"example.NotOnTheClasspath\"/></classes></test></suite>");
-    Path yamlDirectory = directory.resolve("yaml");
-    LegacyApiConsumer.convert(new String[] {"-d", yamlDirectory.toString(), input.toString()});
-    Path yaml = yamlDirectory.resolve("suite.yaml");
-    assertThat(yaml).exists();
-
-    Path xmlDirectory = directory.resolve("xml");
-    LegacyApiConsumer.convert(new String[] {"-d", xmlDirectory.toString(), yaml.toString()});
-    Parser parser = new Parser(xmlDirectory.resolve("suite.xml").toString());
-    parser.setLoadClasses(false);
-    List<XmlSuite> suites = parser.parseToList();
-    assertThat(suites).hasSize(1);
-    assertThat(suites.get(0).getName()).isEqualTo("legacy");
-    assertThat(suites.get(0).getTests().get(0).getName()).isEqualTo("converted");
-    assertThat(suites.get(0).getTests().get(0).getXmlClasses().get(0).getName())
-        .isEqualTo("example.NotOnTheClasspath");
+  @Test(description = "GITHUB-4028. The accessors do not call a method that a subclass can have")
+  public void aLegacySubclassWithItsOwnGetExecutableKeepsTheAccessors() throws Exception {
+    Method method = SampleWithConstructor.class.getMethod("hashCode");
+    ConstructorOrMethod member = new LegacyApiConsumer.LegacyMember(method);
+    assertThat(LegacyApiConsumer.describe(member))
+        .containsExactly(method, null, "hashCode", Object.class, List.of());
   }
 
-  public static class ConvertedTest {
-    public final String name;
-    public final int number;
+  @Test(description = "GITHUB-4028")
+  public void theClassStillDeclaresTheLegacyAccessors() {
+    assertThat(ConstructorOrMethod.class.getDeclaredMethods())
+        .extracting(Method::getName)
+        .contains(
+            "getMethod", "getConstructor", "getName", "getDeclaringClass", "getParameterTypes");
+  }
 
-    public ConvertedTest(String name, int number) {
-      if ("broken".equals(name)) {
-        throw new IllegalArgumentException("Cannot create this row");
-      }
-      this.name = name;
-      this.number = number;
+  @Test(description = "GITHUB-4028")
+  public void currentCodeCallsALegacyImplementationOfITestNGMethod() {
+    ITestNGMethod testMethod =
+        (ITestNGMethod)
+            Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {LegacyApiConsumer.LegacyTestMethod.class},
+                (proxy, method, arguments) ->
+                    method.isDefault()
+                        ? InvocationHandler.invokeDefault(proxy, method, arguments)
+                        : SampleWithTest.class);
+
+    IConstructorOrMethod member = testMethod.getConstructorOrMethod();
+
+    assertThat(member.getExecutable()).isEqualTo(SampleWithTest.class.getMethods()[0]);
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void aLegacyRetryAnalyzerCastsTheResultOfARun() {
+    TestListenerAdapter results = new TestListenerAdapter();
+
+    run(FailsOnceSample.class, results);
+
+    assertThat(results.getFailedTests()).isEmpty();
+    assertThat(results.getSkippedTests()).hasSize(1);
+    assertThat(results.getPassedTests()).hasSize(1);
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void aLegacyListenerCopiesTheAttributesOfARun() {
+    Map<String, Object> copied = new HashMap<>();
+    ITestResult copy =
+        (ITestResult)
+            Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {ITestResult.class},
+                (proxy, method, arguments) -> {
+                  assertThat(method.getName()).isEqualTo("setAttribute");
+                  return copied.put((String) arguments[0], arguments[1]);
+                });
+
+    run(AttributeSample.class, new LegacyApiConsumer.LegacyResultCopier(copy));
+
+    assertThat(copied).containsExactly(Map.entry("key", "value"));
+  }
+
+  @Test(description = "GITHUB-4026")
+  public void legacyCodeCreatesObjects() throws Exception {
+    Constructor<?> constructor =
+        SampleWithConstructor.class.getConstructor(String.class, int.class);
+
+    assertThat(LegacyApiConsumer.LegacyInstances.fromAMethodReference(SampleWithTest.class))
+        .isInstanceOf(SampleWithTest.class);
+    assertThat(
+            List.of(
+                LegacyApiConsumer.LegacyInstances.fromAClass(
+                    SampleWithConstructor.class, "name", 1),
+                LegacyApiConsumer.LegacyInstances.fromAName(
+                    SampleWithConstructor.class.getName(), "name", 1),
+                LegacyApiConsumer.LegacyInstances.fromAConstructor(constructor, "name", 1)))
+        .hasOnlyElementsOfType(SampleWithConstructor.class);
+  }
+
+  private static void run(Class<?> sample, ITestNGListener listener) {
+    TestNG testng = new TestNG(false);
+    testng.setVerbose(0);
+    testng.setTestClasses(new Class<?>[] {sample});
+    testng.addListener(listener);
+    testng.run();
+  }
+
+  public static class FailsOnceSample {
+    private int calls;
+
+    @Test(retryAnalyzer = LegacyApiConsumer.LegacyRetryAnalyzer.class)
+    public void test() {
+      assertThat(++calls).isEqualTo(2);
     }
+  }
+
+  public static class AttributeSample {
+    @Test
+    public void test() {
+      Reporter.getCurrentTestResult().setAttribute("key", "value");
+    }
+  }
+
+  public static class SampleWithTest {
+    @Test
+    public void test() {}
+  }
+
+  public static class SampleWithConstructor {
+    public SampleWithConstructor(String name, int number) {}
   }
 }

@@ -20,7 +20,7 @@ import org.testng.ListenerComparator;
 import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
-import org.testng.internal.objects.GuiceBackedInjectorFactory;
+import org.testng.internal.instance.GuiceBackedInjectorFactory;
 
 /**
  * Holds the settings of a TestNG run, for example the listener factory and the thread pool factory.

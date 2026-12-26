@@ -11,7 +11,7 @@ import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.Test;
-import org.testng.internal.reflect.MethodMatcherException;
+import org.testng.internal.parameters.MethodMatcherException;
 import org.testng.parameters.samples.resolver.ArrayBeforeResolvedSample;
 import org.testng.parameters.samples.resolver.CompetingParameterResolver;
 import org.testng.parameters.samples.resolver.ConfigurableParameterResolver;

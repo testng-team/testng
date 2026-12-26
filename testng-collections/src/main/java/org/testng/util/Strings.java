@@ -56,10 +56,4 @@ public final class Strings {
   public static String valueOf(Map<?, ?> m) {
     return m.values().stream().map(Object::toString).collect(Collectors.joining(" "));
   }
-
-  // Don't remove this method. This is being called as part of the Gradle build. Removing this
-  // causes build to fail due to NoSuchMethodError
-  public static String join(String delimiter, String[] parts) {
-    return String.join(delimiter, parts);
-  }
 }

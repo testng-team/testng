@@ -14,9 +14,9 @@ import org.testng.ITestObjectFactory;
 import org.testng.annotations.ITestAnnotation;
 import org.testng.collections.Objects;
 import org.testng.internal.annotations.IAnnotationFinder;
-import org.testng.internal.objects.DefaultTestObjectFactory;
-import org.testng.internal.objects.Dispenser;
-import org.testng.internal.objects.IObjectDispenser;
+import org.testng.internal.instance.DefaultTestObjectFactory;
+import org.testng.internal.instance.Dispenser;
+import org.testng.internal.instance.IObjectDispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
 import org.testng.internal.objects.pojo.DetailedAttributes;
@@ -108,7 +108,8 @@ public class ClassImpl implements IClass, IObject {
     return m_instanceHashCodes;
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public long[] getInstanceHashCodes() {
     return getObjectHashCodes();
@@ -149,16 +150,11 @@ public class ClassImpl implements IClass, IObject {
     return m_defaultInstance;
   }
 
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
+  @SuppressWarnings("removal")
   @Override
   public Object[] getInstances(boolean create) {
-    return getInstances(create, "");
-  }
-
-  @Deprecated
-  @Override
-  public Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
-    return Arrays.stream(getObjects(create, errorMsgPrefix))
+    return Arrays.stream(getObjects(create, ""))
         .map(IdentifiableObject::getInstance)
         .toArray(Object[]::new);
   }
@@ -192,12 +188,6 @@ public class ClassImpl implements IClass, IObject {
   @Override
   public String toString() {
     return Objects.toStringHelper(getClass()).add("class", m_class.getName()).toString();
-  }
-
-  @Deprecated
-  @Override
-  public void addInstance(Object instance) {
-    addObject(new IdentifiableObject(instance));
   }
 
   private static int computeHashCode(IdentifiableObject identifiable) {

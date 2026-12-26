@@ -8,7 +8,6 @@ import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.CustomAttribute;
 import org.testng.internal.ConstructorOrMethod;
-import org.testng.internal.IParameterInfo;
 import org.testng.xml.XmlTest;
 
 /**
@@ -272,6 +271,21 @@ public interface ITestNGMethod extends Cloneable {
   @Nullable
   XmlTest getXmlTest();
 
+  /**
+   * Returns the Java method or constructor that this object describes.
+   *
+   * <p>Use the result as an {@link IConstructorOrMethod}. The return type is an internal class only
+   * to keep the code that is already compiled working. The compiled code of a call still names that
+   * class, also when the variable has the public type.
+   *
+   * <p>The return type becomes {@link IConstructorOrMethod} in TestNG 9. The code that calls this
+   * method, and the classes that implement it, must then be compiled again.
+   *
+   * @return the method or the constructor
+   * @throws UnsupportedOperationException in memory friendly mode ({@code testng.memory.friendly}),
+   *     when this object is a light copy. A copy can come from an {@link ITestResult}, from an
+   *     {@link IInvokedMethod}, or from the dependencies of another method
+   */
   ConstructorOrMethod getConstructorOrMethod();
 
   /**
@@ -289,19 +303,6 @@ public interface ITestNGMethod extends Cloneable {
 
   default boolean isDataDriven() {
     return false;
-  }
-
-  /**
-   * @return - A {@link IParameterInfo} object that represents details about the parameters
-   *     associated with the factory method, or {@code null} when no factory produced the test
-   *     class.
-   * @deprecated - As of TestNG <code>v7.13.0</code>. It exposes a type from an internal package;
-   *     use {@link #getFactoryInstance()} instead.
-   */
-  @Deprecated
-  @Nullable
-  default IParameterInfo getFactoryMethodParamsInfo() {
-    return null;
   }
 
   /**

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.testng.ITestResult;
 import org.testng.Reporter;
@@ -21,21 +22,6 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 public class TestHelper {
-
-  /**
-   * Runs the TestNG command line in a child process and captures its output.
-   *
-   * <p>The child uses UTF-8 for its default charset and captured output. These options override
-   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
-   *
-   * @param jvmArgs the child JVM options.
-   * @param args the TestNG command line arguments.
-   * @return the exit status and captured output.
-   */
-  public static ForkResult runTestNG(List<String> jvmArgs, List<String> args)
-      throws IOException, InterruptedException {
-    return runTestNG(TestNG.class, jvmArgs, args);
-  }
 
   /**
    * Runs the given Java main class with the TestNG class path and captures its output.
@@ -50,11 +36,55 @@ public class TestHelper {
    */
   public static ForkResult runTestNG(Class<?> mainClass, List<String> jvmArgs, List<String> args)
       throws IOException, InterruptedException {
+    return runTestNG(mainClass, System.getProperty("java.class.path"), jvmArgs, args);
+  }
+
+  /**
+   * Runs the given Java main class with the given class path and captures its output.
+   *
+   * <p>The child uses UTF-8 for its default charset and captured output. These options override
+   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
+   *
+   * @param main the Java main class to run.
+   * @param classPath the class path of the child JVM.
+   * @param jvmArgs the child JVM options.
+   * @param args the command line arguments.
+   * @return the exit status and captured output.
+   */
+  public static ForkResult runTestNG(
+      Class<?> main, String classPath, List<String> jvmArgs, List<String> args)
+      throws IOException, InterruptedException {
+    return runTestNG(main, classPath, Collections.emptyMap(), jvmArgs, args);
+  }
+
+  /**
+   * Runs the given Java main class with the given class path and environment, and captures its
+   * output.
+   *
+   * <p>The child uses UTF-8 for its default charset and captured output. These options override
+   * encoding options in {@code jvmArgs}. The captured streams use UTF-8 decoding.
+   *
+   * @param main the Java main class to run.
+   * @param classPath the class path of the child JVM.
+   * @param environment the environment variables to add to those of this JVM.
+   * @param jvmArgs the child JVM options.
+   * @param args the command line arguments.
+   * @return the exit status and captured output.
+   */
+  public static ForkResult runTestNG(
+      Class<?> main,
+      String classPath,
+      Map<String, String> environment,
+      List<String> jvmArgs,
+      List<String> args)
+      throws IOException, InterruptedException {
     Path directory = createRandomDirectory();
     Path stdout = directory.resolve("stdout.txt");
     Path stderr = directory.resolve("stderr.txt");
     List<String> command = new ArrayList<>();
     command.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+    // Before the options of the caller, which can give another directory.
+    command.add("-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"));
     command.addAll(jvmArgs);
     command.addAll(
         Arrays.asList(
@@ -63,19 +93,19 @@ public class TestHelper {
             "-Dsun.stdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
             "-Dsun.stderr.encoding=UTF-8",
-            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
             "-cp",
-            System.getProperty("java.class.path"),
-            mainClass.getName()));
+            classPath,
+            main.getName()));
     command.addAll(args);
     Reporter.log("Executing the command " + command, 2, true);
     Process process = null;
     try {
-      process =
+      ProcessBuilder builder =
           new ProcessBuilder(command)
               .redirectOutput(stdout.toFile())
-              .redirectError(stderr.toFile())
-              .start();
+              .redirectError(stderr.toFile());
+      builder.environment().putAll(environment);
+      process = builder.start();
       if (!process.waitFor(5, TimeUnit.MINUTES)) {
         throw new AssertionError(
             "The forked TestNG run did not finish within 5 minutes. stdout: "

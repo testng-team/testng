@@ -31,10 +31,12 @@ import org.testng.annotations.CustomAttribute;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.annotations.DisabledRetryAnalyzer;
 import org.testng.internal.annotations.IAnnotationFinder;
-import org.testng.internal.invokers.IInvocationStatus;
-import org.testng.internal.objects.Dispenser;
+import org.testng.internal.instance.Dispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
+import org.testng.internal.result.IInvocationStatus;
+import org.testng.internal.result.LiteWeightTestNGMethod;
+import org.testng.internal.result.XmlTestUtils;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlSuite;
@@ -535,9 +537,8 @@ public abstract class BaseTestMethod
    * Returns what TestNG knows about the {@code @Factory} call that created the test instance of
    * this method.
    *
-   * <p>{@link ITestNGMethod} does not have this method, unlike the deprecated {@link
-   * #getFactoryMethodParamsInfo()}. So TestNG can use the details of lazy instances without making
-   * them public.
+   * <p>{@link ITestNGMethod} does not have this method. So TestNG can use the details of lazy
+   * instances without making them public.
    *
    * @return the factory data, or {@code null} when no {@code @Factory} created the test instance.
    */
@@ -1318,12 +1319,6 @@ public abstract class BaseTestMethod
   @Override
   public String getQualifiedName() {
     return getRealClass().getName() + "." + getMethodName();
-  }
-
-  @Override
-  @Deprecated
-  public @Nullable IParameterInfo getFactoryMethodParamsInfo() {
-    return getFactoryParameterInfo();
   }
 
   private long invocationTime;

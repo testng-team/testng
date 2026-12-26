@@ -6,7 +6,7 @@ import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
-import org.testng.internal.thread.TestNGThreadFactory;
+import org.testng.internal.concurrent.TestNGThreadFactory;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.timeout.samples.issue2091.OverlappingRowsSample;
 import org.testng.timeout.samples.issue2091.RepeatedRowsSample;

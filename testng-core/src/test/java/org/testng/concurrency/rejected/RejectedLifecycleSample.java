@@ -1,28 +1,38 @@
 package org.testng.concurrency.rejected;
 
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.AfterGroups;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
-/** A rejected method must not keep class teardown or group completion from running. */
+/**
+ * A rejected method must not keep class teardown or group completion from running. {@link
+ * #opener()} opens the class and the shared group. The pool then rejects or cancels {@link
+ * #rejected()}. Then {@link #accepted()} runs and is the last method of both. So a teardown that
+ * does not wait for it comes first in {@link #EVENTS}.
+ */
 public class RejectedLifecycleSample {
 
-  private static final AtomicBoolean afterClassRan = new AtomicBoolean();
-  private static final AtomicBoolean afterGroupsRan = new AtomicBoolean();
+  static final List<String> EVENTS = new CopyOnWriteArrayList<>();
+
+  private static final AtomicInteger afterClassRuns = new AtomicInteger();
+  private static final AtomicInteger afterGroupsRuns = new AtomicInteger();
 
   public static void reset() {
-    afterClassRan.set(false);
-    afterGroupsRan.set(false);
+    EVENTS.clear();
+    afterClassRuns.set(0);
+    afterGroupsRuns.set(0);
   }
 
-  public static boolean afterClassRan() {
-    return afterClassRan.get();
+  public static int afterClassRuns() {
+    return afterClassRuns.get();
   }
 
-  public static boolean afterGroupsRan() {
-    return afterGroupsRan.get();
+  public static int afterGroupsRuns() {
+    return afterGroupsRuns.get();
   }
 
   @BeforeClass
@@ -30,17 +40,30 @@ public class RejectedLifecycleSample {
 
   @AfterClass
   public void afterClass() {
-    afterClassRan.set(true);
+    afterClassRuns.incrementAndGet();
+    EVENTS.add("after-class");
   }
 
-  @Test(groups = "rejected-group")
+  @Test(groups = "shared-group")
+  public void opener() {}
+
+  @Test(
+      groups = {"rejected-group", "shared-group"},
+      dependsOnMethods = "opener")
   public void rejected() {}
 
-  @Test
-  public void accepted() {}
+  @Test(groups = "shared-group", dependsOnMethods = "rejected", alwaysRun = true)
+  public void accepted() {
+    EVENTS.add("accepted");
+  }
+
+  @AfterGroups(groups = "shared-group")
+  public void afterSharedGroup() {
+    EVENTS.add("after-shared-group");
+  }
 
   @AfterGroups(groups = "rejected-group")
   public void afterGroup() {
-    afterGroupsRan.set(true);
+    afterGroupsRuns.incrementAndGet();
   }
 }

@@ -28,7 +28,6 @@ import org.testng.xml.XmlClass;
 import org.testng.xml.XmlInclude;
 import org.testng.xml.XmlMethodSelector;
 import org.testng.xml.XmlPackage;
-import org.testng.xml.XmlScript;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
@@ -157,6 +156,7 @@ public class BaseTest extends BaseDistributedTest {
     setTests(m_failedConfigs, m);
   }
 
+  @SuppressWarnings("removal")
   protected void run() {
     assertThat(getTest())
         .withFailMessage("Test wasn't set, maybe @Configuration methodSetUp() was never called")
@@ -203,14 +203,6 @@ public class BaseTest extends BaseDistributedTest {
     getTest().getXmlClasses().add(result);
 
     return result;
-  }
-
-  protected void setScript(String language, String expression) {
-    m_configuration.setScriptSelectionEnabled(true);
-    XmlScript script = new XmlScript();
-    script.setExpression(expression);
-    script.setLanguage(language);
-    getTest().setScript(script);
   }
 
   protected void addPackage(String pkgName, String[] included, String[] excluded) {

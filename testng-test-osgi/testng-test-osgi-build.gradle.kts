@@ -15,7 +15,10 @@ pluginManager.withPlugin("io.github.andygoossens.modernizer") {
 val osgiConsumer = sourceSets.create("osgiConsumer") {
     compileClasspath = rootProject.configurations.detachedConfiguration(
         rootProject.dependencies.create("org.testng:testng:${buildParameters.apiBaselineVersion}"),
-    ).apply { isTransitive = false }
+    ).apply { isTransitive = false } + rootProject.configurations.detachedConfiguration(
+        // GuiceConsumer uses the Guice version that TestNG builds with, not that of the baseline.
+        rootProject.dependencies.create("com.google.inject:guice:7.0.0"),
+    )
 }
 
 // The two manifest styles a consumer of 7.12.0 may have. 7.12.0 exported its packages without a
@@ -54,6 +57,12 @@ val standaloneConsumerJar = consumerBundle(
     "testng.osgi.consumer.standalone",
     "Import-Package" to "org.testng;split=asserts,org.testng.asserts",
 )
+val guiceConsumerJar = consumerBundle(
+    "guiceConsumerJar",
+    "testng.osgi.consumer.guice",
+    "Import-Package" to
+        "org.testng,org.testng.annotations,com.google.inject,com.google.inject.binder,jakarta.inject",
+)
 // </editor-fold>
 
 val testngRepository = configurations.create("testngRepository") {
@@ -69,21 +78,25 @@ val testngRepository = configurations.create("testngRepository") {
 
 dependencies {
     testngRepository(projects.testng)
+    testngRepository(projects.testngCli)
+    testngRepository(projects.testngYaml)
 
     testImplementation(projects.testng) {
         capabilities {
             requireFeature("guice")
         }
     }
-    testImplementation(projects.testng) {
-        capabilities {
-            requireFeature("yaml")
-        }
-    }
 
-    // testng.jar holds the assertions itself since #3771 and no longer depends on testng-asserts.
-    // The tests install that bundle next to it, or on its own, as a consumer may.
-    testRuntimeOnly("org.testng:testng-asserts:1.0.1")
+    testImplementation(projects.testngCli)
+    testImplementation(projects.testngYaml)
+
+    testRuntimeOnly(projects.testngScript)
+    // The script engine of ScriptFragmentTest. TestNG finds it through the context class loader.
+    testRuntimeOnly("org.apache-extras.beanshell:bsh:2.0b6")
+
+    // testng.jar has no assertion classes and does not depend on testng-asserts (#3197). The tests
+    // install that bundle next to it, or on its own, as a consumer may.
+    testRuntimeOnly(libs.testng.asserts)
     testImplementation("javax:javaee-api:8.0.1") {
         // The dependency was not obvious, logged https://github.com/cbeust/testng/issues/2578
         because("PaxExam uses javax.transaction.NotSupportedException and other classes")
@@ -97,9 +110,6 @@ dependencies {
     testImplementation("org.apache.felix:org.apache.felix.framework:7.0.5")
     testRuntimeOnly("org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance:1.0_6") {
         because("Guice requires org.aopalliance.intercept package in osgi, however, aopalliance:aopalliance has no osgi headers")
-    }
-    testRuntimeOnly("org.apache.servicemix.bundles:org.apache.servicemix.bundles.javax-inject:1_3") {
-        because("Guice 6 imports javax.inject in osgi, however, javax.inject:javax.inject:1 has no osgi headers")
     }
     testRuntimeOnly("com.google.errorprone:error_prone_annotations:2.50.0") {
         because("It is needed for Guava, only recent version of error_prone_annotations have osgi headers")
@@ -127,6 +137,13 @@ val generateDependenciesProperties = tasks.register<WriteProperties>("generateDe
     property("${project.group}/${project.name}/version", "${project.version}")
     dependsOn(configurations.testRuntimeClasspath)
     dependsOn(testngRepository)
+    // The versions are added in doFirst, so Gradle does not see them. Without this input, the build
+    // cache returns the file of an older build, and pax-exam installs the versions of that build.
+    inputs.property(
+        "resolvedVersions",
+        configurations.testRuntimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
+            .map { artifacts -> artifacts.map { it.id.componentIdentifier.displayName }.sorted() },
+    )
     doFirst {
         configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts.forEach {
             val prefix = "${it.moduleVersion.id.group}/${it.moduleVersion.id.name}"
@@ -156,14 +173,20 @@ tasks.withType<Test>().configureEach {
     val importPackageConsumer = importPackageConsumerJar.flatMap { it.archiveFile }
     val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
     val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
+    val guiceConsumer = guiceConsumerJar.flatMap { it.archiveFile }
+    inputs.file(guiceConsumer).withPropertyName("guiceConsumer")
     inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
     inputs.file(requireBundleConsumer).withPropertyName("requireBundleConsumer")
     // The embedded tests start a framework of their own and install these bundles from their
     // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
-        "org.testng:testng", "org.testng:testng-asserts", "org.jcommander:jcommander",
+        "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script", "org.testng:testng-yaml",
+        "org.testng:testng-asserts", "org.jcommander:jcommander", "org.yaml:snakeyaml",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
+        "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
+        "com.google.guava:failureaccess",
+        "org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance",
     )
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         configurations.testRuntimeClasspath.get().resolvedConfiguration.resolvedArtifacts
@@ -172,6 +195,7 @@ tasks.withType<Test>().configureEach {
     })
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
+            "-Dtestng.osgi.consumer.guiceJar=${guiceConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",
@@ -242,8 +266,10 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
             "-Dtestng.org.ops4j.pax.url.mvn.repositories=" +
-                    "file:${testngRepository.singleFile.absolutePath}@snapshots@id=testng-current" +
-                    ",${project.findProperty("osgi.test.mavencentral.url")}@id=central",
+                    testngRepository.files.withIndex().joinToString("") { (index, repository) ->
+                        "file:${repository.absolutePath}@snapshots@id=testng-current-$index,"
+                    } +
+                    "${project.findProperty("osgi.test.mavencentral.url")}@id=central",
             "-Dtestng.org.ops4j.pax.url.mvn.localRepository=file:${paxLocalCacheRepository.get().asFile.absolutePath}@id=pax-repo"
         )
     })

@@ -1,3 +1,5 @@
+import buildlogic.VerifyPublishedPomDependencies
+
 plugins {
     id("testng.published-java-library")
     id("testng.merge-feature-jars")
@@ -17,7 +19,6 @@ val compatibilityTest = sourceSets.create("compatibilityTest") {
 
 dependencies {
     testImplementation(compatibilityTest.output)
-    testRuntimeOnly("org.yaml:snakeyaml:2.6")
 }
 
 java {
@@ -26,25 +27,12 @@ java {
     // third-party dependencies would be left as regular dependencies
     optionalFeatures {
         shadedDependenciesFilter.set {
-            it.owner.let { id ->
-                (id is ProjectComponentIdentifier && id.build.buildPath == ":") ||
-                    // The assertions ship inside testng.jar, as in 7.12.0 (#3771). Next to it,
-                    // both jars would hold org.testng and org.testng.internal. On the module path,
-                    // the JPMS rejects that as a split package. AssertJ, the only dependency of
-                    // testng-asserts, stays a regular dependency.
-                    (id is ModuleComponentIdentifier && id.group == "org.testng" && id.module == "testng-asserts")
-            }
+            it.owner.let { id -> id is ProjectComponentIdentifier && id.build.buildPath == ":" }
         }
 
         create("guice") {
-            api(platform("com.google.inject:guice-bom:6.0.0"))
+            api(platform("com.google.inject:guice-bom:7.0.0"))
             api("com.google.inject:guice")
-        }
-        // The module is part of the feature, not just its dependency: its classes are shaded into
-        // testng.jar like any other TestNG module, while snakeyaml stays an optional dependency of
-        // the published pom.
-        create("yaml") {
-            implementation(projects.testngYaml)
         }
     }
 }
@@ -52,16 +40,43 @@ java {
 dependencies {
     // Note: it is enough to mention key projects here, and testng transitives
     // would be selected automatically
-    shadedDependencyElements("org.testng:testng-asserts:1.0.1")
     shadedDependencyElements(projects.testngCore)
-    // Brings testng-cli as well, so that `java -cp testng.jar org.testng.TestNG` keeps working
-    shadedDependencyElements(projects.testngJcommander)
+    shadedDependencyElements(projects.testngReporters)
+}
+
+// testng.jar is the only jar that has all the packages of the org.testng module, so its descriptor is
+// compiled here, against the classes of the modules that mergedJar merges.
+val compileModuleInfo = tasks.register<JavaCompile>("compileModuleInfo") {
+    description = "Compiles the module descriptor of testng.jar"
+    val mergedModules: FileCollection = configurations.mergedJars.get()
+    inputs.files(mergedModules).withPropertyName("mergedModules").withNormalizer(ClasspathNormalizer::class.java)
+    source("src/main/module")
+    classpath = files()
+    modularity.inferModulePath.set(false)
+    destinationDirectory.set(layout.buildDirectory.dir("classes/java/moduleInfo"))
+    // Third-party jars only: the merged modules are patched into org.testng.
+    val requiredModules = configurations.shadedDependencyFullRuntimeClasspath.get().incoming.artifactView {
+        componentFilter { it is ModuleComponentIdentifier }
+    }.files
+    inputs.files(requiredModules).withPropertyName("requiredModules").withNormalizer(ClasspathNormalizer::class.java)
+    options.javaModuleVersion.set(project.version.toString())
+    options.compilerArgumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "--module-path", requiredModules.asPath,
+            "--patch-module", "org.testng=${mergedModules.asPath}",
+        )
+    })
+}
+
+tasks.mergedSourcesJar {
+    from("src/main/module")
 }
 
 tasks.mergedJar {
-    // testng-asserts brings its Maven descriptor; left in, it would name this jar testng-asserts
-    // to the tools that read META-INF/maven.
-    exclude("META-INF/maven/**")
+    // Shadow leaves out module descriptors, because those of merged jars do not describe the result.
+    // No merged jar has one: this is the descriptor of testng.jar itself.
+    excludes.remove("module-info.class")
+    from(compileModuleInfo)
     // No two modules declare the same service today; this future-proofs the merge if they ever do
     mergeServiceFiles()
     manifest {
@@ -70,9 +85,6 @@ tasks.mergedJar {
         val name = rootProject.property("project.name").toString()
         val vendor = rootProject.property("project.vendor.name").toString()
         attributes(
-            // Java 9 module name
-            "Automatic-Module-Name" to project.group,
-
             // BND Plugin instructions (for OSGi)
             "Bundle-ManifestVersion" to 2,
             "Bundle-Name" to name,
@@ -84,31 +96,20 @@ tasks.mergedJar {
             "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
             //TestNG loads classes "by name" from configuration files, this allows to load such classes without need to know the exact package name
             "DynamicImport-Package" to "*",
-            // The assertions (org.testng.Assert, org.testng.asserts, ...) are part of this jar,
-            // as in 7.12.0 (#3771), so this bundle serves them on its own. They also ship in the
-            // org.testng.asserts bundle. It exports its halves of org.testng and
+            // The assertions (org.testng.Assert, org.testng.asserts, ...) are not in this jar
+            // (#3197). The org.testng.asserts bundle exports its halves of org.testng and
             // org.testng.internal under the mandatory attribute split=asserts. This bundle
-            // requires it with visibility:=reexport. When it is installed, the framework searches
-            // it before this bundle's own content. Every consumer then sees one org.testng.Assert,
-            // whether it imports org.testng, requires org.testng or uses testng-asserts alone
-            // (#3643). Refresh this bundle after installing it. The requirement is optional, so a
-            // runtime with no testng-asserts falls back to the copy here.
+            // requires it with visibility:=reexport, so a consumer that imports org.testng or
+            // requires org.testng sees org.testng.Assert (#3643). Refresh this bundle after
+            // installing it. The requirement is optional: TestNG itself uses no assertion.
             "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
-                com.beust.jcommander;version="2.0",
                 org.slf4j;version="2.0",
-                org.assertj.core.api;version="[3.27,4)";resolution:=optional,
-                com.google.inject;version="1.4";resolution:=optional,
-                org.yaml.snakeyaml;version="2.0";resolution:=optional,
-                org.yaml.snakeyaml.nodes;version="2.0";resolution:=optional,
-                org.yaml.snakeyaml.constructor;version="2.0";resolution:=optional
+                com.google.inject;version="1.4";resolution:=optional
             """.trimIndent().replace("\n", ""),
             "Export-Package" to """
                 org.testng
                 org.testng.annotations
-                org.testng.asserts
-                org.testng.cli
-                org.testng.cli.jcommander
                 org.testng.collections
                 org.testng.internal
                 org.testng.internal.annotations
@@ -136,64 +137,115 @@ tasks.mergedJar {
 
 // The published pom is assembled from feature variants and a shaded jar, so a wiring mistake
 // silently changes what consumers resolve. Pin the expected set rather than re-checking by hand.
-// Versions are ignored on purpose: dependency bumps should not require touching this list.
-val verifyPublishedPomDependencies = tasks.register("verifyPublishedPomDependencies") {
-    description = "Verifies the published pom declares exactly the expected dependencies"
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-
-    val pomFile = tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication")
-        .map { it.destination }
-    inputs.file(pomFile)
-
-    val expected = listOf(
-        "com.google.inject:guice scope=compile optional=true",
-        "org.assertj:assertj-core scope=compile optional=false",
-        "org.jcommander:jcommander scope=compile optional=false",
-        "org.jspecify:jspecify scope=compile optional=false",
-        "org.slf4j:slf4j-api scope=compile optional=false",
-        "org.yaml:snakeyaml scope=runtime optional=true",
-    ).sorted()
-
-    doLast {
-        val pom = groovy.xml.XmlParser().parse(pomFile.get())
-        // Only the project-level <dependencies>, not the ones under <dependencyManagement>
-        val dependencies = (pom.get("dependencies") as groovy.util.NodeList)
-            .filterIsInstance<groovy.util.Node>()
-            .flatMap { (it.get("dependency") as groovy.util.NodeList).filterIsInstance<groovy.util.Node>() }
-
-        fun groovy.util.Node.childText(tag: String): String? =
-            (get(tag) as groovy.util.NodeList).filterIsInstance<groovy.util.Node>()
-                .firstOrNull()?.text()?.trim()
-
-        val actual = dependencies.map {
-            "${it.childText("groupId")}:${it.childText("artifactId")}" +
-                " scope=${it.childText("scope") ?: "compile"}" +
-                " optional=${it.childText("optional") ?: "false"}"
-        }.sorted()
-
-        if (actual != expected) {
-            throw GradleException(
-                "Published pom dependencies changed.\n" +
-                    "Expected:\n  ${expected.joinToString("\n  ")}\n" +
-                    "Actual:\n  ${actual.joinToString("\n  ")}\n" +
-                    "Update the expected list in testng-build.gradle.kts if this is intended."
+val verifyPublishedPomDependencies =
+    tasks.register<VerifyPublishedPomDependencies>("verifyPublishedPomDependencies") {
+        pomFile.set(layout.file(
+            tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication").map { it.destination }
+        ))
+        expected.set(
+            listOf(
+                "com.google.inject:guice scope=compile optional=true",
+                "org.jspecify:jspecify scope=compile optional=false",
+                "org.slf4j:slf4j-api scope=compile optional=false",
             )
-        }
+        )
     }
-}
 
 tasks.check {
     dependsOn(verifyPublishedPomDependencies)
 }
 
-// ModulePathConsumerTest puts exactly what a build resolves for org.testng:testng on the module
-// path: the published jar and its runtime dependencies (#3771).
+val assertionsPath = configurations.create("assertionsPath") {
+    description = "testng-asserts and its dependencies, for ClassPathConsumerTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val cliPath = configurations.create("cliPath") {
+    description = "What a consumer resolves for org.testng:testng-cli, org.testng:testng included"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val guicePath = configurations.create("guicePath") {
+    description = "Guice and its dependencies, for ModuleDescriptorTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val yamlPath = configurations.create("yamlPath") {
+    description = "What a consumer resolves for org.testng:testng-yaml, org.testng:testng included"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val scriptPath = configurations.create("scriptPath") {
+    description = "What a consumer resolves for testng-cli, testng-script and a script engine"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    assertionsPath(libs.testng.asserts)
+    cliPath(projects.testngCli)
+    guicePath(platform("com.google.inject:guice-bom:7.0.0"))
+    guicePath("com.google.inject:guice")
+    scriptPath(projects.testngCli)
+    scriptPath(projects.testngScript)
+    scriptPath("org.apache-extras.beanshell:bsh:2.0b6")
+    yamlPath(projects.testngYaml)
+}
+
+// ClassPathConsumerTest adds testng-asserts to the class path, as a consumer does (#3197).
 tasks.test {
-    val modulePath = configurations.runtimeClasspath.map { it.files }
+    val assertions = assertionsPath.incoming.files
+    inputs.files(assertions).withPropertyName("assertionsPath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.assertionsPath=${assertions.joinToString(File.pathSeparator)}")
+    })
+}
+
+// The consumer tests add testng-yaml to the class path and to the module path (#2736).
+tasks.test {
+    val yaml = yamlPath.incoming.files
+    inputs.files(yaml).withPropertyName("yamlPath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.yamlPath=${yaml.joinToString(File.pathSeparator)}")
+    })
+}
+
+// The consumer tests for the class path, the module path and the command line use
+// exactly what a build resolves for org.testng:testng-cli: that jar, the published testng.jar and
+// their runtime dependencies (#3771).
+tasks.test {
+    val modulePath: FileCollection = cliPath
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-Dtestng.modulePath=${modulePath.get().joinToString(File.pathSeparator)}")
+        listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
     })
+}
+
+// ModuleDescriptorTest gives Guice to jdeps and to a module that uses it (#3456).
+tasks.test {
+    val guice: FileCollection = guicePath
+    inputs.files(guice).withPropertyName("guicePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.guicePath=${guice.joinToString(File.pathSeparator)}")
+    })
+}
+
+// ModulePathConsumerTest also selects methods with a script (#3746).
+tasks.test {
+    val modulePath: FileCollection = scriptPath
+    inputs.files(modulePath).withPropertyName("scriptModulePath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.scriptModulePath=${modulePath.joinToString(File.pathSeparator)}")
+    })
+}
+
+// The samples are classes that a test runs, and some fail on purpose.
+tasks.test {
+    exclude("**/samples/**")
 }
 
 // PublishedBytecodeTest checks the class files of the published jar against it (#3652).
@@ -206,46 +258,4 @@ tasks.test {
     inputs.files(rootProject.files("README.md", "gradle.properties"))
         .withPropertyName("documentedJavaVersion")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-}
-
-// testng-asserts is shaded from Maven, not from a project of this build, so it has no
-// source-folders variant: mergedSourcesJar and mergedJavadoc would leave the assertion classes
-// out. Its published sources jar fills that gap (#3771).
-val testngAssertsSources = configurations.create("testngAssertsSources") {
-    description = "Resolves the sources jar of the testng-asserts version shaded into testng.jar"
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = false
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
-        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
-        attribute(DocsType.DOCS_TYPE_ATTRIBUTE, objects.named(DocsType.SOURCES))
-    }
-}
-
-// The version is the one mergedJar shades, read from the same resolution, so the sources and
-// javadoc jars cannot drift from the classes when a declaration of testng-asserts changes.
-testngAssertsSources.withDependencies {
-    val shaded = configurations["shadedDependencyFullRuntimeClasspath"].incoming.resolutionResult
-        .allComponents
-        .map { it.id }
-        .filterIsInstance<ModuleComponentIdentifier>()
-        .single { it.group == "org.testng" && it.module == "testng-asserts" }
-    add(project.dependencies.create("org.testng:testng-asserts:${shaded.version}"))
-}
-
-val unpackTestngAssertsSources = tasks.register<Sync>("unpackTestngAssertsSources") {
-    description = "Unpacks the testng-asserts sources for the merged sources and javadoc jars"
-    from(testngAssertsSources.elements.map { files -> files.map { zipTree(it.asFile) } })
-    include("**/*.java")
-    into(layout.buildDirectory.dir("testng-asserts-sources"))
-}
-
-tasks.named<Jar>("mergedSourcesJar") {
-    from(unpackTestngAssertsSources)
-}
-
-tasks.named<Javadoc>("mergedJavadoc") {
-    source(unpackTestngAssertsSources)
 }

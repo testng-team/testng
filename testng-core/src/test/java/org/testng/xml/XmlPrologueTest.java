@@ -2,7 +2,11 @@ package org.testng.xml;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
@@ -87,19 +91,49 @@ public class XmlPrologueTest {
         .isTrue();
   }
 
-  /**
-   * The external subset must not be fetched to answer the question: only the declaration matters,
-   * the parse that follows has a resolver for it, and reaching out to whatever a suite file names
-   * would be both slow and unsafe. The address is one nothing can serve, so a fetch would hang or
-   * throw rather than pass.
-   */
-  @Test
-  public void theExternalSubsetIsNotFetched() {
-    String document =
-        "<?xml version=\"1.0\"?>\n"
-            + "<!DOCTYPE suite SYSTEM \"http://127.0.0.1:1/unreachable.dtd\">\n"
-            + "<suite name=\"s\"/>\n";
+  @DataProvider
+  public static Object[][] externalReferences() {
+    return new Object[][] {
+      {"an external subset", "<!DOCTYPE suite SYSTEM \"%s\">"},
+      {"an external subset with a public id", "<!DOCTYPE suite PUBLIC \"-//X//Y//EN\" \"%s\">"},
+      {
+        "a parameter entity of the internal subset",
+        "<!DOCTYPE suite [ <!ENTITY %% external SYSTEM \"%s\"> %%external; ]>"
+      },
+    };
+  }
 
-    assertThat(XmlPrologue.declaresDoctype(document.getBytes(StandardCharsets.UTF_8))).isTrue();
+  /**
+   * Only the declaration matters here, and the parse that follows has a resolver for the DTD. A
+   * fetch at this point has no time-out, so a server that does not answer would block the run.
+   *
+   * <p>The server counts the requests. An address that nothing serves is not enough, because the
+   * reader hides a failed fetch and still reports the doctype.
+   */
+  @Test(dataProvider = "externalReferences")
+  public void nothingThatTheDoctypeNamesIsFetched(String description, String doctype)
+      throws IOException {
+    AtomicInteger requests = new AtomicInteger();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          requests.incrementAndGet();
+          exchange.sendResponseHeaders(200, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/suite.dtd";
+      String document =
+          "<?xml version=\"1.0\"?>\n" + doctype.formatted(url) + "\n<suite name=\"s\"/>\n";
+
+      assertThat(XmlPrologue.declaresDoctype(document.getBytes(StandardCharsets.UTF_8)))
+          .as("a suite file whose doctype has %s", description)
+          .isTrue();
+      assertThat(requests).as("requests for %s", description).hasValue(0);
+    } finally {
+      server.stop(0);
+    }
   }
 }

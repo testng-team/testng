@@ -7,7 +7,7 @@ import java.util.HashSet;
 import java.util.Set;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.Test;
-import org.testng.internal.thread.ThreadUtil;
+import org.testng.internal.concurrent.ThreadUtil;
 
 /**
  * Test for test level thread-count.

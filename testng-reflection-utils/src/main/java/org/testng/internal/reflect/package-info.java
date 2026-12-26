@@ -1,4 +1,4 @@
-/** Matching the parameters of a method against the arguments a caller produced. */
+/** Reading types and methods, and loading classes, with the rules of Java. */
 @NullMarked
 package org.testng.internal.reflect;
 

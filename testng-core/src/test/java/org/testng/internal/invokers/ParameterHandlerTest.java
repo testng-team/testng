@@ -25,6 +25,7 @@ public class ParameterHandlerTest extends SimpleBaseTest {
   // Nothing here throws, so the handler can be built in the initializer and be non-null.
   private final Configuration configuration = new Configuration();
 
+  @SuppressWarnings("removal")
   private final ParameterHandler handler =
       new ParameterHandler(
           new ITestObjectFactory() {},

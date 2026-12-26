@@ -60,7 +60,6 @@ import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.IObject;
 import org.testng.internal.IParameterInfo;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.ListenerOrderDeterminer;
 import org.testng.internal.MethodGroupsHelper;
 import org.testng.internal.MethodHelper;
@@ -72,11 +71,13 @@ import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
+import org.testng.internal.concurrent.ExecutionOutcome;
+import org.testng.internal.concurrent.ThreadExecutionException;
+import org.testng.internal.concurrent.ThreadUtil;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
-import org.testng.internal.thread.ExecutionOutcome;
-import org.testng.internal.thread.ThreadExecutionException;
+import org.testng.internal.result.IInvocationStatus;
+import org.testng.internal.result.ITestResultNotifier;
 import org.testng.internal.thread.ThreadTimeoutException;
-import org.testng.internal.thread.ThreadUtil;
 import org.testng.log4testng.Logger;
 import org.testng.thread.IWorker;
 import org.testng.xml.XmlSuite;
@@ -599,6 +600,7 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
   }
 
   private DataProviderHolder buildDataProviderHolder() {
+    @SuppressWarnings("removal")
     DataProviderHolder holder = new DataProviderHolder(m_configuration);
     holder.addListeners(dataProviderListeners());
     holder.addInterceptors(this.holder.getInterceptors());
@@ -657,9 +659,9 @@ class TestInvoker extends BaseInvoker implements ITestInvoker {
             Arrays.stream(methods)
                 .map(tm -> tm.getQualifiedName() + "() on instance " + lazySafeInstanceLabel(tm))
                 .collect(Collectors.joining("\n"));
-        return String.format(
-            "Method %s() on instance %s depends on not successfully finished methods \n[%s]",
-            testMethod.getQualifiedName(), lazySafeInstanceLabel(testMethod), methodsInfo);
+        return "Method %s() on instance %s depends on not successfully finished methods \n[%s]"
+            .formatted(
+                testMethod.getQualifiedName(), lazySafeInstanceLabel(testMethod), methodsInfo);
       }
     }
 

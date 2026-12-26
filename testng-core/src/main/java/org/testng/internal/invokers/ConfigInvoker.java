@@ -33,20 +33,21 @@ import org.testng.SuiteRunState;
 import org.testng.TestNGException;
 import org.testng.TestRunner;
 import org.testng.annotations.IConfigurationAnnotation;
-import org.testng.internal.ClassHelper;
 import org.testng.internal.ConfigurationMethod;
 import org.testng.internal.ConstructorOrMethod;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.IInstanceIdentity;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.MethodHelper;
 import org.testng.internal.Parameters;
 import org.testng.internal.RuntimeBehavior;
 import org.testng.internal.TestListenerHelper;
 import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
+import org.testng.internal.XmlClasses;
 import org.testng.internal.annotations.AnnotationHelper;
-import org.testng.internal.thread.ThreadUtil;
+import org.testng.internal.concurrent.ThreadUtil;
+import org.testng.internal.result.IInvocationStatus;
+import org.testng.internal.result.ITestResultNotifier;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlSuite;
 
@@ -1026,7 +1027,7 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
     // each class of each <test> of the suite that lists that class.
     else if (annotation.getBeforeTest() || annotation.getAfterTest()) {
       setClassInvocationFailure(tm.getRealClass(), instance);
-      XmlClass[] classes = ClassHelper.findClassesInSameTest(tm.getRealClass(), suite);
+      XmlClass[] classes = XmlClasses.findClassesInSameTest(tm.getRealClass(), suite);
       for (XmlClass xmlClass : classes) {
         setClassInvocationFailure(xmlClass.getSupportClass(), instance);
       }

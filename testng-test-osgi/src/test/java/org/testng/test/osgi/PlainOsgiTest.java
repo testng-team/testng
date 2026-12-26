@@ -18,8 +18,8 @@ import org.testng.TestNG;
 import org.testng.annotations.Listeners;
 import org.testng.annotations.Test;
 import org.testng.internal.Version;
-import org.testng.internal.YamlParser;
 import org.testng.xml.XmlSuite;
+import org.testng.yaml.YamlParser;
 
 /**
  * The purpose of the class is to ensure {@code postgresql} bundle activation does not fail in case
@@ -49,16 +49,16 @@ public class PlainOsgiTest {
   }
 
   /**
-   * The command line front end is discovered through {@link java.util.ServiceLoader}. Inside the
-   * merged bundle the provider sits next to the SPI, so looking it up with the classloader that
-   * owns the interface has to work without any SPI-Fly weaving.
+   * The command line front end is discovered through {@link java.util.ServiceLoader}. The
+   * testng-cli jar is a fragment of the TestNG bundle, so looking the provider up with the
+   * classloader that owns the interface has to work without any SPI-Fly weaving.
    */
   @Test
   public void cliRunnerServiceLoads() {
     ServiceLoader<ITestNGCliRunner> loader =
         ServiceLoader.load(ITestNGCliRunner.class, ITestNGCliRunner.class.getClassLoader());
     // next(), not just hasNext(): hasNext only resolves the class, while instantiating the provider
-    // is what proves the bundle's mandatory com.beust.jcommander import is actually wired.
+    // is what proves the fragment's com.beust.jcommander import is actually wired.
     ITestNGCliRunner runner = loader.iterator().next();
     assertThat(runner).isNotNull();
     // TestNG has the widest transitive linkage in the bundle; keep forcing it to load.

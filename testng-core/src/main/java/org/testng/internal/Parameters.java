@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.testng.DataProviderHolder;
 import org.testng.IDataProviderInterceptor;
@@ -49,19 +50,20 @@ import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.IDataProvidable;
 import org.testng.internal.collections.ArrayIterator;
 import org.testng.internal.collections.CloseableIterator;
+import org.testng.internal.instance.Dispenser;
+import org.testng.internal.instance.IObjectDispenser;
 import org.testng.internal.invokers.MethodInvocationHelper;
 import org.testng.internal.invokers.ParameterHolder;
 import org.testng.internal.invokers.ParameterHolder.ParameterOrigin;
-import org.testng.internal.objects.Dispenser;
-import org.testng.internal.objects.IObjectDispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
-import org.testng.internal.reflect.DataProviderMethodMatcher;
-import org.testng.internal.reflect.InjectableParameter;
-import org.testng.internal.reflect.MethodMatcher;
-import org.testng.internal.reflect.MethodMatcherContext;
-import org.testng.internal.reflect.ReflectionRecipes;
-import org.testng.internal.reflect.ResolvedParameters;
+import org.testng.internal.parameters.DataProviderMethodMatcher;
+import org.testng.internal.parameters.InjectableParameter;
+import org.testng.internal.parameters.MethodMatcher;
+import org.testng.internal.parameters.MethodMatcherContext;
+import org.testng.internal.parameters.ParameterInjector;
+import org.testng.internal.parameters.ResolvedParameters;
+import org.testng.internal.reflect.MethodDiscovery;
 import org.testng.util.Strings;
 import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
@@ -155,14 +157,40 @@ public class Parameters {
   }
 
   /**
+   * Fails when a constructor with {@code @Parameters} has a parameter of a type that TestNG
+   * injects. Such a constructor takes only named values, from a system property, testng.xml or
+   * {@code @Optional}.
+   *
+   * @param ctor the constructor.
+   * @throws TestNGException when a parameter has such a type.
+   */
+  public static void rejectInjectedTypes(Constructor<?> ctor) {
+    String rejected =
+        Arrays.stream(ctor.getParameterTypes())
+            .filter(INJECTED_TYPES::contains)
+            .distinct()
+            .map(Class::getTypeName)
+            .collect(Collectors.joining(", "));
+    if (!rejected.isEmpty()) {
+      throw new TestNGException(
+          "TestNG does not inject "
+              + rejected
+              + " into a constructor annotated with @Parameters: "
+              + ctor
+              + ".\nDepending on the parameter type, native injection is supported in specific test"
+              + " or configuration methods.\nFor more information on native dependency injection"
+              + " please refer to https://testng.org/#_dependency_injection");
+    }
+  }
+
+  /**
    * Creates the arguments for a constructor of a test class, from the names that its
    * {@code @Parameters} annotation gives.
    *
    * @param ctor the constructor.
    * @param methodAnnotation the name of the annotation, for the error messages.
    * @param finder the annotation finder.
-   * @param parameterNames the names of the testng.xml parameters, one for each parameter that
-   *     TestNG does not inject.
+   * @param parameterNames the names of the testng.xml parameters, one for each parameter.
    * @param params the testng.xml parameters.
    * @param xmlSuite the suite. Its file name is in the error messages.
    * @return the arguments.
@@ -252,22 +280,6 @@ public class Parameters {
     }
 
     checkParameterTypes(constructor.getName(), parameterTypes, methodAnnotation, parameterNames);
-    List<Object> vResult = new ArrayList<>();
-
-    if (canInject(methodAnnotation)) {
-      Parameter[] paramsArray = ReflectionRecipes.getConstructorParameters(constructor);
-      Object[] inject =
-          ReflectionRecipes.inject(
-              paramsArray,
-              InjectableParameter.Assistant.ALL_INJECTS,
-              new Object[0],
-              constructor,
-              params.context,
-              params.testResult);
-      if (inject != null) {
-        vResult.addAll(Arrays.asList(inject));
-      }
-    }
     List<Object> consParams =
         createParams(
             constructor.getName(),
@@ -278,9 +290,7 @@ public class Parameters {
             parameterNames,
             params,
             xmlSuite);
-    vResult.addAll(consParams);
-
-    return vResult.toArray(new Object[0]);
+    return consParams.toArray(new Object[0]);
   }
 
   private static List<Object> createParams(
@@ -443,7 +453,7 @@ public class Parameters {
     if (canInject(methodAnnotation)) {
       Parameter[] paramsArray = extractParameters(method);
       Object[] inject =
-          ReflectionRecipes.inject(
+          ParameterInjector.inject(
               paramsArray,
               InjectableParameter.Assistant.ALL_INJECTS,
               consParams.toArray(new Object[0]),
@@ -482,9 +492,9 @@ public class Parameters {
 
   private static Parameter[] extractParameters(ConstructorOrMethod method) {
     if (method.getMethod() != null) {
-      return ReflectionRecipes.getMethodParameters(method.getMethod());
+      return method.getMethod().getParameters();
     }
-    return ReflectionRecipes.getConstructorParameters(method.requireConstructor());
+    return method.requireConstructor().getParameters();
   }
 
   /**
@@ -749,7 +759,7 @@ public class Parameters {
       shouldBeStatic = true;
     }
 
-    for (Method m : ClassHelper.getAvailableMethods(cls)) {
+    for (Method m : MethodDiscovery.getAvailableMethods(cls)) {
       IDataProviderAnnotation dp = finder.findAnnotation(m, IDataProviderAnnotation.class);
       if (dp == null || !name.equals(getDataProviderName(dp, m))) {
         continue;
@@ -1135,28 +1145,6 @@ public class Parameters {
   }
 
   /**
-   * Returns the arguments for {@code method}: the values of the data provider row, and the values
-   * that TestNG injects by type. A parameter with {@code @NoInjection} gets no injected value.
-   *
-   * @param parameterValues the values of a data provider row.
-   * @param method the method to call.
-   * @param context the test context.
-   * @return the arguments.
-   * @deprecated since 7.13.0. This form does not know the {@link IParameterResolver}s of the run.
-   *     So the data provider row must also supply a parameter that a resolver owns, and the call
-   *     fails when the row is too short. Use {@link #injectParameters(Object[], ITestNGMethod,
-   *     ITestContext, Collection)}, as TestNG does.
-   */
-  @Deprecated
-  public static Object[] injectParameters(
-      Object[] parameterValues, Method method, ITestContext context) throws TestNGException {
-    MethodMatcherContext matcherContext =
-        new MethodMatcherContext(method, parameterValues, context, null);
-    final MethodMatcher matcher = new DataProviderMethodMatcher(matcherContext);
-    return matcher.getConformingArguments();
-  }
-
-  /**
    * Returns the arguments for an invocation that TestNG reports but does not run. A position that a
    * resolver owns holds {@code null}. No resolver runs, because nothing would use what it creates.
    *
@@ -1175,16 +1163,17 @@ public class Parameters {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
     ResolvedParameters placeholders =
         ResolvedParameters.placeholders(
-            ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+            method.getParameters(), testMethod, context, parameterResolvers);
     MethodMatcherContext matcherContext =
         new MethodMatcherContext(method, parameterValues, context, null, placeholders);
     return new DataProviderMethodMatcher(matcherContext).getConformingArguments();
   }
 
   /**
-   * Returns the arguments for {@code testMethod}, as {@link #injectParameters(Object[], Method,
-   * ITestContext)} does. A parameter that a resolver owns does not take a value from the row. The
-   * resolver gives its value, at the position of the parameter.
+   * Returns the arguments for {@code testMethod}: the values of the data provider row, and the
+   * values that TestNG injects by type. A parameter with {@code @NoInjection} gets no injected
+   * value. A parameter that a resolver owns does not take a value from the row. The resolver gives
+   * its value, at the position of the parameter.
    *
    * @param parameterValues the values of a data provider row, or an empty array without one.
    * @param testMethod the test method to call.
@@ -1200,8 +1189,7 @@ public class Parameters {
       throws TestNGException {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
     ResolvedParameters resolved =
-        ResolvedParameters.of(
-            ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+        ResolvedParameters.of(method.getParameters(), testMethod, context, parameterResolvers);
     MethodMatcherContext matcherContext =
         new MethodMatcherContext(method, parameterValues, context, null, resolved);
     final MethodMatcher matcher = new DataProviderMethodMatcher(matcherContext);
@@ -1226,7 +1214,7 @@ public class Parameters {
       ITestContext context,
       Collection<IParameterResolver> parameterResolvers) {
     Method method = testMethod.getConstructorOrMethod().requireMethod();
-    Parameter[] parameters = ReflectionRecipes.getMethodParameters(method);
+    Parameter[] parameters = method.getParameters();
     ResolvedParameters resolved =
         ResolvedParameters.of(parameters, testMethod, context, parameterResolvers);
     if (resolved.isEmpty()) {
@@ -1257,8 +1245,7 @@ public class Parameters {
     if (context == null || method == null || canInject(annotationName)) {
       return ResolvedParameters.none();
     }
-    return ResolvedParameters.of(
-        ReflectionRecipes.getMethodParameters(method), testMethod, context, parameterResolvers);
+    return ResolvedParameters.of(method.getParameters(), testMethod, context, parameterResolvers);
   }
 
   /**

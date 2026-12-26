@@ -1,37 +1,31 @@
 package org.testng.compatibility;
 
-import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
-import java.util.Collection;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import org.testng.ConversionUtils;
-import org.testng.Converter;
+import java.util.function.Function;
+import org.testng.IInvokedMethod;
+import org.testng.IInvokedMethodListener;
+import org.testng.IRetryAnalyzer;
+import org.testng.ITestListener;
+import org.testng.ITestNGMethod;
+import org.testng.ITestResult;
 import org.testng.annotations.IFactoryAnnotation;
 import org.testng.annotations.IParameterizable;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.ConstructorOrMethod;
+import org.testng.internal.TestResult;
+import org.testng.internal.objects.InstanceCreator;
 
 /**
  * Calls the API of the release named by {@code apiBaselineVersion}.
  *
- * <p>When the baseline moves to a release without one of these members, remove that call. Some of
- * them are deprecated, for example {@code Converter}.
+ * <p>When the baseline moves to a release without one of these members, remove that call.
  */
-@SuppressWarnings("deprecation")
 public class LegacyApiConsumer {
-
-  public static Object[] wrapDataProvider(Class<?> type, Collection<Object[]> rows) {
-    return ConversionUtils.wrapDataProvider(type, rows);
-  }
-
-  public static Object newConverter() {
-    return new Converter();
-  }
-
-  public static void convert(String[] args) throws IOException {
-    Converter.main(args);
-  }
 
   public static ITestOrConfiguration configuration() {
     return new LegacyConfiguration();
@@ -47,6 +41,97 @@ public class LegacyApiConsumer {
 
   public static ConstructorOrMethod constructorOrMethod(Constructor<?> constructor) {
     return new ConstructorOrMethod(constructor);
+  }
+
+  /** Calls the five accessors of 7.13.0 that {@code org.testng.IConstructorOrMethod} also has. */
+  public static List<Object> describe(ConstructorOrMethod member) {
+    return Arrays.asList(
+        member.getMethod(),
+        member.getConstructor(),
+        member.getName(),
+        member.getDeclaringClass(),
+        Arrays.asList(member.getParameterTypes()));
+  }
+
+  /** A listener is the most common caller of {@code getConstructorOrMethod()}. */
+  public static class LegacyListener implements IInvokedMethodListener {
+    public final List<List<Object>> members = new ArrayList<>();
+
+    @Override
+    public void beforeInvocation(IInvokedMethod method, ITestResult result) {
+      members.add(describe(method.getTestMethod().getConstructorOrMethod()));
+    }
+  }
+
+  /**
+   * Uses {@code TestResult} as published tools do: Carina casts the result in its retry analyzer.
+   *
+   * <p>This class and {@link LegacyInstances} are nested, so that a class that the JVM does not
+   * find fails only their own tests.
+   */
+  public static class LegacyRetryAnalyzer implements IRetryAnalyzer {
+    private int retries;
+
+    @Override
+    public boolean retry(ITestResult result) {
+      return retries++ < 1 && ((TestResult) result).getParameterIndex() == 0;
+    }
+  }
+
+  /** Copies the attributes of a result with the static method of {@code TestResult}. */
+  public static class LegacyResultCopier implements ITestListener {
+    private final ITestResult copy;
+
+    public LegacyResultCopier(ITestResult copy) {
+      this.copy = copy;
+    }
+
+    @Override
+    public void onTestSuccess(ITestResult result) {
+      TestResult.copyAttributes(result, copy);
+    }
+  }
+
+  /** Creates objects as the Zebrunner agent does, with {@code InstanceCreator}. */
+  public static class LegacyInstances {
+    public static Object fromAMethodReference(Class<?> type) {
+      Function<Class<?>, Object> creator = InstanceCreator::newInstance;
+      return creator.apply(type);
+    }
+
+    public static Object fromAClass(Class<?> type, Object... arguments) {
+      return InstanceCreator.newInstance(type, arguments);
+    }
+
+    public static Object fromAName(String type, Object... arguments) {
+      return InstanceCreator.newInstance(type, arguments);
+    }
+
+    public static Object fromAConstructor(Constructor<?> constructor, Object... arguments) {
+      return InstanceCreator.newInstance(constructor, arguments);
+    }
+  }
+
+  /** A subclass whose own method has the name and the type of one that 8.0 adds. */
+  public static class LegacyMember extends ConstructorOrMethod {
+    public LegacyMember(Method method) {
+      super(method);
+    }
+
+    public Executable getExecutable() {
+      throw unused();
+    }
+  }
+
+  /**
+   * An implementation of {@code ITestNGMethod} that builds the internal type. It is an interface,
+   * so that the test can make a proxy of it and does not write the other sixty methods.
+   */
+  public interface LegacyTestMethod extends ITestNGMethod {
+    @Override
+    default ConstructorOrMethod getConstructorOrMethod() {
+      return new ConstructorOrMethod(getRealClass().getMethods()[0]);
+    }
   }
 
   private static UnsupportedOperationException unused() {

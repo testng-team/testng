@@ -34,7 +34,6 @@ import org.testng.reporters.FailedReporter;
 import org.testng.reporters.JUnitReportReporter;
 import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.PerSuiteXMLReporter;
-import org.testng.reporters.SuiteHTMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.XMLReporter;
 import org.testng.reporters.XMLReporterConfig;
@@ -184,30 +183,6 @@ public class ReportPathSecurityTest {
   }
 
   @Test
-  @SuppressWarnings("deprecation")
-  public void legacyHtmlReporterStaysWithinOutputDirectory() throws Exception {
-    Path base = tempDirectory();
-    Path output = base.resolve("out");
-    Files.createDirectories(output.resolve("old"));
-    Path outside = base.resolve("outside");
-    Files.createDirectories(outside);
-    Path index = outside.resolve("index.html");
-    Files.writeString(index, SENTINEL, StandardCharsets.UTF_8);
-
-    TestNG runner = runner(output, "../../outside");
-    runner.setUseDefaultListeners(false);
-    runner.addListener(new SuiteHTMLReporter());
-    runner.run();
-
-    assertThat(runner.getStatus()).isZero();
-    assertThat(Files.readString(index)).isEqualTo(SENTINEL);
-    String safeName = ReportPathResolver.component("../../outside");
-    assertThat(output.resolve("old").resolve(safeName).resolve("index.html")).exists();
-    assertThat(Files.readString(output.resolve("old").resolve("index.html")))
-        .contains(safeName + "/index.html");
-  }
-
-  @Test
   public void ordinaryNamesKeepTheirReportPaths() throws Exception {
     Path output = tempDirectory();
     TestNG runner = runner(output, "Suite (API)");
@@ -305,7 +280,10 @@ public class ReportPathSecurityTest {
     assertThat(ReportPathResolver.component("COM\u00b9")).isNotEqualTo("COM\u00b9");
     assertThat(ReportPathResolver.component("LPT\u00b2.xml")).isNotEqualTo("LPT\u00b2.xml");
     assertThat(ReportPathResolver.component("a.")).isNotEqualTo("a.");
-    assertThat(ReportPathResolver.component("caf\u00e9")).isEqualTo("caf\u00e9");
+    // With an ASCII file name encoding, as the C locale gives on Linux, no file can have this name.
+    assertThat(ReportPathResolver.component("caf\u00e9"))
+        .matches(
+            ReportPathResolver.isFileName("caf\u00e9") ? "caf\u00e9" : "__testng_[0-9a-f]{64}");
     assertThat(ReportPathResolver.component("cafe\u0301")).isNotEqualTo("caf\u00e9");
     assertThat(ReportPathResolver.component("A+B")).isEqualTo("A+B");
     assertThat(ReportPathResolver.component("team@domain")).isEqualTo("team@domain");

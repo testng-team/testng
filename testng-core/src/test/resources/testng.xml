@@ -91,6 +91,7 @@
       <class name="org.testng.internal.TestListenerHelperTest"/>
       <class name="org.testng.internal.classfinder.ClassFinderNoClassDefFoundErrorTest"/>
       <class name="org.testng.internal.issue573.IssueTest"/>
+      <class name="org.testng.internal.protocols.ProcessorTest"/>
       <class name="org.testng.internal.GroupsHelperTest"/>
       <class name="org.testng.internal.DynamicGraphHelperTest"/>
       <class name="org.testng.internal.thread.graph.TestNGFutureTaskTest"/>
@@ -144,6 +145,7 @@
       <class name="test.reports.JqReportParametersTest"/>
       <class name="test.reports.EmailableReporterParametersTest"/>
       <class name="test.reports.TestHTMLReporterParametersTest"/>
+      <class name="test.reports.issue4044.Issue4044Test"/>
       <class name="test.reports.PerSuiteXMLReporterTest"/>
       <class name="test.annotationtransformer.AnnotationTransformerTest" />
 <!--
@@ -203,6 +205,7 @@
       <class name="org.testng.parameters.ParametersPackageLevelMethodTest" />
       <class name="org.testng.parameters.issue2238.IssueTest"/>
       <class name="org.testng.parameters.issue3806.IssueTest"/>
+      <class name="org.testng.parameters.issue4025.IssueTest"/>
       <class name="test.reports.FailedReporterTest" />
       <class name="test.reports.EmailableReporterTest"/>
       <class name="test.failedreporter.FailedReporterScenariosTest"/>
@@ -224,6 +227,7 @@
       <class name="org.testng.listeners.github1735.ExecutionListenerTest"/>
       <class name="org.testng.listeners.github1602.IssueTest"/>
       <class name="org.testng.listeners.issue1777.IssueTest"/>
+      <class name="org.testng.listeners.ListenerOrderTest"/>
       <class name="org.testng.listeners.ListenersTest"/>
       <class name="org.testng.skip.github1632.IssueTest"/>
       <class name="org.testng.listeners.issue2220.IssueTest"/>
@@ -305,10 +309,12 @@
 
   <test name="Reflection">
   <classes>
-    <class name="org.testng.reflect.ReflectionRecipesTest" />
+    <class name="org.testng.internal.parameters.ParameterInjectorTest" />
+    <class name="org.testng.internal.parameters.ParameterMatcherTest" />
+    <class name="org.testng.reflect.ParameterMatchingAndInjectionTest" />
     <class name="org.testng.reflect.TestMethodMatcher" />
     <class name="org.testng.reflect.ExecutableCacheClassLoaderTest" />
-    <class name="org.testng.reflect.ClassHelperCacheClassLoaderTest" />
+    <class name="org.testng.reflect.MethodDiscoveryCacheClassLoaderTest" />
     <class name="org.testng.reflect.InterningRegressionTest" />
   </classes>
   </test>
@@ -404,6 +410,7 @@
       <class name="org.testng.inheritance.issue2489.IssueTest"/>
       <class name="org.testng.inheritance.issue3674.IssueTest"/>
       <class name="org.testng.inheritance.issue3693.IssueTest"/>
+      <class name="org.testng.methods.issue4028.IssueTest"/>
     </classes>
   </test>
 
@@ -662,9 +669,7 @@
     <classes>
       <class name="test.methodselectors.MethodSelectorTest" />
       <class name="org.testng.internal.RunInfoTest" />
-      <class name="test.methodselectors.ScriptTest" />
-      <class name="test.methodselectors.ScriptNegativeTest" />
-      <class name="test.methodselectors.ScriptSelectionTest" />
+      <class name="test.methodselectors.ScriptModuleMissingTest" />
       <class name="test.methodselectors.MethodSelectorInSuiteTest" />
     </classes>
   </test>
@@ -833,11 +838,13 @@
       <class name="org.testng.internal.UtilsTest" />
       <class name="org.testng.internal.ConstructorOrMethodTest"/>
       <class name="org.testng.internal.ExecutableCacheTest"/>
-      <class name="org.testng.internal.ClassHelperTest"/>
-      <class name="org.testng.internal.ClassHelperCacheTest"/>
+      <class name="org.testng.internal.XmlClassesTest"/>
+      <class name="org.testng.internal.reflect.MethodDiscoveryTest"/>
+      <class name="org.testng.internal.ClassLookupTest"/>
+      <class name="org.testng.internal.reflect.MethodDiscoveryCacheTest"/>
       <class name="org.testng.internal.TestResultParametersTest"/>
       <class name="org.testng.internal.ParametersTest"/>
-      <class name="org.testng.internal.objects.InstanceCreatorTest"/>
+      <class name="org.testng.internal.instance.InstanceCreatorTest"/>
       <class name="org.testng.util.StringsTest"/>
       <class name="org.testng.reflect.TestFileToClass"/>
     </classes>
@@ -857,6 +864,7 @@
       <class name="org.testng.reporters.JUnitReportTimestampTest" />
       <class name="org.testng.reporters.JUnitReportTimeTest" />
       <class name="org.testng.reporters.JUnitReportExcludedMethodsTest" />
+      <class name="org.testng.internal.reporters.DefaultReportersTest" />
       <class name="org.testng.internal.reporters.ParameterValueTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotsTest" />
       <class name="org.testng.internal.reporters.ParameterSnapshotLifecycleTest" />
@@ -915,7 +923,6 @@
       <class name="org.testng.xml.XmlTestTest"/>
       <class name="org.testng.xml.ParserTest"/>
       <class name="org.testng.xml.XmlRoundTripTest"/>
-      <class name="org.testng.xml.DeprecatedToXmlShimTest"/>
       <class name="org.testng.xml.XMLParserTest"/>
       <class name="org.testng.xml.XmlValidationTest"/>
       <class name="org.testng.xml.XmlPrologueTest"/>
@@ -935,6 +942,7 @@
   <test name="TestNames">
     <classes>
       <class name="org.testng.xml.internal.TestNamesMatcherTest"/>
+      <class name="org.testng.xml.internal.ParserProvidersTest"/>
     </classes>
   </test>
 
@@ -1088,7 +1096,7 @@
 
   <test name="GITHUB-2273">
     <classes>
-      <class name="org.testng.internal.objects.GuiceHelperTest"/>
+      <class name="org.testng.internal.instance.GuiceHelperTest"/>
     </classes>
   </test>
 

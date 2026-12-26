@@ -2,23 +2,32 @@ package org.testng;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.annotations.BeforeClass;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.jarfileutils.org.testng.SampleTest1;
 import org.testng.testhelper.JarCreator;
@@ -117,7 +126,7 @@ public class JarFileUtilsTest {
   public void moduleInfoClassEntriesAreNotTreatedAsTestClasses() throws IOException {
     File jarWithModuleInfo = jarWithModuleInfoDescriptors();
     JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "missing-suite.xml", null);
-    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo);
+    List<XmlSuite> suites = utils.extractSuitesFrom(jarWithModuleInfo.toPath());
     List<String> classNames = new ArrayList<>();
     extractClassNames(suites, new ArrayList<>(), classNames);
     assertThat(classNames).containsExactly("org.testng.jarfileutils.org.testng.SampleTest1");
@@ -138,6 +147,88 @@ public class JarFileUtilsTest {
           "org.testng.jarfileutils.org.testng.SampleTest3"
         },
         "Jar suite");
+  }
+
+  @Test
+  public void theCopiesOfTheSuiteFilesAreDeletedWhenTheRunFails() {
+    List<Path> copies = new ArrayList<>();
+    IPostProcessor failing =
+        parsed -> {
+          for (XmlSuite suite : parsed) {
+            copies.add(Path.of(requireNonNull(suite.getFileName())));
+          }
+          assertThat(copies).isNotEmpty().allMatch(Files::exists);
+          throw new IllegalStateException("The processor fails");
+        };
+    JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath()))
+        .hasStackTraceContaining("The processor fails");
+    assertThat(copies).isNotEmpty().noneMatch(copy -> Files.exists(rootOfTheCopies(copy)));
+  }
+
+  @Test
+  public void aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure() {
+    IllegalStateException first = new IllegalStateException("The processor fails");
+    IPostProcessor failing =
+        parsed -> {
+          // Without the directory, the deletion fails.
+          Path suite = Path.of(requireNonNull(parsed.iterator().next().getFileName()));
+          deleteAll(rootOfTheCopies(suite));
+          throw first;
+        };
+    JarFileUtils utils = new JarFileUtils(failing, "jarfileutils/testng-tests.xml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jar().toPath())).isSameAs(first);
+    assertThat(first.getSuppressed()).singleElement().isInstanceOf(NoSuchFileException.class);
+  }
+
+  @Test
+  public void aJarPathThatTheSystemRejectsIsAnError() {
+    TestNG testNg = new TestNG(false);
+    testNg.setTestJar("bad\0.jar");
+
+    assertThatThrownBy(testNg::initializeSuitesAndJarFile)
+        .isInstanceOf(TestNGException.class)
+        .hasCauseInstanceOf(InvalidPathException.class);
+  }
+
+  /** The copy of jarfileutils/testng-tests.xml is two levels below the temporary directory. */
+  private static Path rootOfTheCopies(Path suite) {
+    return requireNonNull(requireNonNull(suite.getParent()).getParent());
+  }
+
+  private static void deleteAll(Path directory) {
+    try (Stream<Path> files = Files.walk(directory)) {
+      for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(file);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  @DataProvider
+  public Object[] outsideNames() {
+    return new Object[] {"../testng.xml", "/testng.xml"};
+  }
+
+  @Test(dataProvider = "outsideNames")
+  public void anEntryOutsideTheDirectoryOfTheCopiesIsRejected(String name) throws IOException {
+    Path jarFile = Files.createTempFile("testng-bad-entry", ".jar");
+    try {
+      try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(jarFile))) {
+        jos.putNextEntry(new JarEntry(name));
+        jos.closeEntry();
+      }
+      JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
+
+      assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile))
+          .isInstanceOf(TestNGException.class)
+          .hasStackTraceContaining("Bad zip entry");
+    } finally {
+      Files.delete(jarFile);
+    }
   }
 
   /**
@@ -191,7 +282,7 @@ public class JarFileUtilsTest {
           "org.testng.jarfileutils.org.testng.SampleTest4",
           "org.testng.jarfileutils.org.testng.SampleTest5"
         };
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
     assertThat(suites).hasSize(3);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo("testng-tests-suite");
@@ -240,7 +331,7 @@ public class JarFileUtilsTest {
       String @Nullable [] expectedTestNames,
       String @Nullable [] expectedClassNames,
       String expectedSuiteName) {
-    List<XmlSuite> suites = utils.extractSuitesFrom(jar());
+    List<XmlSuite> suites = utils.extractSuitesFrom(jar().toPath());
     assertThat(suites).hasSize(expectedSuiteTotal);
     XmlSuite suite = suites.get(0);
     assertThat(suite.getName()).isEqualTo(expectedSuiteName);
@@ -254,6 +345,23 @@ public class JarFileUtilsTest {
     if (expectedClassNames != null) {
       assertThat(classNames).contains(expectedClassNames);
     }
+  }
+
+  /** This module has no YAML parser, like a project without {@code testng-yaml}. */
+  @Test(description = "GITHUB-2736")
+  public void aSelectedYamlSuiteWithoutItsParserIsAnError() throws IOException {
+    File jarFile = File.createTempFile("testng-yaml-suite", ".jar");
+    jarFile.deleteOnExit();
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jarFile.toPath()))) {
+      out.putNextEntry(new JarEntry("suite.yaml"));
+      out.write("name: selected\n".getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+    }
+    JarFileUtils utils = newJarFileUtils("suite.yaml", null);
+
+    assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile.toPath()))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("Add the org.testng:testng-yaml dependency");
   }
 
   private static File jarWithModuleInfoDescriptors() throws IOException {

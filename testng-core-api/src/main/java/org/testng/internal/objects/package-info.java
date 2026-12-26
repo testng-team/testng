@@ -1,4 +1,4 @@
-/** Instantiation of test classes and listeners, with and without Guice. */
+/** Creates an object with one of its constructors. */
 @NullMarked
 package org.testng.internal.objects;
 

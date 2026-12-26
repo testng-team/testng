@@ -16,7 +16,17 @@ pluginManager.withPlugin("java") {
         javaVersion.set(buildParameters.targetJavaVersion.toString())
         // Test fixtures use legacy APIs on purpose. The audit reads only production classes.
         includeTestClasses.set(false)
-        // Audit mode: the plugin logs each violation as a warning. The build goes on.
+        exclusions.addAll(
+            // The collections of List.of(), Map.of() and Set.of() throw a NullPointerException for
+            // contains(null) or containsKey(null). The empty collections below return false. A caller
+            // that gets such a collection from TestNG can depend on it.
+            "java/util/Collections.emptyList:()Ljava/util/List;",
+            "java/util/Collections.emptyMap:()Ljava/util/Map;",
+            "java/util/Collections.emptySet:()Ljava/util/Set;",
+            // List.of(Object) rejects a null element. singletonList accepts it.
+            "java/util/Collections.singletonList:(Ljava/lang/Object;)Ljava/util/List;",
+        )
+        // -PfailOnModernizer=false only logs each violation as a warning. The build goes on.
         failOnViolations.set(buildParameters.failOnModernizer)
     }
     // includeTestClasses only selects the classes that the task reads. The plugin still declares

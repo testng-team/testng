@@ -23,16 +23,16 @@ public interface ITestContext extends IAttributes {
    * implementation that overrides neither.
    *
    * @return When this test started running.
-   * @deprecated Use {@link #getStartInstant()} instead.
+   * @deprecated Use {@link #getStartInstant()} instead. TestNG 9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
   Date getStartDate();
 
   /**
    * @return When this test stopped running, or {@code null} while it is still running.
-   * @deprecated Use {@link #getEndInstant()} instead.
+   * @deprecated Use {@link #getEndInstant()} instead. TestNG 9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
   @Nullable
   Date getEndDate();
 

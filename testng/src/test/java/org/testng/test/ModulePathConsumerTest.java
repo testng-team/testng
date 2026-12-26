@@ -2,138 +2,144 @@ package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
-import javax.tools.JavaCompiler;
-import javax.tools.ToolProvider;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
+import org.testng.test.ConsumerModules.Result;
 
 /**
  * GITHUB-3771. A project on the module path that used 7.12.0 keeps its {@code module-info.java}
- * ({@code requires org.testng;}) and its imports.
+ * ({@code requires org.testng;}).
  *
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
- * for {@code org.testng:testng}: the published jar and its runtime dependencies. Then TestNG runs
- * it in a child JVM, with every one of those jars as a module. A second jar with classes of {@code
- * org.testng} or {@code org.testng.internal}, as testng-asserts has, fails both steps as a split
- * package.
+ * for {@code org.testng:testng-cli} and {@code org.testng:testng-yaml}: those jars, the published
+ * {@code testng.jar} and their runtime dependencies. Then TestNG runs it in a child JVM, with every
+ * one of those jars as a module. The consumer uses no TestNG assertion: testng-asserts also has
+ * classes of {@code org.testng} and {@code org.testng.internal}, so on the module path it fails
+ * both steps as a split package. GITHUB-3456 tracks the solution.
+ *
+ * <p>The script tests add the jars of {@code org.testng:testng-script} and a script engine
+ * (GITHUB-3746).
+ *
+ * <p>{@link ModuleDescriptorTest} tests the {@code org.testng} module itself.
  */
 public class ModulePathConsumerTest {
 
   private static final String MODULE = "com.example.consumer";
 
-  @Test(description = "GITHUB-3771")
-  public void aNamedModuleRunsItsTestsAgainstThePublishedJars() throws Exception {
-    String modulePath =
-        Objects.requireNonNull(
-            System.getProperty("testng.modulePath"),
-            "the build passes the runtime classpath of org.testng:testng as testng.modulePath");
-    Path work = Files.createTempDirectory("module-path-consumer");
-    try {
-      runConsumer(modulePath, work);
-    } finally {
-      // The assertion messages carry the compiler output and the child log, so nothing in the
-      // folder is needed after a failure.
-      deleteRecursively(work);
-    }
+  private static final String SCRIPT_SELECTION = "-Dtestng.script.selection.enabled=true";
+
+  private ConsumerModules modules;
+
+  @BeforeMethod
+  public void createWorkFolder() throws IOException {
+    modules = new ConsumerModules();
   }
 
-  private static void runConsumer(String modulePath, Path work) throws Exception {
-    Path sources = work.resolve("src").resolve(MODULE);
-    write(
-        sources.resolve("module-info.java"),
-        "module " + MODULE + " {",
-        "  requires org.testng;",
-        "  opens com.example.consumer to org.testng;",
-        "}");
-    write(
-        sources.resolve("com/example/consumer/ConsumerTest.java"),
-        "package com.example.consumer;",
-        "import org.testng.Assert;",
-        "import org.testng.annotations.Test;",
-        "import org.testng.asserts.SoftAssert;",
-        "public class ConsumerTest {",
-        "  @Test public void assertionsResolve() {",
-        "    Assert.assertEquals(1 + 1, 2);",
-        "    SoftAssert soft = new SoftAssert();",
-        "    soft.assertTrue(true);",
-        "    soft.assertAll();",
-        "    System.out.println(\"RAN IN \" + getClass().getModule().getName()",
-        "        + \" WITH \" + Assert.class.getModule().getName());",
-        "  }",
-        "}");
+  @AfterMethod(alwaysRun = true)
+  public void deleteWorkFolder() throws IOException {
+    modules.delete();
+  }
 
-    Path classes = work.resolve("classes");
-    JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
-    String[] javacArgs = {
-      "-d",
-      classes.toString(),
-      "--module-path",
-      modulePath,
-      "--module-source-path",
-      work.resolve("src").toString(),
-      "--module",
-      MODULE
-    };
-    ByteArrayOutputStream compilerOutput = new ByteArrayOutputStream();
-    int compiled = javac.run(null, compilerOutput, compilerOutput, javacArgs);
-    assertThat(compiled)
-        .as("javac of a module requiring org.testng:%n%s", compilerOutput.toString())
-        .isZero();
+  @Test(description = "GITHUB-3771")
+  public void aNamedModuleRunsItsTestsAgainstThePublishedJars() throws Exception {
+    Result run =
+        runConsumer(
+            withYaml(), List.of(), List.of("-testclass", "com.example.consumer.ConsumerTest"));
 
-    List<String> command = new ArrayList<>();
-    command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
-    command.addAll(
-        Arrays.asList(
-            "--module-path",
-            modulePath + File.pathSeparator + classes.resolve(MODULE),
-            "--add-modules",
-            "ALL-MODULE-PATH",
-            "--module",
-            "org.testng/org.testng.TestNG",
-            "-d",
-            work.resolve("test-output").toString(),
-            "-testclass",
-            "com.example.consumer.ConsumerTest"));
-    // The output goes to a file, so a child that hangs cannot block a read: the wait below is
-    // what bounds the test.
-    Path log = work.resolve("child.log");
-    Process process =
-        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
-    boolean finished = process.waitFor(2, TimeUnit.MINUTES);
-    if (!finished) {
-      process.destroyForcibly().waitFor(30, TimeUnit.SECONDS);
-    }
-    String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
-    assertThat(finished).as("the child JVM finished within 2 minutes:%n%s", output).isTrue();
-    assertThat(process.exitValue()).as("TestNG on the module path:%n%s", output).isZero();
-    assertThat(output)
+    assertThat(run.exitCode()).as("TestNG on the module path:%n%s", run.output()).isZero();
+    assertThat(run.output())
         .contains("RAN IN " + MODULE + " WITH org.testng")
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  private static void deleteRecursively(Path directory) throws IOException {
-    try (Stream<Path> paths = Files.walk(directory)) {
-      for (Path path : (Iterable<Path>) paths.sorted(Comparator.reverseOrder())::iterator) {
-        Files.delete(path);
-      }
-    }
+  @Test(description = "GITHUB-2736. ServiceLoader finds the parser in the module org.testng.yaml")
+  public void aNamedModuleRunsItsTestsFromAYamlSuite() throws Exception {
+    Path suite = modules.work().resolve("suite.yaml");
+    Files.write(
+        suite,
+        List.of(
+            "name: yaml-suite",
+            "tests:",
+            "  - name: yaml-test",
+            "    classes:",
+            "      - com.example.consumer.ConsumerTest"));
+
+    Result run = runConsumer(withYaml(), List.of(), List.of(suite.toString()));
+
+    assertThat(run.exitCode()).as("a YAML suite on the module path:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("RAN IN " + MODULE + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  private static void write(Path file, String... lines) throws IOException {
-    Files.createDirectories(file.getParent());
-    Files.write(file, Arrays.asList(lines), StandardCharsets.UTF_8);
+  @Test(description = "GITHUB-3746")
+  public void aScriptSelectsTheTestsOfANamedModule() throws Exception {
+    Result run =
+        runConsumer(
+            ConsumerModules.jars("testng.scriptModulePath"),
+            List.of(SCRIPT_SELECTION, "--add-modules", "java.scripting"),
+            List.of(suiteWithAScript().toString()));
+
+    assertThat(run.exitCode()).as("a script on the module path:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("RAN IN " + MODULE + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  /** No module of the consumer requires java.scripting, so the JVM leaves it out. */
+  @Test(description = "GITHUB-3746")
+  public void aScriptWithoutTheScriptingModuleFailsTheRun() throws Exception {
+    Result run =
+        runConsumer(
+            ConsumerModules.jars("testng.scriptModulePath"),
+            List.of(SCRIPT_SELECTION),
+            List.of(suiteWithAScript().toString()));
+
+    assertThat(run.exitCode()).as("a run without java.scripting:%n%s", run.output()).isNotZero();
+    assertThat(run.output()).contains("add the java.scripting module").doesNotContain("RAN IN");
+  }
+
+  /** The script leaves out the {@code slow} method. */
+  private Path suiteWithAScript() throws IOException {
+    Path suite = modules.work().resolve("suite.xml");
+    Files.write(
+        suite,
+        List.of(
+            "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.1.dtd\">",
+            "<suite name=\"suite\"><test name=\"test\">",
+            "  <method-selectors><method-selector>",
+            "    <script language=\"beanshell\">!groups.containsKey(\"slow\")</script>",
+            "  </method-selector></method-selectors>",
+            "  <classes><class name=\"com.example.consumer.GroupsTest\"/></classes>",
+            "</test></suite>"));
+    return suite;
+  }
+
+  /** Runs the consumer through the command line of TestNG, with every jar as a module. */
+  private Result runConsumer(List<Path> modulePath, List<String> jvmArgs, List<String> testngArgs)
+      throws Exception {
+    List<String> launch = new ArrayList<>(jvmArgs);
+    launch.addAll(
+        List.of(
+            "--add-modules",
+            "ALL-MODULE-PATH",
+            "--module",
+            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
+            "-d",
+            modules.work().resolve("test-output").toString()));
+    launch.addAll(testngArgs);
+    return modules.compileAndRun(modulePath, List.of(MODULE), launch);
+  }
+
+  private static List<Path> withYaml() {
+    List<Path> jars = new ArrayList<>(ConsumerModules.jars("testng.modulePath"));
+    jars.addAll(ConsumerModules.jars("testng.yamlPath"));
+    return jars;
   }
 }

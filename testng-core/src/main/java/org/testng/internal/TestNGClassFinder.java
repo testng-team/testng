@@ -1,6 +1,6 @@
 package org.testng.internal;
 
-import static org.testng.internal.ClassHelper.getAvailableMethods;
+import static org.testng.internal.reflect.MethodDiscovery.getAvailableMethods;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -151,12 +151,13 @@ public class TestNGClassFinder extends BaseClassFinder {
     putIClass(cls, ic);
 
     List<ConstructorOrMethod> factoryMethods =
-        ClassHelper.findDeclaredFactoryMethods(cls, annotationFinder);
+        FactoryMethods.findDeclaredFactoryMethods(cls, annotationFinder);
     for (ConstructorOrMethod factoryMethod : factoryMethods) {
       processMethod(configuration, ic, factoryMethod);
     }
   }
 
+  @SuppressWarnings("removal")
   private void processMethod(
       IConfiguration configuration, IClass ic, ConstructorOrMethod factoryMethod) {
     if (!factoryMethod.getEnabled()) {

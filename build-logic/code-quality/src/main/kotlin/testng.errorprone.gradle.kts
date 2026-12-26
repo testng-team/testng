@@ -61,7 +61,7 @@ tasks.withType<JavaCompile>().configureEach {
         // split to be a variable initialiser, a for-each subject or an array access; the same call
         // assigned to an existing variable, or passed straight to a method, is never reported. The
         // source was swept by hand to close that gap, so what is left in main is one deliberate
-        // regular expression in ClassHelper. A new String.split can still enter this way.
+        // regular expression in ClassLoadingHelper. A new String.split can still enter this way.
         error(
             "BadImport",
             "BooleanLiteral",

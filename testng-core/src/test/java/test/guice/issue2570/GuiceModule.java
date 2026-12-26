@@ -4,8 +4,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
+import jakarta.inject.Qualifier;
 import java.lang.annotation.Retention;
-import javax.inject.Qualifier;
 import org.testng.IRetryAnalyzer;
 
 public class GuiceModule extends AbstractModule {

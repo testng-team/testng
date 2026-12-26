@@ -8,7 +8,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 
 /** Utility class for object instantiations. */
 public final class InstanceCreator {
@@ -24,13 +24,25 @@ public final class InstanceCreator {
   // overload of the same shape, so the signature is not ours to change.
   @SuppressWarnings("TypeParameterUnusedInFormals")
   public static <T> T newInstance(String className, Object... parameters) {
-    Class<?> clazz = ClassHelper.forName(className);
+    Class<?> clazz = ClassLookup.forName(className);
     Objects.requireNonNull(clazz, "Could not find a valid class");
     return (T) newInstance(clazz, parameters);
   }
 
+  /**
+   * Creates an object with the public constructor that has no parameter.
+   *
+   * <p>This uses a method handle and not core reflection. Core reflection loads the parameter types
+   * of every constructor of the class, so it fails when another constructor needs a class that is
+   * not there (GITHUB-2578).
+   *
+   * <p>A method handle works only when the {@code org.testng} module reads the module of the class.
+   * TestNG cannot name the modules of its users in its descriptor, so this method adds the read. It
+   * gives TestNG no more access: the package must still be exported or open to {@code org.testng}.
+   */
   public static <T> T newInstance(Class<T> clazz) {
     try {
+      InstanceCreator.class.getModule().addReads(clazz.getModule());
       MethodHandle constructor =
           MethodHandles.lookup().findConstructor(clazz, MethodType.methodType(void.class));
       return (T) constructor.invoke();

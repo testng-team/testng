@@ -248,9 +248,8 @@ public class FactoryMethod extends BaseTestMethod {
           }
           if (testInstances.length == 0) {
             this.m_factoryCreationFailedMessage =
-                String.format(
-                    "The Factory method %s.%s() should have produced at-least one instance.",
-                    com.getDeclaringClass().getName(), com.getName());
+                "The Factory method %s.%s() should have produced at-least one instance."
+                    .formatted(com.getDeclaringClass().getName(), com.getName());
           }
           // One call can return several instances. The slot in testInstances tells them apart. The
           // call gives only the place where they start.
@@ -259,7 +258,7 @@ public class FactoryMethod extends BaseTestMethod {
               result.add(
                   new ParameterInfo(
                       testInstances[slot],
-                      new FactoryInstance(position, slot, parameters, factory)));
+                      new FactoryInstance(position + slot, parameters, factory)));
             }
           } else {
             for (Integer index : indices) {
@@ -267,16 +266,15 @@ public class FactoryMethod extends BaseTestMethod {
               if (slot >= 0 && slot < testInstances.length) {
                 result.add(
                     new ParameterInfo(
-                        testInstances[slot],
-                        new FactoryInstance(position, slot, parameters, factory)));
+                        testInstances[slot], new FactoryInstance(index, parameters, factory)));
               }
             }
           }
           position += testInstances.length;
         } else {
           if (indices == null || indices.isEmpty() || indices.contains(position)) {
-            // A constructor factory creates one instance in each call. So the slot is always 0,
-            // and the place of the call is also the place of the instance.
+            // A constructor factory creates one instance in each call. So the place of the call is
+            // also the place of the instance.
             if (m_lazy) {
               // An Iterator<Object[]> can return the same array for every row. A constructor that
               // runs at once reads the values at once, so it is not affected. A lazy instance keeps
@@ -286,7 +284,7 @@ public class FactoryMethod extends BaseTestMethod {
               Constructor<?> constructor = com.requireConstructor();
               result.add(
                   new LazyParameterInfo(
-                      new FactoryInstance(position, 0, rowParameters, factory),
+                      new FactoryInstance(position, rowParameters, factory),
                       com.getDeclaringClass(),
                       () -> m_objectFactory.newInstance(constructor, rowParameters)));
             } else {
@@ -295,8 +293,7 @@ public class FactoryMethod extends BaseTestMethod {
                       m_objectFactory.newInstance(com.requireConstructor(), parameters),
                       "the object factory produced a @Factory instance");
               result.add(
-                  new ParameterInfo(
-                      instance, new FactoryInstance(position, 0, parameters, factory)));
+                  new ParameterInfo(instance, new FactoryInstance(position, parameters, factory)));
             }
           }
           position++;

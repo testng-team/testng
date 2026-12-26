@@ -40,11 +40,11 @@ import org.testng.internal.collections.CloseableIterator;
 import org.testng.internal.collections.OneToTwoDimArrayIterator;
 import org.testng.internal.collections.Pair;
 import org.testng.internal.collections.ResourceAwareIterator;
+import org.testng.internal.concurrent.TestNGThreadFactory;
+import org.testng.internal.concurrent.ThreadExecutionException;
+import org.testng.internal.concurrent.ThreadUtil;
 import org.testng.internal.invokers.InvokeMethodRunnable.TestNGRuntimeException;
-import org.testng.internal.thread.TestNGThreadFactory;
-import org.testng.internal.thread.ThreadExecutionException;
 import org.testng.internal.thread.ThreadTimeoutException;
-import org.testng.internal.thread.ThreadUtil;
 import org.testng.xml.XmlSuite;
 
 /**

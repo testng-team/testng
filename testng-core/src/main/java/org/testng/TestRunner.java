@@ -30,7 +30,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.testng.internal.Attributes;
 import org.testng.internal.BaseTestMethod;
 import org.testng.internal.ClassBasedWrapper;
 import org.testng.internal.ClassInfoMap;
@@ -43,7 +42,6 @@ import org.testng.internal.IConfigEavesdropper;
 import org.testng.internal.IConfiguration;
 import org.testng.internal.IContainer;
 import org.testng.internal.ITestClassConfigInfo;
-import org.testng.internal.ITestResultNotifier;
 import org.testng.internal.ListenerOrderDeterminer;
 import org.testng.internal.MethodGroupsHelper;
 import org.testng.internal.MethodHelper;
@@ -62,12 +60,14 @@ import org.testng.internal.TestResult;
 import org.testng.internal.Utils;
 import org.testng.internal.XmlMethodSelector;
 import org.testng.internal.annotations.IAnnotationFinder;
+import org.testng.internal.instance.IObjectDispenser;
 import org.testng.internal.invokers.AbstractParallelWorker;
 import org.testng.internal.invokers.ConfigMethodArguments;
-import org.testng.internal.invokers.IInvocationStatus;
 import org.testng.internal.invokers.IInvoker;
 import org.testng.internal.invokers.Invoker;
-import org.testng.internal.objects.IObjectDispenser;
+import org.testng.internal.result.Attributes;
+import org.testng.internal.result.IInvocationStatus;
+import org.testng.internal.result.ITestResultNotifier;
 import org.testng.internal.thread.ThreadTimeoutException;
 import org.testng.thread.IThreadWorkerFactory;
 import org.testng.thread.IWorker;
@@ -301,6 +301,7 @@ public class TestRunner
    * @param comparator the comparator that orders the test methods.
    * @param suiteRunner the runner of the suite, which this runner calls back.
    */
+  @SuppressWarnings("removal")
   public TestRunner(
       IConfiguration configuration,
       ISuite suite,
@@ -338,6 +339,7 @@ public class TestRunner
    * @param suiteRunner the runner of the suite, which this runner calls back.
    */
   /* /!\ testng-remote calls this constructor. Talk to the TestNG team before you change it. */
+  @SuppressWarnings("removal")
   public TestRunner(
       IConfiguration configuration,
       ISuite suite,
@@ -400,7 +402,7 @@ public class TestRunner
             : new InstanceOrderingMethodInterceptor();
     m_methodInterceptors.clear();
     // Put the built-in interceptor first. The interceptors of the user run after it, so they
-    // decide the final order. A ListenerComparator can change this order.
+    // decide the final order. A ListenerComparator or listenerOrder() can change this order.
     m_methodInterceptors.add(builtinInterceptor);
 
     List<XmlPackage> m_packageNamesFromXml = getAllPackages();
@@ -480,7 +482,11 @@ public class TestRunner
    * <test>}.
    *
    * @return the invoker.
+   * @deprecated The return type is internal. A listener that called this method to change its place
+   *     among the listeners overrides {@link ITestNGListener#listenerOrder()} instead. TestNG 9.0
+   *     removes this method from the public API.
    */
+  @Deprecated(forRemoval = true, since = "8.0.0")
   public IInvoker getInvoker() {
     return m_invoker;
   }
@@ -635,6 +641,7 @@ public class TestRunner
     }
   }
 
+  @SuppressWarnings("removal")
   private void initMethods() {
 
     //
@@ -1100,6 +1107,7 @@ public class TestRunner
   }
 
   /** Runs the method interceptors on {@code methods}, and returns the methods to run, in order. */
+  @SuppressWarnings("removal")
   private ITestNGMethod[] intercept(ITestNGMethod[] methods) {
 
     // An interceptor gets every test method of this <test>, also the methods that take part in a
@@ -1276,7 +1284,8 @@ public class TestRunner
   }
 
   /** Returns the time when this {@code <test>} started, as a {@link Date}. */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   @Override
   public Date getStartDate() {
     return Date.from(m_startInstant);
@@ -1286,7 +1295,8 @@ public class TestRunner
    * Returns the time when this {@code <test>} ended, as a {@link Date}, or {@code null} while it
    * still runs.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   @Override
   public @Nullable Date getEndDate() {
     return m_endInstant == null ? null : Date.from(m_endInstant);
@@ -2210,8 +2220,9 @@ public class TestRunner
    * order of the list, and {@link #addTestListener} adds a listener at the end. At the end, this
    * listener would hear of a test start only after the reporters looked for what it records.
    *
-   * <p>The position is the only difference from {@link #addTestListener}. A {@link
-   * ListenerComparator} sorts the whole list later, and can still move this listener.
+   * <p>The position is the only difference from {@link #addTestListener}. {@link
+   * ITestNGListener#listenerOrder()} and a {@link ListenerComparator} sort the whole list later,
+   * and can still put another listener before this one.
    *
    * @param listener an internal listener that the other listeners depend on.
    */
@@ -2238,7 +2249,9 @@ public class TestRunner
    *   <li>An {@link IHookable} or an {@link IConfigurable} replaces the one that the configuration
    *       had. The configuration holds one of each.
    *   <li>A new {@link IExecutionListener} gets its {@code onExecutionStart} call at once, because
-   *       the run has already started. TestNG keeps one execution listener of each class.
+   *       the run has already started. So {@link ITestNGListener#listenerOrder()} and a {@link
+   *       ListenerComparator} do not change the order of these calls. TestNG keeps one execution
+   *       listener of each class.
    * </ul>
    *
    * @param listener the listener to add.
@@ -2310,8 +2323,8 @@ public class TestRunner
    * <p>Do not depend on this order, because other code can change it:
    *
    * <ul>
-   *   <li>A {@code ListenerComparator} sorts this list before the reversal, and can move any
-   *       listener.
+   *   <li>{@link ITestNGListener#listenerOrder()} and a {@code ListenerComparator} sort this list
+   *       before the reversal, and can move any listener.
    *   <li>TestNG puts the preferential listeners after the regular ones.
    *   <li>The invoker adds {@link ConfigurationListener} after the reversal. So the result goes
    *       into {@code m_passedConfigurations}, where the reports read it, only after every listener

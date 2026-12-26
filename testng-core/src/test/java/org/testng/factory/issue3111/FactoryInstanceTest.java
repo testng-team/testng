@@ -144,26 +144,6 @@ public class FactoryInstanceTest extends SimpleBaseTest {
     assertThat(indexesOf(listener.instances)).containsExactly(1, 3);
   }
 
-  /**
-   * A script method selector short-circuits the include/exclude path entirely, and {@code
-   * FailedReporter} copies the source suite's script into the regenerated one -- so the factory
-   * axis has to be applied on that path too, or the attribute would silently do nothing in exactly
-   * the suites it was generated for.
-   */
-  @Test(description = "GITHUB-3111")
-  public void factoryInstancesAreHonouredUnderAScriptMethodSelector() {
-    TestNG tng = create();
-    tng.setScriptSelectionEnabled(true);
-    tng.setTestSuites(
-        Collections.singletonList(
-            getPathToResource("xml/issue3111/factory-instances-with-script.xml")));
-    CollectingListener listener = new CollectingListener();
-    tng.addListener(listener);
-    tng.run();
-
-    assertThat(indexesOf(listener.instances)).containsExactly(1, 3);
-  }
-
   @Test(description = "GITHUB-3111")
   public void readingTheMetadataOfALazyInstanceDoesNotCreateIt() {
     // An IMethodInterceptor runs before any instance is built, which is the moment that matters:
@@ -215,25 +195,6 @@ public class FactoryInstanceTest extends SimpleBaseTest {
 
     assertThat(listener.instances).isNotEmpty();
     assertThat(listener.instances).allMatch(it -> it.getFactory().isLazy());
-  }
-
-  @Test(description = "GITHUB-3111")
-  @SuppressWarnings("deprecation")
-  public void theDeprecatedIndexKeepsMeaningTheInvocation() {
-    // Guard: the new index is additive. IParameterInfo.getIndex() still answers "which invocation",
-    // which for a factory method returning three instances at once is 0 for all of them.
-    List<Integer> legacy = new ArrayList<>();
-    TestNG tng = create(SimpleFactoryPoweredTestWithoutDataProviderSample.class);
-    tng.addListener(
-        new ITestListener() {
-          @Override
-          public void onTestSuccess(ITestResult result) {
-            legacy.add(result.getMethod().getFactoryMethodParamsInfo().getIndex());
-          }
-        });
-    tng.run();
-
-    assertThat(legacy).containsExactly(0, 0, 0);
   }
 
   /** Results arrive in completion order, so pick the instance by the index it reports. */

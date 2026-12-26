@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.FilePermission;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.io.PrintStream;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -436,21 +434,6 @@ public class XmlSuiteTest extends SimpleBaseTest {
     };
   }
 
-  @Test(description = "GITHUB-1668")
-  public void ensureNoExceptionsAreRaisedWhenMethodSelectorsDefinedAtSuiteLevel()
-      throws IOException {
-    Parser parser = new Parser("src/test/resources/xml/issue1668.xml");
-    List<XmlSuite> suites = parser.parseToList();
-    XmlSuite xmlsuite = suites.get(0);
-    TestNG testNG = create();
-    testNG.setScriptSelectionEnabled(true);
-    testNG.setXmlSuites(suites);
-    testNG.setUseDefaultListeners(false);
-    testNG.run();
-    // Trigger a call to "toXml()" to ensure that there is no exception raised.
-    assertThat(xmlsuite.toXml()).isNotEmpty();
-  }
-
   @Test(description = "GITHUB-435")
   public void ensureSuiteLevelPackageIsAppliedToAllTests() throws IOException {
     Parser parser = new Parser("src/test/resources/xml/issue435.xml");
@@ -462,28 +445,6 @@ public class XmlSuiteTest extends SimpleBaseTest {
     testNG.setUseDefaultListeners(false);
     testNG.run();
     assertThat(xmlsuite.getTests().get(0).getClasses().size()).isEqualTo(1);
-  }
-
-  @Test(description = "GITHUB-1674")
-  public void ensureSuiteLevelBeanshellIsAppliedToAllTests() throws IOException {
-    PrintStream current = System.out;
-    StringOutputStream stream = new StringOutputStream();
-    try {
-      System.setOut(new PrintStream(stream));
-      Parser parser = new Parser("src/test/resources/xml/issue1674.xml");
-      List<XmlSuite> suites = parser.parseToList();
-      XmlSuite xmlsuite = suites.get(0);
-      assertThat(xmlsuite.getTests().get(0).getMethodSelectors().size()).isEqualTo(0);
-      TestNG testNG = create();
-      testNG.setScriptSelectionEnabled(true);
-      testNG.setXmlSuites(suites);
-      testNG.setUseDefaultListeners(false);
-      testNG.run();
-      assertThat(xmlsuite.getTests().get(0).getMethodSelectors().size()).isEqualTo(1);
-      assertThat(stream.toString()).contains(Arrays.asList("rajni", "kamal", "mgr"));
-    } finally {
-      System.setOut(current);
-    }
   }
 
   @Test(description = "GITHUB-2866")
@@ -657,21 +618,6 @@ public class XmlSuiteTest extends SimpleBaseTest {
     @Override
     public void checkPermission(Permission permission, Object context) {
       checkPermission(permission);
-    }
-  }
-
-  static class StringOutputStream extends OutputStream {
-    private final StringBuilder string = new StringBuilder();
-
-    @Override
-    public void write(int b) {
-      this.string.append((char) b);
-    }
-
-    // Netbeans IDE automatically overrides this toString()
-    @Override
-    public String toString() {
-      return this.string.toString();
     }
   }
 }

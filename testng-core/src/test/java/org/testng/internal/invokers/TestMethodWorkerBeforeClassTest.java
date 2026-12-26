@@ -128,6 +128,7 @@ public class TestMethodWorkerBeforeClassTest {
   }
 
   /** Two equal test instances of one test class, one test method each, and the worker. */
+  @SuppressWarnings("removal")
   private static final class Fixture {
     private final List<Object> instances = List.of(new EqualInstance(), new EqualInstance());
     private final BeforeClassConfigInfo testClass = new BeforeClassConfigInfo();

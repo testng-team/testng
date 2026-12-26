@@ -3,14 +3,23 @@ package test.reports;
 import static java.nio.file.Files.exists;
 import static java.nio.file.Files.notExists;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.AbstractCollection;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.Reporter;
@@ -19,6 +28,8 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.reporters.FailedReporter;
+import org.testng.reporters.JUnitReportReporter;
+import org.testng.reporters.JUnitXMLReporter;
 import org.testng.reporters.TestHTMLReporter;
 import org.testng.reporters.TextReporter;
 import org.testng.xml.XmlSuite;
@@ -93,6 +104,156 @@ public class ReportTest extends SimpleBaseTest {
 
     assertThat(exists(f1)).isTrue();
     assertThat(exists(f2)).isTrue();
+  }
+
+  @Test(description = "The files are UTF-8, so a browser must not guess another charset")
+  public void everyHtmlPageDeclaresItsCharset() throws IOException {
+    Path outputDirectory = TestHelper.createRandomDirectory();
+    TestNG tng = create(outputDirectory, createXmlSuite("Suite", "Test", SampleA.class));
+    tng.setUseDefaultListeners(true);
+
+    tng.run();
+
+    List<Path> pages;
+    try (Stream<Path> files = Files.walk(outputDirectory)) {
+      pages = files.filter(file -> file.toString().endsWith(".html")).toList();
+    }
+    assertThat(pages)
+        .extracting(page -> page.getFileName().toString())
+        .contains("Test.html", "emailable-report.html", "index.html");
+    assertThat(pages)
+        .allSatisfy(
+            page ->
+                assertThat(Files.readString(page))
+                    .containsPattern("(?i)<meta [^>]*charset=['\"]?utf-8"));
+  }
+
+  @Test(description = "At a low verbose level, the log had only the message of the exception")
+  public void aPageThatCannotBeWrittenIsLoggedWithTheException() throws Exception {
+    Path directory = TestHelper.createRandomDirectory();
+    Path output = directory.resolve("output");
+    Path log = directory.resolve("log.txt");
+    // A directory with the name of the page, so that the page cannot be written.
+    Files.createDirectories(output.resolve("Suite").resolve("Test.html"));
+
+    // The SLF4J provider reads its configuration once per JVM.
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            QuietRun.class,
+            List.of("-Dorg.slf4j.simpleLogger.logFile=" + log),
+            List.of(output.toString()));
+
+    assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+    assertThat(Files.readString(log))
+        .contains("ERROR org.testng.internal.Utils - Could not write Test.html in " + output)
+        .containsPattern("java\\.nio\\.file\\.\\w+Exception: ");
+  }
+
+  public static class QuietRun {
+    public static void main(String[] args) {
+      TestNG tng = create(Path.of(args[0]), createXmlSuite("Suite", "Test", SampleA.class));
+      tng.addListener(new TestHTMLReporter());
+      tng.setVerbose(0);
+      tng.run();
+    }
+  }
+
+  @Test(description = "With the C locale, a file name cannot have a letter such as \u00fc")
+  public void aNameThatTheLocaleCannotHoldStillHasItsReports() throws Exception {
+    Path directory = TestHelper.createRandomDirectory();
+    Path output = directory.resolve("output");
+    Path log = directory.resolve("log.txt");
+
+    TestHelper.ForkResult result =
+        TestHelper.runTestNG(
+            AccentedRun.class,
+            System.getProperty("java.class.path"),
+            Map.of("LC_ALL", "C"),
+            List.of("-Dorg.slf4j.simpleLogger.logFile=" + log),
+            List.of(output.toString()));
+
+    assertThat(result.exitStatus).as("child exit status, stderr:%n%s", result.stderr).isZero();
+    assertThat(Files.readString(log)).isEmpty();
+    try (Stream<Path> files = Files.walk(output)) {
+      assertThat(files.filter(Files::isRegularFile))
+          .extracting(file -> file.getFileName().toString().replaceFirst(".*\\.", ""))
+          .as("the page of the test and its style sheet, and the reports of its class")
+          .containsExactlyInAnyOrder("html", "css", "xml", "xml");
+    }
+  }
+
+  public static class AccentedRun {
+    public static void main(String[] args) {
+      if (System.getProperty("os.name").startsWith("Linux") && acceptsAccents()) {
+        // macOS and Windows accept these names with every locale.
+        throw new IllegalStateException("The locale is not C, so this run proves nothing");
+      }
+      TestNG tng =
+          create(Path.of(args[0]), createXmlSuite("Suite \u00fc", "Test \u00fc", SampleA.class));
+      tng.addListener(new TestHTMLReporter());
+      tng.addListener(new JUnitXMLReporter());
+      tng.addListener(
+          new JUnitReportReporter() {
+            @Override
+            protected String getFileName(Class cls) {
+              return "TEST-\u00fc.xml";
+            }
+          });
+      tng.run();
+    }
+  }
+
+  private static boolean acceptsAccents() {
+    try {
+      return Path.of("\u00fc").toString().equals("\u00fc");
+    } catch (InvalidPathException e) {
+      return false;
+    }
+  }
+
+  @Test(description = "The page had only its start, and looked like a report")
+  public void aPageThatFailsPartWayIsDeleted() throws Exception {
+    Path output = TestHelper.createRandomDirectory();
+    RuntimeException failure = new IllegalStateException("The results cannot be read");
+    Collection<ITestResult> unreadable =
+        new AbstractCollection<>() {
+          @Override
+          public Iterator<ITestResult> iterator() {
+            throw failure;
+          }
+
+          @Override
+          public int size() {
+            return 1;
+          }
+        };
+    List<Throwable> thrown = new ArrayList<>();
+    TestNG tng = create(output, createXmlSuite("Suite", "Test", SampleA.class));
+    tng.addListener(
+        new ITestListener() {
+          @Override
+          public void onFinish(ITestContext context) {
+            List<ITestResult> none = List.of();
+            thrown.add(
+                catchThrowable(
+                    () ->
+                        TestHTMLReporter.generateLog(
+                            context,
+                            null,
+                            output.toString(),
+                            none,
+                            none,
+                            none,
+                            unreadable,
+                            none,
+                            none)));
+          }
+        });
+
+    tng.run();
+
+    assertThat(thrown).containsExactly(failure);
+    assertThat(output.resolve("Test.html")).doesNotExist();
   }
 
   private static Path getHtmlReportFile(Path outputDir, String suiteName, String testName)

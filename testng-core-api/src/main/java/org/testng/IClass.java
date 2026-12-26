@@ -47,38 +47,35 @@ public interface IClass {
   Class<?> getRealClass();
 
   /**
-   * Returns the instances on which TestNG calls the test methods. Without a {@code @Factory}, this
-   * is usually one instance.
+   * Returns the instances of this class. Without a {@code @Factory}, this is usually one instance.
+   * When a {@code @Factory} created the instances, this method can return internal objects that
+   * hold them, in place of the instances.
    *
-   * @param create a value that the implementation passes on when it creates an instance.
+   * @param create {@code true} to throw an exception in some of the cases where TestNG cannot
+   *     create an instance. With {@code false} too, this method can create the instance of a class
+   *     that has no {@code @Factory}.
    * @return the instances.
-   * @deprecated since TestNG 7.10.0.
+   * @deprecated Call {@link ITestNGMethod#getInstance()} on each test method of the class. The
+   *     result is not the same:
+   *     <ul>
+   *       <li>It is always the test instance, also with a {@code @Factory}.
+   *       <li>All the test methods of one instance return the same object. To have each instance
+   *           once, compare the objects with {@code ==} and drop the duplicates.
+   *       <li>For a lazy {@code @Factory}, the first call runs the constructor. {@code
+   *           getInstances} never does. To tell the instances apart without their constructor, use
+   *           {@link ITestNGMethod#getFactoryInstance()}.
+   *     </ul>
+   *     TestNG 9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
   Object[] getInstances(boolean create);
 
   /**
-   * Same as {@link #getInstances(boolean)}. The default ignores {@code errorMsgPrefix}.
-   *
-   * @param create a value that the implementation passes on when it creates an instance.
-   * @param errorMsgPrefix a prefix for the error messages. Can be empty. An implementation can
-   *     ignore it.
-   * @return the instances.
-   * @deprecated since TestNG 7.10.0.
+   * @deprecated Call {@link ITestNGMethod#getInstanceHashCodes()} on a test method of the class,
+   *     which returns the same values. To tell the instances of a factory apart, prefer {@link
+   *     ITestNGMethod#getFactoryInstance()}. Neither creates a lazy instance. TestNG 9.0 removes
+   *     this method.
    */
-  @Deprecated
-  default Object[] getInstances(boolean create, @Nullable String errorMsgPrefix) {
-    return getInstances(create);
-  }
-
-  /** @deprecated since TestNG 7.10.0. */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.10.0")
   long @Nullable [] getInstanceHashCodes();
-
-  /**
-   * @param instance the instance.
-   * @deprecated since TestNG 7.10.0.
-   */
-  @Deprecated
-  void addInstance(Object instance);
 }

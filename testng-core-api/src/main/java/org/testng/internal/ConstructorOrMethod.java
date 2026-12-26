@@ -4,9 +4,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import org.jspecify.annotations.Nullable;
+import org.testng.IConstructorOrMethod;
 
 /**
  * Wraps either a method or a constructor.
+ *
+ * <p>Code outside TestNG uses the public type {@link IConstructorOrMethod}. This class adds what
+ * only TestNG needs.
  *
  * <p>In a big suite the same few methods get wrapped again and again — once per test class that
  * declares or inherits them, and per clone — so a plain wrapper would keep a separate reflective
@@ -18,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * and simply hold the handle you were given, exactly like older TestNG. Either way the behaviour
  * visible to callers is identical.
  */
-public class ConstructorOrMethod {
+public class ConstructorOrMethod implements IConstructorOrMethod {
 
   // The wrapped handle: a shared, de-duplicated one when interning is on, or the exact one we were
   // given when it is off.
@@ -56,14 +60,22 @@ public class ConstructorOrMethod {
     this((Executable) constructor);
   }
 
+  @Override
+  public Executable getExecutable() {
+    return member;
+  }
+
+  @Override
   public Class<?> getDeclaringClass() {
     return member.getDeclaringClass();
   }
 
+  @Override
   public String getName() {
     return member.getName();
   }
 
+  @Override
   public Class<?>[] getParameterTypes() {
     return member.getParameterTypes(); // the JDK returns a fresh copy each call
   }
@@ -72,6 +84,7 @@ public class ConstructorOrMethod {
    * @return the wrapped member if it is a method, or {@code null} if it is a constructor. Prefer
    *     {@link #requireMethod()} unless the null is what you are testing for.
    */
+  @Override
   public @Nullable Method getMethod() {
     return member instanceof Method ? (Method) member : null;
   }
@@ -80,6 +93,7 @@ public class ConstructorOrMethod {
    * @return the wrapped member if it is a constructor, or {@code null} if it is a method. Prefer
    *     {@link #requireConstructor()} unless the null is what you are testing for.
    */
+  @Override
   public @Nullable Constructor<?> getConstructor() {
     return member instanceof Constructor ? (Constructor<?>) member : null;
   }

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -46,7 +47,7 @@ public class XmlMethodSelector implements IMethodSelector {
   private Map<String, String> m_includedGroups = new HashMap<>();
   private Map<String, String> m_excludedGroups = new HashMap<>();
   private List<XmlClass> m_classes = Collections.emptyList();
-  private @Nullable ScriptMethodSelector scriptSelector;
+  private @Nullable Predicate<ITestNGMethod> scriptSelector;
   private boolean m_isInitialized = false;
   private List<ITestNGMethod> m_testMethods = Collections.emptyList();
 
@@ -64,7 +65,7 @@ public class XmlMethodSelector implements IMethodSelector {
 
     boolean included =
         scriptSelector != null
-            ? scriptSelector.includeMethodFromExpression(tm)
+            ? scriptSelector.test(tm)
             : includeMethodFromIncludeExclude(tm, isTestMethod);
     // Apply the factory-instances filter after both kinds of selection. The factory instance of a
     // method is unrelated to how the selector picked it. FailedReporter copies the script of the

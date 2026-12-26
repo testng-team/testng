@@ -13,7 +13,7 @@ import org.testng.ITestResult;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.PackageUtils;
 import org.testng.xml.XmlClass;
 import org.testng.xml.XmlGroups;
@@ -209,7 +209,7 @@ public class BeforeGroupsTest extends SimpleBaseTest {
         PackageUtils.findClassesInPackage(packageName, new ArrayList<>(), new ArrayList<>());
     List<Class<?>> loadedClasses = new ArrayList<>();
     for (String clazz : classes) {
-      loadedClasses.add(ClassHelper.forName(clazz));
+      loadedClasses.add(ClassLookup.forName(clazz));
     }
     return loadedClasses.toArray(new Class<?>[0]);
   }

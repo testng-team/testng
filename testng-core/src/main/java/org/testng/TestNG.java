@@ -5,8 +5,9 @@ import static org.testng.internal.Utils.defaultIfStringEmpty;
 import static org.testng.internal.Utils.isStringEmpty;
 import static org.testng.internal.Utils.isStringNotEmpty;
 
-import java.io.File;
 import java.net.URLClassLoader;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -27,7 +28,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import org.jspecify.annotations.Nullable;
 import org.testng.SuiteRunner.TestListenersContainer;
 import org.testng.annotations.ITestAnnotation;
-import org.testng.internal.ClassHelper;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.Configuration;
 import org.testng.internal.DynamicGraph;
 import org.testng.internal.ExitCode;
@@ -43,24 +44,20 @@ import org.testng.internal.Version;
 import org.testng.internal.annotations.DefaultAnnotationTransformer;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.internal.annotations.JDK15AnnotationFinder;
+import org.testng.internal.instance.DefaultTestObjectFactory;
+import org.testng.internal.instance.Dispenser;
+import org.testng.internal.instance.IObjectDispenser;
 import org.testng.internal.invokers.SuiteRunnerMap;
 import org.testng.internal.invokers.objects.GuiceContext;
-import org.testng.internal.objects.DefaultTestObjectFactory;
-import org.testng.internal.objects.Dispenser;
-import org.testng.internal.objects.IObjectDispenser;
 import org.testng.internal.objects.pojo.BasicAttributes;
 import org.testng.internal.objects.pojo.CreationAttributes;
+import org.testng.internal.reporters.DefaultReporters;
 import org.testng.internal.reporters.ParameterSnapshotReader;
 import org.testng.internal.reporters.ParameterSnapshots;
 import org.testng.internal.thread.graph.SuiteWorkerFactory;
 import org.testng.log4testng.Logger;
-import org.testng.reporters.EmailableReporter2;
 import org.testng.reporters.FailedReporter;
-import org.testng.reporters.JUnitReportReporter;
-import org.testng.reporters.PerSuiteXMLReporter;
 import org.testng.reporters.VerboseReporter;
-import org.testng.reporters.XMLReporter;
-import org.testng.reporters.jq.Main;
 import org.testng.thread.IThreadWorkerFactory;
 import org.testng.util.Strings;
 import org.testng.xml.IPostProcessor;
@@ -324,9 +321,9 @@ public class TestNG {
    * <p>The default listeners include reporters such as these:
    *
    * <ul>
-   *   <li>{@link org.testng.reporters.TestHTMLReporter}
-   *   <li>{@link org.testng.reporters.JUnitXMLReporter}
-   *   <li>{@link org.testng.reporters.XMLReporter}
+   *   <li>{@code org.testng.reporters.TestHTMLReporter}
+   *   <li>{@code org.testng.reporters.JUnitXMLReporter}
+   *   <li>{@code org.testng.reporters.XMLReporter}
    * </ul>
    *
    * @param useDefaultListeners whether to add the default listeners.
@@ -546,8 +543,8 @@ public class TestNG {
     }
 
     // There is a jar, and no suite file was given. Look for a suite file inside the jar.
-    File jarFile =
-        new File(
+    Path jarFile =
+        toPath(
             Objects.requireNonNull(m_jarPath, "a jar suite is only read once -testjar was given"));
 
     JarFileUtils utils =
@@ -559,6 +556,14 @@ public class TestNG {
     m_suites.addAll(allSuites);
   }
 
+  private static Path toPath(String file) {
+    try {
+      return Path.of(file);
+    } catch (InvalidPathException e) {
+      throw new TestNGException(e);
+    }
+  }
+
   /**
    * Sets the number of threads that run tests in parallel.
    *
@@ -568,7 +573,8 @@ public class TestNG {
   public void setThreadCount(int threadCount) {
     if (threadCount < 1) {
       // Throw, and do not stop the JVM. A setter that stops the JVM breaks every program that
-      // embeds TestNG. Only TestNG#main may turn a bad value into an exit code.
+      // embeds TestNG. Only a command line runner may turn a bad value into
+      // an exit code.
       throw new TestNGException(
           "Cannot use a threadCount parameter less than 1; 1 > " + threadCount);
     }
@@ -580,10 +586,12 @@ public class TestNG {
    * Sets the parallel mode, by name.
    *
    * @param parallel the name of the mode, such as {@code methods} or {@code classes}.
-   * @deprecated Use {@link #setParallel(XmlSuite.ParallelMode)} instead.
+   * @deprecated Use {@link #setParallel(XmlSuite.ParallelMode)} instead. TestNG 9.0 removes this
+   *     method.
    */
-  @Deprecated
-  // TODO: krmahadevan: Gradle uses this method. Removing it breaks the Gradle build.
+  @Deprecated(forRemoval = true)
+  // Gradle calls this method when its test task sets the parallel mode. Check it before the
+  // removal.
   public void setParallel(String parallel) {
     setParallel(XmlSuite.ParallelMode.getValidParallel(parallel));
   }
@@ -778,7 +786,7 @@ public class TestNG {
     //
     Set<Class> classes = new HashSet<>();
     for (String m : commandLineMethods) {
-      Class c = ClassHelper.forName(splitMethod(m)[0]);
+      Class c = ClassLookup.forName(splitMethod(m)[0]);
       if (c != null) {
         classes.add(c);
       }
@@ -1136,13 +1144,13 @@ public class TestNG {
    *
    * @param listener the listener to add.
    * @throws TestNGException if {@code listener} is not an {@link ITestNGListener}.
-   * @deprecated Use {@link #addListener(ITestNGListener)} instead.
+   * @deprecated Use {@link #addListener(ITestNGListener)} instead. TestNG 9.0 removes this method.
    */
-  // TODO: remove this method later. Caution: IntelliJ uses it. Check with @akozlova first.
-  @Deprecated
+  // Gradle, Maven Surefire 3.5 and IntelliJ call this method. Check them before the removal.
+  @Deprecated(forRemoval = true)
   public void addListener(Object listener) {
     if (!(listener instanceof ITestNGListener)) {
-      // A setter throws. Only TestNG#main turns a bad value into an exit code.
+      // A setter throws. Only a command line runner turns a bad value into an exit code.
       throw new TestNGException("Listener " + listener + " must implement ITestNGListener");
     }
     addListener((ITestNGListener) listener);
@@ -1438,17 +1446,10 @@ public class TestNG {
       this.exitCodeListener.failIfAllTestsSkipped();
     }
     if (m_useDefaultListeners) {
-      addReporter(Main.class);
       addReporter(FailedReporter.class);
-      if (m_generateResultsPerSuite) {
-        addReporter(PerSuiteXMLReporter.class);
-      } else {
-        addReporter(XMLReporter.class);
-      }
-      if (RuntimeBehavior.useEmailableReporter()) {
-        addReporter(EmailableReporter2.class);
-      }
-      addReporter(JUnitReportReporter.class);
+      DefaultReporters.installed()
+          .suiteReporters(m_generateResultsPerSuite)
+          .forEach(this::addReporter);
       if (m_verbose != null && m_verbose > 4) {
         addListener(new VerboseReporter("[TestNG] "));
       }
@@ -1503,7 +1504,7 @@ public class TestNG {
     IObjectDispenser dispenser = Dispenser.newInstance(m_objectFactory);
     GuiceContext context = new GuiceContext(s, this.m_configuration);
     for (String listenerName : s.getListeners()) {
-      Class<?> listenerClass = ClassHelper.forName(listenerName);
+      Class<?> listenerClass = ClassLookup.forName(listenerName);
 
       // Fail when the listener class is not on the class path
       if (listenerClass == null) {
@@ -1691,7 +1692,7 @@ public class TestNG {
   }
 
   private static void usage() {
-    // Use find(), not required(). Printing the usage text must never fail.
+    // The runner can be missing. Printing the usage text must never fail.
     ITestNGCliRunner runner = CliRunners.find();
     if (runner != null) {
       try {
@@ -1704,12 +1705,10 @@ public class TestNG {
     }
     // Print to standard output, as a command line runner does.
     System.out.println(
-        "Usage: java "
-            + TestNG.class.getName()
-            + " [options] <testng.xml> ...\n"
+        "Usage: java org.testng.cli.jcommander.JCommanderCliRunner [options] <testng.xml> ...\n"
             + "Detailed command line help requires an "
             + ITestNGCliRunner.class.getName()
-            + " implementation on the classpath; the org.testng:testng jar bundles one.");
+            + " implementation on the classpath; org.testng:testng-cli provides one.");
   }
 
   private void generateReports(List<ISuite> suiteRunners) {
@@ -1726,7 +1725,12 @@ public class TestNG {
             2,
             "Time taken by " + reporter + ": " + (System.currentTimeMillis() - start) + " ms");
       } catch (Exception ex) {
-        System.err.println("[TestNG] Reporter " + reporter + " failed");
+        String message = "Reporter " + reporter + " failed";
+        LOGGER.error(message, ex);
+        // Print it too, on purpose. SLF4J drops the message when no provider is on the class path,
+        // and the user must still learn that a report is missing. A provider that writes to the
+        // console shows the message twice.
+        System.err.println("[TestNG] " + message);
         ex.printStackTrace(System.err);
       }
     }
@@ -1860,6 +1864,7 @@ public class TestNG {
     for (XmlSuite childSuite : xmlSuite.getChildSuites()) {
       runSuitesSequentially(childSuite, suiteRunnerMap, verbose, defaultSuiteName);
     }
+    @SuppressWarnings("removal")
     SuiteRunnerWorker srw =
         new SuiteRunnerWorker(
             suiteRunnerMap.require(xmlSuite), suiteRunnerMap, verbose, defaultSuiteName);
@@ -1939,11 +1944,13 @@ public class TestNG {
 
   /** Creates the runner of a suite, with the listeners of this object. */
   private SuiteRunner createSuiteRunner(XmlSuite xmlSuite) {
+    @SuppressWarnings("removal")
     DataProviderHolder holder = new DataProviderHolder(m_configuration);
     holder.addListeners(m_dataProviderListeners.values());
     holder.addInterceptors(m_dataProviderInterceptors.values());
     TestListenersContainer container =
         new TestListenersContainer(getTestListeners(), this.exitCodeListener);
+    @SuppressWarnings("removal")
     SuiteRunner result =
         new SuiteRunner(
             getConfiguration(),
@@ -1987,59 +1994,16 @@ public class TestNG {
   }
 
   /**
-   * Runs TestNG from the command line, then stops the JVM with the exit status of the run.
-   *
-   * <p>It passes {@code argv} to the {@link ITestNGCliRunner} on the class path. So {@code java -cp
-   * testng.jar org.testng.TestNG suite.xml} still works.
-   *
-   * @param argv the TestNG command line arguments.
-   * @deprecated since 7.13. The command line code is in its own modules. Call {@code
-   *     org.testng.cli.jcommander.JCommanderCliRunner}, or another {@link ITestNGCliRunner},
-   *     directly. Or use the Java API of TestNG. TestNG 8.0 will remove this method.
-   */
-  @Deprecated
-  public static void main(String[] argv) {
-    TestNG testng;
-    try {
-      testng = privateMain(argv, null);
-    } catch (TestNGException ex) {
-      // Usually there is no ITestNGCliRunner on the class path. Report it as any other command
-      // line error, not as an uncaught stack trace.
-      exitWithError(ex.getMessage(), ex.getCause());
-      return;
-    }
-    System.exit(testng.getStatus());
-  }
-
-  /**
-   * Runs TestNG for a command line, without stopping the JVM.
-   *
-   * <p><b>Note</b>: This method is for the use of TestNG only. It is not part of the public API.
-   *
-   * @param argv the TestNG command line arguments.
-   * @param listener a listener that TestNG adds before the run, or {@code null}.
-   * @return the TestNG object that ran.
-   * @throws TestNGException when no {@link ITestNGCliRunner} is on the class path, or when the
-   *     runner cannot use {@code argv}. Since 7.13, a bad command line does not stop the JVM here.
-   *     Only {@link #main(String[])} does that.
-   * @deprecated since 7.13. Use {@link ITestNGCliRunner#run(String[], ITestListener)} on the runner
-   *     of your choice. TestNG 8.0 will remove this method.
-   */
-  @Deprecated
-  public static TestNG privateMain(String[] argv, @Nullable ITestListener listener) {
-    return CliRunners.required().run(argv, listener);
-  }
-
-  /**
    * Sets up this object from command line values.
    *
    * @param cla the command line values.
    * @deprecated since 7.13. The command line code is in the {@code testng-cli} module. Use {@code
    *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}. This method
    *     only changes to stay in line with a bug fix in {@code CliConfigurer}, such as GITHUB-3565,
-   *     so that subclasses such as {@code RemoteTestNG} keep working. TestNG 8.0 will remove it.
+   *     so that subclasses such as {@code RemoteTestNG} keep working. TestNG 9.0 removes it.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "7.13.0")
+  @SuppressWarnings("removal")
   protected void configure(CommandLineArgs cla) {
     Optional.ofNullable(cla.useGlobalThreadPool).ifPresent(this::shouldUseGlobalThreadPool);
     Optional.ofNullable(cla.shareThreadPoolForDataProviders)
@@ -2053,7 +2017,7 @@ public class TestNG {
         .ifPresent(this::setEmptyDataProviderBehavior);
 
     Optional.ofNullable(cla.listenerFactory)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ITestNGListenerFactory.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (ITestNGListenerFactory) it)
@@ -2062,7 +2026,7 @@ public class TestNG {
     Optional.ofNullable(cla.generateResultsPerSuite).ifPresent(this::setGenerateResultsPerSuite);
 
     Optional.ofNullable(cla.listenerComparator)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(ListenerComparator.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (ListenerComparator) it)
@@ -2072,14 +2036,14 @@ public class TestNG {
       setVerbose(cla.verbose);
     }
     if (cla.dependencyInjectorFactoryClass != null) {
-      Class<?> clazz = ClassHelper.forName(cla.dependencyInjectorFactoryClass);
+      Class<?> clazz = ClassLookup.forName(cla.dependencyInjectorFactoryClass);
       if (clazz != null && IInjectorFactory.class.isAssignableFrom(clazz)) {
         m_configuration.setInjectorFactory(
             m_objectFactory.newInstance((Class<IInjectorFactory>) clazz));
       }
     }
     Optional.ofNullable(cla.threadPoolFactoryClass)
-        .map(ClassHelper::forName)
+        .map(ClassLookup::forName)
         .filter(IExecutorServiceFactory.class::isAssignableFrom)
         .map(it -> m_objectFactory.newInstance(it))
         .map(it -> (IExecutorServiceFactory) it)
@@ -2093,7 +2057,7 @@ public class TestNG {
     if (null != testClasses) {
       List<Class<?>> classes = new ArrayList<>();
       for (String c : Utils.splitCommaSeparated(testClasses)) {
-        classes.add(ClassHelper.fileToClass(c));
+        classes.add(ClassLookup.fileToClass(c));
       }
 
       setTestClasses(classes.toArray(new Class[0]));
@@ -2156,7 +2120,7 @@ public class TestNG {
       List<Class<? extends ITestNGListener>> classes = new ArrayList<>();
 
       for (String cls : strs) {
-        Class<?> clazz = ClassHelper.fileToClass(cls);
+        Class<?> clazz = ClassLookup.fileToClass(cls);
         if (ITestNGListener.class.isAssignableFrom(clazz)) {
           classes.add((Class<? extends ITestNGListener>) clazz);
         }
@@ -2183,11 +2147,11 @@ public class TestNG {
 
     if (cla.objectFactory != null) {
       setObjectFactory(
-          (Class<? extends ITestObjectFactory>) ClassHelper.fileToClass(cla.objectFactory));
+          (Class<? extends ITestObjectFactory>) ClassLookup.fileToClass(cla.objectFactory));
     }
     if (cla.testRunnerFactory != null) {
       setTestRunnerFactoryClass(
-          (Class<? extends ITestRunnerFactory>) ClassHelper.fileToClass(cla.testRunnerFactory));
+          (Class<? extends ITestRunnerFactory>) ClassLookup.fileToClass(cla.testRunnerFactory));
     }
 
     ReporterConfig reporterConfig = ReporterConfig.deserialize(cla.reporter);
@@ -2245,6 +2209,9 @@ public class TestNG {
 
   /**
    * Sets whether this object runs the {@code <script>} method selectors of its suites.
+   *
+   * <p>To run them, TestNG also needs the {@code org.testng:testng-script} artifact and a script
+   * engine for the language. Adding these does not turn script selection on.
    *
    * <p>This setting wins over the {@code testng.script.selection.enabled} system property. Without
    * this call, the property decides, and when it is not set, script selection is off. TestNG reads
@@ -2353,9 +2320,9 @@ public class TestNG {
    * Does nothing. Maven Surefire calls this method, so keep it until Surefire stops calling it.
    *
    * @param path not used.
-   * @deprecated This method does nothing.
+   * @deprecated This method does nothing, so remove the call. TestNG 9.0 removes this method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true)
   public void setSourcePath(String path) {
     // Nothing to do
   }
@@ -2381,10 +2348,11 @@ public class TestNG {
    *
    * @param cmdLineArgs the values, keyed by option name, such as {@code -groups}.
    * @deprecated The command line code is in the {@code testng-cli} module. Use {@code
-   *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}.
+   *     org.testng.cli.CliConfigurer#configure(TestNG, org.testng.cli.CliOptions)}. TestNG 9.0
+   *     removes this method.
    */
-  @SuppressWarnings({"unchecked"})
-  @Deprecated
+  @SuppressWarnings({"unchecked", "removal"})
+  @Deprecated(forRemoval = true)
   public void configure(Map cmdLineArgs) {
     CommandLineArgs result = new CommandLineArgs();
 
@@ -2595,7 +2563,7 @@ public class TestNG {
    */
   private @Nullable IReporter newReporterInstance(ReporterConfig config) {
 
-    Class<?> reporterClass = ClassHelper.forName(config.getClassName());
+    Class<?> reporterClass = ClassLookup.forName(config.getClassName());
     if (reporterClass == null) {
       return null;
     }
@@ -2608,56 +2576,6 @@ public class TestNG {
     reporter.getConfig().setProperties(config.getProperties());
 
     return reporter;
-  }
-
-  /**
-   * Checks that the command line values select something to run.
-   *
-   * <p>It fails when no suite file, class, method or jar is given. It also fails when groups are
-   * given without classes, suite files or a jar.
-   *
-   * @param args the command line values to check.
-   * @throws TestNGException when a check fails. Since 7.13, this method throws {@link
-   *     TestNGException}, not the {@code ParameterException} of JCommander.
-   * @deprecated since 7.13. Use {@code org.testng.cli.CliConfigurer#validate} from the {@code
-   *     testng-cli} module.
-   */
-  @Deprecated
-  protected static void validateCommandLineParameters(CommandLineArgs args) {
-    // Check what configure() makes of the value, not the raw text. -testclass "" and
-    // -testclass " , ," name no class at all. Reject that here. Otherwise the run has no classes
-    // and reports no error.
-    String testClasses = args.testClass;
-    if (testClasses != null && Utils.splitCommaSeparated(testClasses).isEmpty()) {
-      testClasses = null;
-    }
-    String testPackages = args.testPackages;
-    if (testPackages != null && Utils.splitCommaSeparated(testPackages).isEmpty()) {
-      testPackages = null;
-    }
-    List<String> testNgXml = args.suiteFiles;
-    String testJar = args.testJar;
-    List<String> methods = args.commandLineMethods;
-
-    if (testClasses == null
-        && testPackages == null
-        && testJar == null
-        && (testNgXml == null || testNgXml.isEmpty())
-        && (methods == null || methods.isEmpty())) {
-      throw new TestNGException(
-          "You need to specify at least one testng.xml, one class" + " or one method");
-    }
-
-    String groups = args.groups;
-    String excludedGroups = args.excludedGroups;
-
-    if (testJar == null
-        && (null != groups || null != excludedGroups)
-        && testClasses == null
-        && testPackages == null
-        && (testNgXml == null || testNgXml.isEmpty())) {
-      throw new TestNGException("Groups option should be used with testclass option");
-    }
   }
 
   /** Returns the outcome of the run. It fails when {@link #run()} has not produced one yet. */
@@ -2704,22 +2622,6 @@ public class TestNG {
     // Trim the message. TestNGException puts a newline in front of every message, which would print
     // an empty line before the error.
     System.err.println(message == null ? "" : message.trim());
-  }
-
-  static void exitWithError(@Nullable String msg) {
-    exitWithError(msg, null);
-  }
-
-  // The cause tells the user what is wrong when a runner is on the class path but fails to load,
-  // for example when jcommander is missing.
-  private static void exitWithError(@Nullable String msg, @Nullable Throwable cause) {
-    printError(msg);
-    if (cause != null) {
-      System.err.println("Caused by: " + cause);
-      printCauses(cause);
-    }
-    usage();
-    System.exit(1);
   }
 
   /**
@@ -2811,15 +2713,15 @@ public class TestNG {
     return m_configFailurePolicy;
   }
 
-  // Deprecated: remove it in the next major version.
   /**
    * Returns the TestNG object that was created last. After {@link #run()} ends, it returns {@code
    * null}.
    *
    * @return the TestNG object, or {@code null}.
-   * @deprecated since 5.1.
+   * @deprecated Keep a reference to the TestNG object that you create. TestNG 9.0 removes this
+   *     method.
    */
-  @Deprecated
+  @Deprecated(forRemoval = true, since = "5.1")
   public static @Nullable TestNG getDefault() {
     return m_instance;
   }
@@ -2872,7 +2774,7 @@ public class TestNG {
    */
   public void addClassLoader(final ClassLoader loader) {
     if (loader != null) {
-      ClassHelper.addClassLoader(loader);
+      ClassLookup.addClassLoader(loader);
     }
   }
 

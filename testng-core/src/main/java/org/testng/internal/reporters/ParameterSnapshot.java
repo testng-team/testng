@@ -11,13 +11,16 @@ import org.jspecify.annotations.Nullable;
  * ParameterSnapshotRecorder} takes this text when the invocation starts. When there is no stored
  * snapshot, {@link ParameterSnapshots#reportedParametersOf} makes one when a report reads it.
  *
- * <p>This is report data. It is not the arguments that TestNG passed to the method, and it holds no
- * reference to them. So a later change to those objects does not change a snapshot that TestNG
- * already took. For example, a data provider can give the same changeable row to each invocation,
- * or a test can change a value that it gets. This class keeps the text and not a copy of the
- * object, so it needs nothing from the type of the value. {@code LegacyParameterSnapshotter} keeps
- * a copy only of a value whose class implements {@link Cloneable} and declares {@code clone()}
- * itself.
+ * <p>This is report data. It is not the arguments that TestNG passed to the method, and it holds
+ * only weak references to them. So a later change to those objects does not change a snapshot that
+ * TestNG already took. For example, a data provider can give the same changeable row to each
+ * invocation, or a test can change a value that it gets. This class keeps the text and not a copy
+ * of the object, so it needs nothing from the type of the value. {@code LegacyParameterSnapshotter}
+ * keeps a copy only of a value whose class implements {@link Cloneable} and declares {@code
+ * clone()} itself.
+ *
+ * <p>A listener can put another object in the result, for example to hide a password. That is not a
+ * change to an object, and the reports must show the new value. See {@link #updatedFrom}.
  *
  * <p>The built-in reports do not all write a value in the same way. So this class holds a {@link
  * ParameterValue} for each value, not a string. The console form and the XML form both come from
@@ -67,6 +70,41 @@ public final class ParameterSnapshot {
     }
     return new ParameterSnapshot(
         parameters.length, parameterTypes.length, Collections.unmodifiableList(values));
+  }
+
+  /**
+   * Returns the text to report, now that the result holds {@code parameters}. A value that nobody
+   * replaced keeps the text that TestNG captured, even when a test changed its state. TestNG
+   * captures the text of each replaced value now.
+   *
+   * @param parameters the values that the result holds now.
+   * @param parameterTypes the types that the method declares.
+   * @return this snapshot when nobody replaced a value. Otherwise, the same answer as {@link #of},
+   *     with the captured text of the values that did not change.
+   */
+  @Nullable
+  ParameterSnapshot updatedFrom(
+      Object @Nullable [] parameters, Class<?> @Nullable [] parameterTypes) {
+    if (parameters == null
+        || parameterTypes == null
+        || parameters.length != suppliedCount
+        || parameterTypes.length != expectedCount) {
+      return of(parameters, parameterTypes);
+    }
+    // Most invocations have no replaced value, so copy the list only for the first one.
+    List<ParameterValue> updated = null;
+    for (int i = 0; i < values.size(); i++) {
+      if (!values.get(i).describes(parameters[i])) {
+        if (updated == null) {
+          updated = new ArrayList<>(values);
+        }
+        updated.set(i, ParameterValue.of(parameters[i], parameterTypes[i]));
+      }
+    }
+    return updated == null
+        ? this
+        : new ParameterSnapshot(
+            suppliedCount, expectedCount, Collections.unmodifiableList(updated));
   }
 
   /**
