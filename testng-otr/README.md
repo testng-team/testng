@@ -34,7 +34,7 @@ tool work too. The module name is `org.testng.otr`.
 | System property | Default | Effect |
 |---|---|---|
 | `testng.otr.file` | `test-output/open-test-report.xml` | The file to write. The listener replaces a file that exists |
-| `testng.otr.parameters` | `false` | `true` writes the values of the parameters, 500 characters each at most |
+| `testng.otr.parameters` | `false` | `true` writes the values of the parameters. It cuts each value after 500 characters, and adds a mark |
 
 ### What the file can disclose
 
@@ -145,6 +145,8 @@ for a connection. The
   new method object. So each attempt gets its own node, with `UNAVAILABLE`.
 - **A JVM that stops leaves an incomplete file.** It has all the events until then, but the root
   element is open. The validator and the converter refuse it.
+- **A file from an earlier run can stay.** When the listener cannot open the file, it cannot remove it
+  either. The warning in the log says so. Delete the file before the run when a tool reads it after.
 - **One file for each JVM.** When a build tool starts several JVMs, give each one its own file. Nothing
   merges them. `testng:run` has a random id that a merge can use.
 - **The ids change from one run to the next.** Do not use them to compare runs.

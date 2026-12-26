@@ -18,6 +18,7 @@ import org.testng.annotations.Test;
 import org.testng.otr.Report.Node;
 import org.testng.otr.samples.ConfigurationFailsOnRetrySample;
 import org.testng.otr.samples.ConfigurationFailureSample;
+import org.testng.otr.samples.CyclicCausesSample;
 import org.testng.otr.samples.HostileValuesSample;
 import org.testng.otr.samples.IdenticalRowsSample;
 import org.testng.otr.samples.LostRetryThenNewInvocationSample;
@@ -393,6 +394,19 @@ public class ConformanceTest {
         .filteredOn(node -> "FAILED".equals(node.status()))
         .extracting(node -> node.outcome("status"))
         .containsOnly("SUCCESS_PERCENTAGE_FAILURE");
+  }
+
+  @Test(timeOut = 30_000)
+  public void causesThatNeverEndDoNotBlockTheRun() throws Exception {
+    Report report = Report.of(CyclicCausesSample.class);
+
+    assertThat(report.invocations())
+        .extracting(Node::name, node -> node.outcome("status"), node -> node.outcome("timedOut"))
+        .containsExactlyInAnyOrder(
+            tuple("cycle", "SUCCESS_PERCENTAGE_FAILURE", null),
+            tuple("cycle", "SUCCESS", null),
+            tuple("brokenCause", "SUCCESS_PERCENTAGE_FAILURE", null),
+            tuple("brokenCause", "SUCCESS", null));
   }
 
   @Test

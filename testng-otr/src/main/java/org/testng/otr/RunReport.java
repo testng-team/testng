@@ -454,8 +454,7 @@ final class RunReport {
                       outcome.with("status", nameOf(status));
                       appendHistory(outcome, invocation, passed);
                       outcome
-                          .with(
-                              "timedOut", ITestResult.wasFailureDueToTimeout(result) ? true : null)
+                          .with("timedOut", attempt.timedOut() ? true : null)
                           .with(
                               "passedWithThrowable", passed && thrown != null ? thrown.type : null);
                       attempt.skipCauses().stream()

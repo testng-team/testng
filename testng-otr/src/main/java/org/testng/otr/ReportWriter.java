@@ -128,7 +128,7 @@ final class ReportWriter {
       LOGGER.warn(
           "TestNG cannot write the Open Test Reporting file "
               + description
-              + ". The file is missing or incomplete. The tests and their results do not change.",
+              + ". The file is missing, incomplete, or from an earlier run. The tests and their results do not change.",
           e);
       abandon();
     }

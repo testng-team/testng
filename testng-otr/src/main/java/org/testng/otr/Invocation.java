@@ -71,6 +71,7 @@ final class Invocation {
   record Attempt(
       ITestResult result,
       @Nullable RenderedThrowable thrown,
+      boolean timedOut,
       List<String> parameters,
       List<ITestNGMethod> skipCauses) {}
 
