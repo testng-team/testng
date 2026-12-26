@@ -102,7 +102,8 @@ tasks.mergedJar {
             // requires it with visibility:=reexport, so a consumer that imports org.testng or
             // requires org.testng sees org.testng.Assert (#3643). Refresh this bundle after
             // installing it. The requirement is optional: TestNG itself uses no assertion.
-            "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,2)\";visibility:=reexport;resolution:=optional",
+            // testng-asserts 2 has all its public classes in org.testng.asserts and needs no split.
+            "Require-Bundle" to "org.testng.asserts;bundle-version=\"[1.0.1,3)\";visibility:=reexport;resolution:=optional",
             "Import-Package" to """
                 org.slf4j;version="2.0",
                 com.google.inject;version="1.4";resolution:=optional
@@ -161,6 +162,12 @@ val assertionsPath = configurations.create("assertionsPath") {
     isCanBeResolved = true
 }
 
+val assertions2Path = configurations.create("assertions2Path") {
+    description = "testng-asserts 2 and its dependencies, for ModulePathConsumerTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 val cliPath = configurations.create("cliPath") {
     description = "What a consumer resolves for org.testng:testng-cli, org.testng:testng included"
     isCanBeConsumed = false
@@ -187,6 +194,7 @@ val scriptPath = configurations.create("scriptPath") {
 
 dependencies {
     assertionsPath(libs.testng.asserts)
+    assertions2Path(libs.testng.asserts2)
     cliPath(projects.testngCli)
     guicePath(platform("com.google.inject:guice-bom:7.0.0"))
     guicePath("com.google.inject:guice")
@@ -202,6 +210,15 @@ tasks.test {
     inputs.files(assertions).withPropertyName("assertionsPath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.assertionsPath=${assertions.joinToString(File.pathSeparator)}")
+    })
+}
+
+// ModulePathConsumerTest uses the assertions of testng-asserts 2 in a named module (#3456).
+tasks.test {
+    val assertions2: FileCollection = assertions2Path
+    inputs.files(assertions2).withPropertyName("assertions2Path").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.assertions2Path=${assertions2.joinToString(File.pathSeparator)}")
     })
 }
 

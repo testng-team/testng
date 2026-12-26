@@ -45,6 +45,7 @@ final class OsgiFramework implements AutoCloseable {
   static final String SNAKEYAML = BUNDLE + "org.yaml:snakeyaml";
   static final String TESTNG_ASSERTS = BUNDLE + "org.testng:testng-asserts";
   static final String ASSERTJ = BUNDLE + "org.assertj:assertj-core";
+  static final String OPENTEST4J = BUNDLE + "org.opentest4j:opentest4j";
   static final String BYTE_BUDDY = BUNDLE + "net.bytebuddy:byte-buddy";
   static final String GUICE = BUNDLE + "com.google.inject:guice";
   static final String JAKARTA_INJECT = BUNDLE + "jakarta.inject:jakarta.inject-api";
@@ -56,6 +57,11 @@ final class OsgiFramework implements AutoCloseable {
   static final String IMPORT_PACKAGE_CONSUMER = "testng.osgi.consumer.importPackageJar";
   static final String REQUIRE_BUNDLE_CONSUMER = "testng.osgi.consumer.requireBundleJar";
   static final String STANDALONE_CONSUMER = "testng.osgi.consumer.standaloneJar";
+  static final String TESTNG_ASSERTS2 = "testng.osgi.asserts2Bundle";
+  static final String ASSERTS2_IMPORT_PACKAGE_CONSUMER =
+      "testng.osgi.consumer.asserts2ImportPackageJar";
+  static final String ASSERTS2_REQUIRE_BUNDLE_CONSUMER =
+      "testng.osgi.consumer.asserts2RequireBundleJar";
 
   private final Path storage;
   private final Framework framework;

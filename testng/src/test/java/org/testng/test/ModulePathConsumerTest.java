@@ -19,9 +19,10 @@ import org.testng.test.ConsumerModules.Result;
  * <p>The consumer is a named module. The test compiles it against the jars that a build resolves
  * for {@code org.testng:testng-cli} and {@code org.testng:testng-yaml}: those jars, the published
  * {@code testng.jar} and their runtime dependencies. Then TestNG runs it in a child JVM, with every
- * one of those jars as a module. The consumer uses no TestNG assertion: testng-asserts also has
+ * one of those jars as a module. That consumer uses no TestNG assertion: testng-asserts 1 also has
  * classes of {@code org.testng} and {@code org.testng.internal}, so on the module path it fails
- * both steps as a split package. GITHUB-3456 tracks the solution.
+ * both steps as a split package. A named module needs testng-asserts 2, which has its own packages
+ * (GITHUB-3456).
  *
  * <p>The script tests add the jars of {@code org.testng:testng-script} and a script engine
  * (GITHUB-3746).
@@ -55,6 +56,24 @@ public class ModulePathConsumerTest {
     assertThat(run.exitCode()).as("TestNG on the module path:%n%s", run.output()).isZero();
     assertThat(run.output())
         .contains("RAN IN " + MODULE + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  @Test(description = "GITHUB-3456")
+  public void aNamedModuleUsesTheAssertionsOfTestngAsserts2() throws Exception {
+    List<Path> jars = new ArrayList<>(ConsumerModules.jars("testng.modulePath"));
+    jars.addAll(ConsumerModules.jars("testng.assertions2Path"));
+
+    Result run =
+        runConsumer(
+            "com.example.assertions",
+            jars,
+            List.of(),
+            List.of("-testclass", "com.example.assertions.AssertionsTest"));
+
+    assertThat(run.exitCode()).as("assertions on the module path:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("ASSERTED WITH org.testng.asserts")
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
@@ -124,6 +143,12 @@ public class ModulePathConsumerTest {
   /** Runs the consumer through the command line of TestNG, with every jar as a module. */
   private Result runConsumer(List<Path> modulePath, List<String> jvmArgs, List<String> testngArgs)
       throws Exception {
+    return runConsumer(MODULE, modulePath, jvmArgs, testngArgs);
+  }
+
+  private Result runConsumer(
+      String module, List<Path> modulePath, List<String> jvmArgs, List<String> testngArgs)
+      throws Exception {
     List<String> launch = new ArrayList<>(jvmArgs);
     launch.addAll(
         List.of(
@@ -134,7 +159,7 @@ public class ModulePathConsumerTest {
             "-d",
             modules.work().resolve("test-output").toString()));
     launch.addAll(testngArgs);
-    return modules.compileAndRun(modulePath, List.of(MODULE), launch);
+    return modules.compileAndRun(modulePath, List.of(module), launch);
   }
 
   private static List<Path> withYaml() {

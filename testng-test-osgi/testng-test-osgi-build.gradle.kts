@@ -21,15 +21,31 @@ val osgiConsumer = sourceSets.create("osgiConsumer") {
     )
 }
 
+// A consumer that moved to testng-asserts 2, where Assert is in org.testng.asserts (#3456).
+val asserts2 = configurations.create("asserts2") {
+    description = "The testng-asserts 2 bundle, for Asserts2ConsumerTest"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+val osgiConsumerAsserts2 = sourceSets.create("osgiConsumerAsserts2") {
+    compileClasspath = asserts2 + configurations.testCompileClasspath.get()
+}
+
 // The two manifest styles a consumer of 7.12.0 may have. 7.12.0 exported its packages without a
 // version, so a bnd-generated import carries no range either. No DynamicImport-Package: the
 // manifest alone has to make org.testng.Assert reachable.
-fun consumerBundle(taskName: String, symbolicName: String, wiring: Pair<String, String>) =
+fun consumerBundle(
+    taskName: String,
+    symbolicName: String,
+    wiring: Pair<String, String>,
+    classes: SourceSet = osgiConsumer,
+) =
     tasks.register<Jar>(taskName) {
-        description = "Packages the osgiConsumer classes as the $symbolicName bundle"
+        description = "Packages the ${classes.name} classes as the $symbolicName bundle"
         archiveBaseName.set(symbolicName)
         destinationDirectory.set(layout.buildDirectory.dir("osgi-consumers"))
-        from(osgiConsumer.output)
+        from(classes.output)
         manifest {
             attributes(
                 "Bundle-ManifestVersion" to "2",
@@ -57,6 +73,18 @@ val standaloneConsumerJar = consumerBundle(
     "testng.osgi.consumer.standalone",
     "Import-Package" to "org.testng;split=asserts,org.testng.asserts",
 )
+val asserts2ImportPackageConsumerJar = consumerBundle(
+    "asserts2ImportPackageConsumerJar",
+    "testng.osgi.consumer.asserts2.importpackage",
+    "Import-Package" to "org.testng,org.testng.annotations,org.testng.asserts",
+    osgiConsumerAsserts2,
+)
+val asserts2RequireBundleConsumerJar = consumerBundle(
+    "asserts2RequireBundleConsumerJar",
+    "testng.osgi.consumer.asserts2.requirebundle",
+    "Require-Bundle" to "org.testng",
+    osgiConsumerAsserts2,
+)
 val guiceConsumerJar = consumerBundle(
     "guiceConsumerJar",
     "testng.osgi.consumer.guice",
@@ -77,6 +105,7 @@ val testngRepository = configurations.create("testngRepository") {
 }
 
 dependencies {
+    asserts2(libs.testng.asserts2)
     testngRepository(projects.testng)
     testngRepository(projects.testngCli)
     testngRepository(projects.testngYaml)
@@ -97,6 +126,9 @@ dependencies {
     // testng.jar has no assertion classes and does not depend on testng-asserts (#3197). The tests
     // install that bundle next to it, or on its own, as a consumer may.
     testRuntimeOnly(libs.testng.asserts)
+    testRuntimeOnly("org.opentest4j:opentest4j:1.3.0") {
+        because("The testng-asserts 2 bundle imports org.opentest4j")
+    }
     testImplementation("javax:javaee-api:8.0.1") {
         // The dependency was not obvious, logged https://github.com/cbeust/testng/issues/2578
         because("PaxExam uses javax.transaction.NotSupportedException and other classes")
@@ -174,6 +206,12 @@ tasks.withType<Test>().configureEach {
     val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
     val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
     val guiceConsumer = guiceConsumerJar.flatMap { it.archiveFile }
+    val asserts2ImportPackageConsumer = asserts2ImportPackageConsumerJar.flatMap { it.archiveFile }
+    val asserts2RequireBundleConsumer = asserts2RequireBundleConsumerJar.flatMap { it.archiveFile }
+    val asserts2Bundle: FileCollection = asserts2
+    inputs.file(asserts2ImportPackageConsumer).withPropertyName("asserts2ImportPackageConsumer")
+    inputs.file(asserts2RequireBundleConsumer).withPropertyName("asserts2RequireBundleConsumer")
+    inputs.files(asserts2Bundle).withPropertyName("asserts2Bundle")
     inputs.file(guiceConsumer).withPropertyName("guiceConsumer")
     inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
@@ -184,6 +222,7 @@ tasks.withType<Test>().configureEach {
         "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script", "org.testng:testng-yaml",
         "org.testng:testng-asserts", "org.jcommander:jcommander", "org.yaml:snakeyaml",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
+        "org.opentest4j:opentest4j",
         "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
         "com.google.guava:failureaccess",
         "org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance",
@@ -199,6 +238,9 @@ tasks.withType<Test>().configureEach {
             "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.requireBundleJar=${requireBundleConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.consumer.asserts2ImportPackageJar=${asserts2ImportPackageConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.consumer.asserts2RequireBundleJar=${asserts2RequireBundleConsumer.get().asFile.absolutePath}",
+            "-Dtestng.osgi.asserts2Bundle=${asserts2Bundle.singleFile.absolutePath}",
         )
     })
 }

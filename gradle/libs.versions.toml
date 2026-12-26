@@ -2,6 +2,8 @@
 # version is here only.
 [versions]
 testng-asserts = "1.0.1"
+testng-asserts2 = "2.0.0-SNAPSHOT"
 
 [libraries]
 testng-asserts = { module = "org.testng:testng-asserts", version.ref = "testng-asserts" }
+testng-asserts2 = { module = "org.testng:testng-asserts", version.ref = "testng-asserts2" }
