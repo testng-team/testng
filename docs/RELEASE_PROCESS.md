@@ -11,6 +11,7 @@ This document explains the complete release process for TestNG using the Maven C
 - [Release Workflow](#release-workflow)
   - [Option 1: Automatic Release (Recommended)](#option-1-automatic-release-recommended)
   - [Option 2: Manual Release](#option-2-manual-release)
+- [Reproducible Builds](#reproducible-builds)
 - [Snapshot Publishing](#snapshot-publishing)
 - [Post-Release Activities](#post-release-activities)
 - [Troubleshooting](#troubleshooting)
@@ -130,8 +131,8 @@ The workflow will:
 
 1. ✅ **Validate Gradle wrapper** (security check)
 2. ✅ **Set up JDK 25** (required for building and nmcp plugin)
-3. ✅ **Build all artifacts** (testng.jar, sources, javadoc)
-4. ✅ **Sign artifacts** with PGP key
+3. ✅ **Build all artifacts** twice, on two machines (testng.jar, sources, javadoc)
+4. ✅ **Sign artifacts** with PGP key, and [compare the two builds](#reproducible-builds)
 5. ✅ **Upload to Central Portal**
 6. ✅ **Validate artifacts** (POM metadata, signatures, etc.)
 7. ✅ **Automatically publish** to Maven Central
@@ -198,8 +199,8 @@ The workflow will:
 
 1. ✅ **Validate Gradle wrapper** (security check)
 2. ✅ **Set up JDK 25** (required for building and nmcp plugin)
-3. ✅ **Build all artifacts** (testng.jar, sources, javadoc)
-4. ✅ **Sign artifacts** with PGP key
+3. ✅ **Build all artifacts** twice, on two machines (testng.jar, sources, javadoc)
+4. ✅ **Sign artifacts** with PGP key, and [compare the two builds](#reproducible-builds)
 5. ✅ **Upload to Central Portal**
 6. ✅ **Validate artifacts** (POM metadata, signatures, etc.)
 7. ⏸️  **Wait for manual publish** (you do this next)
@@ -258,6 +259,48 @@ After the workflow completes:
 #### Step 5: Proceed to Post-Release Activities
 
 See [Post-Release Activities](#post-release-activities) section below.
+
+---
+
+## Reproducible Builds
+
+Two builds of one commit give the same artifacts, byte for byte. So anyone can check that the files
+on Maven Central come from the source of the tag.
+
+The `Publish to Maven Central` workflow checks this before it sends anything. The `rebuild` job
+builds the release on one machine, without the secrets. The `build` job builds and signs it on
+another machine, then compares the two. When an artifact differs, the workflow fails, and the portal
+receives nothing. The log of `Compare with the other build` names the files.
+
+The comparison covers the jars, the sources, the Javadoc, the POM files and the Gradle module
+metadata. It leaves out the signatures, because each one holds the time when it was made, and the
+checksum files, which repeat the artifacts.
+
+### Verify a published release
+
+You need the inputs of the release build:
+
+| Input | Value |
+|-------|-------|
+| Source | The tag of the release |
+| JDK | The `jdkBuildVersion` of `gradle.properties`. The workflow uses Eclipse Temurin. |
+| Gradle | The wrapper of the tag |
+| Parameters | `-Prelease=true`, and `-Psigning.pgp.enabled=OFF` because you do not have the key |
+
+Build the bundle, download the same files from Maven Central, and compare them:
+
+```bash
+./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF
+scripts/bundle-checksums.sh build/nmcp/zip/*.zip > /tmp/SHA256SUMS
+
+mkdir /tmp/central && cd /tmp/central
+while read -r _ path; do
+  curl -fsS --create-dirs -o "$path" "https://repo1.maven.org/maven2/${path#./}"
+done < /tmp/SHA256SUMS
+sha256sum -c /tmp/SHA256SUMS
+```
+
+The script is not in the tags up to `v7.13.0`. For those, run the copy of `master` on the bundle.
 
 ---
 

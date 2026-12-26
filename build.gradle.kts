@@ -79,7 +79,8 @@ nmcpAggregation {
     centralPortal {
         username.set(providers.environmentVariable("CENTRAL_PORTAL_USERNAME"))
         password.set(providers.environmentVariable("CENTRAL_PORTAL_PASSWORD"))
-        publishingType.set(providers.gradleProperty("centralPortal.publishingType").orElse("AUTOMATIC"))
+        // A release cannot be taken back, so it waits for a person in the portal unless asked otherwise.
+        publishingType.set(providers.gradleProperty("centralPortal.publishingType").orElse("USER_MANAGED"))
     }
 }
 

@@ -16,8 +16,59 @@ on:
           - USER_MANAGED
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
-  # This workflow contains a single job called "build"
+  # Builds the release a first time, on another machine and without the secrets. The next job sends
+  # its own build to the portal only when both builds have the same artifacts (#3670).
+  rebuild:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
+    # Another time zone, locale and directory than the next job: none of them may reach an artifact.
+    env:
+      TZ: Pacific/Auckland
+      LC_ALL: C
+    defaults:
+      run:
+        working-directory: another/place
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        path: another/place
+
+    - name: Gradle wrapper validation
+      uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+    # The same JDK as the next job
+    - name: Set up JDK 25
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: 'temurin'
+        java-version: 25
+
+    - name: Build the bundle without signatures
+      run: |
+        ./gradlew nmcpZipAggregation \
+          -Prelease=true \
+          -Psigning.pgp.enabled=OFF \
+          --no-daemon \
+          --stacktrace
+
+    - name: Compute the checksums of the artifacts
+      id: checksums
+      run: |
+        scripts/bundle-checksums.sh build/nmcp/zip/*.zip > "$RUNNER_TEMP/SHA256SUMS"
+        cat "$RUNNER_TEMP/SHA256SUMS"
+        {
+          echo 'checksums<<END_OF_CHECKSUMS'
+          cat "$RUNNER_TEMP/SHA256SUMS"
+          echo END_OF_CHECKSUMS
+        } >> "$GITHUB_OUTPUT"
+
+  # Signs the release and sends it to the portal
   build:
+    needs: rebuild
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
 
@@ -40,6 +91,25 @@ jobs:
       with:
         distribution: 'temurin'
         java-version: 25
+
+    - name: Build and sign the bundle
+      env:
+        SIGNING_PGP_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        SIGNING_PGP_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      run: |
+        ./gradlew nmcpZipAggregation \
+          -Prelease=true \
+          --no-daemon \
+          --stacktrace
+
+    # Nothing is public yet: a difference stops the release here.
+    - name: Compare with the other build
+      env:
+        EXPECTED: ${{ needs.rebuild.outputs.checksums }}
+      run: |
+        scripts/bundle-checksums.sh build/nmcp/zip/*.zip > "$RUNNER_TEMP/SHA256SUMS"
+        printf '%s\n' "$EXPECTED" | diff - "$RUNNER_TEMP/SHA256SUMS"
+        echo "✅ Both builds have the same artifacts."
 
     - name: Publish to Central Portal
       env:
