@@ -16,11 +16,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.opentest4j.reporting.events.core.Attachments;
@@ -92,9 +94,16 @@ final class RunReport {
       this.id = id;
     }
 
-    /** Tells whether a retry is due for this method, on any row. */
-    private boolean isRetryDue(Invocation.Key key) {
-      return awaitingRetry.keySet().stream().anyMatch(key::isSameMethod);
+    /** The methods with a retry that this report could not link. */
+    private final Set<ITestNGMethod> unlinked = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Removes the retries that are due for this method, on any row. */
+    private List<Invocation> removeRetries(Invocation.Key key) {
+      List<Invocation> removed = new ArrayList<>();
+      awaitingRetry
+          .entrySet()
+          .removeIf(entry -> key.isSameMethod(entry.getKey()) && removed.add(entry.getValue()));
+      return removed;
     }
   }
 
@@ -114,6 +123,11 @@ final class RunReport {
   void close() {
     List.copyOf(suites.keySet()).forEach(this::suiteFinished);
     writer.close();
+  }
+
+  /** False after an error of the writer. Then nothing can reach the file any more. */
+  boolean isOpen() {
+    return writer.isOpen();
   }
 
   /** Releases the file, and leaves the open nodes as they are. */
@@ -273,11 +287,19 @@ final class RunReport {
       retried.attempts++;
       return retried;
     }
-    // Without the index of the row, this can be the retry of any row that waits for one.
-    boolean ambiguous = key.isRowUnknown() && test.isRetryDue(key);
+    if (key.isRowUnknown()) {
+      // This can be the retry of any row that waits for one. So the next result of such a row can
+      // be its retry, or a new invocation. From here, this method has no history that is certain.
+      List<Invocation> candidates = test.removeRetries(key);
+      if (!candidates.isEmpty()) {
+        test.unlinked.add(result.getMethod());
+        candidates.forEach(this::finishWithoutLastAttempt);
+      }
+    }
+    boolean historyKnown = methodsHaveIdentity && !test.unlinked.contains(result.getMethod());
     Instant start = startOf(result);
     String parentId = classOf(test, result, start);
-    Invocation invocation = new Invocation(writer.nextId(), key, methodsHaveIdentity && !ambiguous);
+    Invocation invocation = new Invocation(writer.nextId(), key, historyKnown);
     startInvocation(invocation, parentId, result, name, start);
     return invocation;
   }
@@ -347,6 +369,9 @@ final class RunReport {
           }
         });
     int percentage = method.getSuccessPercentage();
+    // An invocation on a pool has a copy of the method. The count of the copy is 1, and its
+    // threadPoolSize does not tell that it is a copy. So the report cannot say that a count is
+    // missing (GITHUB-3981).
     int count = method.getInvocationCount();
     if (percentage != 100 || count != 1) {
       metadata.append(

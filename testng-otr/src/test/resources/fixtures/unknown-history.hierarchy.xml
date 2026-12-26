@@ -24,7 +24,7 @@
         <sources>
           <java:classSource className="org.testng.otr.samples.ConfigurationFailsOnRetrySample"/>
         </sources>
-        <h:child duration="PT6S" name="test" start="2026-01-01T00:00:04Z">
+        <h:child duration="PT4S" name="test" start="2026-01-01T00:00:04Z">
           <metadata>
             <testng:node id="4" kind="INVOCATION" parentId="3"/>
             <testng:invocation dataProvider="rows" rowIndex="0"/>
@@ -55,7 +55,7 @@
 ]]></java:throwable>
           </result>
         </h:child>
-        <h:child duration="PT1S" name="test" start="2026-01-01T00:00:08Z">
+        <h:child duration="PT1S" name="test" start="2026-01-01T00:00:09Z">
           <metadata>
             <testng:node id="6" kind="INVOCATION" parentId="3"/>
             <testng:invocation dataProvider="rows"/>
@@ -64,10 +64,10 @@
             <java:methodSource className="org.testng.otr.samples.ConfigurationFailsOnRetrySample" methodName="test" methodParameterTypes="java.lang.String"/>
           </sources>
           <attachments>
-            <data time="2026-01-01T00:00:09Z">
+            <data time="2026-01-01T00:00:10Z">
               <entry key="parameter 0">a</entry>
             </data>
-            <testng:attempt end="2026-01-01T00:00:09Z" resultId="00000000-0000-0000-0000-000000000003" retried="false" start="2026-01-01T00:00:09Z" status="SKIP"/>
+            <testng:attempt end="2026-01-01T00:00:10Z" resultId="00000000-0000-0000-0000-000000000003" retried="false" start="2026-01-01T00:00:10Z" status="SKIP"/>
             <testng:outcome history="UNAVAILABLE" status="SKIP">
               <testng:skipCause configuration="true" method="org.testng.otr.samples.ConfigurationFailsOnRetrySample.failsTheSecondTime"/>
             </testng:outcome>

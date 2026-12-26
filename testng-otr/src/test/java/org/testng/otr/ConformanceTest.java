@@ -20,11 +20,13 @@ import org.testng.otr.samples.ConfigurationFailsOnRetrySample;
 import org.testng.otr.samples.ConfigurationFailureSample;
 import org.testng.otr.samples.HostileValuesSample;
 import org.testng.otr.samples.IdenticalRowsSample;
+import org.testng.otr.samples.LostRetryThenNewInvocationSample;
 import org.testng.otr.samples.ManyIdenticalRowsSample;
 import org.testng.otr.samples.OutcomesSample;
 import org.testng.otr.samples.ParameterizedFactorySample;
 import org.testng.otr.samples.PassSample;
 import org.testng.otr.samples.PooledRetrySample;
+import org.testng.otr.samples.PooledSuccessPercentageSample;
 import org.testng.otr.samples.RetrySample;
 import org.testng.otr.samples.RowGoneOnRetrySample;
 import org.testng.otr.samples.SuccessPercentageSample;
@@ -349,6 +351,48 @@ public class ConformanceTest {
             tuple("0", "COMPLETE", "1", "SUCCESSFUL"),
             tuple("1", "UNAVAILABLE", null, null),
             tuple(null, "UNAVAILABLE", null, "SKIPPED"));
+  }
+
+  /** The second invocation has the key of the retry that never came. It must not look like it. */
+  @Test
+  public void aNewInvocationIsNotTheRetryThatNeverCame() throws Exception {
+    Report report = Report.of(LostRetryThenNewInvocationSample.class);
+
+    assertThat(report.invocations())
+        .extracting(
+            node -> node.metadata("invocation", "rowIndex"),
+            Node::status,
+            node -> node.outcome("history"),
+            node -> node.outcome("recovered"),
+            node -> node.attempts().size())
+        .containsExactly(
+            tuple("0", null, "UNAVAILABLE", null, 1),
+            tuple(null, "SKIPPED", "UNAVAILABLE", null, 1),
+            tuple("0", "SUCCESSFUL", "UNAVAILABLE", null, 1));
+  }
+
+  /**
+   * A limit of the API. On a pool, each invocation has a copy of the method whose invocationCount
+   * is 1. So the report has the percentage, and no count. It cannot tell that the count is missing.
+   */
+  @Test
+  public void thePolicyOfAPooledInvocationHasNoCount() throws Exception {
+    Report report = Report.of(PooledSuccessPercentageSample.class);
+
+    assertThat(report.invocations())
+        .extracting(
+            Node::status,
+            node -> node.metadata("policy", "successPercentage"),
+            node -> node.metadata("policy", "invocationCount"))
+        .containsExactlyInAnyOrder(
+            tuple("SUCCESSFUL", "50", null),
+            tuple("SUCCESSFUL", "50", null),
+            tuple("FAILED", "50", null),
+            tuple("FAILED", "50", null));
+    assertThat(report.invocations())
+        .filteredOn(node -> "FAILED".equals(node.status()))
+        .extracting(node -> node.outcome("status"))
+        .containsOnly("SUCCESS_PERCENTAGE_FAILURE");
   }
 
   @Test

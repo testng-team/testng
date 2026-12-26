@@ -34,7 +34,7 @@ In the *Support* column:
 | Exhausted retries | The last result has the status `FAILURE` | Standard `FAILED`, `attempts` | Standard and extension | Nothing tells that no attempt is left | The last result has `wasRetried() == false` | #3981 | The same outcome |
 | History that is not known | None | `history="UNAVAILABLE"`, no `attempts` | Extension | TestNG reports a retry that did not run without its row | Two nodes that both say that the history is not known | #3659, #3981 | An identity on each result, also when the method did not run |
 | Pass, fail | `onTestSuccess`, `onTestFailure` | `SUCCESSFUL`, `FAILED` | Standard | Nothing | | | |
-| Success percentage | `onTestFailedButWithinSuccessPercentage` | Standard `FAILED`, `testng:outcome status`, `testng:policy` | Extension for the tolerance (OTR [#224][o224]) | Nothing | | #3981 | The policy and the outcome as two values |
+| Success percentage | `onTestFailedButWithinSuccessPercentage` | Standard `FAILED`, `testng:outcome status`, `testng:policy` | Extension for the tolerance (OTR [#224][o224]) | The original `invocationCount` of a method on a pool. Each invocation has a copy of the method whose count is 1, and nothing tells that it is a copy | None. `testng:policy` then has the percentage without the count, so it is not complete | #3981 | The original policy on each result, apart from the outcome |
 | Expected exception | None on `ITestNGMethod` | `SUCCESSFUL`, `passedWithThrowable` | Extension (OTR [#224][o224]) | The expectation. A passed result holds the exception, and nothing says why | Write the class of the exception | #3275 | The expected exceptions in the definition |
 | Time-out | `ITestResult.wasFailureDueToTimeout` | `FAILED`, `timedOut="true"` | Extension | The final result can be a new object, without a start event | Look for the open node with the same key | #3661 | One end event for each start event, with one id |
 | Attempt without an end | None | `ABORTED` with a `reason` | Standard | An event for a stopped invocation | Close the node with its `<test>` | #3661 | An end event for each invocation |
@@ -55,9 +55,9 @@ In the *Support* column:
 | Groups | `ITestNGMethod.getGroups()` | `tags` | Standard | An order | Sort them | #3988 | Nothing more |
 | Description | `ITestNGMethod.getDescription()` | `testng:invocation description` | Extension | Nothing | | #3988 | |
 | Requirement, acceptance criterion | `@CustomAttribute`, `ITestNGMethod.getAttributes()` | `testng:attribute` with its values | Extension (OTR [#96][o96]) | A meaning for the names. Any text is allowed | Write the names and the values as they are | #3988 | Names with a namespace, and references with a type |
-| Parameter values | `ITestResult.getParameters()` | `data` entries, only with an option | Standard | The names of the parameters. A mark for a secret value | Off by default. `parameter 0`, `parameter 1` | #3406, #3985 | Names, and a safe text that hides secrets |
+| Parameter values | `ITestResult.getParameters()` | `data` entries, only with an option | Standard | The names of the parameters. A mark for a secret value. A text of a limited size | Off by default. `parameter 0`, `parameter 1` | #3406, #3976 | Names, and a safe text of a limited size that hides secrets |
 | Source | `getRealClass()`, `getMethodName()`, `getParameterTypes()` | `java:classSource`, `java:methodSource` | Standard | Nothing | | | |
-| Exception | `ITestResult.getThrowable()` | `java:throwable` | Standard | Nothing | | | |
+| Exception | `ITestResult.getThrowable()` | `java:throwable` | Standard | A text of a limited size | None. The whole stack trace is in memory, and in the file | #3406, #3976 | A bounded, safe text of an exception |
 | Retry policy | `ITestNGMethod.getRetryAnalyzerClass()` | None | None | Whether the method has an analyzer, and its limit. `getRetryAnalyzerClass()` gives an internal class when there is none, and `getRetryAnalyzer(result)` can create the analyzer | The report has only what happened | #3981 | The policy as a value, such as a limit |
 
 ### The run
@@ -77,13 +77,42 @@ The public API can give this today, but does not promise it. The index of the ro
 difference that a listener can see, and its method has no documentation. `ConformanceTest` checks the
 contract with two rows, and with 60 rows that need zero, one or two retries.
 
-The contract fails in three cases, and each has a test:
+The contract fails in these cases, and each has a test:
 
 - a configuration method fails before the retry of a row
 - the data provider fails when TestNG asks for the row again
 - memory-friendly mode is on
 
-The report then says `UNAVAILABLE`.
+The report then says `UNAVAILABLE`. In the first two cases, it says so for the invocation that failed and
+for each later invocation of the same method. A later invocation can have the same row as the retry that
+never came, and nothing tells them apart.
+
+## How Allure reads the fixtures
+
+The official tools accept the files. That does not show how another tool reads what is specific to
+TestNG. So each fixture went through `allure generate`, version 3.34.1, in both formats. The two formats
+gave the same counts.
+
+| Fixture | What the report must say | What Allure says | Same |
+|---|---|---|---|
+| `first-attempt-success` | 1 passed | 1 passed | Yes |
+| `outcomes` | 1 passed, 2 failed, 2 skipped | 1 passed, 2 failed, 2 skipped | Yes |
+| `configuration-failure` | No failed test, 2 skipped, 1 configuration failure | 2 skipped, 1 broken. The configuration method counts as a test | Partly |
+| `retries` | 1 recovered, 1 failed after two attempts | 1 passed, 1 failed. No retry, and nothing is flaky | Partly |
+| `parameters-and-factory` | 4 passed | 2 passed. The two rows of an instance look like retries of one test | **No** |
+| `identical-parallel-rows` | 2 passed, 1 recovered | 1 passed with 1 retry. The retry is the other row, and the real one is absent | **No** |
+| `success-percentage` | 2 passed, 2 tolerated failures | 1 passed with 3 retries. No failure is in the counts | **No** |
+| `unknown-history` | 1 skipped, 1 without a result, 1 configuration failure | 1 skipped with 1 retry, 1 broken | **No** |
+
+There are two causes, and this module works around neither of them:
+
+- Allure ignores the `testng` namespace. So it cannot show an attempt or a recovery.
+- Allure identifies a test by its names and its source. It ignores `rowIndex`, the `data` element and the
+  id of the event. So invocations with the same names become retries of one test.
+
+A name that differs for each invocation would hide the second cause, but a name is not an identity
+(#3659). The final format needs a standard identity for an invocation, and a standard attempt. This check
+belongs to #4001. No other tool has read the files yet, Jenkins included.
 
 ## Limits of the format
 
@@ -94,6 +123,7 @@ column is what TestNG could propose after a maintainer agrees.
 |---|---|---|
 | No attempt, no flaky or recovered outcome | Show `testng:attempt` and `testng:outcome` as a use case | [#1][o1], [#62][o62] |
 | Five statuses, without a definition of each. No expected failure and no tolerated failure | Ask for definitions, and for the policy and the outcome as two values | [#224][o224] |
+| No identity for an invocation that a reader must use. Allure merges two invocations with the same names | A standard identity, apart from the name | |
 | No kind for a node. Readers guess that a node without a child is a test. So an empty suite and a failed configuration method can count as tests | A standard attribute that says what a node is | |
 | The conversion drops the ids of the events | Keep the ids in the hierarchical schema. `testng:node` could then go away | |
 | No rule to merge the files of several JVMs | An id for the run | [#910][o910] |

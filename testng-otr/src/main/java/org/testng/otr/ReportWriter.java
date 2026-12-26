@@ -74,6 +74,11 @@ final class ReportWriter {
         .build();
   }
 
+  /** False when the report ended, also after an error. */
+  boolean isOpen() {
+    return document != null;
+  }
+
   String nextId() {
     return String.valueOf(++lastId);
   }

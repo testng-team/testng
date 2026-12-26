@@ -106,7 +106,7 @@ attempts is then absent. It is never written as 1. See [the limits](#known-limit
 | `OpenTestReportListener` | Receives the calls of TestNG. Reads what can run code of the user, then takes the lock |
 | `RunReport` | Keeps the tree of open nodes, and decides what each event contains |
 | `Invocation` | Links the attempts of a logical invocation |
-| `ReportWriter` | Wraps the official writer. The first error ends the report, and not the run |
+| `ReportWriter` | Wraps the official writer. The first error ends the report, and not the run. The listener then reads nothing more |
 | `ExtensionElement` | Writes the elements that the official library has no factory for |
 
 An error of the report never changes a result or the exit code. The listener logs one warning through
@@ -134,7 +134,13 @@ for a connection. The
   the row. TestNG does not document that this works (#3659).
 - **Some retries have no known history.** TestNG gives a result without its row index when a
   configuration method fails before the retry of a row. It does the same when the data provider fails
-  for the retry. The report then has two nodes, and both say `UNAVAILABLE`.
+  for the retry. The report then has two nodes, and both say `UNAVAILABLE`. Later invocations of that method say `UNAVAILABLE` too, because one of them could be the retry.
+- **The policy of a pooled method is not complete.** With a `threadPoolSize`, TestNG does not give the
+  original `invocationCount`, and the listener cannot see that it is missing. So `testng:policy` without
+  `invocationCount` does not mean one invocation (#3981).
+- **The limit of 500 characters is for the file, and not for the memory.** The listener makes the whole
+  text of a parameter first. It also makes the whole stack trace, and writes all of it. A very large value
+  can use a lot of memory (#3406, #3976).
 - **Memory-friendly mode has no history.** With `-Dtestng.memory.friendly=true`, each result has a
   new method object. So each attempt gets its own node, with `UNAVAILABLE`.
 - **A JVM that stops leaves an incomplete file.** It has all the events until then, but the root

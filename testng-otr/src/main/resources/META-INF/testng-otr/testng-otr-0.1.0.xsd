@@ -83,7 +83,9 @@
     <xs:annotation>
       <xs:documentation>
         What the method asks of TestNG, and not what happened. An attribute is present only when its
-        value is not the default of TestNG.
+        value is not the default of TestNG. The policy can be incomplete: TestNG does not give the
+        invocationCount of a method that runs on a pool. So a policy without invocationCount does not
+        mean one invocation.
       </xs:documentation>
     </xs:annotation>
     <xs:complexType>

@@ -18,6 +18,7 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.otr.samples.ConfigurationFailureSample;
+import org.testng.otr.samples.CountedValuesSample;
 import org.testng.otr.samples.OutcomesSample;
 import org.testng.otr.samples.PassSample;
 import org.testng.otr.samples.RetrySample;
@@ -52,6 +53,26 @@ public class ReportFailureTest {
     run(failing(20, errors));
     // One for the event, and maybe one when the writer closes the file.
     assertThat(errors.get()).isBetween(1, 2);
+  }
+
+  /** The code of the user must not run for a report that nobody can read. */
+  @Test
+  public void nothingRendersTheValuesAfterAnError() {
+    System.setProperty(OpenTestReportListener.PARAMETERS_PROPERTY, "true");
+    try {
+      CountedValuesSample.rendered.set(0);
+      run(failing(1000, new AtomicInteger()), CountedValuesSample.class);
+      // Three rows: each one has a parameter and an exception.
+      assertThat(CountedValuesSample.rendered).hasValue(6);
+
+      for (int writes : new int[] {0, 3}) {
+        CountedValuesSample.rendered.set(0);
+        run(failing(writes, new AtomicInteger()), CountedValuesSample.class);
+        assertThat(CountedValuesSample.rendered).as("after %s events", writes).hasValue(0);
+      }
+    } finally {
+      System.clearProperty(OpenTestReportListener.PARAMETERS_PROPERTY);
+    }
   }
 
   @Test
