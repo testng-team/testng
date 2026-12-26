@@ -12,6 +12,9 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+The [migration guide](https://testng.org/migrating_to_testng_8.html) says how to move a project from
+TestNG 7 to TestNG 8.
+
 ### Changed
 
 - [GITHUB-4034](https://github.com/testng-team/testng/issues/4034): A listener can now ask for its place among the listeners. Override the new method ITestNGListener.listenerOrder(): the listener with the lowest number comes first at the start of a suite or a method, and last at the end. The default is 0. A ListenerComparator has the final say: TestNG uses the number for the listeners that the comparator finds equal. TestRunner.getInvoker() is now deprecated for removal, because a listener needed it only to change its place, and its return type is internal. TestNG 9.0 removes it from the public API (Julien Herr)

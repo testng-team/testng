@@ -6,6 +6,7 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 ### Requirements
 
 **TestNG 8 requires Java 21 or higher** to run. TestNG 7 runs on Java 11 or higher.
+The [migration guide](https://testng.org/migrating_to_testng_8.html) says how to move from TestNG 7 to TestNG 8.
 
 > **Note for contributors:** Building TestNG from source needs a more recent JDK. See [JDK requirements](.github/CONTRIBUTING.md#jdk-requirements).
 
