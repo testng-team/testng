@@ -12,6 +12,9 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+### Fixed
+
+- [GITHUB-421](https://github.com/testng-team/testng/issues/421): The JUnit reports in junitreports/TEST-\*.xml now list test cases that start in the same millisecond in a fixed order. The sort by start time left such results in hash order. Quick tests, the rows of a data provider, and a failed `@BeforeClass` method with the tests that it skips often share a millisecond. Such results now follow the order in which TestNG runs the kinds of methods: `@BeforeSuite`, `@BeforeTest`, `@BeforeClass`, `@BeforeGroups` and `@BeforeMethod`, then the test methods, then the after methods in the reverse order. Test methods follow the order in which their `<test>` tags ended, then the order of `ITestContext.getAllTestMethods()`, then the order of the data provider's rows. Configuration methods of one kind follow their names, as TestNG runs those of one class by default. JUnitReportsTest gives the results one start time, then checks a dependency chain, the same class in two `<test>` tags, the eight rows of a data provider, and a failed `@BeforeClass` method with the test that it skips and three failed `@AfterClass(alwaysRun = true)` methods (Jyotheeswara Reddy Gottam)
 ### Changed
 
 - [GITHUB-4034](https://github.com/testng-team/testng/issues/4034): A listener can now ask for its place among the listeners. Override the new method ITestNGListener.listenerOrder(): the listener with the lowest number comes first at the start of a suite or a method, and last at the end. The default is 0. A ListenerComparator has the final say: TestNG uses the number for the listeners that the comparator finds equal. TestRunner.getInvoker() is now deprecated for removal, because a listener needed it only to change its place, and its return type is internal. TestNG 9.0 removes it from the public API (Julien Herr)
