@@ -351,7 +351,9 @@ an OSGi user removes the pre-release before they install the final version.
 
 2. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),
    to look at the artifacts before they are public. A version on Maven Central is permanent, and this
-   includes a pre-release.
+   includes a pre-release. The workflow builds the head of `master`, which can be a newer commit.
+   Before you click **"Publish"**, open the commit of the workflow run and make sure that its checks
+   passed.
 3. [Create the Git tag](#1-create-git-tag) with `VERSION="8.0.0-beta1"`. The tag is `v8.0.0-beta1`.
 4. On `master`, set `testng.version` back to the final version, `8.0.0`. Until this commit, the
    snapshots of `master` are `8.0.0-beta1-SNAPSHOT`, and `8.0.0-SNAPSHOT` gets no update.
@@ -499,7 +501,8 @@ Bad release: wrong internal version.
 
 At the foot of `CHANGELOG.md`, point `[Unreleased]` at the tag you just pushed and add a line for
 the release itself. The base is the release this one follows in the commit graph, which for a
-release made from `master` is the one before it there:
+release made from `master` is the one before it there. Do not use the tag of a pre-release as the base,
+because its changes belong to the final release:
 
 ```markdown
 [Unreleased]: https://github.com/testng-team/testng/compare/v7.10.0...HEAD
