@@ -4,7 +4,8 @@ This module has a TestNG listener that writes [Open Test Reporting][otr] (OTR) f
 prototype for [#3985](https://github.com/testng-team/testng/issues/3985). Its purpose is to find what
 the public TestNG API does not give to a structured report, before anyone designs that API.
 
-- Nothing publishes this module. It is not in `testng-bom`, and no other module depends on it.
+- It is published to get feedback, from TestNG 8.0.0-beta1. Report what you find on that issue.
+- It is not in `testng-bom`, and no other module depends on it.
 - The listener, its options, the namespace and the schema can change or go away at any time.
 - It uses only public TestNG types and the official OTR library, version 0.3.0.
 
@@ -15,9 +16,20 @@ does not say, and what OTR cannot represent.
 
 ## Try it
 
-Build the jar with `./gradlew :testng-otr:jar`. Put it on the class path or the module path, with
-`testng`, `open-test-reporting-events` and `open-test-reporting-schema`. Then register
-`org.testng.otr.OpenTestReportListener` as any other listener. TestNG never adds it on its own.
+Add `org.testng:testng-otr` to the tests, in the same version as `org.testng:testng`. Give the
+version, because `testng-bom` does not have it:
+
+```xml
+<dependency>
+  <groupId>org.testng</groupId>
+  <artifactId>testng-otr</artifactId>
+  <version>8.0.0-beta1</version>
+  <scope>test</scope>
+</dependency>
+```
+
+Then register `org.testng.otr.OpenTestReportListener` as any other listener. TestNG never adds it on
+its own.
 
 ```xml
 <suite name="my suite">

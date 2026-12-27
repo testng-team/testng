@@ -1,7 +1,10 @@
-// An experiment for #3985. Nothing publishes this module: it does not apply the publishing plugins,
-// testng-bom does not list it, and no other module depends on it.
+import buildlogic.VerifyPublishedPomDependencies
+import buildlogic.osgiVersion
+
+// An experiment for #3985. It is published to get feedback, but testng-bom does not list it, and no
+// other module depends on it.
 plugins {
-    id("testng.java-library")
+    id("testng.published-java-library")
 }
 
 description = "Experimental Open Test Reporting listener for TestNG"
@@ -31,7 +34,7 @@ tasks.jar {
             "Bundle-Vendor" to rootProject.property("project.vendor.name").toString(),
             "Bundle-License" to "Apache-2.0",
             "Bundle-Description" to project.description.orEmpty(),
-            "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
+            "Bundle-Version" to osgiVersion(project.version.toString()),
             "Import-Package" to """
                 org.testng,
                 org.testng.annotations,
@@ -45,6 +48,24 @@ tasks.jar {
             "Export-Package" to "org.testng.otr",
         )
     }
+}
+
+val verifyPublishedPomDependencies =
+    tasks.register<VerifyPublishedPomDependencies>("verifyPublishedPomDependencies") {
+        pomFile.set(layout.file(
+            tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication").map { it.destination }
+        ))
+        expected.set(
+            listOf(
+                "org.jspecify:jspecify scope=compile optional=false",
+                "org.opentest4j.reporting:open-test-reporting-events scope=runtime optional=false",
+                "org.testng:testng scope=compile optional=false",
+            )
+        )
+    }
+
+tasks.check {
+    dependsOn(verifyPublishedPomDependencies)
 }
 
 tasks.test {
