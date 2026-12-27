@@ -51,6 +51,11 @@ public class MavenProjectTest implements RewriteTest {
   private static final String PARAMETER =
       "package com.beust.jcommander;\n\npublic @interface Parameter {\n    String[] names();\n}\n";
 
+  private static final String MANAGED =
+      "  <dependencyManagement>\n    <dependencies>"
+          + dependencyOn("parameters", "runtime")
+          + "\n    </dependencies>\n  </dependencyManagement>\n";
+
   @Override
   public void defaults(RecipeSpec spec) {
     MavenExecutionContextView context =
@@ -304,53 +309,64 @@ public class MavenProjectTest implements RewriteTest {
       {"parameters", "runtime", List.of(jcommander)},
       {"bridge", "compile", List.of()},
       {"bridge", "runtime", List.of(jcommander)},
+      {"hiding", "compile", List.of(jcommander)},
+      {"parameters", "${scope}", List.of(jcommander)},
+      {"parameters", "managed", List.of(jcommander)},
     };
   }
 
-  /** The module {@code bridge} depends on the module {@code parameters}. */
+  /**
+   * The modules {@code bridge} and {@code hiding} depend on the module {@code parameters}. The
+   * second one needs it only at runtime. Maven also reads a scope from a property and from the
+   * dependency management.
+   */
   @Test(dataProvider = "scopesOfModules")
   public void theMainCodeDoesNotSeeTheTypesOfTheScopeRuntime(
       String dependency, String scope, List<String> added) {
     rewriteRun(
         spec -> spec.expectedCyclesThatMakeChanges(added.isEmpty() ? 1 : 2),
         mavenProject("parameters", srcMainJava(java(PARAMETER)), pomXml(module("parameters"))),
-        mavenProject(
-            "bridge",
-            pomXml(
-                module("bridge")
-                    .replace(
-                        "</project>",
-                        "  <dependencies>"
-                            + dependencyOn("parameters", "compile")
-                            + "\n  </dependencies>\n</project>"))),
+        mavenProject("bridge", pomXml(module("bridge", "compile"))),
+        mavenProject("hiding", pomXml(module("hiding", "managed"))),
         mavenProject(
             "sample",
             srcMainJava(java(sample("before/Options.java"))),
             pomXml(
                 sample("before/pom.xml")
                     .replace(
-                        "  <dependencies>", "  <dependencies>" + dependencyOn(dependency, scope)),
+                        "  <dependencies>", "  <dependencies>" + dependencyOn(dependency, scope))
+                    .replace(
+                        "  <properties>",
+                        (scope.equals("managed") ? MANAGED : "")
+                            + "  <properties>\n    <scope>runtime</scope>"),
                 pom ->
                     pom.after(
                         actual -> {
                           assertThat(dependencies(actual))
-                              .containsExactlyInAnyOrderElementsOf(
-                                  Stream.concat(
-                                          Stream.of(
-                                              dependency + " 1 " + scope,
-                                              "testng ${testng.version} test"),
-                                          added.stream())
-                                      .collect(Collectors.toList()));
+                              .filteredOn(artifact -> artifact.startsWith("jcommander"))
+                              .isEqualTo(added);
                           return actual;
                         }))));
   }
 
+  /** A module that depends on the module {@code parameters}. */
+  private static String module(String artifact, String scope) {
+    return module(artifact)
+        .replace(
+            "</project>",
+            MANAGED
+                + "  <dependencies>"
+                + dependencyOn("parameters", scope)
+                + "\n  </dependencies>\n</project>");
+  }
+
+  /** The scope {@code managed} leaves the scope to {@link #MANAGED}. */
   private static String dependencyOn(String module, String scope) {
     return "\n    <dependency>\n      <groupId>com.example</groupId>\n      <artifactId>"
         + module
-        + "</artifactId>\n      <version>1</version>\n      <scope>"
-        + scope
-        + "</scope>\n    </dependency>";
+        + "</artifactId>\n      <version>1</version>"
+        + (scope.equals("managed") ? "" : "\n      <scope>" + scope + "</scope>")
+        + "\n    </dependency>";
   }
 
   @Test

@@ -177,7 +177,7 @@ public final class ProjectNeeds {
       dependencies.addAll(in(maven, Scope.Provided));
       if (!artifact.runtimeOnly) {
         // For OpenRewrite, the scope compile also has the dependencies of the scope runtime.
-        dependencies.removeIf(dependency -> "runtime".equals(dependency.getRequested().getScope()));
+        dependencies.removeIf(dependency -> MavenScopes.isRuntime(maven.getPom(), dependency));
       }
     } else {
       dependencies.addAll(in(maven, Scope.Test));

@@ -19,6 +19,7 @@ import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.maven.tree.MavenResolutionResult;
 import org.openrewrite.maven.tree.ResolvedDependency;
 import org.openrewrite.maven.tree.ResolvedGroupArtifactVersion;
+import org.openrewrite.maven.tree.ResolvedPom;
 import org.openrewrite.maven.tree.Scope;
 
 /**
@@ -109,11 +110,7 @@ final class DeclaredTypes {
   private Set<JavaProject> projectsOnClassPath(JavaProject project, String sourceSet) {
     Map<String, JavaProject> byName = new HashMap<>();
     gradleProjects.forEach((p, gradle) -> byName.put(name(gradle.getGroup(), gradle.getName()), p));
-    mavenProjects.forEach(
-        (p, maven) -> {
-          ResolvedGroupArtifactVersion pom = maven.getPom().getGav();
-          byName.put(name(pom.getGroupId(), pom.getArtifactId()), p);
-        });
+    mavenProjects.forEach((p, maven) -> byName.put(name(maven), p));
     return classPath(project, sourceSet).stream()
         .map(byName::get)
         .filter(Objects::nonNull)
@@ -137,13 +134,15 @@ final class DeclaredTypes {
       return names(scopes.getOrDefault(Scope.Test, List.of()));
     }
     // For OpenRewrite, these two scopes also have the dependencies of the scope runtime.
+    Map<String, ResolvedPom> poms = new HashMap<>();
+    mavenProjects.values().forEach(module -> poms.put(name(module), module.getPom()));
     Set<String> classPath = new HashSet<>();
     for (Scope scope : List.of(Scope.Compile, Scope.Provided)) {
       for (ResolvedDependency dependency : scopes.getOrDefault(scope, List.of())) {
-        if (dependency.isDirect() && !isRuntime(dependency)) {
+        if (dependency.isDirect() && !MavenScopes.isRuntime(maven.getPom(), dependency)) {
           // What a provided dependency needs at runtime is provided too.
           boolean provided = "provided".equals(dependency.getRequested().getScope());
-          addCompiled(dependency, provided, classPath);
+          addCompiled(dependency, provided, poms, classPath);
         }
       }
     }
@@ -152,22 +151,27 @@ final class DeclaredTypes {
 
   /** Adds a dependency and what it brings to the class path that compiles the main code. */
   private static void addCompiled(
-      ResolvedDependency dependency, boolean provided, Set<String> classPath) {
+      ResolvedDependency dependency,
+      boolean provided,
+      Map<String, ResolvedPom> poms,
+      Set<String> classPath) {
     if (classPath.add(name(dependency))) {
+      ResolvedPom pom = poms.get(name(dependency));
       for (ResolvedDependency child : dependency.getDependencies()) {
-        if (provided || !isRuntime(child)) {
-          addCompiled(child, provided, classPath);
+        if (provided || !MavenScopes.isRuntime(pom, child)) {
+          addCompiled(child, provided, poms, classPath);
         }
       }
     }
   }
 
-  private static boolean isRuntime(ResolvedDependency dependency) {
-    return "runtime".equals(dependency.getRequested().getScope());
-  }
-
   private static Set<String> names(List<ResolvedDependency> dependencies) {
     return dependencies.stream().map(DeclaredTypes::name).collect(Collectors.toSet());
+  }
+
+  private static String name(MavenResolutionResult maven) {
+    ResolvedGroupArtifactVersion pom = maven.getPom().getGav();
+    return name(pom.getGroupId(), pom.getArtifactId());
   }
 
   private static String name(ResolvedDependency dependency) {
