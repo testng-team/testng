@@ -81,6 +81,35 @@ nmcpAggregation {
         password.set(providers.environmentVariable("CENTRAL_PORTAL_PASSWORD"))
         // A release cannot be taken back, so it waits for a person in the portal unless asked otherwise.
         publishingType.set(providers.gradleProperty("centralPortal.publishingType").orElse("USER_MANAGED"))
+        baseUrl.set(providers.gradleProperty("centralPortal.baseUrl"))
+    }
+}
+
+// The release workflow passes the checksums of a build from another machine (#3670). The comparison
+// belongs to the upload task: it then reads the very file that the task sends, after every task that
+// can still change it.
+tasks.named("nmcpPublishAggregationToCentralPortal") {
+    // The class of the task is internal to nmcp. This line fails when nmcp renames the property.
+    val bundle = property("inputFile") as RegularFileProperty
+    val script = layout.projectDirectory.file("scripts/bundle-checksums.sh").asFile
+    val expectedChecksums = providers.gradleProperty("centralPortal.expectedChecksums")
+    doFirst {
+        val expected = expectedChecksums.orNull?.let { File(it).readLines() } ?: return@doFirst
+        val process = ProcessBuilder(script.path, bundle.get().asFile.path)
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start()
+        val actual = process.inputStream.bufferedReader().readLines()
+        if (process.waitFor() != 0) {
+            throw GradleException("$script failed, so nothing was uploaded.")
+        }
+        if (actual != expected) {
+            throw GradleException(
+                "The bundle differs from the expected checksums, so nothing was uploaded.\n" +
+                    (expected - actual.toSet()).joinToString("") { "expected: $it\n" } +
+                    (actual - expected.toSet()).joinToString("") { "actual:   $it\n" }
+            )
+        }
+        logger.lifecycle("The ${actual.size} artifacts of the bundle match the expected checksums.")
     }
 }
 

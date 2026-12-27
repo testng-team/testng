@@ -14,14 +14,32 @@ on:
         options:
           - AUTOMATIC
           - USER_MANAGED
+      dry_run:
+        description: 'Rehearse the release: throwaway key, portal on the runner, nothing is sent'
+        required: true
+        default: false
+        type: boolean
+  # release-dry-run.yml calls this workflow on a pull request that changes the release path. A call
+  # gets no secret and is always a dry run.
+  workflow_call:
+
+env:
+  # The exact JDK of a release, for both jobs. Another patch version can write other class files or
+  # another Javadoc. Dependabot does not update this line. Keep the major version of
+  # jdkBuildVersion in gradle.properties.
+  RELEASE_JDK: '25.0.5+2'
+  # A dispatch is the only way to a real upload.
+  DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
+
+permissions:
+  contents: read
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   # Builds the release a first time, on another machine and without the secrets. The next job sends
   # its own build to the portal only when both builds have the same artifacts (#3670).
   rebuild:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     outputs:
       checksums: ${{ steps.checksums.outputs.checksums }}
     # Another time zone, locale and directory than the next job: none of them may reach an artifact.
@@ -41,17 +59,22 @@ jobs:
       uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
     # The same JDK as the next job
-    - name: Set up JDK 25
+    - name: Set up the JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: 'temurin'
-        java-version: 25
+        java-version: ${{ env.RELEASE_JDK }}
+
+    # With another major version, Gradle would look for a second JDK and build with that one.
+    - name: Check that the JDK of the release is the build JDK
+      run: grep -qx "jdkBuildVersion=${RELEASE_JDK%%.*}" gradle.properties
 
     - name: Build the bundle without signatures
       run: |
         ./gradlew nmcpZipAggregation \
           -Prelease=true \
           -Psigning.pgp.enabled=OFF \
+          --no-build-cache \
           --no-daemon \
           --stacktrace
 
@@ -66,7 +89,7 @@ jobs:
           echo END_OF_CHECKSUMS
         } >> "$GITHUB_OUTPUT"
 
-  # Signs the release and sends it to the portal
+  # Signs the release and sends it to the portal, or rehearses that
   build:
     needs: rebuild
     # The type of runner that the job will run on
@@ -83,35 +106,53 @@ jobs:
       uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
     # JDK 25 is used for:
-    # 1. Running Gradle 9 and building TestNG (jdkBuildVersion=25 in build-parameters)
+    # 1. Running Gradle 9 and building TestNG (jdkBuildVersion=25 in gradle.properties)
     # 2. Running the nmcp plugin (requires Java 17+)
     # Note: TestNG artifacts target Java 21 (targetJavaVersion=21)
-    - name: Set up JDK 25
+    - name: Set up the JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: 'temurin'
-        java-version: 25
+        java-version: ${{ env.RELEASE_JDK }}
 
-    - name: Build and sign the bundle
-      env:
-        SIGNING_PGP_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-        SIGNING_PGP_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+    # The secrets stay out of a dry run: only the step of the real upload reads them.
+    - name: Create a throwaway key for the dry run
+      if: env.DRY_RUN == 'true'
       run: |
-        ./gradlew nmcpZipAggregation \
-          -Prelease=true \
-          --no-daemon \
-          --stacktrace
+        export GNUPGHOME="$RUNNER_TEMP/gnupg"
+        mkdir -m 700 "$GNUPGHOME"
+        gpg --batch --pinentry-mode loopback --passphrase dry-run \
+          --quick-generate-key 'TestNG dry run' rsa3072 sign 1d
+        {
+          echo 'DRY_RUN_PASSPHRASE=dry-run'
+          echo 'DRY_RUN_KEY<<END_OF_KEY'
+          gpg --batch --pinentry-mode loopback --passphrase dry-run --armor --export-secret-keys
+          echo END_OF_KEY
+        } >> "$GITHUB_ENV"
 
-    # Nothing is public yet: a difference stops the release here.
-    - name: Compare with the other build
+    # What someone needs to build the same artifacts later. A maintainer attaches both files to the
+    # GitHub release, because an artifact of a workflow expires.
+    - name: Write the release report
       env:
         EXPECTED: ${{ needs.rebuild.outputs.checksums }}
       run: |
-        scripts/bundle-checksums.sh build/nmcp/zip/*.zip > "$RUNNER_TEMP/SHA256SUMS"
-        printf '%s\n' "$EXPECTED" | diff - "$RUNNER_TEMP/SHA256SUMS"
-        echo "✅ Both builds have the same artifacts."
+        mkdir "$RUNNER_TEMP/release-report"
+        printf '%s\n' "$EXPECTED" > "$RUNNER_TEMP/release-report/SHA256SUMS"
+        {
+          echo "Version: $(sed -n 's/^testng.version=//p' gradle.properties)"
+          echo "Commit: $(git rev-parse HEAD)"
+          echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "Dry run: $DRY_RUN"
+          echo "Gradle parameters: -Prelease=true"
+          echo
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java\.(vendor|runtime\.version|vm\.version) ='
+          ./gradlew --version --no-daemon | grep -E '^(Gradle|Revision|OS)'
+        } | tee "$RUNNER_TEMP/release-report/release-report.txt"
 
+    # The upload task compares its own input with the checksums of the other build, right before it
+    # sends it. A difference stops the release, and the portal gets no request.
     - name: Publish to Central Portal
+      if: env.DRY_RUN != 'true'
       env:
         CENTRAL_PORTAL_USERNAME: ${{ secrets.NEXUS_USERNAME }}
         CENTRAL_PORTAL_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
@@ -121,10 +162,27 @@ jobs:
         ./gradlew publishAggregationToCentralPortal \
           -Prelease=true \
           -PcentralPortal.publishingType=${{ github.event.inputs.publishing_type }} \
+          -PcentralPortal.expectedChecksums="$RUNNER_TEMP/release-report/SHA256SUMS" \
+          --no-build-cache \
           --no-daemon \
           --stacktrace
 
+    - name: Rehearse the upload with a portal on this machine
+      if: env.DRY_RUN == 'true'
+      env:
+        SIGNING_PGP_PRIVATE_KEY: ${{ env.DRY_RUN_KEY }}
+        SIGNING_PGP_PASSPHRASE: ${{ env.DRY_RUN_PASSPHRASE }}
+      run: scripts/test/release-gate-test.sh "$RUNNER_TEMP/release-report/SHA256SUMS"
+
+    - name: Keep the release report
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: release-report
+        path: ${{ runner.temp }}/release-report
+        if-no-files-found: error
+
     - name: Display completion message
+      if: env.DRY_RUN != 'true'
       run: |
         if [ "${{ github.event.inputs.publishing_type }}" == "AUTOMATIC" ]; then
           echo "✅ Artifacts published to Maven Central and will be automatically released."

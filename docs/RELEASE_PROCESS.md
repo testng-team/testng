@@ -274,45 +274,71 @@ on Maven Central come from the source of the tag.
 
 The `Publish to Maven Central` workflow checks this before it sends anything. The `rebuild` job
 builds the release on one machine, without the secrets. The `build` job builds and signs it on
-another machine, then compares the two. When an artifact differs, the workflow fails, and the portal
-receives nothing. The log of `Compare with the other build` names the files.
+another machine. Its upload task compares the bundle that it is about to send with the first build.
+When an artifact differs, the task fails and names the files, and the portal receives nothing.
 
 The comparison covers the jars, the sources, the Javadoc, the POM files and the Gradle module
 metadata. It leaves out the signatures, because each one holds the time when it was made, and the
 checksum files, which repeat the artifacts.
 
+### Release report
+
+Both jobs use the same exact JDK, `RELEASE_JDK` in the workflow. Each run keeps an artifact named
+`release-report`, with two files:
+
+- `release-report.txt`: the version, the commit, the workflow run, the vendor and exact version of
+  the JDK, the Gradle version and the build parameters.
+- `SHA256SUMS`: the path and the SHA-256 of every artifact of the release.
+
+An artifact of a workflow expires, so [attach both files to the GitHub release](#3-create-github-release).
+
+### Dry run
+
+A dry run does everything except the real upload. It signs with a throwaway key, reads no secret,
+and sends the bundle to a small portal on the runner. It checks that:
+
+- a bundle that matches arrives once, signed and unchanged;
+- a wrong checksum, an extra artifact, or a bundle that changes after a first comparison causes no
+  request at all.
+
+It runs on each pull request that changes the release path. To start one by hand, run the
+`Publish to Maven Central` workflow with `dry_run` selected. The portal of the dry run accepts every
+bundle, so only a real upload shows whether Central accepts the content.
+
 ### Verify a published release
 
-You need the inputs of the release build:
-
-| Input | Value |
-|-------|-------|
-| Source | The tag of the release |
-| JDK | The `jdkBuildVersion` of `gradle.properties`. The workflow uses Eclipse Temurin. |
-| Gradle | The wrapper of the tag |
-| Parameters | `-Prelease=true`, and `-Psigning.pgp.enabled=OFF` because you do not have the key |
-
-Build the bundle, download the same files from Maven Central, and compare them:
+You need the JDK that `release-report.txt` names. The commands use a new clone and no build cache, so
+nothing from an earlier build can reach the result:
 
 ```bash
 (
   set -e
-  dir=$(mktemp -d)
-  ./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF
-  scripts/bundle-checksums.sh build/nmcp/zip/*.zip > "$dir/SHA256SUMS"
+  version=8.0.0
+  cd "$(mktemp -d)"
+  curl -fsSLO "https://github.com/testng-team/testng/releases/download/v$version/SHA256SUMS"
+  git clone --depth 1 --branch "v$version" https://github.com/testng-team/testng.git
 
-  cd "$dir"
+  # The build has the same artifacts as the release: none differs, is missing or is extra.
+  cd testng
+  ./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF --no-build-cache
+  scripts/bundle-checksums.sh build/nmcp/zip/*.zip > ../rebuilt
+  cd ..
+  diff SHA256SUMS rebuilt
+
+  # So does Maven Central.
+  mkdir central
+  cd central
   while read -r _ path; do
     curl -fsS --create-dirs -o "$path" "https://repo1.maven.org/maven2/${path#./}"
-  done < SHA256SUMS
-  sha256sum -c SHA256SUMS
+  done < ../SHA256SUMS
+  sha256sum -c ../SHA256SUMS
 )
 ```
 
 A step that fails stops the commands, so only a list of `OK` lines is a success. The commands need
 `sha256sum`. On a Mac without it, install GNU `coreutils`.
 
-The script is not in the tags up to `v7.13.0`. For those, run the copy of `master` on the bundle.
+The releases up to `7.13.0` have no `SHA256SUMS` file and no script in their tag.
 
 ---
 
@@ -620,7 +646,9 @@ git add CHANGELOG.md gradle.properties &&
    Full changelog: https://github.com/testng-team/testng/blob/master/CHANGELOG.md#7100---2024-04-07
    ```
 
-6. Click **"Publish release"**
+6. Attach `SHA256SUMS` and `release-report.txt`, from the `release-report` artifact of the workflow
+   run that published the release. [Anyone can then verify it](#verify-a-published-release).
+7. Click **"Publish release"**
 
 Link the section rather than pasting it. A release body resolves `@Factory`, `@Test` and
 `@Listeners` as GitHub accounts, so the entries that name an annotation come out as links to
@@ -701,7 +729,7 @@ If there are documentation changes:
 
 **Solution**: The workflow already uses JDK 25. If you see this error, check:
 
-- The workflow file uses `java-version: 25`
+- `RELEASE_JDK` in the workflow file is Java 17 or higher
 - The setup-java step completed successfully
 
 ### Workflow Fails: "Authentication failed"

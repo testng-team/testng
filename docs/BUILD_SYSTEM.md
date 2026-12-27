@@ -325,18 +325,21 @@ For each matrix job:
 Manually triggered workflow for publishing releases:
 
 ```yaml
-- name: Set up JDK <BUILD_VERSION>
+- name: Set up the JDK
   uses: actions/setup-java@v5
   with:
     distribution: 'temurin'
-    java-version: <BUILD_VERSION>
+    java-version: ${{ env.RELEASE_JDK }}  # exact version
 
 - name: Publish to Central Portal
   run: |
     ./gradlew publishAggregationToCentralPortal \
       -Prelease=true \
-      -PcentralPortal.publishingType=${{ github.event.inputs.publishing_type }}
+      -PcentralPortal.publishingType=${{ github.event.inputs.publishing_type }} \
+      -PcentralPortal.expectedChecksums=<SHA256SUMS of a build on another machine>
 ```
+
+See [Reproducible Builds](RELEASE_PROCESS.md#reproducible-builds) for the comparison and the dry run.
 
 ### Snapshot Workflow (`.github/workflows/publish-snapshot.yml`)
 

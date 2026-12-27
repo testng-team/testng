@@ -98,9 +98,15 @@ buildParameters {
     }
     group("centralPortal") {
         enumeration("publishingType") {
-            defaultValue.set("AUTOMATIC")
+            defaultValue.set("USER_MANAGED")
             values.addAll("AUTOMATIC", "USER_MANAGED")
             description.set("Publishing type for Central Portal: AUTOMATIC (auto-release) or USER_MANAGED (manual release from portal)")
+        }
+        string("expectedChecksums") {
+            description.set("File with the output of scripts/bundle-checksums.sh that the bundle must match, or nothing is uploaded")
+        }
+        string("baseUrl") {
+            description.set("Address of another portal, for the dry run of a release. Ends with a slash")
         }
     }
     group("signing") {
