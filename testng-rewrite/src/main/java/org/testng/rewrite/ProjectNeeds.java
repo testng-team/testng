@@ -44,7 +44,7 @@ public final class ProjectNeeds {
   /** Records what a file says about the build: the types that it declares, or the build script. */
   void scan(SourceFile file, ExecutionContext ctx) {
     scripts.scan(file, ctx);
-    declaredTypes.scan(file);
+    declaredTypes.scan(file, ctx);
   }
 
   /** Records that a file needs an artifact. */

@@ -1,20 +1,21 @@
 package org.testng.rewrite;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.openrewrite.ExecutionContext;
 import org.openrewrite.SourceFile;
 import org.openrewrite.gradle.marker.GradleDependencyConfiguration;
 import org.openrewrite.gradle.marker.GradleProject;
 import org.openrewrite.java.marker.JavaProject;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
-import org.openrewrite.maven.tree.Dependency;
 import org.openrewrite.maven.tree.MavenResolutionResult;
 import org.openrewrite.maven.tree.ResolvedDependency;
 import org.openrewrite.maven.tree.ResolvedGroupArtifactVersion;
@@ -31,23 +32,20 @@ import org.openrewrite.maven.tree.Scope;
  */
 final class DeclaredTypes {
 
+  private static final String GRADLE_PROJECTS = DeclaredTypes.class.getName() + ".gradleProjects";
+
   private final Map<JavaProject, Map<String, Set<String>>> types = new HashMap<>();
   private final Map<JavaProject, GradleProject> gradleProjects = new HashMap<>();
-  private final Map<String, GradleProject> gradleProjectsByName = new HashMap<>();
   private final Map<JavaProject, MavenResolutionResult> mavenProjects = new HashMap<>();
 
-  void scan(SourceFile file) {
+  void scan(SourceFile file, ExecutionContext ctx) {
     JavaProject project = file.getMarkers().findFirst(JavaProject.class).orElse(null);
-    GradleProject gradle = file.getMarkers().findFirst(GradleProject.class).orElse(null);
-    if (gradle != null) {
-      // A project without sources has no JavaProject, but it can export the types of another one.
-      gradleProjectsByName.put(name(gradle.getGroup(), gradle.getName()), gradle);
-      if (project != null) {
-        gradleProjects.put(project, gradle);
-      }
+    if (project == null) {
       return;
     }
-    if (project == null) {
+    GradleProject gradle = file.getMarkers().findFirst(GradleProject.class).orElse(null);
+    if (gradle != null) {
+      gradleProjects.put(project, beforeTheMigration(project, gradle, ctx));
       return;
     }
     file.getMarkers()
@@ -63,6 +61,19 @@ final class DeclaredTypes {
         }
       }
     }
+  }
+
+  /**
+   * The Gradle project as it was in the first cycle, with the class paths that Gradle resolved.
+   * When a recipe changes a version, OpenRewrite resolves them again, without the dependencies of
+   * the projects of the build. The migration does not change which projects are on a class path.
+   */
+  private static GradleProject beforeTheMigration(
+      JavaProject project, GradleProject gradle, ExecutionContext ctx) {
+    Map<JavaProject, GradleProject> projects =
+        ctx.computeMessageIfAbsent(GRADLE_PROJECTS, key -> new ConcurrentHashMap<>());
+    GradleProject first = projects.putIfAbsent(project, gradle);
+    return first == null ? gradle : first;
   }
 
   /** Whether a source set gets all these types from the sources of the build. */
@@ -94,11 +105,7 @@ final class DeclaredTypes {
                     .anyMatch(project -> in(project, SourceSets.MAIN).contains(name)));
   }
 
-  /**
-   * The projects of the build on the class path of a source set. After a change of version,
-   * OpenRewrite no longer knows what a Gradle project brings, so this also follows the dependencies
-   * that each one exports.
-   */
+  /** The projects of the build on the class path of a source set. */
   private Set<JavaProject> projectsOnClassPath(JavaProject project, String sourceSet) {
     Map<String, JavaProject> byName = new HashMap<>();
     gradleProjects.forEach((p, gradle) -> byName.put(name(gradle.getGroup(), gradle.getName()), p));
@@ -107,57 +114,64 @@ final class DeclaredTypes {
           ResolvedGroupArtifactVersion pom = maven.getPom().getGav();
           byName.put(name(pom.getGroupId(), pom.getArtifactId()), p);
         });
-    Set<JavaProject> found = new HashSet<>();
-    Set<String> seen = new HashSet<>();
-    List<String> next = new ArrayList<>();
-    for (ResolvedDependency dependency : classPath(project, sourceSet)) {
-      next.add(name(dependency.getGroupId(), dependency.getArtifactId()));
-    }
-    while (!next.isEmpty()) {
-      String name = next.remove(next.size() - 1);
-      if (seen.add(name)) {
-        JavaProject other = byName.get(name);
-        if (other != null) {
-          found.add(other);
-        }
-        next.addAll(exportedBy(gradleProjectsByName.get(name)));
-      }
-    }
-    return found;
+    return classPath(project, sourceSet).stream()
+        .map(byName::get)
+        .filter(Objects::nonNull)
+        .collect(Collectors.toSet());
   }
 
-  /** The class path of a Maven project already has all of them. */
-  private static List<String> exportedBy(@Nullable GradleProject project) {
-    GradleDependencyConfiguration exported =
-        project == null ? null : project.getConfiguration("apiElements");
-    List<String> names = new ArrayList<>();
-    if (exported != null) {
-      for (Dependency dependency : exported.getRequested()) {
-        names.add(name(dependency.getGroupId(), dependency.getArtifactId()));
-      }
-    }
-    return names;
-  }
-
-  private List<ResolvedDependency> classPath(JavaProject project, String sourceSet) {
+  /** The names of the artifacts on the class path that compiles a source set. */
+  private Set<String> classPath(JavaProject project, String sourceSet) {
     GradleProject gradle = gradleProjects.get(project);
     if (gradle != null) {
       GradleDependencyConfiguration classPath =
           gradle.getConfiguration(SourceSets.configuration(sourceSet, "compileClasspath"));
-      return classPath == null ? List.of() : classPath.getResolved();
+      return classPath == null ? Set.of() : names(classPath.getResolved());
     }
     MavenResolutionResult maven = mavenProjects.get(project);
     if (maven == null) {
-      return List.of();
+      return Set.of();
     }
     Map<Scope, List<ResolvedDependency>> scopes = maven.getDependencies();
     if (!SourceSets.MAIN.equals(sourceSet)) {
-      return scopes.getOrDefault(Scope.Test, List.of());
+      return names(scopes.getOrDefault(Scope.Test, List.of()));
     }
-    List<ResolvedDependency> classPath =
-        new ArrayList<>(scopes.getOrDefault(Scope.Compile, List.of()));
-    classPath.addAll(scopes.getOrDefault(Scope.Provided, List.of()));
+    // For OpenRewrite, these two scopes also have the dependencies of the scope runtime.
+    Set<String> classPath = new HashSet<>();
+    for (Scope scope : List.of(Scope.Compile, Scope.Provided)) {
+      for (ResolvedDependency dependency : scopes.getOrDefault(scope, List.of())) {
+        if (dependency.isDirect() && !isRuntime(dependency)) {
+          // What a provided dependency needs at runtime is provided too.
+          boolean provided = "provided".equals(dependency.getRequested().getScope());
+          addCompiled(dependency, provided, classPath);
+        }
+      }
+    }
     return classPath;
+  }
+
+  /** Adds a dependency and what it brings to the class path that compiles the main code. */
+  private static void addCompiled(
+      ResolvedDependency dependency, boolean provided, Set<String> classPath) {
+    if (classPath.add(name(dependency))) {
+      for (ResolvedDependency child : dependency.getDependencies()) {
+        if (provided || !isRuntime(child)) {
+          addCompiled(child, provided, classPath);
+        }
+      }
+    }
+  }
+
+  private static boolean isRuntime(ResolvedDependency dependency) {
+    return "runtime".equals(dependency.getRequested().getScope());
+  }
+
+  private static Set<String> names(List<ResolvedDependency> dependencies) {
+    return dependencies.stream().map(DeclaredTypes::name).collect(Collectors.toSet());
+  }
+
+  private static String name(ResolvedDependency dependency) {
+    return name(dependency.getGroupId(), dependency.getArtifactId());
   }
 
   private static String name(@Nullable String group, @Nullable String artifact) {

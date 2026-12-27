@@ -46,7 +46,11 @@ public class ConsumerBuildTest {
     assertThat(read(project, "runtime-only/build.gradle.kts"))
         .contains("testImplementation(\"org.assertj:assertj-core:");
     assertThat(read(project, "own-parameters/build.gradle.kts")).doesNotContain("jcommander");
+    assertThat(read(project, "exporting/build.gradle.kts")).doesNotContain("jcommander");
+    assertThat(read(project, "hiding/build.gradle.kts")).doesNotContain("jcommander");
     assertThat(read(project, "library-parameters/build.gradle.kts"))
+        .contains("testImplementation(\"org.jcommander:jcommander:");
+    assertThat(read(project, "not-transitive/build.gradle.kts"))
         .contains("testImplementation(\"org.jcommander:jcommander:");
     assertThat(read(project, "parameters/build.gradle.kts"))
         .contains("\"extraTestImplementation\"(\"org.jcommander:jcommander:");
@@ -54,7 +58,7 @@ public class ConsumerBuildTest {
     replace(
         project, "build.gradle.kts", "JavaLanguageVersion.of(17)", "JavaLanguageVersion.of(21)");
     gradle(project, 17, "test");
-    assertThat(testClasses(project)).hasSize(11);
+    assertThat(testClasses(project)).hasSize(12);
   }
 
   /** Gradle 8 is the last version that runs on Java 11. */

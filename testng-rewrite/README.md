@@ -138,6 +138,9 @@ cases:
 - **Less readable code.** `TestNgToAssertj` also changes calls such as `List.of("a")` to `of("a")`, with a
   static import. For an assertion with a message, it uses `withFailMessage`, which hides the actual value.
   Use `as` to show the message and the values.
+- **A dependency on JCommander that a source set does not need.** In Gradle, this can happen when your own
+  build declares the types of JCommander, and a source set gets them through `sourceSets.main.output`. The
+  recipes see only the dependencies on a project. Remove the dependency that they add.
 - **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
   version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
 - **Libraries that the recipes cannot read.** The recipes do not see a call to the TestNG assertions in a
