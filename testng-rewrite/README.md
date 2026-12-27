@@ -1,0 +1,144 @@
+# TestNG migration recipes
+
+These [OpenRewrite](https://docs.openrewrite.org) recipes change the sources and the build files of a
+project from TestNG 7 to TestNG 8. They work with Maven and with Gradle.
+
+The step that moves the assertions to AssertJ runs a recipe of OpenRewrite that does not have an open source
+license. See [License](#license).
+
+## Run the migration
+
+Commit your work first, so that you can read the changes with `git diff`. Replace `<TESTNG_VERSION>`
+with the version of TestNG that you want. The recipes have the same version as TestNG.
+
+You can run the recipes on Java 11 or later. The result needs Java 21: see
+[Move the build to Java 21](#move-the-build-to-java-21).
+
+The commands name a version of the OpenRewrite plugin. Keep it: the later Gradle plugins need artifacts
+that are not on Maven Central.
+
+### Maven
+
+```shell
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
+  -Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:<TESTNG_VERSION> \
+  -Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8
+```
+
+### Gradle
+
+Add this to the `build.gradle.kts` file of the root project, and remove it after the migration:
+
+```kotlin
+plugins {
+    id("org.openrewrite.rewrite") version "7.39.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    rewrite("org.testng:testng-rewrite:<TESTNG_VERSION>")
+}
+
+rewrite {
+    activeRecipe("org.testng.rewrite.MigrateToTestNG8")
+}
+```
+
+Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.gradle.jvmargs=-Xmx3g`.
+
+```shell
+./gradlew rewriteRun --no-parallel
+```
+
+## Move the build to Java 21
+
+TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
+the project, because this also changes what you publish. Before you compile the result, check these settings:
+
+| Build | Setting | Value |
+|---|---|---|
+| Gradle | `java.toolchain.languageVersion` | 21 or later |
+| Gradle | `sourceCompatibility`, `targetCompatibility` and `options.release` of the code that uses TestNG | 21 or later |
+| Gradle | `javaLauncher` of the `Test` tasks | 21 or later |
+| Gradle | `jvmTarget` of the Kotlin code that uses TestNG | 21 or later |
+| Gradle | The wrapper | 8.5 or later when Gradle itself runs on Java 21 |
+| Maven | `JAVA_HOME`, or the JDK of `maven-toolchains-plugin` | 21 or later |
+| Maven | `jdkToolchain` or `jvm` of Surefire and Failsafe | 21 or later |
+
+With an older version, Gradle stops with `only compatible with JVM runtime version 21 or newer`, and Maven
+stops with `class file has wrong version 65.0`.
+
+The main code can stay on Java 11 or 17 when only the tests use TestNG. Maven needs only the JDK: you can
+keep `maven.compiler.release`. In Gradle, set the version on the task that compiles the tests:
+
+```kotlin
+tasks.compileTestJava {
+    options.release = 21
+}
+```
+
+Run the recipes on Java 21 too when you run them a second time.
+
+## What the migration does
+
+`org.testng.rewrite.MigrateToTestNG8` runs these steps:
+
+- It moves the calls to `Assert` and `SoftAssert` to [AssertJ](https://assertj.github.io/doc/), and
+  adds AssertJ to the build. When the build already has AssertJ, it upgrades it to the last version 3,
+  because the migrated assertions do not compile with an old one. The TestNG assertion library is now deprecated.
+- It adds `testng-asserts` only when the project still uses the other TestNG assertions, such as
+  `AssertJUnit` and `FileAssert`, or when a library of the project calls the TestNG assertions, such as
+  `org.reactivestreams:reactive-streams-tck`. The recipe downloads the libraries that depend on TestNG and
+  reads their classes.
+- It changes the version of TestNG, also in a Gradle version catalog. When something else in the catalog
+  has the same version reference, TestNG gets a version of its own.
+- It replaces the Gradle capability `org.testng:testng-yaml` with the artifact `testng-yaml`. It replaces the
+  short form `requireFeature("yaml")` only on a dependency that it knows to be TestNG.
+- It replaces the removed APIs that have an equivalent.
+- It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them, for a suite file
+  or for code that uses them.
+- It adds JCommander to the projects that use it and got it only through TestNG 7.
+- It adds a comment that starts with `TODO TestNG 8` to the uses of the removed public types and methods
+  that you have to change yourself.
+
+You can also run these recipes on their own:
+
+| Recipe | Use |
+|---|---|
+| `org.testng.rewrite.MigrateAssertionsToAssertJ` | Only move the assertions, for example while you stay on TestNG 7 |
+| `org.testng.rewrite.MigrateGuiceInjectToJakarta` | Move to Guice 7 and `jakarta.inject`. TestNG 8 does not require it, so the migration does not run it |
+
+## What to check after the migration
+
+Search for `TODO TestNG 8`, compile the project, and run the tests. The recipes do not handle these
+cases:
+
+- **Some assertions become stricter.** `TestNgToAssertj`, the OpenRewrite recipe that moves the
+  assertions, changes `assertEquals` to `isEqualTo`. TestNG compares the elements of two iterators, or
+  of a `List` and another type of collection. AssertJ calls `equals`, so the test fails. Use
+  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
+- **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
+  `assertThat(null)`, which is ambiguous.
+- **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
+  version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
+- **Libraries that the recipes cannot read.** The recipes do not see a call to the TestNG assertions in a
+  library that they cannot download, or that does not name TestNG in its POM. Then the tests fail with
+  `NoClassDefFoundError: org/testng/Assert`. Add `org.testng:testng-asserts:1.0.1` yourself, with the scope
+  `test` in Maven or the configuration `testRuntimeOnly` in Gradle.
+- **Changes of behavior.** The comments show only the removed types and methods. Read
+  [Possible backward incompatible changes](../CHANGELOG.md) for the rest, such as the DTD of a suite file,
+  the argument files of the command line and the module path.
+- **A capability in another form.** The recipes know the `capabilities` block of a dependency. They do not
+  change it in a convention plugin, or in a dependency that a script builds in another way.
+- **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the
+  sources, the build files and the suite files.
+
+## License
+
+The recipes of this module have the Apache 2.0 license, like the rest of TestNG. `TestNgToAssertj` is in
+`rewrite-testing-frameworks`, which has the
+[Moderne Source Available License](https://docs.moderne.io/licensing/moderne-source-available-license/).
+OpenRewrite downloads it when you run the migration. The migrated project does not depend on it.

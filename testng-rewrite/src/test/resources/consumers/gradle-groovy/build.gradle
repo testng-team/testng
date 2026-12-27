@@ -1,0 +1,33 @@
+plugins {
+    id 'java'
+    id 'org.openrewrite.rewrite' version '7.39.0'
+}
+
+repositories {
+    mavenCentral()
+    providers.gradleProperty('testngRepositories').get().split(File.pathSeparator).each { path ->
+        maven { url = file(path) }
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+}
+
+dependencies {
+    rewrite "org.testng:testng-rewrite:${providers.gradleProperty('testngVersion').get()}"
+    testImplementation 'org.testng:testng:7.13.0'
+    testImplementation('org.testng:testng:7.13.0') {
+        capabilities {
+            requireCapability('org.testng:testng-yaml')
+        }
+    }
+}
+
+rewrite {
+    activeRecipe('org.testng.rewrite.MigrateToTestNG8')
+}
+
+test {
+    useTestNG()
+}

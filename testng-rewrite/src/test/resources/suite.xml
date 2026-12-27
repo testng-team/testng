@@ -1,0 +1,7 @@
+<suite name="Suite">
+  <test name="Test">
+    <classes>
+      <class name="x.AssertTest"/>
+    </classes>
+  </test>
+</suite>

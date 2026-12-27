@@ -121,6 +121,7 @@ dependencies {
     nmcpAggregation(project(":testng-bom"))
     nmcpAggregation(project(":testng-cli"))
     nmcpAggregation(project(":testng-otr"))
+    nmcpAggregation(project(":testng-rewrite"))
     nmcpAggregation(project(":testng-script"))
     nmcpAggregation(project(":testng-yaml"))
 }
