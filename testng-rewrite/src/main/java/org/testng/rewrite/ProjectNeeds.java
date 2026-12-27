@@ -197,7 +197,7 @@ public final class ProjectNeeds {
     if (gradle == null) {
       return script;
     }
-    // The class paths differ: compileOnly is for one, and runtimeOnly is for the other.
+    // A project can declare a dependency for only one of the two class paths.
     ResolvedDependency compiled = find(artifact, gradle, sourceSet, "compileClasspath");
     ResolvedDependency run = find(artifact, gradle, sourceSet, "runtimeClasspath");
     boolean compiles = artifact.runtimeOnly || compiled != null;
