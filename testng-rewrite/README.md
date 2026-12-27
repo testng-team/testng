@@ -53,6 +53,13 @@ Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.grad
 ./gradlew rewriteRun --no-parallel
 ```
 
+### Check that the version has changed
+
+When the build cannot download the POM of the new version of TestNG, for example because Maven Central
+answers `429 Too Many Requests`, the recipe still changes the sources but keeps the old version of TestNG. The
+build succeeds, with only the warning `Failed to download org.testng:testng`. Undo the changes with Git, then run
+the recipe again.
+
 ## Move the build to Java 21
 
 TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
@@ -122,6 +129,15 @@ cases:
   `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
 - **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
   `assertThat(null)`, which is ambiguous.
+- **A comparison of a `double` with a `float` does not compile.** `Assert.assertEquals(aDouble, 1.3f, 0.1f)`
+  becomes `isCloseTo(1.3f, offset(0.1f))`, but AssertJ wants two `double` values. Write
+  `isCloseTo(1.3, offset(0.1))`.
+- **An assertion can stay on TestNG.** For example, `Assert.assertNull` stayed for a value whose type the
+  project itself declares. The recipes then add `testng-asserts`, so the test still works. Change the call
+  yourself, then remove `testng-asserts`.
+- **Less readable code.** `TestNgToAssertj` also changes calls such as `List.of("a")` to `of("a")`, with a
+  static import. For an assertion with a message, it uses `withFailMessage`, which hides the actual value.
+  Use `as` to show the message and the values.
 - **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
   version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
 - **Libraries that the recipes cannot read.** The recipes do not see a call to the TestNG assertions in a

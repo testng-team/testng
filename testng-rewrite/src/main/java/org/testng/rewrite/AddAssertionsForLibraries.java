@@ -3,7 +3,8 @@ package org.testng.rewrite;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
-import org.openrewrite.Recipe;
+import org.openrewrite.ScanningRecipe;
+import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
 
@@ -15,7 +16,7 @@ import org.openrewrite.TreeVisitor;
  * do not show this use, so {@link AddMissingDependency} cannot see it. This recipe reads the
  * classes of the libraries.
  */
-public final class AddAssertionsForLibraries extends Recipe {
+public final class AddAssertionsForLibraries extends ScanningRecipe<BuildScripts> {
 
   @Option(
       displayName = "Version",
@@ -43,7 +44,25 @@ public final class AddAssertionsForLibraries extends Recipe {
   }
 
   @Override
-  public TreeVisitor<?, ExecutionContext> getVisitor() {
+  public BuildScripts getInitialValue(ExecutionContext ctx) {
+    return new BuildScripts();
+  }
+
+  @Override
+  public TreeVisitor<?, ExecutionContext> getScanner(BuildScripts scripts) {
+    return new TreeVisitor<Tree, ExecutionContext>() {
+      @Override
+      public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
+        if (tree instanceof SourceFile) {
+          scripts.scan((SourceFile) tree, ctx);
+        }
+        return tree;
+      }
+    };
+  }
+
+  @Override
+  public TreeVisitor<?, ExecutionContext> getVisitor(BuildScripts scripts) {
     ProjectNeeds.Artifact asserts =
         new ProjectNeeds.Artifact("org.testng", "testng-asserts", version, true, null);
     return new TreeVisitor<Tree, ExecutionContext>() {
@@ -52,7 +71,7 @@ public final class AddAssertionsForLibraries extends Recipe {
         // In the first cycle, the project may not have the dependency for its own sources yet.
         return tree == null || ctx.getCycle() < 2
             ? tree
-            : ProjectNeeds.addForLibraries(tree, asserts, ctx);
+            : ProjectNeeds.addForLibraries(tree, scripts, asserts, ctx);
       }
     };
   }

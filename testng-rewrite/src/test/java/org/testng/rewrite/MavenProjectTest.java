@@ -226,6 +226,28 @@ public class MavenProjectTest implements RewriteTest {
         "jcommander 1.82 " + after);
   }
 
+  /** The build of JCommander uses the types of JCommander, and declares them. */
+  @Test
+  public void aProjectDoesNotGetTheArtifactThatItBuilds() {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(1),
+        mavenProject(
+            "sample",
+            srcMainJava(
+                java(
+                    "package com.beust.jcommander;\n\npublic @interface Parameter {\n    String[] names();\n}\n")),
+            unchanged("Options"),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactly("testng ${testng.version} test");
+                          return actual;
+                        }))));
+  }
+
   @Test
   public void theGuiceRecipeChangesTheDependenciesAndTheImports() {
     String source =

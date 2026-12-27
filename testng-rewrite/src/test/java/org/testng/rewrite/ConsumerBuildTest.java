@@ -62,7 +62,9 @@ public class ConsumerBuildTest {
     assertThat(read(project, "build.gradle"))
         .contains("testImplementation 'org.testng:testng:" + VERSION + "'")
         .contains("testImplementation('org.testng:testng-yaml:" + VERSION + "')")
+        .contains("org.testng:testng-cli:" + VERSION)
         .doesNotContain("requireCapability");
+    assertThat(read(project, "gradle/publishing.gradle")).doesNotContain("dependencies");
     replace(project, "build.gradle", "VERSION_11", "VERSION_21");
     gradle(project, 21, "test");
     assertThat(testClasses(project)).hasSize(2);

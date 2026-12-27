@@ -3,6 +3,7 @@ package org.testng.rewrite;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,7 +17,6 @@ import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
-import org.openrewrite.gradle.IsBuildGradle;
 import org.openrewrite.gradle.marker.GradleDependencyConfiguration;
 import org.openrewrite.gradle.marker.GradleProject;
 import org.openrewrite.java.JavaIsoVisitor;
@@ -39,22 +39,55 @@ public final class ProjectNeeds {
   private static final String TESTNG_GROUP = "org.testng";
   private static final String RUNTIME_CLASSPATH = "runtimeclasspath";
 
-  private final Map<JavaProject, Map<Artifact, Set<String>>> sourceSets = new HashMap<>();
+  private final Map<JavaProject, List<Use>> uses = new HashMap<>();
+  private final Set<String> declaredTypes = new HashSet<>();
+  private final BuildScripts scripts = new BuildScripts();
 
   ProjectNeeds() {}
 
+  /** Records what a file says about the build: the types that it declares, or the build script. */
+  void scan(SourceFile file, ExecutionContext ctx) {
+    scripts.scan(file, ctx);
+    if (file instanceof JavaSourceFile) {
+      for (J.ClassDeclaration declaration : ((JavaSourceFile) file).getClasses()) {
+        if (declaration.getType() != null) {
+          declaredTypes.add(declaration.getType().getFullyQualifiedName());
+        }
+      }
+    }
+  }
+
   /** Records that a file needs an artifact. A file outside of a source set is for the tests. */
   void add(SourceFile file, Artifact artifact) {
+    add(file, artifact, Set.of());
+  }
+
+  /**
+   * Records that a file needs an artifact for some types. It does not need the artifact when the
+   * sources of the build declare all of them: the build of JCommander does not need JCommander.
+   *
+   * @param types the names of the top level types, or nothing when they are not known
+   */
+  void add(SourceFile file, Artifact artifact, Set<String> types) {
     String sourceSet =
         file.getMarkers().findFirst(JavaSourceSet.class).map(JavaSourceSet::getName).orElse(TEST);
     file.getMarkers()
         .findFirst(JavaProject.class)
         .ifPresent(
             project ->
-                sourceSets
-                    .computeIfAbsent(project, p -> new TreeMap<>())
-                    .computeIfAbsent(artifact, a -> new TreeSet<>())
-                    .add(sourceSet));
+                uses.computeIfAbsent(project, p -> new ArrayList<>())
+                    .add(new Use(artifact, sourceSet, types)));
+  }
+
+  /** The artifacts that a project needs, with the source sets that need them. */
+  private Map<Artifact, Set<String>> needsOf(@Nullable JavaProject project) {
+    Map<Artifact, Set<String>> sourceSets = new TreeMap<>();
+    for (Use use : uses.getOrDefault(project, List.of())) {
+      if (use.types.isEmpty() || !declaredTypes.containsAll(use.types)) {
+        sourceSets.computeIfAbsent(use.artifact, a -> new TreeSet<>()).add(use.sourceSet);
+      }
+    }
+    return sourceSets;
   }
 
   /** Adds the missing artifacts to a build file, and returns any other file as it is. */
@@ -64,12 +97,11 @@ public final class ProjectNeeds {
     }
     JavaProject project = tree.getMarkers().findFirst(JavaProject.class).orElse(null);
     Tree result = tree;
-    for (Map.Entry<Artifact, Set<String>> need :
-        sourceSets.getOrDefault(project, Map.of()).entrySet()) {
+    for (Map.Entry<Artifact, Set<String>> need : needsOf(project).entrySet()) {
       Set<String> names = need.getValue();
       if (tree.getMarkers().findFirst(MavenResolutionResult.class).isPresent()) {
         result = addToMaven(result, need.getKey(), names.contains(MAIN), ctx);
-      } else if (Visitors.matches(new IsBuildGradle<>(), tree, ctx)) {
+      } else if (scripts.isMain((SourceFile) tree)) {
         for (String name : names) {
           // The configurations of the tests extend those of the main source set.
           if (!TEST.equals(name) || !names.contains(MAIN)) {
@@ -84,7 +116,8 @@ public final class ProjectNeeds {
   /**
    * Adds the artifact of the TestNG assertions at runtime when a library of the project calls them.
    */
-  static Tree addForLibraries(Tree tree, Artifact assertions, ExecutionContext ctx) {
+  static Tree addForLibraries(
+      Tree tree, BuildScripts scripts, Artifact assertions, ExecutionContext ctx) {
     MavenResolutionResult maven =
         tree.getMarkers().findFirst(MavenResolutionResult.class).orElse(null);
     if (maven != null) {
@@ -95,7 +128,7 @@ public final class ProjectNeeds {
           : tree;
     }
     GradleProject gradle = tree.getMarkers().findFirst(GradleProject.class).orElse(null);
-    if (gradle == null || !Visitors.matches(new IsBuildGradle<>(), tree, ctx)) {
+    if (gradle == null || !scripts.isMain((SourceFile) tree)) {
       return tree;
     }
     Set<String> names = new TreeSet<>();
@@ -280,6 +313,19 @@ public final class ProjectNeeds {
             : call;
       }
     }.visitNonNull(script, ctx);
+  }
+
+  /** An artifact that a file needs, and the types that it needs it for. */
+  private static final class Use {
+    private final Artifact artifact;
+    private final String sourceSet;
+    private final Set<String> types;
+
+    private Use(Artifact artifact, String sourceSet, Set<String> types) {
+      this.artifact = artifact;
+      this.sourceSet = sourceSet;
+      this.types = types;
+    }
   }
 
   /** A dependency to add. */

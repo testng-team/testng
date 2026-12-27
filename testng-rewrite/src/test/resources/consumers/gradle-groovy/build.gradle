@@ -3,6 +3,8 @@ plugins {
     id 'org.openrewrite.rewrite' version '7.39.0'
 }
 
+apply from: 'gradle/publishing.gradle'
+
 repositories {
     mavenCentral()
     providers.gradleProperty('testngRepositories').get().split(File.pathSeparator).each { path ->

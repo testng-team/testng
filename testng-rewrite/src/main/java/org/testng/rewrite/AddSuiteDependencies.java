@@ -54,6 +54,7 @@ public final class AddSuiteDependencies extends ScanningRecipe<ProjectNeeds> {
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
         if (tree instanceof SourceFile) {
           SourceFile file = (SourceFile) tree;
+          needs.scan(file, ctx);
           if (SuiteFiles.isYamlSuite(file)) {
             needs.add(file, artifact("testng-yaml"));
           }
