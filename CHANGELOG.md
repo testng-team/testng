@@ -14,6 +14,7 @@ Next release: 8.0.0.
 
 The [migration guide](https://testng.org/migrating_to_testng_8.html) says how to move a project from
 TestNG 7 to TestNG 8.
+
 ### Added
 
 - [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
