@@ -156,12 +156,14 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-otr
    - https://central.sonatype.com/artifact/org.testng/testng-script
    - https://central.sonatype.com/artifact/org.testng/testng-rewrite
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-otr/
    - https://repo1.maven.org/maven2/org/testng/testng-script/
    - https://repo1.maven.org/maven2/org/testng/testng-rewrite/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
@@ -225,7 +227,8 @@ After the workflow completes:
 4. **Find your deployment**:
 
    - You should see a deployment for `org.testng:testng`, `org.testng:testng-bom`, `org.testng:testng-cli`,
-     `org.testng:testng-rewrite`, `org.testng:testng-script` and `org.testng:testng-yaml`
+     `org.testng:testng-otr`, `org.testng:testng-rewrite`, `org.testng:testng-script` and
+     `org.testng:testng-yaml`
    - Status will be "PENDING" or "VALIDATED"
 
 5. **Review the deployment**:
@@ -249,12 +252,14 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-otr
    - https://central.sonatype.com/artifact/org.testng/testng-script
    - https://central.sonatype.com/artifact/org.testng/testng-rewrite
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-otr/
    - https://repo1.maven.org/maven2/org/testng/testng-script/
    - https://repo1.maven.org/maven2/org/testng/testng-rewrite/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
@@ -360,12 +365,14 @@ attach to the final version. To change the version:
    testng.version=8.0.0-beta1
    ```
 
-2. On that commit, install the four bundles in Felix and Equinox, in the release configuration. CI
-   runs these tests on a snapshot. Before that commit, the version of the snapshot has no qualifier.
+2. On that commit, install `testng` and its three fragments in Felix and Equinox, and `testng-otr` in
+   Felix, in the release configuration. CI runs these tests on a snapshot. Before that commit, the
+   version of the snapshot has no qualifier.
 
    ```bash
    ./gradlew -Prelease=true -Psigning.pgp.enabled=OFF \
-     :testng-test-osgi:embeddedFelixTest :testng-test-osgi:embeddedEquinoxTest
+     :testng-test-osgi:embeddedFelixTest :testng-test-osgi:embeddedEquinoxTest \
+     :testng-otr:test --tests '*BundleTest'
    ```
 
 3. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),

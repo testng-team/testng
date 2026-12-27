@@ -12,6 +12,10 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+### Added
+
+- [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
+
 ### Changed
 
 - [GITHUB-3654](https://github.com/testng-team/testng/issues/3654): New org.testng:testng-rewrite artifact, with OpenRewrite recipes that migrate a project from TestNG 7 to 8. We recommend them for the upgrade. The recipe org.testng.rewrite.MigrateToTestNG8 moves the calls to Assert and SoftAssert to AssertJ, changes the version of TestNG, replaces the removed APIs that have an equivalent, and adds the artifacts that the project needs. It marks the other uses of a removed API with a comment. It works with Maven and Gradle, and runs on Java 11 or later. The recipes do not change the version of Java of the project, which has to be 21 or later for TestNG 8. The commands, the settings of Java and the limits are in testng-rewrite/README.md (Julien Herr)
