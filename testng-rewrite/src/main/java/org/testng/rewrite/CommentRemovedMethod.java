@@ -8,6 +8,7 @@ import org.openrewrite.Recipe;
 import org.openrewrite.TreeVisitor;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.MethodMatcher;
+import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
 import org.openrewrite.trait.Comments;
@@ -62,25 +63,26 @@ public final class CommentRemovedMethod extends Recipe {
   @Override
   public TreeVisitor<?, ExecutionContext> getVisitor() {
     MethodMatcher removed = new MethodMatcher(methodPattern, true);
+    MethodMatcher removedStatic = new MethodMatcher(methodPattern, false);
     return new JavaIsoVisitor<>() {
       @Override
       public J.MethodInvocation visitMethodInvocation(
           J.MethodInvocation method, ExecutionContext ctx) {
         J.MethodInvocation call = super.visitMethodInvocation(method, ctx);
-        return removed.matches(call.getMethodType()) ? comment(call) : call;
+        return isRemoved(call.getMethodType()) ? comment(call) : call;
       }
 
       @Override
       public J.NewClass visitNewClass(J.NewClass newClass, ExecutionContext ctx) {
         J.NewClass call = super.visitNewClass(newClass, ctx);
-        return removed.matches(call.getMethodType()) ? comment(call) : call;
+        return isRemoved(call.getMethodType()) ? comment(call) : call;
       }
 
       @Override
       public J.MemberReference visitMemberReference(
           J.MemberReference reference, ExecutionContext ctx) {
         J.MemberReference result = super.visitMemberReference(reference, ctx);
-        return removed.matches(result.getMethodType()) ? comment(result) : result;
+        return isRemoved(result.getMethodType()) ? comment(result) : result;
       }
 
       @Override
@@ -88,9 +90,12 @@ public final class CommentRemovedMethod extends Recipe {
           J.MethodDeclaration method, ExecutionContext ctx) {
         J.MethodDeclaration result = super.visitMethodDeclaration(method, ctx);
         JavaType.Method type = result.getMethodType();
-        return type != null && !type.isConstructor() && removed.matches(type)
-            ? comment(result)
-            : result;
+        return type != null && !type.isConstructor() && isRemoved(type) ? comment(result) : result;
+      }
+
+      // A subclass of TestNG can have a static method of its own with the same signature.
+      private boolean isRemoved(JavaType.@Nullable Method type) {
+        return type != null && (type.hasFlags(Flag.Static) ? removedStatic : removed).matches(type);
       }
 
       // The text does not change when the comment is already there.

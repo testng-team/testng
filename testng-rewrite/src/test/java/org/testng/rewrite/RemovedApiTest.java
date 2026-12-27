@@ -23,6 +23,7 @@ import org.openrewrite.config.OptionDescriptor;
 import org.openrewrite.config.RecipeDescriptor;
 import org.openrewrite.java.JavaParser;
 import org.openrewrite.java.MethodMatcher;
+import org.openrewrite.java.RemoveMethodInvocations;
 import org.openrewrite.java.TypeMatcher;
 import org.openrewrite.java.tree.Flag;
 import org.openrewrite.java.tree.J;
@@ -39,7 +40,7 @@ public class RemovedApiTest {
 
   /**
    * The patterns of these methods match the type of the arguments in a call, not the type variable
-   * in the declaration. The sample files Collections and ManualChanges have such calls.
+   * in the declaration. The sample files CollectionFactories and ManualChanges have such calls.
    */
   private static final Set<String> GENERIC_ARRAYS =
       Set.of("newArrayList(T[]) java.util.List", "newArrayList(T[][]) java.util.List");
@@ -72,11 +73,11 @@ public class RemovedApiTest {
     List<String> forgotten = new ArrayList<>();
     before.forEach(
         (name, type) -> {
-          JavaType.FullyQualified current = after.get(movedTypes.getOrDefault(name, name));
+          JavaType.FullyQualified current = after.get(erase(type));
           if (current == null && types.stream().anyMatch(types -> types.matches(type))) {
             return;
           }
-          if (current == null && type.getMethods().stream().noneMatch(RemovedApiTest::isApi)) {
+          if (current == null) {
             forgotten.add(name);
           }
           for (JavaType.Variable constant : type.getMembers()) {
@@ -96,6 +97,28 @@ public class RemovedApiTest {
             }
           }
         });
+    System.err.println(
+        "DBG "
+            + before.containsKey("org.testng.collections.Sets")
+            + after.containsKey("org.testng.collections.Sets")
+            + before.size()
+            + types.stream()
+                .filter(t -> t.matches(before.get("org.testng.collections.Sets")))
+                .map(
+                    t ->
+                        t.toString()
+                            + java.util.Arrays.stream(t.getClass().getDeclaredFields())
+                                .map(
+                                    f -> {
+                                      try {
+                                        f.setAccessible(true);
+                                        return f.getName() + "=" + f.get(t);
+                                      } catch (Exception e) {
+                                        return "";
+                                      }
+                                    })
+                                .toList())
+                .toList());
     assertThat(forgotten).isEmpty();
   }
 
@@ -109,19 +132,21 @@ public class RemovedApiTest {
       movedTypes.put(old, options.get("newFullyQualifiedTypeName"));
       types.add(new TypeMatcher(old));
     }
-    for (String option : List.of("typePattern", "onlyIfUsing")) {
-      if (options.containsKey(option)) {
-        types.add(new TypeMatcher(options.get(option)));
-      }
+    if (recipe.getName().equals(CommentRemovedType.class.getName())) {
+      types.add(new TypeMatcher(options.get("typeName")));
     }
-    if (options.containsKey("methodPattern")) {
-      methods.add(new MethodMatcher(options.get("methodPattern"), true));
+    // The recipes of OpenRewrite have this option too, with a pattern that matches all of TestNG.
+    if (recipe.getName().equals(AddMissingDependency.class.getName())) {
+      types.add(new TypeMatcher(options.get("onlyIfUsing")));
+    }
+    // RemoveMethodInvocations and ReplacePrivateMain do not see the method references. The recipe
+    // that adds a comment has to cover their methods too.
+    if (options.containsKey("methodPattern")
+        && !recipe.getName().equals(RemoveMethodInvocations.class.getName())) {
+      methods.add(new MethodMatcher(options.getOrDefault("methodPattern", ""), true));
     }
     if (recipe.getName().equals(ReplaceCollectionFactories.class.getName())) {
       methods.addAll(ReplaceCollectionFactories.factories());
-    }
-    if (recipe.getName().equals(ReplacePrivateMain.class.getName())) {
-      methods.add(ReplacePrivateMain.PRIVATE_MAIN);
     }
     recipe.getRecipeList().forEach(this::readOptions);
   }

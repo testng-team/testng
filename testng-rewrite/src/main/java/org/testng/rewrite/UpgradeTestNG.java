@@ -1,8 +1,6 @@
 package org.testng.rewrite;
 
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
@@ -78,8 +76,7 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
         if (tree instanceof Toml.Document
             && new VersionCatalogVisitor(version).isAcceptable((SourceFile) tree, ctx)) {
-          versions.testngAliases.addAll(
-              VersionCatalogVisitor.testngAccessors((Toml.Document) tree));
+          VersionCatalogVisitor.readAliases((Toml.Document) tree, versions.aliases);
         }
         Visitors.apply(maven.getScanner(versions.maven), tree, ctx);
         Visitors.apply(gradle.getScanner(versions.gradle), tree, ctx);
@@ -94,7 +91,7 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
         Tree result =
-            Visitors.apply(new YamlCapabilityVisitor(version, versions.testngAliases), tree, ctx);
+            Visitors.apply(new YamlCapabilityVisitor(version, versions.aliases), tree, ctx);
         result = Visitors.apply(maven.getVisitor(versions.maven), result, ctx);
         result = Visitors.apply(gradle.getVisitor(versions.gradle), result, ctx);
         result = Visitors.apply(new VersionCatalogVisitor(version), result, ctx);
@@ -117,7 +114,7 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
   public static final class Versions {
     private final org.openrewrite.maven.UpgradeDependencyVersion.Accumulator maven;
     private final org.openrewrite.gradle.UpgradeDependencyVersion.DependencyVersionState gradle;
-    private final Set<String> testngAliases = new HashSet<>();
+    private final CatalogAliases aliases = new CatalogAliases();
 
     private Versions(
         org.openrewrite.maven.UpgradeDependencyVersion.Accumulator maven,

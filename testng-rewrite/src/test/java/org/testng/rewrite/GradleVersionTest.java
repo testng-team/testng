@@ -5,7 +5,6 @@ import static org.openrewrite.gradle.Assertions.buildGradleKts;
 import static org.openrewrite.test.RewriteTest.toRecipe;
 import static org.openrewrite.toml.Assertions.toml;
 
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.test.RewriteTest;
 import org.testng.annotations.DataProvider;
@@ -118,6 +117,11 @@ public class GradleVersionTest implements RewriteTest {
         "testImplementation(libs.testng) { capabilities { requireFeature(\"yaml\") } }",
         "testImplementation" + yaml
       },
+      // The settings can give another name to the catalog.
+      {
+        "testImplementation(testLibs.testng.get()) { capabilities { requireFeature(\"yaml\") } }",
+        "testImplementation" + yaml
+      },
     };
   }
 
@@ -126,16 +130,22 @@ public class GradleVersionTest implements RewriteTest {
     String kotlin = "dependencies {\n    %s\n}\n";
     String groovy = "dependencies {\n    %s\n}\n";
     rewriteRun(
-        spec ->
-            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", aliases()))),
         buildGradleKts(String.format(kotlin, before), String.format(kotlin, after)));
     if (!before.startsWith("\"")) {
       rewriteRun(
-          spec ->
-              spec.recipe(
-                  toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+          spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", aliases()))),
           buildGradle(String.format(groovy, before), String.format(groovy, after)));
     }
+  }
+
+  private static CatalogAliases aliases() {
+    CatalogAliases aliases = new CatalogAliases();
+    aliases.add("testng", true);
+    aliases.add("tests", true);
+    aliases.add("tests", false);
+    aliases.add("my-library", false);
+    return aliases;
   }
 
   @DataProvider
@@ -145,6 +155,9 @@ public class GradleVersionTest implements RewriteTest {
       {"\"com.example:my-library:$v\""},
       {"\"org.testng:testng-other:1.0\""},
       {"libs.my.library"},
+      {"project(\":codec\")"},
+      // Two catalogs have this alias, for different libraries.
+      {"libs.tests"},
     };
   }
 
@@ -155,12 +168,10 @@ public class GradleVersionTest implements RewriteTest {
             + library
             + ") { capabilities { requireFeature(\"yaml\") } }\n}\n";
     rewriteRun(
-        spec ->
-            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", aliases()))),
         buildGradleKts(script));
     rewriteRun(
-        spec ->
-            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", aliases()))),
         buildGradle(script));
   }
 
@@ -185,8 +196,7 @@ public class GradleVersionTest implements RewriteTest {
   @Test
   public void theOtherCapabilitiesStay() {
     rewriteRun(
-        spec ->
-            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", aliases()))),
         buildGradleKts(
             "dependencies {\n    testImplementation(libs.testng) { capabilities { requireCapability(\"org.testng:testng-guice\") } }\n}\n"));
   }

@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.maven.MavenDownloadingException;
 import org.openrewrite.maven.MavenExecutionContextView;
@@ -45,19 +46,26 @@ final class AssertionLibraries {
     if ("org.testng".equals(library.getGroupId())) {
       return false;
     }
-    // The projects of a build share most of their libraries.
-    Map<String, Boolean> results =
-        ctx.computeMessageIfAbsent(RESULTS, key -> new ConcurrentHashMap<>());
-    return results.computeIfAbsent(
-        library.getGav().toString(), gav -> callsAssertions(library, repositories, ctx));
-  }
-
-  private static boolean callsAssertions(
-      ResolvedDependency library, List<MavenRepository> repositories, ExecutionContext ctx) {
-    MavenPomDownloader poms = new MavenPomDownloader(ctx);
     // The library knows the repository that it comes from, except in some Gradle builds.
     List<MavenRepository> sources =
         library.getRepository() == null ? repositories : List.of(library.getRepository());
+    // The projects of a build share most of their libraries. The key has the repositories, because
+    // a project can fail to download a library that another one finds.
+    Map<String, Boolean> results =
+        ctx.computeMessageIfAbsent(RESULTS, key -> new ConcurrentHashMap<>());
+    String key =
+        library.getGav()
+            + " "
+            + library.getClassifier()
+            + sources.stream()
+                .map(MavenRepository::getUri)
+                .collect(Collectors.joining(" ", " ", ""));
+    return results.computeIfAbsent(key, k -> callsAssertions(library, sources, ctx));
+  }
+
+  private static boolean callsAssertions(
+      ResolvedDependency library, List<MavenRepository> sources, ExecutionContext ctx) {
+    MavenPomDownloader poms = new MavenPomDownloader(ctx);
     try {
       Pom pom = poms.download(library.getGav().asGroupArtifactVersion(), null, null, sources);
       ResolvedPom resolved = pom.resolve(Collections.emptyList(), poms, sources, ctx);

@@ -101,6 +101,12 @@ public class MavenProjectTest implements RewriteTest {
       },
       {"YAML suite", 1, srcTestResources(yaml(sample("suite.yaml"))), List.of(yaml)},
       {
+        "YAML suite without a name",
+        1,
+        srcTestResources(yaml(sample("suite.yaml").replace("name: Suite\n", ""))),
+        List.of(yaml)
+      },
+      {
         "YAML suite with a script",
         1,
         srcTestResources(yaml(sample("script.yaml"))),

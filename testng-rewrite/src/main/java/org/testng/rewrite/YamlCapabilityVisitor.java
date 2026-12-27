@@ -37,11 +37,10 @@ final class YamlCapabilityVisitor extends JavaIsoVisitor<ExecutionContext> {
       "TODO TestNG 8: the YAML capability is removed. Use the artifact org.testng:testng-yaml.";
 
   private final String version;
-  private final Set<String> aliases;
+  private final CatalogAliases aliases;
   private final Set<String> changedConfigurations = new TreeSet<>();
 
-  /** @param aliases the accessors of TestNG in the version catalogs, such as {@code libs.testng} */
-  YamlCapabilityVisitor(String version, Set<String> aliases) {
+  YamlCapabilityVisitor(String version, CatalogAliases aliases) {
     this.version = version;
     this.aliases = aliases;
   }
@@ -146,7 +145,7 @@ final class YamlCapabilityVisitor extends JavaIsoVisitor<ExecutionContext> {
 
   private boolean isTestNG(Expression dependency) {
     String text = dependency.printTrimmed(getCursor());
-    return TESTNG.matcher(text).matches() || aliases.contains(text);
+    return TESTNG.matcher(text).matches() || aliases.isTestNG(text);
   }
 
   private static boolean requiresYaml(Statement statement) {

@@ -349,6 +349,13 @@ recipeList:
   - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.ITestNGMethod getFactoryMethodParamsInfo()
       comment: 'TODO TestNG 8: removed. Use getFactoryInstance(). Its getIndex() counts all the instances of the factory.'
+  # ReplaceRemovedApis changes the calls of the next two methods. The references to them stay.
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.TestNG privateMain(String[], org.testng.ITestListener)
+      comment: 'TODO TestNG 8: removed. Use new JCommanderCliRunner().run(args, listener) of testng-cli.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.TestNG setSourcePath(String)
+      comment: 'TODO TestNG 8: removed. It did nothing.'
   - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.TestNG validateCommandLineParameters(org.testng.CommandLineArgs)
       comment: 'TODO TestNG 8: removed. Use CliConfigurer.validate() of testng-cli.'
@@ -421,12 +428,23 @@ recipeList:
   - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.internal.reflect.ReflectionRecipes *(..)
       comment: 'TODO TestNG 8: removed. For the parameters, use getParameters() of the method or constructor, and getType() of a parameter. The rest has no replacement.'
-  - org.openrewrite.java.AddCommentToImport:
-      typePattern: org.testng.reporters.SuiteHTMLReporter
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.reporters.SuiteHTMLReporter
       comment: 'TODO TestNG 8: removed. The default HTML report, org.testng.reporters.jq.Main, replaces it.'
-  - org.openrewrite.java.AddCommentToImport:
-      typePattern: org.testng.ConversionUtils
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.ConversionUtils
       comment: 'TODO TestNG 8: removed, without a replacement.'
-  - org.openrewrite.java.AddCommentToImport:
-      typePattern: org.testng.thread.ITestNGThreadPoolExecutor
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.thread.ITestNGThreadPoolExecutor
       comment: 'TODO TestNG 8: removed, without a replacement.'
+  # The next types have static methods that the recipes above replace. These comments are for the
+  # files that still use the type in another way.
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.collections.Sets
+      comment: 'TODO TestNG 8: removed. Use the constructors of the JDK.'
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.internal.ClassHelper
+      comment: 'TODO TestNG 8: removed. ClassLookup, MethodDiscovery, FactoryMethods and XmlClasses have its methods.'
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.internal.reflect.ReflectionRecipes
+      comment: 'TODO TestNG 8: removed. ParameterMatcher and ParameterInjector have some of its methods.'

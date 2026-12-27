@@ -35,9 +35,6 @@ final class SuiteFiles {
       return false;
     }
     Yaml.Block suite = documents.getDocuments().get(0).getBlock();
-    if (value(suite, Set.of("name")) == null) {
-      return false;
-    }
     if (!items(suite, "suiteFiles").isEmpty()) {
       return true;
     }

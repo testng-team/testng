@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.testng.collections.ListMultiMap;
 import org.testng.collections.Maps;
 
-class Collections {
+class CollectionFactories {
   void lists(Collection<String> strings, String[] array) {
     List<String> empty = new ArrayList<>();
     List<String> sized = new ArrayList<>(10);
@@ -17,6 +17,11 @@ class Collections {
     List<String> linked = new LinkedList<>();
     List<String> linkedCopy = new LinkedList<>(strings);
     int size = new ArrayList<String>().size();
+  }
+
+  String typeArguments() {
+    return ConcurrentHashMap.<String>newKeySet().iterator().next()
+        + Collections.<String, String>synchronizedMap(new LinkedHashMap<>()).keySet().iterator().next();
   }
 
   void maps(Map<String, String> strings) {

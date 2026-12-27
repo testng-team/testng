@@ -9,7 +9,7 @@ import org.testng.collections.Lists;
 import org.testng.collections.Maps;
 import org.testng.collections.Sets;
 
-class Collections {
+class CollectionFactories {
   void lists(Collection<String> strings, String[] array) {
     List<String> empty = Lists.newArrayList();
     List<String> sized = Lists.newArrayList(10);
@@ -20,6 +20,11 @@ class Collections {
     List<String> linked = Lists.newLinkedList();
     List<String> linkedCopy = Lists.newLinkedList(strings);
     int size = Lists.<String>newArrayList().size();
+  }
+
+  String typeArguments() {
+    return Sets.<String>newConcurrentHashSet().iterator().next()
+        + Maps.<String, String>synchronizedLinkedHashMap().keySet().iterator().next();
   }
 
   void maps(Map<String, String> strings) {
