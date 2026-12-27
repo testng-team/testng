@@ -79,7 +79,37 @@ nmcpAggregation {
     centralPortal {
         username.set(providers.environmentVariable("CENTRAL_PORTAL_USERNAME"))
         password.set(providers.environmentVariable("CENTRAL_PORTAL_PASSWORD"))
-        publishingType.set(providers.gradleProperty("centralPortal.publishingType").orElse("AUTOMATIC"))
+        // A release cannot be taken back, so it waits for a person in the portal unless asked otherwise.
+        publishingType.set(providers.gradleProperty("centralPortal.publishingType").orElse("USER_MANAGED"))
+        baseUrl.set(providers.gradleProperty("centralPortal.baseUrl"))
+    }
+}
+
+// The release workflow passes the checksums of a build from another machine (#3670). The comparison
+// belongs to the upload task: it then reads the very file that the task sends, after every task that
+// can still change it.
+tasks.named("nmcpPublishAggregationToCentralPortal") {
+    // The class of the task is internal to nmcp. This line fails when nmcp renames the property.
+    val bundle = property("inputFile") as RegularFileProperty
+    val script = layout.projectDirectory.file("scripts/bundle-checksums.sh").asFile
+    val expectedChecksums = providers.gradleProperty("centralPortal.expectedChecksums")
+    doFirst {
+        val expected = expectedChecksums.orNull?.let { File(it).readLines() } ?: return@doFirst
+        val process = ProcessBuilder(script.path, bundle.get().asFile.path)
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start()
+        val actual = process.inputStream.bufferedReader().readLines()
+        if (process.waitFor() != 0) {
+            throw GradleException("$script failed, so nothing was uploaded.")
+        }
+        if (actual != expected) {
+            throw GradleException(
+                "The bundle differs from the expected checksums, so nothing was uploaded.\n" +
+                    (expected - actual.toSet()).joinToString("") { "expected: $it\n" } +
+                    (actual - expected.toSet()).joinToString("") { "actual:   $it\n" }
+            )
+        }
+        logger.lifecycle("The ${actual.size} artifacts of the bundle match the expected checksums.")
     }
 }
 
@@ -90,6 +120,8 @@ dependencies {
     nmcpAggregation(project(":testng"))
     nmcpAggregation(project(":testng-bom"))
     nmcpAggregation(project(":testng-cli"))
+    nmcpAggregation(project(":testng-otr"))
+    nmcpAggregation(project(":testng-rewrite"))
     nmcpAggregation(project(":testng-script"))
     nmcpAggregation(project(":testng-yaml"))
 }
@@ -111,7 +143,10 @@ gradle.projectsEvaluated {
 
     val bom = project(":testng-bom")
     val inBom = bom.configurations.getByName("api").dependencyConstraints.map { it.name }
-    val notInBom = published.filter { it != bom }.map { it.name }.filterNot { it in inBom }
+    // testng-otr is an experiment that can change or go away at any time (#3985). The BOM would
+    // recommend it, so a user has to name its version.
+    val experiments = setOf("testng-otr")
+    val notInBom = published.filter { it != bom }.map { it.name }.filterNot { it in inBom || it in experiments }
     require(notInBom.isEmpty()) {
         "These projects apply 'maven-publish' but are not in testng-bom: $notInBom. " +
             "Add them to the constraints in testng-bom/testng-bom-build.gradle.kts."

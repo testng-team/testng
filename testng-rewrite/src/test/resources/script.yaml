@@ -1,0 +1,8 @@
+name: Suite
+tests:
+  - name: Test
+    methodSelectors:
+      - expression: "true"
+        language: beanshell
+    classes:
+      - name: x.AssertTest
