@@ -1,4 +1,5 @@
 import buildlogic.VerifyPublishedPomDependencies
+import buildlogic.osgiVersion
 
 plugins {
     id("testng.published-java-library")
@@ -93,7 +94,7 @@ tasks.mergedJar {
             // See http://docs.osgi.org/specification/osgi.core/7.0.0/framework.module.html#i2654895
             "Bundle-License" to "Apache-2.0",
             "Bundle-Description" to project.description.orEmpty(),
-            "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
+            "Bundle-Version" to osgiVersion(project.version.toString()),
             //TestNG loads classes "by name" from configuration files, this allows to load such classes without need to know the exact package name
             "DynamicImport-Package" to "*",
             // The assertions (org.testng.Assert, org.testng.asserts, ...) are not in this jar
