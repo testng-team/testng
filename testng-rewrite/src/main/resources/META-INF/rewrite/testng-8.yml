@@ -140,7 +140,7 @@ recipeList:
       groupId: org.testng
       artifactId: testng-cli
       version: '@testng.version@'
-      onlyIfUsing: org.testng.cli..*
+      onlyIfUsing: org.testng.cli.*
       afterMigration: true
   - org.testng.rewrite.AddMissingDependency:
       groupId: org.testng
@@ -148,7 +148,7 @@ recipeList:
       version: '@testng.version@'
       onlyIfUsing: org.testng.yaml..*
       afterMigration: true
-  # The converter needs it for an XML file too, and testng-cli does not bring it.
+  # The converter needs it for an XML file too, and testng-cli-jcommander does not bring it.
   - org.testng.rewrite.AddMissingDependency:
       groupId: org.testng
       artifactId: testng-yaml
@@ -156,7 +156,7 @@ recipeList:
       onlyIfUsing: org.testng.cli.jcommander.Converter
       afterMigration: true
       runtimeOnly: true
-  # The same version as testng-cli. TestNG 7 brought JCommander, and TestNG 8 does not.
+  # The same version as testng-cli-jcommander. TestNG 7 brought JCommander, and TestNG 8 does not.
   - org.testng.rewrite.AddMissingDependency:
       groupId: org.jcommander
       artifactId: jcommander
@@ -352,7 +352,7 @@ recipeList:
   # ReplaceRemovedApis changes the calls of the next two methods. The references to them stay.
   - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.TestNG privateMain(String[], org.testng.ITestListener)
-      comment: 'TODO TestNG 8: removed. Use new JCommanderCliRunner().run(args, listener) of testng-cli.'
+      comment: 'TODO TestNG 8: removed. Use new JCommanderCliRunner().run(args, listener) of testng-cli-jcommander.'
   - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.TestNG setSourcePath(String)
       comment: 'TODO TestNG 8: removed. It did nothing.'
@@ -437,6 +437,17 @@ recipeList:
   - org.testng.rewrite.CommentRemovedType:
       typeName: org.testng.thread.ITestNGThreadPoolExecutor
       comment: 'TODO TestNG 8: removed, without a replacement.'
+  # These types keep their names, in an artifact that has its own versions. No version is published
+  # yet, so AddTestNG8Artifacts cannot add it (#4066).
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.cli.jcommander.Converter
+      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.cli.jcommander.JCommanderCliRunner
+      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
+  - org.testng.rewrite.CommentRemovedType:
+      typeName: org.testng.cli.jcommander.JCommanderOptions
+      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
   # The next types have static methods that the recipes above replace. These comments are for the
   # files that still use the type in another way.
   - org.testng.rewrite.CommentRemovedType:

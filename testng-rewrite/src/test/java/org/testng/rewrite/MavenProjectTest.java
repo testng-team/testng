@@ -41,6 +41,12 @@ public class MavenProjectTest implements RewriteTest {
   private static final String CONVERTER =
       "package x;\n\nimport org.testng.Converter;\n\nclass Suites {\n    void convert() throws Exception {\n"
           + "        Converter.main(new String[] {\"suite.xml\"});\n    }\n}\n";
+  private static final String ADD_CLI =
+      "/* TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class. */\n\n";
+  private static final String CONFIGURER =
+      "package x;\n\nimport org.testng.cli.CliConfigurer;\nimport org.testng.cli.CliOptions;\n\n"
+          + "class Options {\n    void validate() {\n        CliConfigurer.validate(new CliOptions());\n"
+          + "    }\n}\n";
   private static final String SCRIPT =
       "package x;\n\nimport org.testng.TestNG;\n\nclass Suites {\n    void run(TestNG testng) {\n"
           + "        testng.setScriptSelectionEnabled(true);\n    }\n}\n";
@@ -75,7 +81,6 @@ public class MavenProjectTest implements RewriteTest {
 
   @DataProvider
   public Object[][] projects() {
-    String cli = "testng-cli " + TESTNG_8;
     String yaml = "testng-yaml " + TESTNG_8 + " test";
     String script = "testng-script " + TESTNG_8 + " test";
     return new Object[][] {
@@ -89,16 +94,24 @@ public class MavenProjectTest implements RewriteTest {
       },
       {"static imports", 1, changed("StaticAssertTest"), List.of("assertj-core 3 test")},
       {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
-      {"command line in the tests", 2, srcTestJava(launcher()), List.of(cli + " test")},
-      {"command line in the main code", 2, srcMainJava(launcher()), List.of(cli + " compile")},
+      {"command line in the tests", 1, srcTestJava(launcher()), List.of()},
+      {"command line in the main code", 1, srcMainJava(launcher()), List.of()},
+      {
+        "command line without JCommander",
+        2,
+        srcTestJava(java(CONFIGURER)),
+        List.of("testng-cli " + TESTNG_8 + " test")
+      },
       {
         "converter",
         2,
         srcTestJava(
             java(
                 CONVERTER,
-                CONVERTER.replace("testng.Converter", "testng.cli.jcommander.Converter"))),
-        List.of(cli + " test", yaml)
+                CONVERTER.replace(
+                    "import org.testng.Converter",
+                    ADD_CLI + "import org.testng.cli.jcommander.Converter"))),
+        List.of(yaml)
       },
       {"script in the code", 1, srcTestJava(java(SCRIPT)), List.of(script)},
       {
@@ -496,7 +509,10 @@ public class MavenProjectTest implements RewriteTest {
   }
 
   private static SourceSpecs launcher() {
-    return java(sample("before/Launcher.java"), sample("after/Launcher.java"));
+    return java(
+        sample("before/Launcher.java"),
+        sample("after/Launcher.java")
+            .replace("import org.testng.cli.", ADD_CLI + "import org.testng.cli."));
   }
 
   private static List<String> dependencies(String pom) {

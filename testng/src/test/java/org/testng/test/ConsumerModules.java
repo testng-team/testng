@@ -53,11 +53,41 @@ final class ConsumerModules {
     return entries.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator));
   }
 
+  /** The folder that has the sources of each module. */
+  private static Path sources() throws URISyntaxException {
+    return Path.of(
+        Objects.requireNonNull(ConsumerModules.class.getResource("/modules"), "the sources")
+            .toURI());
+  }
+
+  /**
+   * Compiles the command line runner of {@code com.example.cli} for the class path, and declares it
+   * as a service.
+   */
+  static void compileRunnerForTheClassPath(String classPath, Path classes) throws Exception {
+    Path source = sources().resolve("com.example.cli/com/example/cli/Runner.java");
+    compileForTheClassPath(classPath, classes, source);
+    Path services = Files.createDirectories(classes.resolve("META-INF/services"));
+    Files.writeString(services.resolve("org.testng.ITestNGCliRunner"), "com.example.cli.Runner\n");
+  }
+
+  static void compileForTheClassPath(String classPath, Path classes, Path source) {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    int exitCode =
+        ToolProvider.getSystemJavaCompiler()
+            .run(
+                null,
+                output,
+                output,
+                "-classpath",
+                classPath,
+                "-d",
+                classes.toString(),
+                source.toString());
+    assertThat(exitCode).as("javac of %s:%n%s", source, output).isZero();
+  }
+
   Result compile(List<Path> modulePath, String... modules) throws URISyntaxException {
-    Path sources =
-        Path.of(
-            Objects.requireNonNull(ConsumerModules.class.getResource("/modules"), "the sources")
-                .toURI());
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     int exitCode =
         ToolProvider.getSystemJavaCompiler()
@@ -70,7 +100,7 @@ final class ConsumerModules {
                 "--module-path",
                 path(modulePath),
                 "--module-source-path",
-                sources.toString(),
+                sources().toString(),
                 "--module",
                 String.join(",", modules));
     return new Result(exitCode, output.toString());

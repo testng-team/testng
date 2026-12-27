@@ -6,8 +6,10 @@ import org.jspecify.annotations.Nullable;
  * Runs TestNG from the command line.
  *
  * <p>TestNG finds the implementation with {@link java.util.ServiceLoader}. This keeps the command
- * line parsing library out of {@code testng-core}. The {@code org.testng:testng-cli} artifact has
- * the default implementation. The {@code org.testng:testng} jar has none.
+ * line parsing library out of {@code testng-core}. The {@code org.testng:testng-cli-jcommander}
+ * artifact has an implementation. The {@code org.testng:testng} and {@code org.testng:testng-cli}
+ * jars have none. To write one, extend {@code org.testng.cli.AbstractCliRunner} of {@code
+ * testng-cli}.
  *
  * <p>Other programs can call {@link #run(String[], ITestListener)} directly. So an implementation:
  *

@@ -58,7 +58,7 @@ public class ConsumerBuildTest {
     replace(
         project, "build.gradle.kts", "JavaLanguageVersion.of(17)", "JavaLanguageVersion.of(21)");
     gradle(project, 17, "test");
-    assertThat(testClasses(project)).hasSize(12);
+    assertThat(testClasses(project)).hasSize(11);
   }
 
   /** Gradle 8 is the last version that runs on Java 11. */
@@ -93,7 +93,7 @@ public class ConsumerBuildTest {
     assertThat(read(project, "pom.xml")).doesNotContain("7.13.0").contains("testng-script");
     replace(project, "pom.xml", "release>11<", "release>21<");
     maven(project, 21, "clean", "test");
-    assertThat(testClasses(project)).hasSize(2);
+    assertThat(testClasses(project)).hasSize(1);
   }
 
   private static void gradle(Path project, int java, String... arguments) throws Exception {

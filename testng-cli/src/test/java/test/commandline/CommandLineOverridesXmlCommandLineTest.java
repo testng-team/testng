@@ -7,7 +7,7 @@ import java.io.IOException;
 import java.util.Set;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 import org.testng.testhelper.JarCreator;
 import test.SimpleBaseTest;
 import test.TestHelper;
@@ -35,7 +35,7 @@ public class CommandLineOverridesXmlCommandLineTest extends SimpleBaseTest {
           "-listener",
           LocalLogAggregator.class.getCanonicalName()
         };
-    new JCommanderCliRunner().run(args, null);
+    new TestCliRunner().run(args, null);
     Set<String> logs = LocalLogAggregator.getLogs();
     assertThat(logs).hasSize(2);
   }
@@ -45,7 +45,7 @@ public class CommandLineOverridesXmlCommandLineTest extends SimpleBaseTest {
     String[] args = {
       TestHelper.writeSuiteToTempFile(buildSuiteContentThatRefersToInvalidTestClass())
     };
-    TestNG testng = new JCommanderCliRunner().run(args, null);
+    TestNG testng = new TestCliRunner().run(args, null);
     assertThat(testng.getStatus()).isEqualTo(1);
   }
 

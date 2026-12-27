@@ -1,7 +1,7 @@
 package org.testng.test.osgi.embedded;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.testng.test.osgi.embedded.OsgiFramework.JCOMMANDER;
+import static org.testng.test.osgi.embedded.OsgiFramework.CLI_RUNNER;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG;
 import static org.testng.test.osgi.embedded.OsgiFramework.TESTNG_CLI;
 
@@ -13,8 +13,9 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * GITHUB-2736. The command line is in the testng-cli jar, a fragment of the TestNG bundle. TestNG
- * starts without it, and finds its runner once the fragment is attached.
+ * GITHUB-4066. The testng-cli jar is a fragment of the TestNG bundle, without a runner. Another
+ * project brings the runner in a fragment of its own. TestNG starts without them, and finds the
+ * runner once both are attached.
  */
 public class CommandLineFragmentTest {
   private OsgiFramework framework;
@@ -39,20 +40,46 @@ public class CommandLineFragmentTest {
   }
 
   @Test(dependsOnMethods = "testngHasNoRunnerOfItsOwn")
-  public void testngFindsTheRunnerOfTheFragment() throws Exception {
-    framework.installAndStart(JCOMMANDER);
+  public void theCommandLineFragmentHasNoRunner() throws Exception {
     framework.install(TESTNG_CLI);
     framework.refresh(testng);
 
     assertThat(testng.getState()).isEqualTo(Bundle.ACTIVE);
-    assertThat(runners()).containsExactly("org.testng.cli.jcommander.JCommanderCliRunner");
+    assertThat(testng.loadClass("org.testng.cli.AbstractCliRunner")).isNotNull();
+    assertThat(runners()).isEmpty();
+  }
+
+  @Test(dependsOnMethods = "theCommandLineFragmentHasNoRunner")
+  public void testngFindsTheRunnerOfAnotherFragment() throws Exception {
+    framework.install(CLI_RUNNER);
+    framework.refresh(testng);
+
+    assertThat(testng.getState()).isEqualTo(Bundle.ACTIVE);
+    assertThat(runners())
+        .singleElement()
+        .satisfies(
+            runner -> {
+              assertThat(runner.getClass().getName()).isEqualTo("testng.osgi.cli.Runner");
+              assertThat(statusOf(runner, "testng.osgi.cli.SampleTest")).isEqualTo(0);
+            });
+  }
+
+  /** Runs a test class. The types of the bundle are not those of this test. */
+  private static Object statusOf(Object runner, String testClass) throws Exception {
+    Class<?> listener = runner.getClass().getClassLoader().loadClass("org.testng.ITestListener");
+    Object run =
+        runner
+            .getClass()
+            .getMethod("run", String[].class, listener)
+            .invoke(runner, new String[] {testClass}, null);
+    return run.getClass().getMethod("getStatus").invoke(run);
   }
 
   /** The runners that TestNG finds: it searches the class loader of its own bundle first. */
-  private List<String> runners() throws ClassNotFoundException {
+  private List<Object> runners() throws ClassNotFoundException {
     Class<?> spi = testng.loadClass("org.testng.ITestNGCliRunner");
     return ServiceLoader.load(spi, spi.getClassLoader()).stream()
-        .map(provider -> provider.get().getClass().getName())
+        .<Object>map(ServiceLoader.Provider::get)
         .toList();
   }
 }
