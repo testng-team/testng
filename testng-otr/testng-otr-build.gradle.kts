@@ -1,4 +1,5 @@
 import buildlogic.VerifyPublishedPomDependencies
+import buildlogic.osgiVersion
 
 // An experiment for #3985. It is published to get feedback, but testng-bom does not list it, and no
 // other module depends on it.
@@ -33,8 +34,7 @@ tasks.jar {
             "Bundle-Vendor" to rootProject.property("project.vendor.name").toString(),
             "Bundle-License" to "Apache-2.0",
             "Bundle-Description" to project.description.orEmpty(),
-            // OSGi separates the qualifier of a pre-release with a dot, and refuses a hyphen.
-            "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT").replaceFirst('-', '.'),
+            "Bundle-Version" to osgiVersion(project.version.toString()),
             "Import-Package" to """
                 org.testng,
                 org.testng.annotations,
