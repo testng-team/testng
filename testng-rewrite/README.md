@@ -108,8 +108,8 @@ Run the recipes on Java 21 too when you run them a second time.
 - It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them, for a suite file
   or for code that uses them.
 - It changes the calls to the command line and to the converter of TestNG 7 to the classes of
-  `testng-cli-jcommander`. It does not add this artifact, which has its own versions: a comment that starts
-  with `TODO TestNG 8` asks you to add it.
+  `testng-cli-jcommander`, which has its own versions. It adds this artifact when a version of it was
+  published before these recipes. If not, a comment that starts with `TODO TestNG 8` asks you to add it.
 - It adds JCommander to the projects that use it and got it only through TestNG 7.
 - It adds a comment that starts with `TODO TestNG 8` to the uses of the removed public types and methods
   that you have to change yourself.

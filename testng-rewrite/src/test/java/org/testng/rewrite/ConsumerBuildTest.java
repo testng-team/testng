@@ -27,12 +27,16 @@ import org.testng.annotations.Test;
 public class ConsumerBuildTest {
 
   private static final String VERSION = System.getProperty("testng.rewrite.version");
+  /** Empty until a version of testng-cli-jcommander is published. */
+  private static final String CLI_JCOMMANDER = System.getProperty("testng.rewrite.cliJCommander");
+
   private static final Path WORK = Path.of(System.getProperty("testng.rewrite.work"));
 
   /** The wrapper of TestNG itself gives the version of Gradle. */
   @Test
   public void aGradleProjectMovesFromJava17() throws Exception {
     Path project = copy("gradle-kotlin");
+    addConverter(project, "converter");
     copyWrapper(project, "");
     gradle(project, 17, "test");
     gradle(project, 17, "rewriteRun", "--no-parallel");
@@ -58,13 +62,14 @@ public class ConsumerBuildTest {
     replace(
         project, "build.gradle.kts", "JavaLanguageVersion.of(17)", "JavaLanguageVersion.of(21)");
     gradle(project, 17, "test");
-    assertThat(testClasses(project)).hasSize(11);
+    assertConverter(project, "converter/build.gradle.kts", 11);
   }
 
   /** Gradle 8 is the last version that runs on Java 11. */
   @Test
   public void aGradleProjectMovesFromJava11() throws Exception {
     Path project = copy("gradle-groovy");
+    addConverter(project, "");
     copyWrapper(project, "8.14.3");
     gradle(project, 11, "test");
     gradle(project, 11, "rewriteRun", "--no-parallel");
@@ -77,12 +82,13 @@ public class ConsumerBuildTest {
     assertThat(read(project, "jar.gradle")).doesNotContain("dependencies");
     replace(project, "main.gradle", "VERSION_11", "VERSION_21");
     gradle(project, 21, "test");
-    assertThat(testClasses(project)).hasSize(2);
+    assertConverter(project, "main.gradle", 2);
   }
 
   @Test
   public void aMavenProjectMovesFromJava11() throws Exception {
     Path project = copy("maven");
+    addConverter(project, "");
     maven(project, 11, "test");
     maven(
         project,
@@ -93,7 +99,7 @@ public class ConsumerBuildTest {
     assertThat(read(project, "pom.xml")).doesNotContain("7.13.0").contains("testng-script");
     replace(project, "pom.xml", "release>11<", "release>21<");
     maven(project, 21, "clean", "test");
-    assertThat(testClasses(project)).hasSize(1);
+    assertConverter(project, "pom.xml", 1);
   }
 
   private static void gradle(Path project, int java, String... arguments) throws Exception {
@@ -159,6 +165,28 @@ public class ConsumerBuildTest {
     // directory.
     assertThat(new ProcessBuilder("git", "init", target.toString()).start().waitFor()).isZero();
     return target;
+  }
+
+  /** The converter runs only with testng-cli-jcommander, so its test waits for a version. */
+  private static void addConverter(Path project, String module) throws Exception {
+    if (!CLI_JCOMMANDER.isEmpty()) {
+      Path tests = project.resolve(module).resolve("src/test/java/consumer");
+      Files.createDirectories(tests);
+      Files.copy(
+          Path.of(ConsumerBuildTest.class.getResource("/ConverterTest.java").toURI()),
+          tests.resolve("ConverterTest.java"));
+    }
+  }
+
+  private static void assertConverter(Path project, String build, int otherClasses)
+      throws IOException {
+    if (CLI_JCOMMANDER.isEmpty()) {
+      assertThat(read(project, build)).doesNotContain("testng-cli-jcommander");
+      assertThat(testClasses(project)).hasSize(otherClasses);
+    } else {
+      assertThat(read(project, build)).contains("testng-cli-jcommander", CLI_JCOMMANDER);
+      assertThat(testClasses(project)).hasSize(otherClasses + 1);
+    }
   }
 
   private static void copyWrapper(Path project, String version) throws IOException {

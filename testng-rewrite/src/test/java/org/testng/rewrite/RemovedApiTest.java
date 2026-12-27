@@ -98,28 +98,6 @@ public class RemovedApiTest {
             }
           }
         });
-    System.err.println(
-        "DBG "
-            + before.containsKey("org.testng.collections.Sets")
-            + after.containsKey("org.testng.collections.Sets")
-            + before.size()
-            + types.stream()
-                .filter(t -> t.matches(before.get("org.testng.collections.Sets")))
-                .map(
-                    t ->
-                        t.toString()
-                            + java.util.Arrays.stream(t.getClass().getDeclaredFields())
-                                .map(
-                                    f -> {
-                                      try {
-                                        f.setAccessible(true);
-                                        return f.getName() + "=" + f.get(t);
-                                      } catch (Exception e) {
-                                        return "";
-                                      }
-                                    })
-                                .toList())
-                .toList());
     assertThat(forgotten).isEmpty();
   }
 

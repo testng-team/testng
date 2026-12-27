@@ -14,12 +14,15 @@ import static org.testng.rewrite.Recipes.sample;
 import static org.testng.rewrite.Recipes.testng7;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.openrewrite.InMemoryExecutionContext;
+import org.openrewrite.Recipe;
 import org.openrewrite.maven.MavenExecutionContextView;
 import org.openrewrite.maven.MavenSettings;
 import org.openrewrite.maven.tree.MavenRepository;
@@ -43,6 +46,14 @@ public class MavenProjectTest implements RewriteTest {
           + "        Converter.main(new String[] {\"suite.xml\"});\n    }\n}\n";
   private static final String ADD_CLI =
       "/* TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class. */\n\n";
+  /** TestNG 7.13 already has the class with this name. */
+  private static final String QUALIFIED =
+      CONVERTER
+          .replace("import org.testng.Converter;\n\n", "")
+          .replace("Converter.main", "org.testng.cli.jcommander.Converter.main");
+  /** The build makes an empty artifact with this version. */
+  private static final String CLI_JCOMMANDER = "0-stub";
+
   private static final String CONFIGURER =
       "package x;\n\nimport org.testng.cli.CliConfigurer;\nimport org.testng.cli.CliOptions;\n\n"
           + "class Options {\n    void validate() {\n        CliConfigurer.validate(new CliOptions());\n"
@@ -94,24 +105,11 @@ public class MavenProjectTest implements RewriteTest {
       },
       {"static imports", 1, changed("StaticAssertTest"), List.of("assertj-core 3 test")},
       {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
-      {"command line in the tests", 1, srcTestJava(launcher()), List.of()},
-      {"command line in the main code", 1, srcMainJava(launcher()), List.of()},
       {
         "command line without JCommander",
         2,
         srcTestJava(java(CONFIGURER)),
         List.of("testng-cli " + TESTNG_8 + " test")
-      },
-      {
-        "converter",
-        2,
-        srcTestJava(
-            java(
-                CONVERTER,
-                CONVERTER.replace(
-                    "import org.testng.Converter",
-                    ADD_CLI + "import org.testng.cli.jcommander.Converter"))),
-        List.of(yaml)
       },
       {"script in the code", 1, srcTestJava(java(SCRIPT)), List.of(script)},
       {
@@ -147,8 +145,47 @@ public class MavenProjectTest implements RewriteTest {
   @Test(dataProvider = "projects")
   public void theProjectGetsOnlyTheDependenciesThatItNeeds(
       String project, int cycles, SourceSpecs sources, List<String> added) {
+    migrate(spec -> spec.expectedCyclesThatMakeChanges(cycles), sources, added);
+  }
+
+  @DataProvider
+  public Object[][] commandLines() {
+    String cli = "testng-cli-jcommander " + CLI_JCOMMANDER;
+    String yaml = "testng-yaml " + TESTNG_8 + " test";
+    return new Object[][] {
+      {"in the tests", "", 1, srcTestJava(launcher(ADD_CLI)), List.of()},
+      {"in the main code", "", 1, srcMainJava(launcher(ADD_CLI)), List.of()},
+      {"converter", "", 2, srcTestJava(converter(ADD_CLI)), List.of(yaml)},
+      {"in the tests", CLI_JCOMMANDER, 2, srcTestJava(launcher("")), List.of(cli + " test")},
+      {"in the main code", CLI_JCOMMANDER, 2, srcMainJava(launcher("")), List.of(cli + " compile")},
+      {"converter", CLI_JCOMMANDER, 2, srcTestJava(converter("")), List.of(cli + " test", yaml)},
+      {
+        "without an import",
+        CLI_JCOMMANDER,
+        2,
+        srcTestJava(java(QUALIFIED)),
+        List.of(cli + " test", yaml)
+      },
+    };
+  }
+
+  /** Runs with and without a version, whatever the build puts in the recipe. */
+  @Test(dataProvider = "commandLines")
+  public void theProjectGetsTheCommandLineOnceAVersionIsPublished(
+      String project, String version, int cycles, SourceSpecs sources, List<String> added) {
+    List<Recipe> steps = new ArrayList<>(recipe("MigrateToTestNG8").getRecipeList());
+    assertThat(steps).filteredOn(AddCliJCommander.class::isInstance).hasSize(1);
+    steps.replaceAll(
+        step -> step instanceof AddCliJCommander ? new AddCliJCommander(version) : step);
+    migrate(
+        spec -> spec.recipes(steps.toArray(new Recipe[0])).expectedCyclesThatMakeChanges(cycles),
+        sources,
+        added);
+  }
+
+  private void migrate(Consumer<RecipeSpec> settings, SourceSpecs sources, List<String> added) {
     rewriteRun(
-        spec -> spec.expectedCyclesThatMakeChanges(cycles),
+        settings,
         mavenProject(
             "sample",
             sources,
@@ -508,13 +545,20 @@ public class MavenProjectTest implements RewriteTest {
     return srcTestJava(java(sample("before/" + file + ".java"), sample("after/" + file + ".java")));
   }
 
-  private static SourceSpecs launcher() {
+  private static SourceSpecs launcher(String todo) {
     String after = sample("after/Launcher.java");
     // Git writes the samples with CRLF on Windows, and the recipe keeps the line ends of a file.
-    String comment = after.contains("\r\n") ? ADD_CLI.replace("\n", "\r\n") : ADD_CLI;
+    String comment = after.contains("\r\n") ? todo.replace("\n", "\r\n") : todo;
     return java(
         sample("before/Launcher.java"),
         after.replace("import org.testng.cli.", comment + "import org.testng.cli."));
+  }
+
+  private static SourceSpecs converter(String todo) {
+    return java(
+        CONVERTER,
+        CONVERTER.replace(
+            "import org.testng.Converter", todo + "import org.testng.cli.jcommander.Converter"));
   }
 
   private static List<String> dependencies(String pom) {

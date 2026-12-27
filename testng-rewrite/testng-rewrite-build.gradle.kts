@@ -55,11 +55,15 @@ configurations.testRuntimeClasspath {
     exclude("org.jetbrains.kotlin", "kotlin-bom")
 }
 
+// The version of testng-cli-jcommander that the migration adds. It is empty until a version is published.
+val cliJCommanderVersion = providers.gradleProperty("testng-cli-jcommander.version").orElse("")
+
 // The recipes change a project to the version of TestNG that they are released with.
 tasks.processResources {
     val versions = mapOf(
         "@testng.version@" to project.version.toString(),
         "@testng-asserts.version@" to libs.versions.testng.asserts.get(),
+        "@testng-cli-jcommander.version@" to cliJCommanderVersion.get(),
     )
     inputs.properties(versions)
     filesMatching("META-INF/rewrite/*.yml") {
@@ -103,6 +107,15 @@ tasks.check {
     dependsOn(verifyPublishedPomDependencies)
 }
 
+// A recipe adds only a dependency that it can download. This empty artifact replaces testng-cli-jcommander
+// in the tests, so that they need no published version of it.
+val cliJCommanderStubVersion = "0-stub"
+val cliJCommanderStub = tasks.register<Jar>("cliJCommanderStub") {
+    archiveBaseName = "testng-cli-jcommander"
+    archiveVersion = cliJCommanderStubVersion
+    destinationDirectory = layout.buildDirectory.dir("cli-jcommander-stub")
+}
+
 // In a directory, OpenRewrite reads only the layout of ~/.m2/repository, where the name of a snapshot
 // has no timestamp. Gradle writes the layout of a server.
 val testRepository = tasks.register<Sync>("testRepository") {
@@ -115,6 +128,10 @@ val testRepository = tasks.register<Sync>("testRepository") {
     eachFile {
         val (artifact, directory) = relativePath.segments.takeLast(3)
         relativePath = relativePath.replaceLastName("$artifact-$directory.${name.substringAfterLast('.')}")
+    }
+    into("org/testng/testng-cli-jcommander/$cliJCommanderStubVersion") {
+        from(cliJCommanderStub)
+        from("src/test/cli-jcommander-stub")
     }
     // The repository of a module can have several builds of a snapshot, with the same dependencies.
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
@@ -145,6 +162,7 @@ tasks.register<Test>("consumerTest") {
         "version" to project.version.toString(),
         "root" to rootDir.path,
         "work" to work.path,
+        "cliJCommander" to cliJCommanderVersion.get(),
     )
     val homes = listOf(11, 17, 21).associateWith { version ->
         javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
