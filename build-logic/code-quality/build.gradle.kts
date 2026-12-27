@@ -38,4 +38,10 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useTestNG()
+    // File.createTempFile reads java.io.tmpdir once, when the JVM starts. ValeCheckTest needs the
+    // probe file of a configuration-only run to land in a path that contains a space, so the test
+    // JVM starts with one.
+    val spacedTmp = layout.buildDirectory.dir("tmp/dir with space")
+    systemProperty("java.io.tmpdir", spacedTmp.get().asFile.absolutePath)
+    doFirst { spacedTmp.get().asFile.mkdirs() }
 }
