@@ -476,6 +476,13 @@ runs their tests with TestNG 8. `check` does not run it: it needs Java 11, 17 an
 network. The `recipe_consumers` job of CI runs it. The projects are in
 `testng-rewrite/src/test/resources/consumers`.
 
+The property `testng-cli-jcommander.version` of `gradle.properties` is the version of
+`org.testng:testng-cli-jcommander` that the recipes add to a project. It is empty until Maven Central has a
+version: the recipes then add a comment instead of the dependency. `consumerTest` checks this comment, and
+does not run the migrated test of the converter, which needs the dependency. The unit tests check both cases with an empty artifact that the build makes. To try a
+published version, use
+`./gradlew :testng-rewrite:consumerTest -Ptestng-cli-jcommander.version=<version>`. Then set the property.
+
 `testng.api-compatibility.gradle.kts` lists the accepted breaks in `acceptedBreaks`. The list starts
 empty for each new baseline. An entry names a class, a japicmp change type and the pull request:
 

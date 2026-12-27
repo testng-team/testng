@@ -19,6 +19,9 @@ recipeList:
   - org.testng.rewrite.UpgradeTestNG:
       version: '@testng.version@'
   - org.testng.rewrite.AddTestNG8Artifacts
+  # An empty version makes this recipe add a comment instead of the dependency (#4066).
+  - org.testng.rewrite.AddCliJCommander:
+      version: '@testng-cli-jcommander.version@'
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: org.testng.rewrite.MigrateAssertionsToAssertJ
@@ -437,17 +440,6 @@ recipeList:
   - org.testng.rewrite.CommentRemovedType:
       typeName: org.testng.thread.ITestNGThreadPoolExecutor
       comment: 'TODO TestNG 8: removed, without a replacement.'
-  # These types keep their names, in an artifact that has its own versions. No version is published
-  # yet, so AddTestNG8Artifacts cannot add it (#4066).
-  - org.testng.rewrite.CommentRemovedType:
-      typeName: org.testng.cli.jcommander.Converter
-      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
-  - org.testng.rewrite.CommentRemovedType:
-      typeName: org.testng.cli.jcommander.JCommanderCliRunner
-      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
-  - org.testng.rewrite.CommentRemovedType:
-      typeName: org.testng.cli.jcommander.JCommanderOptions
-      comment: 'TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class.'
   # The next types have static methods that the recipes above replace. These comments are for the
   # files that still use the type in another way.
   - org.testng.rewrite.CommentRemovedType:
