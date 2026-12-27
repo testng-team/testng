@@ -156,6 +156,8 @@ public class GradleVersionTest implements RewriteTest {
       {"\"org.testng:testng-other:1.0\""},
       {"libs.my.library"},
       {"project(\":codec\")"},
+      // A variable of the script, with the name of an alias.
+      {"testng"},
       // Two catalogs have this alias, for different libraries.
       {"libs.tests"},
     };

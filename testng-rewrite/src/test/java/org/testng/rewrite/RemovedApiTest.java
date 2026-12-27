@@ -40,7 +40,8 @@ public class RemovedApiTest {
 
   /**
    * The patterns of these methods match the type of the arguments in a call, not the type variable
-   * in the declaration. The sample files CollectionFactories and ManualChanges have such calls.
+   * in the declaration. The sample files {@code CollectionFactories} and {@code ManualChanges} have
+   * such calls.
    */
   private static final Set<String> GENERIC_ARRAYS =
       Set.of("newArrayList(T[]) java.util.List", "newArrayList(T[][]) java.util.List");

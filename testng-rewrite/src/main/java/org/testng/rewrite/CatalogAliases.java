@@ -25,7 +25,9 @@ final class CatalogAliases {
   /** An alias that two catalogs give to different libraries is not enough to know the library. */
   boolean isTestNG(String accessor) {
     String name = PROVIDER.matcher(accessor).replaceFirst("");
-    String alias = name.substring(name.indexOf('.') + 1);
-    return testng.contains(alias) && !others.contains(alias);
+    int dot = name.indexOf('.');
+    String alias = name.substring(dot + 1);
+    // Without a dot it is a variable of the script.
+    return dot > 0 && testng.contains(alias) && !others.contains(alias);
   }
 }
