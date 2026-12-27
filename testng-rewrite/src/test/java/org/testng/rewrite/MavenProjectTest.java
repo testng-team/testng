@@ -1,0 +1,170 @@
+package org.testng.rewrite;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.openrewrite.java.Assertions.java;
+import static org.openrewrite.java.Assertions.mavenProject;
+import static org.openrewrite.java.Assertions.srcMainJava;
+import static org.openrewrite.java.Assertions.srcTestJava;
+import static org.openrewrite.java.Assertions.srcTestResources;
+import static org.openrewrite.maven.Assertions.pomXml;
+import static org.openrewrite.xml.Assertions.xml;
+import static org.openrewrite.yaml.Assertions.yaml;
+import static org.testng.rewrite.Recipes.recipe;
+import static org.testng.rewrite.Recipes.sample;
+import static org.testng.rewrite.Recipes.testng7;
+
+import java.io.File;
+import java.util.Arrays;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.openrewrite.InMemoryExecutionContext;
+import org.openrewrite.maven.MavenExecutionContextView;
+import org.openrewrite.maven.MavenSettings;
+import org.openrewrite.maven.tree.MavenRepository;
+import org.openrewrite.test.RecipeSpec;
+import org.openrewrite.test.RewriteTest;
+import org.openrewrite.test.SourceSpecs;
+import org.openrewrite.test.TypeValidation;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.Test;
+
+/** Checks the version and the dependencies that a Maven project gets. */
+public class MavenProjectTest implements RewriteTest {
+
+  private static final String TESTNG_8 = System.getProperty("testng.rewrite.version");
+  private static final Pattern DEPENDENCY =
+      Pattern.compile(
+          "<artifactId>([^<]*)</artifactId>\\s*<version>([^<]*)</version>\\s*<scope>([^<]*)</scope>");
+
+  @Override
+  public void defaults(RecipeSpec spec) {
+    // The TestNG artifacts of this build are only in the repositories that Gradle gives us.
+    List<MavenRepository> repositories =
+        Arrays.stream(System.getProperty("testng.rewrite.testng8").split(File.pathSeparator))
+            .map(
+                directory ->
+                    MavenRepository.builder()
+                        .id(new File(directory).getParentFile().getParentFile().getName())
+                        .uri(new File(directory).toURI().toString())
+                        .releases(true)
+                        .snapshots(true)
+                        .knownToExist(true)
+                        .build())
+            .collect(Collectors.toList());
+    MavenExecutionContextView context =
+        MavenExecutionContextView.view(new InMemoryExecutionContext());
+    // The settings give the mirror of Maven Central, if the machine has one.
+    context.setMavenSettings(MavenSettings.readMavenSettingsFromDisk(context));
+    context.setRepositories(repositories);
+    spec.executionContext(context)
+        .recipe(recipe("MigrateToTestNG8"))
+        .parser(testng7())
+        .typeValidationOptions(TypeValidation.none());
+  }
+
+  @DataProvider
+  public Object[][] projects() {
+    String cli = "testng-cli " + TESTNG_8;
+    String yaml = "testng-yaml " + TESTNG_8 + " test";
+    String script = "testng-script " + TESTNG_8 + " test";
+    return new Object[][] {
+      {"no assertion", 1, srcTestJava(java(sample("before/PlainTest.java"))), List.of()},
+      {"TestNG assertions", 1, changed("AssertTest"), List.of("assertj-core 3 test")},
+      {
+        "assertions that stay",
+        2,
+        srcTestJava(java(sample("before/AssertJUnitTest.java"))),
+        List.of("testng-asserts 1.0.1 test")
+      },
+      {"command line in the tests", 2, srcTestJava(launcher()), List.of(cli + " test")},
+      {"command line in the main code", 2, srcMainJava(launcher()), List.of(cli + " compile")},
+      {"YAML suite", 1, srcTestResources(yaml(sample("suite.yaml"))), List.of(yaml)},
+      {
+        "YAML suite with a script",
+        1,
+        srcTestResources(yaml(sample("script.yaml"))),
+        List.of(yaml, script)
+      },
+      {
+        "YAML file that is not a suite",
+        1,
+        srcTestResources(yaml(sample("workflow.yaml"))),
+        List.of()
+      },
+      {"XML suite", 1, srcTestResources(xml(sample("suite.xml"))), List.of()},
+      {"XML suite with a script", 1, srcTestResources(xml(sample("script.xml"))), List.of(script)},
+    };
+  }
+
+  @Test(dataProvider = "projects")
+  public void theProjectGetsOnlyTheDependenciesThatItNeeds(
+      String project, int cycles, SourceSpecs sources, List<String> added) {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(cycles),
+        mavenProject(
+            "sample",
+            sources,
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(actual)
+                              .contains("<testng.version>" + TESTNG_8 + "</testng.version>");
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrderElementsOf(
+                                  Stream.concat(
+                                          Stream.of("testng ${testng.version} test"),
+                                          added.stream())
+                                      .collect(Collectors.toList()));
+                          return actual;
+                        }))));
+  }
+
+  @Test
+  public void theGuiceRecipeChangesTheDependenciesAndTheImports() {
+    String source =
+        "package x;\n\nimport %s.inject.Inject;\n\nclass Service {\n    @Inject\n    Service() {}\n}\n";
+    rewriteRun(
+        spec -> spec.recipe(recipe("MigrateGuiceInjectToJakarta")),
+        mavenProject(
+            "sample",
+            srcMainJava(java(String.format(source, "javax"), String.format(source, "jakarta"))),
+            pomXml(sample("before/guice.pom.xml"), sample("after/guice.pom.xml"))));
+  }
+
+  private static SourceSpecs changed(String file) {
+    return srcTestJava(java(sample("before/" + file + ".java"), sample("after/" + file + ".java")));
+  }
+
+  private static SourceSpecs launcher() {
+    return java(sample("before/Launcher.java"), sample("after/Launcher.java"));
+  }
+
+  private static List<String> dependencies(String pom) {
+    // A dependency without a scope has the scope compile.
+    String scoped =
+        pom.replaceAll(
+            "</version>(\\s*)</dependency>", "</version><scope>compile</scope>$1</dependency>");
+    return DEPENDENCY
+        .matcher(scoped)
+        .results()
+        .map(
+            dependency ->
+                dependency.group(1)
+                    + " "
+                    + version(dependency.group(2))
+                    + " "
+                    + dependency.group(3))
+        .collect(Collectors.toList());
+  }
+
+  /** The recipe takes the last version 3 of AssertJ, which changes without us. */
+  private static String version(String version) {
+    Matcher assertj = Pattern.compile("(3)\\.\\d+\\.\\d+").matcher(version);
+    return assertj.matches() ? assertj.group(1) : version;
+  }
+}

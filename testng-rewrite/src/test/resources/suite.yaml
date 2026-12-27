@@ -1,0 +1,5 @@
+name: Suite
+tests:
+  - name: Test
+    classes:
+      - name: x.AssertTest

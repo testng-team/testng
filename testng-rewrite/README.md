@@ -1,0 +1,94 @@
+# TestNG migration recipes
+
+These [OpenRewrite](https://docs.openrewrite.org) recipes change the sources and the build files of a
+project from TestNG 7 to TestNG 8. They work with Maven and with Gradle.
+
+## Run the migration
+
+Commit your work first, so that you can read the changes with `git diff`. Replace `<TESTNG_VERSION>`
+with the version of TestNG that you want. The recipes have the same version as TestNG.
+
+You can run the recipes on Java 11 or later. TestNG 8 itself needs Java 21, so use Java 21 or later when
+you compile the result, and when you run the recipes a second time.
+
+The commands name a version of the OpenRewrite plugin. Keep it: the later Gradle plugins need artifacts
+that are not on Maven Central.
+
+### Maven
+
+```shell
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
+  -Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:<TESTNG_VERSION> \
+  -Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8
+```
+
+### Gradle
+
+Add this to the `build.gradle.kts` file of the root project, and remove it after the migration:
+
+```kotlin
+plugins {
+    id("org.openrewrite.rewrite") version "7.39.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    rewrite("org.testng:testng-rewrite:<TESTNG_VERSION>")
+}
+
+rewrite {
+    activeRecipe("org.testng.rewrite.MigrateToTestNG8")
+}
+```
+
+Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.gradle.jvmargs=-Xmx3g`.
+
+```shell
+./gradlew rewriteRun --no-parallel
+```
+
+## What the migration does
+
+`org.testng.rewrite.MigrateToTestNG8` runs these steps:
+
+- It moves the calls to `Assert` and `SoftAssert` to [AssertJ](https://assertj.github.io/doc/), and
+  adds AssertJ to the build. The TestNG assertion library is now deprecated.
+- It adds `testng-asserts` only when the project still uses the other TestNG assertions, such as
+  `AssertJUnit` and `FileAssert`.
+- It changes the version of TestNG, also in a Gradle version catalog.
+- It replaces the removed APIs that have an equivalent.
+- It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them.
+- It adds a comment that starts with `TODO TestNG 8` to the calls and imports that you have to change
+  yourself.
+
+You can also run these recipes on their own:
+
+| Recipe | Use |
+|---|---|
+| `org.testng.rewrite.MigrateAssertionsToAssertJ` | Only move the assertions, for example while you stay on TestNG 7 |
+| `org.testng.rewrite.MigrateGuiceInjectToJakarta` | Move to Guice 7 and `jakarta.inject`. TestNG 8 does not require it, so the migration does not run it |
+
+## What to check after the migration
+
+Search for `TODO TestNG 8`, compile the project, and run the tests. The recipes do not handle these
+cases:
+
+- **Some assertions become stricter.** `TestNgToAssertj`, the OpenRewrite recipe that moves the
+  assertions, changes `assertEquals` to `isEqualTo`. TestNG compares the elements of two iterators, or
+  of a `List` and another type of collection. AssertJ calls `equals`, so the test fails. Use
+  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
+- **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
+  `assertThat(null)`, which is ambiguous.
+- **JCommander.** TestNG 7 brought it. If your code uses it, add the dependency yourself.
+- **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the
+  sources, the build files and the suite files.
+
+## License
+
+The recipes of this module have the Apache 2.0 license, like the rest of TestNG. `TestNgToAssertj` is in
+`rewrite-testing-frameworks`, which has the
+[Moderne Source Available License](https://docs.moderne.io/licensing/moderne-source-available-license/).
+OpenRewrite downloads it when you run the migration. The migrated project does not depend on it.

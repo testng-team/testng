@@ -1,0 +1,326 @@
+#
+# The declarative recipes of the migration to TestNG 8. The build sets the versions.
+#
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.MigrateToTestNG8
+displayName: Migrate to TestNG 8
+description: >-
+  Upgrades a project from TestNG 7 to TestNG 8. It moves the TestNG assertions to AssertJ, changes
+  the version of TestNG, replaces the removed APIs and adds the artifacts that the project needs.
+tags:
+  - testng
+  - assertj
+recipeList:
+  - org.testng.rewrite.MigrateAssertionsToAssertJ
+  - org.testng.rewrite.ReplaceRemovedApis
+  - org.testng.rewrite.ChangeMovedInternalTypes
+  - org.testng.rewrite.CommentManualChanges
+  - org.testng.rewrite.UpgradeTestNG:
+      version: '@testng.version@'
+  - org.testng.rewrite.AddTestNG8Artifacts
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.MigrateAssertionsToAssertJ
+displayName: Move the TestNG assertions to AssertJ
+description: >-
+  Changes the calls to `Assert` and `SoftAssert` to AssertJ, and adds AssertJ to the build. You can
+  run it on TestNG 7. It does not
+  change the calls to `AssertJUnit` and `FileAssert`.
+tags:
+  - testng
+  - assertj
+recipeList:
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.assertj
+      artifactId: assertj-core
+      version: 3.x
+      onlyIfUsing: org.testng.Assert
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.assertj
+      artifactId: assertj-core
+      version: 3.x
+      onlyIfUsing: org.testng.asserts..*
+  - org.testng.rewrite.ChangeAssertionsToAssertJ
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.ChangeAssertionsToAssertJ
+displayName: Change the calls of the TestNG assertions to AssertJ
+description: Changes the calls to `Assert` and `SoftAssert`, and leaves the build files as they are.
+tags:
+  - testng
+  - assertj
+# TestNgToAssertj adds AssertJ to every project that uses TestNG, even without an assertion. With
+# this precondition it changes only the Java files.
+preconditions:
+  - org.testng.rewrite.FindTestNGAssertions
+recipeList:
+  - org.openrewrite.java.testing.testng.TestNgToAssertj
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.FindTestNGAssertions
+displayName: Find the TestNG assertions
+description: Finds the files that use `org.testng.Assert` or the package `org.testng.asserts`.
+recipeList:
+  - org.openrewrite.java.search.FindTypes:
+      fullyQualifiedTypeName: org.testng.Assert
+  - org.openrewrite.java.search.FindTypes:
+      fullyQualifiedTypeName: org.testng.asserts..*
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.ReplaceRemovedApis
+displayName: Replace the APIs that TestNG 8 removes
+description: >-
+  Replaces the removed APIs that have an equivalent with the same behavior. It also removes the
+  calls to `TestNG.setSourcePath`, which do nothing.
+tags:
+  - testng
+recipeList:
+  - org.testng.rewrite.RemoveDuplicateConfigurationListener
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.IConfigurationListener2
+      newFullyQualifiedTypeName: org.testng.IConfigurationListener
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.Converter
+      newFullyQualifiedTypeName: org.testng.cli.jcommander.Converter
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.TestNG main(String[])
+      fullyQualifiedTargetTypeName: org.testng.cli.jcommander.JCommanderCliRunner
+  - org.testng.rewrite.ReplacePrivateMain
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.util.Strings join(String, String[])
+      fullyQualifiedTargetTypeName: java.lang.String
+  - org.openrewrite.java.RemoveMethodInvocations:
+      methodPattern: org.testng.TestNG setSourcePath(String)
+  - org.testng.rewrite.ReplaceCollectionFactories
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.AddTestNG8Artifacts
+displayName: Add the TestNG 8 artifacts that a project needs
+description: >-
+  Adds `testng-cli`, `testng-yaml`, `testng-script` and AssertJ to the projects that use them. It
+  adds `testng-asserts` only when the sources still use the TestNG assertions.
+tags:
+  - testng
+recipeList:
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.assertj
+      artifactId: assertj-core
+      version: 3.x
+      onlyIfUsing: org.assertj.core..*
+      afterMigration: true
+  # Version 1.0.1 and not a later one: version 2 moves the classes to another package.
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
+      artifactId: testng-asserts
+      version: '@testng-asserts.version@'
+      onlyIfUsing: org.testng..*Assert*
+      afterMigration: true
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
+      artifactId: testng-cli
+      version: '@testng.version@'
+      onlyIfUsing: org.testng.cli..*
+      afterMigration: true
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
+      artifactId: testng-yaml
+      version: '@testng.version@'
+      onlyIfUsing: org.testng.yaml..*
+      afterMigration: true
+  - org.testng.rewrite.AddSuiteFileDependencies:
+      version: '@testng.version@'
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.MigrateGuiceInjectToJakarta
+displayName: Use Guice 7 and `jakarta.inject`
+description: >-
+  Upgrades Guice to version 7 and changes the imports of `javax.inject` to `jakarta.inject`. TestNG
+  8 also works with Guice 5.1 and 6, so `MigrateToTestNG8` does not run this recipe. Do not run it
+  when another framework of the project still reads `javax.inject`.
+tags:
+  - testng
+  - guice
+recipeList:
+  - org.openrewrite.java.ChangePackage:
+      oldPackageName: javax.inject
+      newPackageName: jakarta.inject
+      recursive: false
+  - org.openrewrite.maven.UpgradeDependencyVersion:
+      groupId: com.google.inject*
+      artifactId: '*'
+      newVersion: 7.x
+  - org.openrewrite.gradle.UpgradeDependencyVersion:
+      groupId: com.google.inject*
+      artifactId: '*'
+      newVersion: 7.x
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: javax.inject
+      oldArtifactId: javax.inject
+      newGroupId: jakarta.inject
+      newArtifactId: jakarta.inject-api
+      newVersion: 2.0.1
+  - org.openrewrite.gradle.ChangeDependency:
+      oldGroupId: javax.inject
+      oldArtifactId: javax.inject
+      newGroupId: jakarta.inject
+      newArtifactId: jakarta.inject-api
+      newVersion: 2.0.1
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.ChangeMovedInternalTypes
+displayName: Change the imports of the internal types that moved
+description: >-
+  Changes the imports of the internal types that have another package in TestNG 8. These types are
+  not a public API. They work only on the class path, and they can change in any release.
+tags:
+  - testng
+recipeList:
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.Yaml
+      newFullyQualifiedTypeName: org.testng.yaml.Yaml
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.YamlParser
+      newFullyQualifiedTypeName: org.testng.yaml.YamlParser
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.Attributes
+      newFullyQualifiedTypeName: org.testng.internal.result.Attributes
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.ITestResultNotifier
+      newFullyQualifiedTypeName: org.testng.internal.result.ITestResultNotifier
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.LiteWeightTestNGMethod
+      newFullyQualifiedTypeName: org.testng.internal.result.LiteWeightTestNGMethod
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.invokers.IInvocationStatus
+      newFullyQualifiedTypeName: org.testng.internal.result.IInvocationStatus
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.thread.Async
+      newFullyQualifiedTypeName: org.testng.internal.concurrent.Async
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.thread.ExecutionOutcome
+      newFullyQualifiedTypeName: org.testng.internal.concurrent.ExecutionOutcome
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.thread.TestNGThreadFactory
+      newFullyQualifiedTypeName: org.testng.internal.concurrent.TestNGThreadFactory
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.thread.ThreadExecutionException
+      newFullyQualifiedTypeName: org.testng.internal.concurrent.ThreadExecutionException
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.thread.ThreadUtil
+      newFullyQualifiedTypeName: org.testng.internal.concurrent.ThreadUtil
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.objects.DefaultTestObjectFactory
+      newFullyQualifiedTypeName: org.testng.internal.instance.DefaultTestObjectFactory
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.objects.Dispenser
+      newFullyQualifiedTypeName: org.testng.internal.instance.Dispenser
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.objects.GuiceBackedInjectorFactory
+      newFullyQualifiedTypeName: org.testng.internal.instance.GuiceBackedInjectorFactory
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.objects.IObjectDispenser
+      newFullyQualifiedTypeName: org.testng.internal.instance.IObjectDispenser
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.objects.ObjectFactoryImpl
+      newFullyQualifiedTypeName: org.testng.internal.instance.ObjectFactoryImpl
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.AbstractMethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.AbstractMethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.AbstractNodeMethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.AbstractNodeMethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.ArrayEndingMethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.ArrayEndingMethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.DataProviderMethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.DataProviderMethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.DirectMethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.DirectMethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.InjectableParameter
+      newFullyQualifiedTypeName: org.testng.internal.parameters.InjectableParameter
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.MethodMatcher
+      newFullyQualifiedTypeName: org.testng.internal.parameters.MethodMatcher
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.MethodMatcherContext
+      newFullyQualifiedTypeName: org.testng.internal.parameters.MethodMatcherContext
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.MethodMatcherException
+      newFullyQualifiedTypeName: org.testng.internal.parameters.MethodMatcherException
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: org.testng.internal.reflect.ResolvedParameters
+      newFullyQualifiedTypeName: org.testng.internal.parameters.ResolvedParameters
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: org.testng.rewrite.CommentManualChanges
+displayName: Mark the code to change by hand
+description: >-
+  Adds a comment that starts with `TODO TestNG 8` to the uses of a removed API that has no
+  equivalent with the same behavior.
+tags:
+  - testng
+recipeList:
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.IClass getInstances(boolean, String)
+      comment: 'TODO TestNG 8: removed. ITestNGMethod.getInstance() is close, but it can create a lazy instance.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.IClass addInstance(Object)
+      comment: 'TODO TestNG 8: removed, without a public replacement.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.ITestNGMethod getFactoryMethodParamsInfo()
+      comment: 'TODO TestNG 8: removed. Use getFactoryInstance(). Its getIndex() counts all the instances of the factory.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.TestNG validateCommandLineParameters(org.testng.CommandLineArgs)
+      comment: 'TODO TestNG 8: removed. Use CliConfigurer.validate() of testng-cli.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlClass toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlDefine toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlDependencies toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlGroups toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlInclude toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlMethodSelector toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlMethodSelectors toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlPackage toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlRun toXml(String)
+      comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.xml.XmlUtils dumpParameters(..)
+      comment: 'TODO TestNG 8: removed. A subclass of DefaultXmlWeaver inherits a method with this name.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.reporters.AbstractXmlReporter setDurationAttributes(org.testng.reporters.XMLReporterConfig, java.util.Properties, java.util.Date, java.util.Date)
+      comment: 'TODO TestNG 8: removed. Use the version with two Instant parameters.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.collections.Lists newArrayList(java.util.Iterator)
+      comment: 'TODO TestNG 8: removed. Add the elements to a new ArrayList.'
+  - org.openrewrite.java.AddCommentToMethodInvocations:
+      methodPattern: org.testng.collections.Lists newArrayList(*[][])
+      comment: 'TODO TestNG 8: removed. Add the elements to a new ArrayList.'
+  - org.openrewrite.java.AddCommentToImport:
+      typePattern: org.testng.reporters.SuiteHTMLReporter
+      comment: 'TODO TestNG 8: removed. The default HTML report, org.testng.reporters.jq.Main, replaces it.'
+  - org.openrewrite.java.AddCommentToImport:
+      typePattern: org.testng.ConversionUtils
+      comment: 'TODO TestNG 8: removed, without a replacement.'
+  - org.openrewrite.java.AddCommentToImport:
+      typePattern: org.testng.thread.ITestNGThreadPoolExecutor
+      comment: 'TODO TestNG 8: removed, without a replacement.'

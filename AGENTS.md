@@ -221,7 +221,8 @@ before `org.testng.internal.thread`.
 
 Modules are listed in `settings.gradle.kts`; `:testng` is published as a shaded jar
 merging the internal modules. `:testng-cli`, `:testng-script` and `:testng-yaml` are jars of their
-own that depend on it.
+own that depend on it. `:testng-rewrite` has the OpenRewrite recipes of the migration. It does not
+depend on TestNG, and its main code targets Java 11, because it runs in projects that still use TestNG 7.
 `:testng-bom` lists every published artifact, and the build fails when one is missing.
 `docs/BUILD_SYSTEM.md` describes the structure.
 

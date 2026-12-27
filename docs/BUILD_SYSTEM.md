@@ -39,6 +39,7 @@ testng/
 ├── testng-otr/               # Open Test Reporting listener, an experiment that is not published
 ├── testng-script/            # Script-based method selection, published on its own
 ├── testng-yaml/              # YAML suite files, published on its own
+├── testng-rewrite/           # OpenRewrite recipes for the migration, published on its own
 ├── testng-bom/               # Maven BOM: the versions of the published artifacts
 └── [other modules]/
 ```
