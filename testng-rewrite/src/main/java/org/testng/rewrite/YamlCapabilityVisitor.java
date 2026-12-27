@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.SourceFile;
@@ -29,15 +30,20 @@ import org.openrewrite.maven.tree.GroupArtifactVersion;
  */
 final class YamlCapabilityVisitor extends JavaIsoVisitor<ExecutionContext> {
 
-  private static final Set<String> CAPABILITIES = Set.of("org.testng:testng-yaml", "yaml");
+  private static final String CAPABILITY = "org.testng:testng-yaml";
+  private static final String FEATURE = "yaml";
+  private static final Pattern TESTNG = Pattern.compile("[\"']*org\\.testng:testng([:\"'@].*)?");
   private static final String COMMENT =
       "TODO TestNG 8: the YAML capability is removed. Use the artifact org.testng:testng-yaml.";
 
   private final String version;
+  private final Set<String> aliases;
   private final Set<String> changedConfigurations = new TreeSet<>();
 
-  YamlCapabilityVisitor(String version) {
+  /** @param aliases the accessors of TestNG in the version catalogs, such as {@code libs.testng} */
+  YamlCapabilityVisitor(String version, Set<String> aliases) {
     this.version = version;
+    this.aliases = aliases;
   }
 
   @Override
@@ -84,6 +90,10 @@ final class YamlCapabilityVisitor extends JavaIsoVisitor<ExecutionContext> {
             .findFirst()
             .orElse(null);
     if (capabilities == null) {
+      return declaration;
+    }
+    if (!required(capabilities).contains(CAPABILITY) && !isTestNG(arguments.get(0))) {
+      // Another library can have a feature with this name.
       return declaration;
     }
     if (arguments.size() != 2 || required(capabilities).size() != 1) {
@@ -134,11 +144,17 @@ final class YamlCapabilityVisitor extends JavaIsoVisitor<ExecutionContext> {
         JavaType.Primitive.String);
   }
 
+  private boolean isTestNG(Expression dependency) {
+    String text = dependency.printTrimmed(getCursor());
+    return TESTNG.matcher(text).matches() || aliases.contains(text);
+  }
+
   private static boolean requiresYaml(Statement statement) {
     J.MethodInvocation call = call(statement);
     return call != null
         && "capabilities".equals(call.getSimpleName())
-        && required(statement).stream().anyMatch(CAPABILITIES::contains);
+        && required(statement).stream()
+            .anyMatch(name -> CAPABILITY.equals(name) || FEATURE.equals(name));
   }
 
   /** The names of the capabilities, or of the features, that a block requires. */

@@ -171,17 +171,30 @@ public class MavenProjectTest implements RewriteTest {
     dependencyOfTheProject(group, artifact, version, "test", sources, cycles, expected);
   }
 
-  @Test
-  public void aCompatibilityKitGetsTheAssertions() {
+  @DataProvider
+  public Object[][] libraries() {
+    return new Object[][] {
+      {"org.reactivestreams", "reactive-streams-tck", "1.0.4", true},
+      // Its dependency on TestNG is optional.
+      {"com.facebook.airlift", "testing", "0.200", true},
+      // This one depends on TestNG too, but calls no assertion.
+      {"org.uncommons", "reportng", "1.1.4", false},
+      {"org.apache.commons", "commons-lang3", "3.18.0", false},
+    };
+  }
+
+  @Test(dataProvider = "libraries")
+  public void onlyALibraryThatCallsTheAssertionsBringsThem(
+      String group, String artifact, String version, boolean calls) {
+    String library = artifact + " " + version + " test";
     dependencyOfTheProject(
-        "org.reactivestreams",
-        "reactive-streams-tck",
-        "1.0.4",
+        group,
+        artifact,
+        version,
         "test",
         unchanged("PlainTest"),
-        2,
-        "reactive-streams-tck 1.0.4 test",
-        "testng-asserts 1.0.1 test");
+        calls ? 2 : 1,
+        calls ? new String[] {library, "testng-asserts 1.0.1 test"} : new String[] {library});
   }
 
   @DataProvider

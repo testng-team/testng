@@ -1,12 +1,17 @@
 package org.testng.rewrite;
 
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
 import org.openrewrite.ScanningRecipe;
+import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
 import org.openrewrite.semver.LatestRelease;
+import org.openrewrite.toml.tree.Toml;
 
 /**
  * Changes the version of {@code org.testng:testng} in Maven, in Gradle and in Gradle version
@@ -71,6 +76,11 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
+        if (tree instanceof Toml.Document
+            && new VersionCatalogVisitor(version).isAcceptable((SourceFile) tree, ctx)) {
+          versions.testngAliases.addAll(
+              VersionCatalogVisitor.testngAccessors((Toml.Document) tree));
+        }
         Visitors.apply(maven.getScanner(versions.maven), tree, ctx);
         Visitors.apply(gradle.getScanner(versions.gradle), tree, ctx);
         return tree;
@@ -83,7 +93,8 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
-        Tree result = Visitors.apply(new YamlCapabilityVisitor(version), tree, ctx);
+        Tree result =
+            Visitors.apply(new YamlCapabilityVisitor(version, versions.testngAliases), tree, ctx);
         result = Visitors.apply(maven.getVisitor(versions.maven), result, ctx);
         result = Visitors.apply(gradle.getVisitor(versions.gradle), result, ctx);
         result = Visitors.apply(new VersionCatalogVisitor(version), result, ctx);
@@ -94,18 +105,19 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
 
   @Override
   public boolean equals(@Nullable Object o) {
-    return o instanceof UpgradeTestNG && version.equals(((UpgradeTestNG) o).version);
+    return o instanceof UpgradeTestNG && Objects.equals(version, ((UpgradeTestNG) o).version);
   }
 
   @Override
   public int hashCode() {
-    return version.hashCode();
+    return Objects.hashCode(version);
   }
 
   /** What the recipes of OpenRewrite learn from the build files. */
   public static final class Versions {
     private final org.openrewrite.maven.UpgradeDependencyVersion.Accumulator maven;
     private final org.openrewrite.gradle.UpgradeDependencyVersion.DependencyVersionState gradle;
+    private final Set<String> testngAliases = new HashSet<>();
 
     private Versions(
         org.openrewrite.maven.UpgradeDependencyVersion.Accumulator maven,

@@ -10,7 +10,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.Cursor;
@@ -27,6 +26,7 @@ import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.kotlin.tree.K;
 import org.openrewrite.maven.ChangeDependencyScope;
+import org.openrewrite.maven.tree.MavenRepository;
 import org.openrewrite.maven.tree.MavenResolutionResult;
 import org.openrewrite.maven.tree.ResolvedDependency;
 import org.openrewrite.maven.tree.Scope;
@@ -82,18 +82,16 @@ public final class ProjectNeeds {
   }
 
   /**
-   * Adds an artifact at runtime when a library that runs with TestNG needs it.
-   *
-   * @param library whether a dependency is such a library
+   * Adds the artifact of the TestNG assertions at runtime when a library of the project calls them.
    */
-  static Tree addForLibrary(
-      Tree tree, Artifact artifact, Predicate<ResolvedDependency> library, ExecutionContext ctx) {
+  static Tree addForLibraries(Tree tree, Artifact assertions, ExecutionContext ctx) {
     MavenResolutionResult maven =
         tree.getMarkers().findFirst(MavenResolutionResult.class).orElse(null);
     if (maven != null) {
-      boolean main = runs(in(maven, Scope.Runtime), library);
-      return main || runs(in(maven, Scope.Test), library)
-          ? addToMaven(tree, artifact, main, ctx)
+      List<MavenRepository> repositories = maven.getPom().getRepositories();
+      boolean main = needs(in(maven, Scope.Runtime), assertions, repositories, ctx);
+      return main || needs(in(maven, Scope.Test), assertions, repositories, ctx)
+          ? addToMaven(tree, assertions, main, ctx)
           : tree;
     }
     GradleProject gradle = tree.getMarkers().findFirst(GradleProject.class).orElse(null);
@@ -104,7 +102,7 @@ public final class ProjectNeeds {
     for (GradleDependencyConfiguration classpath : gradle.getConfigurations()) {
       String name = classpath.getName();
       if (name.toLowerCase(Locale.ROOT).endsWith(RUNTIME_CLASSPATH)
-          && runs(classpath.getResolved(), library)) {
+          && needs(classpath.getResolved(), assertions, gradle.getMavenRepositories(), ctx)) {
         String sourceSet = name.substring(0, name.length() - RUNTIME_CLASSPATH.length());
         names.add(sourceSet.isEmpty() ? MAIN : sourceSet);
       }
@@ -112,20 +110,30 @@ public final class ProjectNeeds {
     Tree result = tree;
     for (String name : names) {
       if (!TEST.equals(name) || !names.contains(MAIN)) {
-        result = addToGradle(result, artifact, name, ctx);
+        result = addToGradle(result, assertions, name, ctx);
       }
     }
     return result;
   }
 
-  private static boolean runs(
-      List<ResolvedDependency> classpath, Predicate<ResolvedDependency> library) {
-    return classpath.stream().anyMatch(library)
+  /** Whether a class path runs TestNG and a library that calls the assertions, without them. */
+  private static boolean needs(
+      List<ResolvedDependency> classpath,
+      Artifact assertions,
+      List<MavenRepository> repositories,
+      ExecutionContext ctx) {
+    return contains(classpath, "testng")
+        && !contains(classpath, assertions.artifactId)
         && classpath.stream()
-            .anyMatch(
-                dependency ->
-                    TESTNG_GROUP.equals(dependency.getGroupId())
-                        && "testng".equals(dependency.getArtifactId()));
+            .anyMatch(library -> AssertionLibraries.contains(library, repositories, ctx));
+  }
+
+  private static boolean contains(List<ResolvedDependency> classpath, String artifactId) {
+    return classpath.stream()
+        .anyMatch(
+            dependency ->
+                TESTNG_GROUP.equals(dependency.getGroupId())
+                    && artifactId.equals(dependency.getArtifactId()));
   }
 
   private static Tree addToMaven(Tree pom, Artifact artifact, boolean main, ExecutionContext ctx) {

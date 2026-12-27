@@ -5,6 +5,7 @@ import static org.openrewrite.gradle.Assertions.buildGradleKts;
 import static org.openrewrite.test.RewriteTest.toRecipe;
 import static org.openrewrite.toml.Assertions.toml;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.test.RewriteTest;
 import org.testng.annotations.DataProvider;
@@ -113,6 +114,10 @@ public class GradleVersionTest implements RewriteTest {
         "testImplementation(libs.testng) { capabilities { requireCapabilities(\"org.testng:testng-yaml\", \"org.testng:testng-guice\") } }",
         "/* TODO TestNG 8: the YAML capability is removed. Use the artifact org.testng:testng-yaml. */\n    testImplementation(libs.testng) { capabilities { requireCapabilities(\"org.testng:testng-yaml\", \"org.testng:testng-guice\") } }"
       },
+      {
+        "testImplementation(libs.testng) { capabilities { requireFeature(\"yaml\") } }",
+        "testImplementation" + yaml
+      },
     };
   }
 
@@ -121,19 +126,67 @@ public class GradleVersionTest implements RewriteTest {
     String kotlin = "dependencies {\n    %s\n}\n";
     String groovy = "dependencies {\n    %s\n}\n";
     rewriteRun(
-        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+        spec ->
+            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
         buildGradleKts(String.format(kotlin, before), String.format(kotlin, after)));
     if (!before.startsWith("\"")) {
       rewriteRun(
-          spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+          spec ->
+              spec.recipe(
+                  toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
           buildGradle(String.format(groovy, before), String.format(groovy, after)));
     }
+  }
+
+  @DataProvider
+  public Object[][] otherLibraries() {
+    return new Object[][] {
+      {"\"com.example:my-library:1.0\""},
+      {"\"com.example:my-library:$v\""},
+      {"\"org.testng:testng-other:1.0\""},
+      {"libs.my.library"},
+    };
+  }
+
+  @Test(dataProvider = "otherLibraries")
+  public void theYamlFeatureOfAnotherLibraryStays(String library) {
+    String script =
+        "dependencies {\n    implementation("
+            + library
+            + ") { capabilities { requireFeature(\"yaml\") } }\n}\n";
+    rewriteRun(
+        spec ->
+            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        buildGradleKts(script));
+    rewriteRun(
+        spec ->
+            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
+        buildGradle(script));
+  }
+
+  @Test
+  public void theCatalogTellsWhichAliasIsTestNG() {
+    String script =
+        "dependencies {\n    implementation(libs.%s) { capabilities { requireFeature(\"yaml\") } }\n}\n";
+    rewriteRun(
+        spec -> spec.recipe(new UpgradeTestNG("8.0.0")).expectedCyclesThatMakeChanges(1),
+        toml(
+            "[libraries]\nour-tests = \"org.testng:testng:7.13.0\"\nother = \"com.example:other:1.0\"\n",
+            "[libraries]\nour-tests = \"org.testng:testng:8.0.0\"\nother = \"com.example:other:1.0\"\n",
+            source -> source.path("gradle/libs.versions.toml")),
+        buildGradleKts(
+            String.format(script, "our.tests"),
+            "dependencies {\n    implementation(\"org.testng:testng-yaml:8.0.0\")\n}\n",
+            source -> source.path("a/build.gradle.kts")),
+        buildGradleKts(
+            String.format(script, "other"), source -> source.path("b/build.gradle.kts")));
   }
 
   @Test
   public void theOtherCapabilitiesStay() {
     rewriteRun(
-        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+        spec ->
+            spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0", Set.of("libs.testng")))),
         buildGradleKts(
             "dependencies {\n    testImplementation(libs.testng) { capabilities { requireCapability(\"org.testng:testng-guice\") } }\n}\n"));
   }

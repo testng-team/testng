@@ -90,11 +90,13 @@ Run the recipes on Java 21 too when you run them a second time.
   adds AssertJ to the build. When the build already has AssertJ, it upgrades it to the last version 3,
   because the migrated assertions do not compile with an old one. The TestNG assertion library is now deprecated.
 - It adds `testng-asserts` only when the project still uses the other TestNG assertions, such as
-  `AssertJUnit` and `FileAssert`, or when it runs a compatibility kit (TCK) such as
-  `org.reactivestreams:reactive-streams-tck`.
+  `AssertJUnit` and `FileAssert`, or when a library of the project calls the TestNG assertions, such as
+  `org.reactivestreams:reactive-streams-tck`. The recipe downloads the libraries that depend on TestNG and
+  reads their classes.
 - It changes the version of TestNG, also in a Gradle version catalog. When something else in the catalog
   has the same version reference, TestNG gets a version of its own.
-- It replaces the Gradle capability `org.testng:testng-yaml` with the artifact `testng-yaml`.
+- It replaces the Gradle capability `org.testng:testng-yaml` with the artifact `testng-yaml`. It replaces the
+  short form `requireFeature("yaml")` only on a dependency that it knows to be TestNG.
 - It replaces the removed APIs that have an equivalent.
 - It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them, for a suite file
   or for code that uses them.
@@ -122,8 +124,8 @@ cases:
   `assertThat(null)`, which is ambiguous.
 - **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
   version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
-- **Libraries that call the TestNG assertions.** The recipes read your sources and not the libraries. They
-  add `testng-asserts` only for a library with `tck` in its name. For another one, the tests fail with
+- **Libraries that the recipes cannot read.** The recipes do not see a call to the TestNG assertions in a
+  library that they cannot download, or that does not name TestNG in its POM. Then the tests fail with
   `NoClassDefFoundError: org/testng/Assert`. Add `org.testng:testng-asserts:1.0.1` yourself, with the scope
   `test` in Maven or the configuration `testRuntimeOnly` in Gradle.
 - **Changes of behavior.** The comments show only the removed types and methods. Read

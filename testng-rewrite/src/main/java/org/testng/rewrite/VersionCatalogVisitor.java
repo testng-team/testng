@@ -15,6 +15,7 @@ import org.openrewrite.toml.tree.Toml;
 final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
 
   private static final String MODULE = "org.testng:testng";
+  private static final String EXTENSION = ".versions.toml";
   private static final String REFERENCE = "version.ref";
 
   private final String version;
@@ -25,8 +26,7 @@ final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
 
   @Override
   public boolean isAcceptable(SourceFile file, ExecutionContext ctx) {
-    return file.getSourcePath().toString().endsWith(".versions.toml")
-        && super.isAcceptable(file, ctx);
+    return file.getSourcePath().toString().endsWith(EXTENSION) && super.isAcceptable(file, ctx);
   }
 
   @Override
@@ -59,6 +59,22 @@ final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
             references.contains(name(entry)) && !others.contains(name(entry))
                 ? withVersion(entry)
                 : entry);
+  }
+
+  /** The names that the build scripts give to TestNG, such as {@code libs.testng}. */
+  static Set<String> testngAccessors(Toml.Document catalog) {
+    String file = catalog.getSourcePath().getFileName().toString();
+    String name = file.substring(0, file.length() - EXTENSION.length());
+    Set<String> accessors = new HashSet<>();
+    read(
+        catalog,
+        "libraries",
+        entry -> {
+          if (isTestNG(entry)) {
+            accessors.add(name + "." + name(entry).replaceAll("[-_]", "."));
+          }
+        });
+    return accessors;
   }
 
   private static boolean isTestNG(Toml.KeyValue library) {

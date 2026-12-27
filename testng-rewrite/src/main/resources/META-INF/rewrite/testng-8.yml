@@ -103,8 +103,8 @@ name: org.testng.rewrite.AddTestNG8Artifacts
 displayName: Add the TestNG 8 artifacts that a project needs
 description: >-
   Adds `testng-cli`, `testng-yaml`, `testng-script`, AssertJ and JCommander to the projects that
-  use them. It adds `testng-asserts` only when the sources or a compatibility kit (TCK) still use
-  the TestNG assertions.
+  use them. It adds `testng-asserts` only when the sources or a library still use the
+  TestNG assertions.
 tags:
   - testng
 recipeList:
@@ -133,7 +133,7 @@ recipeList:
       version: '@testng-asserts.version@'
       onlyIfUsing: org.testng.internal.EclipseInterface
       afterMigration: true
-  # The sources do not show what a library calls.
+  # The sources do not show what a library calls, so this recipe reads the library.
   - org.testng.rewrite.AddAssertionsForLibraries:
       version: '@testng-asserts.version@'
   - org.testng.rewrite.AddMissingDependency:

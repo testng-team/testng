@@ -1,24 +1,21 @@
 package org.testng.rewrite;
 
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
 import org.openrewrite.Recipe;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
-import org.openrewrite.maven.tree.ResolvedDependency;
 
 /**
- * Adds {@code testng-asserts} to the projects that run a compatibility kit (TCK), such as {@code
- * org.reactivestreams:reactive-streams-tck}.
+ * Adds {@code testng-asserts} to the projects with a library that calls the TestNG assertions, such
+ * as {@code org.reactivestreams:reactive-streams-tck}.
  *
- * <p>The published kits call the TestNG assertions, and got them from {@code org.testng:testng}.
- * The sources of the project do not show this use, so {@link AddMissingDependency} cannot see it.
+ * <p>These libraries got the assertions from {@code org.testng:testng}. The sources of the project
+ * do not show this use, so {@link AddMissingDependency} cannot see it. This recipe reads the
+ * classes of the libraries.
  */
 public final class AddAssertionsForLibraries extends Recipe {
-
-  private static final Pattern KIT = Pattern.compile("(.*-)?tck(-.*)?");
 
   @Option(
       displayName = "Version",
@@ -41,8 +38,8 @@ public final class AddAssertionsForLibraries extends Recipe {
 
   @Override
   public String getDescription() {
-    return "Adds `testng-asserts` to the projects that run a compatibility kit (TCK) with TestNG."
-        + " The published kits call the TestNG assertions.";
+    return "Adds `testng-asserts` to the projects with a library that calls the TestNG assertions. It"
+        + " reads the classes of the libraries that depend on TestNG.";
   }
 
   @Override
@@ -55,13 +52,9 @@ public final class AddAssertionsForLibraries extends Recipe {
         // In the first cycle, the project may not have the dependency for its own sources yet.
         return tree == null || ctx.getCycle() < 2
             ? tree
-            : ProjectNeeds.addForLibrary(tree, asserts, AddAssertionsForLibraries::isKit, ctx);
+            : ProjectNeeds.addForLibraries(tree, asserts, ctx);
       }
     };
-  }
-
-  private static boolean isKit(ResolvedDependency dependency) {
-    return KIT.matcher(dependency.getArtifactId()).matches();
   }
 
   @Override
