@@ -62,7 +62,7 @@ public final class CommentRemovedMethod extends Recipe {
   @Override
   public TreeVisitor<?, ExecutionContext> getVisitor() {
     MethodMatcher removed = new MethodMatcher(methodPattern, true);
-    return new JavaIsoVisitor<ExecutionContext>() {
+    return new JavaIsoVisitor<>() {
       @Override
       public J.MethodInvocation visitMethodInvocation(
           J.MethodInvocation method, ExecutionContext ctx) {
