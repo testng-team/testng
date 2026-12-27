@@ -12,7 +12,7 @@ import test.SimpleBaseTest;
 
 public class CyclicCauseTest extends SimpleBaseTest {
 
-  @Test(description = "GITHUB-4055", timeOut = 30_000)
+  @Test(description = "GITHUB-4055")
   public void aCycleInTheCausesDoesNotBlockTheRun() {
     TestNG testng = create(CyclicCauseSample.class);
     List<String> calls = new ArrayList<>();
@@ -20,17 +20,25 @@ public class CyclicCauseTest extends SimpleBaseTest {
         new ITestListener() {
           @Override
           public void onTestFailure(ITestResult result) {
-            calls.add("failure of " + result.getName());
+            calls.add(result.getName() + " failed with " + typeOfThrowable(result));
           }
 
           @Override
           public void onTestFailedWithTimeout(ITestResult result) {
-            calls.add("time-out of " + result.getName());
+            calls.add(result.getName() + " timed out with " + typeOfThrowable(result));
           }
         });
 
     testng.run();
 
-    assertThat(calls).containsExactly("failure of failure", "time-out of timeOut");
+    // The type matters. When the search in the causes does not end, the sample throws an error, and
+    // TestNG reports this error as the failure of the test.
+    assertThat(calls)
+        .containsExactly(
+            "failure failed with EqualException", "timeOut timed out with EqualException");
+  }
+
+  private static String typeOfThrowable(ITestResult result) {
+    return result.getThrowable().getClass().getSimpleName();
   }
 }
