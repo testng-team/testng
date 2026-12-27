@@ -2,8 +2,10 @@ package org.testng;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.testng.internal.thread.ThreadTimeoutException;
 
@@ -194,7 +196,9 @@ public interface ITestResult extends IAttributes, Comparable<ITestResult> {
    */
   static boolean wasFailureDueToTimeout(ITestResult result) {
     Throwable cause = result.getThrowable();
-    while (cause != null && !cause.getClass().equals(Throwable.class)) {
+    // The causes can be a cycle, so stop at one that repeats. See GITHUB-4055.
+    Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+    while (cause != null && !cause.getClass().equals(Throwable.class) && seen.add(cause)) {
       if (cause instanceof ThreadTimeoutException) {
         return true;
       }
