@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<h:execution xmlns:h="https://schemas.opentest4j.org/reporting/hierarchy/0.2.0" xmlns="https://schemas.opentest4j.org/reporting/core/0.2.0" xmlns:java="https://schemas.opentest4j.org/reporting/java/0.2.0" xmlns:testng="https://testng.org/otr/experimental/0.1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://testng.org/otr/experimental/0.1.0 https://testng.org/otr/experimental/testng-otr-0.1.0.xsd">
+  <infrastructure>
+    <testng:run id="00000000-0000-0000-0000-000000000001"/>
+  </infrastructure>
+  <h:root duration="PT11S" name="Command line suite" start="2026-01-01T00:00:01Z">
+    <metadata>
+      <testng:node id="1" kind="SUITE"/>
+    </metadata>
+    <attachments>
+      <testng:configurations failed="0" passed="0" skipped="0"/>
+    </attachments>
+    <h:child duration="PT9S" name="Command line test" start="2026-01-01T00:00:02Z">
+      <metadata>
+        <testng:node id="2" kind="TEST" parentId="1"/>
+      </metadata>
+      <attachments>
+        <testng:configurations failed="0" passed="0" skipped="0"/>
+      </attachments>
+      <h:child duration="PT7S" name="org.testng.otr.samples.RetrySample" start="2026-01-01T00:00:03Z">
+        <metadata>
+          <testng:node id="3" kind="CLASS" parentId="2"/>
+        </metadata>
+        <sources>
+          <java:classSource className="org.testng.otr.samples.RetrySample"/>
+        </sources>
+        <h:child duration="PT2S" name="neverPasses" start="2026-01-01T00:00:04Z">
+          <metadata>
+            <testng:node id="4" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.RetrySample" methodName="neverPasses" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:05Z" number="1" resultId="00000000-0000-0000-0000-000000000002" retried="true" start="2026-01-01T00:00:05Z" status="FAILURE">
+              <java:throwable assertionError="true" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: always
+	at org.testng.otr.samples.RetrySample.neverPasses(RetrySample.java)
+]]></java:throwable>
+            </testng:attempt>
+            <testng:attempt end="2026-01-01T00:00:06Z" number="2" resultId="00000000-0000-0000-0000-000000000003" retried="false" start="2026-01-01T00:00:06Z" status="FAILURE"/>
+            <testng:outcome attempts="2" history="COMPLETE" recovered="false" status="FAILURE"/>
+          </attachments>
+          <result status="FAILED">
+            <java:throwable assertionError="true" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: always
+	at org.testng.otr.samples.RetrySample.neverPasses(RetrySample.java)
+]]></java:throwable>
+          </result>
+        </h:child>
+        <h:child duration="PT2S" name="recovers" start="2026-01-01T00:00:07Z">
+          <metadata>
+            <testng:node id="5" kind="INVOCATION" parentId="3"/>
+            <testng:invocation/>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.RetrySample" methodName="recovers" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:08Z" number="1" resultId="00000000-0000-0000-0000-000000000004" retried="true" start="2026-01-01T00:00:08Z" status="FAILURE">
+              <java:throwable assertionError="true" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: first attempt
+	at org.testng.otr.samples.RetrySample.recovers(RetrySample.java)
+]]></java:throwable>
+            </testng:attempt>
+            <testng:attempt end="2026-01-01T00:00:09Z" number="2" resultId="00000000-0000-0000-0000-000000000005" retried="false" start="2026-01-01T00:00:09Z" status="SUCCESS"/>
+            <testng:outcome attempts="2" history="COMPLETE" recovered="true" status="SUCCESS"/>
+          </attachments>
+          <result status="SUCCESSFUL"/>
+        </h:child>
+      </h:child>
+    </h:child>
+  </h:root>
+</h:execution>
