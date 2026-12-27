@@ -40,6 +40,7 @@ public class ConsumerBuildTest {
     copyWrapper(project, "");
     gradle(project, 17, "test");
     gradle(project, 17, "rewriteRun", "--no-parallel");
+    checkConverter(project, "converter", "converter/build.gradle.kts");
 
     assertThat(read(project, "gradle/libs.versions.toml"))
         .contains("shared = \"7.13.0\"")
@@ -62,7 +63,7 @@ public class ConsumerBuildTest {
     replace(
         project, "build.gradle.kts", "JavaLanguageVersion.of(17)", "JavaLanguageVersion.of(21)");
     gradle(project, 17, "test");
-    assertConverter(project, "converter/build.gradle.kts", 11);
+    assertTestClasses(project, 11);
   }
 
   /** Gradle 8 is the last version that runs on Java 11. */
@@ -73,6 +74,7 @@ public class ConsumerBuildTest {
     copyWrapper(project, "8.14.3");
     gradle(project, 11, "test");
     gradle(project, 11, "rewriteRun", "--no-parallel");
+    checkConverter(project, "", "main.gradle");
     assertThat(read(project, "main.gradle"))
         .contains("testImplementation 'org.testng:testng:" + VERSION + "'")
         .contains("testImplementation('org.testng:testng-yaml:" + VERSION + "')")
@@ -82,7 +84,7 @@ public class ConsumerBuildTest {
     assertThat(read(project, "jar.gradle")).doesNotContain("dependencies");
     replace(project, "main.gradle", "VERSION_11", "VERSION_21");
     gradle(project, 21, "test");
-    assertConverter(project, "main.gradle", 2);
+    assertTestClasses(project, 2);
   }
 
   @Test
@@ -96,10 +98,11 @@ public class ConsumerBuildTest {
         "org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run",
         "-Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:" + VERSION,
         "-Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8");
+    checkConverter(project, "", "pom.xml");
     assertThat(read(project, "pom.xml")).doesNotContain("7.13.0").contains("testng-script");
     replace(project, "pom.xml", "release>11<", "release>21<");
     maven(project, 21, "clean", "test");
-    assertConverter(project, "pom.xml", 1);
+    assertTestClasses(project, 1);
   }
 
   private static void gradle(Path project, int java, String... arguments) throws Exception {
@@ -167,26 +170,42 @@ public class ConsumerBuildTest {
     return target;
   }
 
-  /** The converter runs only with testng-cli-jcommander, so its test waits for a version. */
   private static void addConverter(Path project, String module) throws Exception {
-    if (!CLI_JCOMMANDER.isEmpty()) {
-      Path tests = project.resolve(module).resolve("src/test/java/consumer");
-      Files.createDirectories(tests);
-      Files.copy(
-          Path.of(ConsumerBuildTest.class.getResource("/ConverterTest.java").toURI()),
-          tests.resolve("ConverterTest.java"));
+    Path test = converter(project, module);
+    Files.createDirectories(test.getParent());
+    Files.copy(Path.of(ConsumerBuildTest.class.getResource("/ConverterTest.java").toURI()), test);
+  }
+
+  /**
+   * Without a version of testng-cli-jcommander, the migrated test does not compile. The comment
+   * tells the user why, and this method then deletes the test, so that the other ones can run.
+   */
+  private static void checkConverter(Path project, String module, String build) throws IOException {
+    Path test = converter(project, module);
+    assertThat(test)
+        .content(UTF_8)
+        .contains("import org.testng.cli.jcommander.Converter;")
+        .doesNotContain("import org.testng.Converter;");
+    if (CLI_JCOMMANDER.isEmpty()) {
+      assertThat(test)
+          .content(UTF_8)
+          .contains("TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander");
+      assertThat(read(project, build)).doesNotContain("testng-cli-jcommander");
+      Files.delete(test);
+    } else {
+      assertThat(test).content(UTF_8).doesNotContain("TODO");
+      assertThat(read(project, build)).contains("testng-cli-jcommander", CLI_JCOMMANDER);
     }
   }
 
-  private static void assertConverter(Path project, String build, int otherClasses)
-      throws IOException {
-    if (CLI_JCOMMANDER.isEmpty()) {
-      assertThat(read(project, build)).doesNotContain("testng-cli-jcommander");
-      assertThat(testClasses(project)).hasSize(otherClasses);
-    } else {
-      assertThat(read(project, build)).contains("testng-cli-jcommander", CLI_JCOMMANDER);
-      assertThat(testClasses(project)).hasSize(otherClasses + 1);
-    }
+  private static Path converter(Path project, String module) {
+    return project.resolve(module).resolve("src/test/java/consumer/ConverterTest.java");
+  }
+
+  /** The converter test is one more class, when it can run. */
+  private static void assertTestClasses(Path project, int otherClasses) throws IOException {
+    assertThat(testClasses(project))
+        .hasSize(CLI_JCOMMANDER.isEmpty() ? otherClasses : otherClasses + 1);
   }
 
   private static void copyWrapper(Path project, String version) throws IOException {

@@ -478,8 +478,8 @@ network. The `recipe_consumers` job of CI runs it. The projects are in
 
 The property `testng-cli-jcommander.version` of `gradle.properties` is the version of
 `org.testng:testng-cli-jcommander` that the recipes add to a project. It is empty until Maven Central has a
-version: the recipes then add a comment instead of the dependency, and `consumerTest` leaves out the test
-of the converter. The unit tests check both cases with an empty artifact that the build makes. To try a
+version: the recipes then add a comment instead of the dependency. `consumerTest` checks this comment, and
+does not run the migrated test of the converter, which needs the dependency. The unit tests check both cases with an empty artifact that the build makes. To try a
 published version, use
 `./gradlew :testng-rewrite:consumerTest -Ptestng-cli-jcommander.version=<version>`. Then set the property.
 
