@@ -11,8 +11,10 @@ import org.openrewrite.ScanningRecipe;
 import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
+import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.TypeMatcher;
 import org.openrewrite.java.search.UsesType;
+import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.java.tree.JavaType;
 import org.openrewrite.java.tree.TypeUtils;
@@ -152,14 +154,40 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
         }
         if (tree instanceof JavaSourceFile
             && (ctx.getCycle() > 1 || !Boolean.TRUE.equals(afterMigration))) {
-          Set<String> types = typesIn((JavaSourceFile) tree);
-          if (!types.isEmpty() || Visitors.matches(new UsesType<>(onlyIfUsing, true), tree, ctx)) {
-            needs.add((SourceFile) tree, artifact, types);
+          JavaSourceFile source = (JavaSourceFile) tree;
+          // Most of the files do not use the type, and the second look costs more.
+          if (uses(source, ctx)) {
+            source = withoutInterfacesOfReferences(source, ctx);
+            if (uses(source, ctx)) {
+              needs.add((SourceFile) tree, artifact, typesIn(source));
+            }
           }
         }
         return tree;
       }
     };
+  }
+
+  private boolean uses(JavaSourceFile file, ExecutionContext ctx) {
+    return !typesIn(file).isEmpty()
+        || Visitors.matches(new UsesType<>(onlyIfUsing, true), file, ctx);
+  }
+
+  /**
+   * A method reference keeps the type of the interface that it had before a recipe changed the call
+   * around it. For example, {@code this::run} is still a {@code ThrowingRunnable} of TestNG when
+   * AssertJ gets it. The method that the code calls now tells which types the file needs.
+   */
+  private static JavaSourceFile withoutInterfacesOfReferences(
+      JavaSourceFile file, ExecutionContext ctx) {
+    return (JavaSourceFile)
+        new JavaIsoVisitor<ExecutionContext>() {
+          @Override
+          public J.MemberReference visitMemberReference(
+              J.MemberReference reference, ExecutionContext context) {
+            return super.visitMemberReference(reference, context).withType(null);
+          }
+        }.visitNonNull(file, ctx);
   }
 
   /**
