@@ -509,10 +509,12 @@ public class MavenProjectTest implements RewriteTest {
   }
 
   private static SourceSpecs launcher() {
+    String after = sample("after/Launcher.java");
+    // Git writes the samples with CRLF on Windows, and the recipe keeps the line ends of a file.
+    String comment = after.contains("\r\n") ? ADD_CLI.replace("\n", "\r\n") : ADD_CLI;
     return java(
         sample("before/Launcher.java"),
-        sample("after/Launcher.java")
-            .replace("import org.testng.cli.", ADD_CLI + "import org.testng.cli."));
+        after.replace("import org.testng.cli.", comment + "import org.testng.cli."));
   }
 
   private static List<String> dependencies(String pom) {
