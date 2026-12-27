@@ -87,9 +87,11 @@ final class DeclaredTypes {
   }
 
   private boolean isInAnyProject(Set<String> names) {
-    Set<String> all = new HashSet<>();
-    types.keySet().forEach(project -> all.addAll(in(project, SourceSets.MAIN)));
-    return all.containsAll(names);
+    return names.stream()
+        .allMatch(
+            name ->
+                types.keySet().stream()
+                    .anyMatch(project -> in(project, SourceSets.MAIN).contains(name)));
   }
 
   /**
