@@ -31,6 +31,11 @@ public final class SuiteFileReader {
   public static XmlSuite read(String file, boolean loadClasses) throws IOException {
     Parser parser = new Parser(file);
     parser.setLoadClasses(loadClasses);
-    return parser.parseToList().get(0);
+    try {
+      return parser.parseToList().get(0);
+    } catch (IllegalArgumentException e) {
+      // The XML handler throws it for a value that the schema accepts, such as verbose="many".
+      throw new TestNGException("Cannot read the suite file " + file + ": " + e.getMessage(), e);
+    }
   }
 }

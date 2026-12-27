@@ -61,4 +61,17 @@ public class SuiteFileReaderTest {
         .isInstanceOf(NoSuchFileException.class)
         .hasMessageContaining("missing.xml");
   }
+
+  @Test(description = "GITHUB-4066")
+  public void aValueThatIsNotANumberIsAnErrorInTheSuiteFile() throws Exception {
+    Path file =
+        Files.writeString(
+            createRandomDirectory().resolve("suite.xml"),
+            "<suite name=\"suite\" verbose=\"many\"/>");
+
+    assertThatThrownBy(() -> SuiteFileReader.read(file.toString(), false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(file.toString())
+        .hasMessageContaining("many");
+  }
 }
