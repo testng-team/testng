@@ -25,6 +25,7 @@ public class JavaRecipesTest implements RewriteTest {
   public Object[][] replacements() {
     return new Object[][] {
       {"MigrateAssertionsToAssertJ", "AssertTest"},
+      {"MigrateAssertionsToAssertJ", "StaticAssertTest"},
       {"ReplaceRemovedApis", "Collections"},
       {"ReplaceRemovedApis", "Launcher"},
       {"MigrateToTestNG8", "RemovedApis"},

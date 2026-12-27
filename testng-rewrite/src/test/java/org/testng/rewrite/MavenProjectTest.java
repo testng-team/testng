@@ -14,7 +14,6 @@ import static org.testng.rewrite.Recipes.sample;
 import static org.testng.rewrite.Recipes.testng7;
 
 import java.io.File;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,24 +40,15 @@ public class MavenProjectTest implements RewriteTest {
 
   @Override
   public void defaults(RecipeSpec spec) {
-    // The TestNG artifacts of this build are only in the repositories that Gradle gives us.
-    List<MavenRepository> repositories =
-        Arrays.stream(System.getProperty("testng.rewrite.testng8").split(File.pathSeparator))
-            .map(
-                directory ->
-                    MavenRepository.builder()
-                        .id(new File(directory).getParentFile().getParentFile().getName())
-                        .uri(new File(directory).toURI().toString())
-                        .releases(true)
-                        .snapshots(true)
-                        .knownToExist(true)
-                        .build())
-            .collect(Collectors.toList());
     MavenExecutionContextView context =
         MavenExecutionContextView.view(new InMemoryExecutionContext());
     // The settings give the mirror of Maven Central, if the machine has one.
     context.setMavenSettings(MavenSettings.readMavenSettingsFromDisk(context));
-    context.setRepositories(repositories);
+    // The settings also hide the other repositories of the context, but not the local one.
+    context.setLocalRepository(
+        MavenRepository.MAVEN_LOCAL_DEFAULT.withUri(
+            new File(System.getProperty("testng.rewrite.testng8")).toURI().toString()));
+    context.setAddLocalRepository(true);
     spec.executionContext(context)
         .recipe(recipe("MigrateToTestNG8"))
         .parser(testng7())
@@ -71,14 +61,16 @@ public class MavenProjectTest implements RewriteTest {
     String yaml = "testng-yaml " + TESTNG_8 + " test";
     String script = "testng-script " + TESTNG_8 + " test";
     return new Object[][] {
-      {"no assertion", 1, srcTestJava(java(sample("before/PlainTest.java"))), List.of()},
+      {"no assertion", 1, unchanged("PlainTest"), List.of()},
       {"TestNG assertions", 1, changed("AssertTest"), List.of("assertj-core 3 test")},
       {
         "assertions that stay",
         2,
-        srcTestJava(java(sample("before/AssertJUnitTest.java"))),
+        unchanged("AssertJUnitTest"),
         List.of("testng-asserts 1.0.1 test")
       },
+      {"static imports", 1, changed("StaticAssertTest"), List.of("assertj-core 3 test")},
+      {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
       {"command line in the tests", 2, srcTestJava(launcher()), List.of(cli + " test")},
       {"command line in the main code", 2, srcMainJava(launcher()), List.of(cli + " compile")},
       {"YAML suite", 1, srcTestResources(yaml(sample("suite.yaml"))), List.of(yaml)},
@@ -124,6 +116,54 @@ public class MavenProjectTest implements RewriteTest {
                         }))));
   }
 
+  @DataProvider
+  public Object[][] projectsThatDeclareTheDependency() {
+    return new Object[][] {
+      {
+        "org.assertj",
+        "assertj-core",
+        "3.7.0",
+        changed("StaticAssertTest"),
+        "assertj-core 3 test",
+        1
+      },
+      {
+        "org.assertj", "assertj-core", "3.7.0", unchanged("PlainTest"), "assertj-core 3.7.0 test", 1
+      },
+      {"com.beust", "jcommander", "1.82", unchanged("Options"), "jcommander 1.82 test", 1},
+    };
+  }
+
+  @Test(dataProvider = "projectsThatDeclareTheDependency")
+  public void theProjectKeepsItsOwnDependency(
+      String group,
+      String artifact,
+      String version,
+      SourceSpecs sources,
+      String expected,
+      int cycles) {
+    String declared =
+        String.format(
+            "  <dependencies>\n    <dependency>\n      <groupId>%s</groupId>\n"
+                + "      <artifactId>%s</artifactId>\n      <version>%s</version>\n"
+                + "      <scope>test</scope>\n    </dependency>",
+            group, artifact, version);
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(cycles),
+        mavenProject(
+            "sample",
+            sources,
+            pomXml(
+                sample("before/pom.xml").replace("  <dependencies>", declared),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder("testng ${testng.version} test", expected);
+                          return actual;
+                        }))));
+  }
+
   @Test
   public void theGuiceRecipeChangesTheDependenciesAndTheImports() {
     String source =
@@ -134,6 +174,10 @@ public class MavenProjectTest implements RewriteTest {
             "sample",
             srcMainJava(java(String.format(source, "javax"), String.format(source, "jakarta"))),
             pomXml(sample("before/guice.pom.xml"), sample("after/guice.pom.xml"))));
+  }
+
+  private static SourceSpecs unchanged(String file) {
+    return srcTestJava(java(sample("before/" + file + ".java")));
   }
 
   private static SourceSpecs changed(String file) {
@@ -164,7 +208,7 @@ public class MavenProjectTest implements RewriteTest {
 
   /** The recipe takes the last version 3 of AssertJ, which changes without us. */
   private static String version(String version) {
-    Matcher assertj = Pattern.compile("(3)\\.\\d+\\.\\d+").matcher(version);
+    Matcher assertj = Pattern.compile("(3)\\.[2-9]\\d\\.\\d+").matcher(version);
     return assertj.matches() ? assertj.group(1) : version;
   }
 }

@@ -173,24 +173,33 @@ public final class ProjectNeeds {
     private final String artifactId;
     private final String version;
     private final boolean runtimeOnly;
+    private final @Nullable String formerGroupId;
 
-    Artifact(String groupId, String artifactId, String version, boolean runtimeOnly) {
+    Artifact(
+        String groupId,
+        String artifactId,
+        String version,
+        boolean runtimeOnly,
+        @Nullable String formerGroupId) {
       this.groupId = groupId;
       this.artifactId = artifactId;
       this.version = version;
       this.runtimeOnly = runtimeOnly;
+      this.formerGroupId = formerGroupId;
     }
 
     /**
      * Whether a project gets this artifact without a new dependency. What comes through TestNG does
-     * not count: TestNG 7 brings AssertJ, and TestNG 8 does not.
+     * not count: TestNG 7 brings AssertJ and JCommander, and TestNG 8 does not.
      */
     private boolean isIn(Stream<ResolvedDependency> dependencies) {
       return dependencies.anyMatch(
           dependency ->
               TESTNG_GROUP.equals(dependency.getGroupId())
                   ? TESTNG_GROUP.equals(groupId) && artifactId.equals(dependency.getArtifactId())
-                  : dependency.findDependency(groupId, artifactId) != null);
+                  : dependency.findDependency(groupId, artifactId) != null
+                      || (formerGroupId != null
+                          && dependency.findDependency(formerGroupId, artifactId) != null));
     }
 
     @Override

@@ -101,19 +101,44 @@ tasks.check {
     dependsOn(verifyPublishedPomDependencies)
 }
 
+// In a directory, OpenRewrite reads only the layout of ~/.m2/repository, where the name of a snapshot
+// has no timestamp. Gradle writes the layout of a server.
+val testRepository = tasks.register<Sync>("testRepository") {
+    description = "Copies the artifacts of this build to a Maven repository for the tests"
+    from(testng8) {
+        // OpenRewrite skips a POM that has no jar next to it.
+        include("**/*.pom", "**/*.jar")
+        exclude("**/*-sources.jar", "**/*-javadoc.jar")
+    }
+    eachFile {
+        val (artifact, directory) = relativePath.segments.takeLast(3)
+        relativePath = relativePath.replaceLastName("$artifact-$directory.${name.substringAfterLast('.')}")
+    }
+    // The repository of a module can have several builds of a snapshot, with the same dependencies.
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("test-repository"))
+}
+
 tasks.test {
     (testFramework.options as TestNGOptions).suites("src/test/resources/testng.xml")
+    // OpenRewrite cannot parse Java files on a version of Java later than 25.
+    if ((buildParameters.testJdk?.version ?: 0) > 25) {
+        buildParameters.buildJdk?.let {
+            javaLauncher = javaToolchains.launcherFor(it)
+        }
+    }
     // The samples are data, and their TestNG is not the one that runs these tests.
     val classpath: FileCollection = testng7
     inputs.files(classpath).withPropertyName("testng7").withNormalizer(ClasspathNormalizer::class.java)
-    val repositories: FileCollection = testng8
-    inputs.files(repositories).withPropertyName("testng8").withPathSensitivity(PathSensitivity.RELATIVE)
+    val repository: FileCollection = files(testRepository)
+    inputs.files(repository).withPropertyName("testng8").withPathSensitivity(PathSensitivity.RELATIVE)
     val version = project.version.toString()
     inputs.property("testngVersion", version)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
             "-Dtestng.rewrite.testng7=${classpath.joinToString(File.pathSeparator)}",
-            "-Dtestng.rewrite.testng8=${repositories.joinToString(File.pathSeparator)}",
+            "-Dtestng.rewrite.testng8=${repository.singleFile}",
             "-Dtestng.rewrite.version=$version",
         )
     })

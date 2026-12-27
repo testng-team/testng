@@ -24,9 +24,9 @@ type: specs.openrewrite.org/v1beta/recipe
 name: org.testng.rewrite.MigrateAssertionsToAssertJ
 displayName: Move the TestNG assertions to AssertJ
 description: >-
-  Changes the calls to `Assert` and `SoftAssert` to AssertJ, and adds AssertJ to the build. You can
-  run it on TestNG 7. It does not
-  change the calls to `AssertJUnit` and `FileAssert`.
+  Changes the calls to `Assert` and `SoftAssert` to AssertJ, and adds AssertJ to the build, or
+  upgrades it. You can run it on TestNG 7. It does not change the calls to `AssertJUnit` and
+  `FileAssert`.
 tags:
   - testng
   - assertj
@@ -41,6 +41,7 @@ recipeList:
       artifactId: assertj-core
       version: 3.x
       onlyIfUsing: org.testng.asserts..*
+  - org.testng.rewrite.UpgradeAssertJ
   - org.testng.rewrite.ChangeAssertionsToAssertJ
 ---
 type: specs.openrewrite.org/v1beta/recipe
@@ -66,6 +67,9 @@ recipeList:
       fullyQualifiedTypeName: org.testng.Assert
   - org.openrewrite.java.search.FindTypes:
       fullyQualifiedTypeName: org.testng.asserts..*
+  # A file that has only static imports does not name the type.
+  - org.openrewrite.java.search.FindMethods:
+      methodPattern: org.testng.Assert *(..)
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: org.testng.rewrite.ReplaceRemovedApis
@@ -98,8 +102,8 @@ type: specs.openrewrite.org/v1beta/recipe
 name: org.testng.rewrite.AddTestNG8Artifacts
 displayName: Add the TestNG 8 artifacts that a project needs
 description: >-
-  Adds `testng-cli`, `testng-yaml`, `testng-script` and AssertJ to the projects that use them. It
-  adds `testng-asserts` only when the sources still use the TestNG assertions.
+  Adds `testng-cli`, `testng-yaml`, `testng-script`, AssertJ and JCommander to the projects that
+  use them. It adds `testng-asserts` only when the sources still use the TestNG assertions.
 tags:
   - testng
 recipeList:
@@ -128,6 +132,14 @@ recipeList:
       version: '@testng.version@'
       onlyIfUsing: org.testng.yaml..*
       afterMigration: true
+  # The same version as testng-cli. TestNG 7 brought JCommander, and TestNG 8 does not.
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.jcommander
+      artifactId: jcommander
+      version: '3.0'
+      onlyIfUsing: com.beust.jcommander..*
+      afterMigration: true
+      formerGroupId: com.beust
   - org.testng.rewrite.AddSuiteFileDependencies:
       version: '@testng.version@'
 ---

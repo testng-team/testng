@@ -3,6 +3,9 @@
 These [OpenRewrite](https://docs.openrewrite.org) recipes change the sources and the build files of a
 project from TestNG 7 to TestNG 8. They work with Maven and with Gradle.
 
+The step that moves the assertions to AssertJ runs a recipe of OpenRewrite that does not have an open source
+license. See [License](#license).
+
 ## Run the migration
 
 Commit your work first, so that you can read the changes with `git diff`. Replace `<TESTNG_VERSION>`
@@ -55,12 +58,14 @@ Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.grad
 `org.testng.rewrite.MigrateToTestNG8` runs these steps:
 
 - It moves the calls to `Assert` and `SoftAssert` to [AssertJ](https://assertj.github.io/doc/), and
-  adds AssertJ to the build. The TestNG assertion library is now deprecated.
+  adds AssertJ to the build. When the build already has AssertJ, it upgrades it to the last version 3,
+  because the migrated assertions do not compile with an old one. The TestNG assertion library is now deprecated.
 - It adds `testng-asserts` only when the project still uses the other TestNG assertions, such as
   `AssertJUnit` and `FileAssert`.
 - It changes the version of TestNG, also in a Gradle version catalog.
 - It replaces the removed APIs that have an equivalent.
 - It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them.
+- It adds JCommander to the projects that use it and got it only through TestNG 7.
 - It adds a comment that starts with `TODO TestNG 8` to the calls and imports that you have to change
   yourself.
 
@@ -82,7 +87,8 @@ cases:
   `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
 - **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
   `assertThat(null)`, which is ambiguous.
-- **JCommander.** TestNG 7 brought it. If your code uses it, add the dependency yourself.
+- **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
+  version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
 - **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the
   sources, the build files and the suite files.
 

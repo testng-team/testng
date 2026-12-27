@@ -74,7 +74,7 @@ public final class AddSuiteFileDependencies extends ScanningRecipe<ProjectNeeds>
   }
 
   private ProjectNeeds.Artifact artifact(String artifactId) {
-    return new ProjectNeeds.Artifact("org.testng", artifactId, version, true);
+    return new ProjectNeeds.Artifact("org.testng", artifactId, version, true, null);
   }
 
   @Override

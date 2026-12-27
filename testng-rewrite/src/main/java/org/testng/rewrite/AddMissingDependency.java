@@ -52,17 +52,26 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
       required = false)
   private final @Nullable Boolean afterMigration;
 
+  @Option(
+      displayName = "Former group",
+      description = "Another group of the same artifact. A project that has it stays as it is.",
+      example = "com.beust",
+      required = false)
+  private final @Nullable String formerGroupId;
+
   public AddMissingDependency(
       String groupId,
       String artifactId,
       String version,
       String onlyIfUsing,
-      @Nullable Boolean afterMigration) {
+      @Nullable Boolean afterMigration,
+      @Nullable String formerGroupId) {
     this.groupId = groupId;
     this.artifactId = artifactId;
     this.version = version;
     this.onlyIfUsing = onlyIfUsing;
     this.afterMigration = afterMigration;
+    this.formerGroupId = formerGroupId;
   }
 
   public String getGroupId() {
@@ -83,6 +92,10 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
 
   public @Nullable Boolean getAfterMigration() {
     return afterMigration;
+  }
+
+  public @Nullable String getFormerGroupId() {
+    return formerGroupId;
   }
 
   @Override
@@ -108,7 +121,8 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
 
   @Override
   public TreeVisitor<?, ExecutionContext> getScanner(ProjectNeeds needs) {
-    ProjectNeeds.Artifact artifact = new ProjectNeeds.Artifact(groupId, artifactId, version, false);
+    ProjectNeeds.Artifact artifact =
+        new ProjectNeeds.Artifact(groupId, artifactId, version, false, formerGroupId);
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
@@ -142,11 +156,12 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
         && artifactId.equals(other.artifactId)
         && version.equals(other.version)
         && onlyIfUsing.equals(other.onlyIfUsing)
-        && Objects.equals(afterMigration, other.afterMigration);
+        && Objects.equals(afterMigration, other.afterMigration)
+        && Objects.equals(formerGroupId, other.formerGroupId);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(groupId, artifactId, version, onlyIfUsing, afterMigration);
+    return Objects.hash(groupId, artifactId, version, onlyIfUsing, afterMigration, formerGroupId);
   }
 }
