@@ -1698,9 +1698,10 @@ public class TestNG {
       try {
         runner.usage();
         return;
-      } catch (RuntimeException ignored) {
+      } catch (RuntimeException | LinkageError ignored) {
         // A runner from another vendor must not break the callers of usage(). Those include plain
-        // Java API paths, such as runSuitesLocally(). Print the built-in text instead.
+        // Java API paths, such as runSuitesLocally(). A class that only the usage text needs can be
+        // missing. Print the built-in text instead.
       }
     }
     // Print to standard output, as a command line runner does.

@@ -24,6 +24,10 @@ public class CommandLineConsumerTest {
 
   private static final String RUNNER = "com.example.cli.Runner";
 
+  private static final String NO_SUITE =
+      "class NoSuite { public static void main(String[] args) {"
+          + " new org.testng.TestNG().run(); } }";
+
   private Path work;
 
   @BeforeClass
@@ -49,16 +53,34 @@ public class CommandLineConsumerTest {
   /** TestNG prints the usage text of the runner when it has nothing to run. */
   @Test(description = "GITHUB-4066")
   public void testngFindsTheRunner() throws Exception {
-    Path source = work.resolve("NoSuite.java");
-    Files.writeString(
-        source,
-        "class NoSuite { public static void main(String[] args) {"
-            + " new org.testng.TestNG().run(); } }");
-    ConsumerModules.compileForTheClassPath(property("testng.modulePath"), classes(), source);
+    compile(classes(), "NoSuite", NO_SUITE);
 
     Result result = java("NoSuite");
 
     assertThat(result.output).contains("USAGE FROM " + RUNNER);
+  }
+
+  /** The runner loads, but a class that only its usage text needs is missing. */
+  @Test(description = "GITHUB-4066")
+  public void aRunnerThatCannotPrintItsUsageDoesNotBreakTheCaller() throws Exception {
+    Path broken = Files.createDirectories(work.resolve("broken"));
+    compile(broken, "NoSuite", NO_SUITE);
+    compile(
+        broken,
+        "BrokenUsage",
+        "public class BrokenUsage implements org.testng.ITestNGCliRunner {"
+            + " public org.testng.TestNG run(String[] args, org.testng.ITestListener listener) {"
+            + " throw new UnsupportedOperationException(); }"
+            + " public void usage() { throw new NoClassDefFoundError(\"parser/Usage\"); } }");
+    Path services = Files.createDirectories(broken.resolve("META-INF/services"));
+    Files.writeString(services.resolve("org.testng.ITestNGCliRunner"), "BrokenUsage\n");
+
+    Result result = javaWith(broken, "NoSuite");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output)
+        .contains("Detailed command line help requires")
+        .doesNotContain("NoClassDefFoundError");
   }
 
   @Test(description = "GITHUB-2736")
@@ -75,8 +97,17 @@ public class CommandLineConsumerTest {
     return Files.createDirectories(work.resolve("classes"));
   }
 
+  private void compile(Path classes, String name, String code) throws IOException {
+    Path source = Files.writeString(work.resolve(name + ".java"), code);
+    ConsumerModules.compileForTheClassPath(property("testng.modulePath"), classes, source);
+  }
+
   private Result java(String... arguments) throws Exception {
-    String classPath = property("testng.modulePath") + File.pathSeparator + classes();
+    return javaWith(classes(), arguments);
+  }
+
+  private Result javaWith(Path classes, String... arguments) throws Exception {
+    String classPath = property("testng.modulePath") + File.pathSeparator + classes;
     List<String> command = new ArrayList<>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(List.of("-classpath", classPath));
