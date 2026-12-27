@@ -15,7 +15,7 @@ import org.openrewrite.java.tree.J;
 public final class ReplacePrivateMain extends Recipe {
 
   private static final String RUNNER = "org.testng.cli.jcommander.JCommanderCliRunner";
-  private static final MethodMatcher PRIVATE_MAIN =
+  static final MethodMatcher PRIVATE_MAIN =
       new MethodMatcher("org.testng.TestNG privateMain(String[], org.testng.ITestListener)");
 
   // What the template needs to compile. The class path of the project can be too old to have it.

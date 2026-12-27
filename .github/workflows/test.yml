@@ -111,6 +111,46 @@ jobs:
           path: testng/build/reports/japicmp*/**
           if-no-files-found: error
 
+  recipe_consumers:
+    name: 'Migration of consumer projects'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      # The projects start on Java 11 and 17, and end on Java 21. Java 25 builds TestNG.
+      - name: Set up Java 11, 17, 21 and 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: |
+            11
+            17
+            21
+            25
+          distribution: temurin
+          architecture: x64
+      - name: Migrate the projects with the recipes
+        uses: burrunan/gradle-cache-action@404534c34a2faa40430357a3183522a845b04f3b # v3
+        with:
+          job-id: recipe-consumers
+          arguments: |
+            --no-daemon
+            :testng-rewrite:consumerTest
+          properties: |
+            jdkBuildVersion=25
+            skipErrorProne=true
+            org.gradle.java.installations.auto-download=false
+      - name: Upload the reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: recipe-consumers-report
+          path: testng-rewrite/build/reports/tests/consumerTest/**
+          if-no-files-found: ignore
+
   build:
     needs: matrix_prep
     runs-on: ${{ matrix.os }}

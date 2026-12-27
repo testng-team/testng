@@ -1,14 +1,17 @@
 package org.testng.rewrite;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
@@ -23,6 +26,7 @@ import org.openrewrite.java.marker.JavaSourceSet;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.kotlin.tree.K;
+import org.openrewrite.maven.ChangeDependencyScope;
 import org.openrewrite.maven.tree.MavenResolutionResult;
 import org.openrewrite.maven.tree.ResolvedDependency;
 import org.openrewrite.maven.tree.Scope;
@@ -33,6 +37,7 @@ public final class ProjectNeeds {
   private static final String MAIN = "main";
   private static final String TEST = "test";
   private static final String TESTNG_GROUP = "org.testng";
+  private static final String RUNTIME_CLASSPATH = "runtimeclasspath";
 
   private final Map<JavaProject, Map<Artifact, Set<String>>> sourceSets = new HashMap<>();
 
@@ -76,15 +81,87 @@ public final class ProjectNeeds {
     return result;
   }
 
+  /**
+   * Adds an artifact at runtime when a library that runs with TestNG needs it.
+   *
+   * @param library whether a dependency is such a library
+   */
+  static Tree addForLibrary(
+      Tree tree, Artifact artifact, Predicate<ResolvedDependency> library, ExecutionContext ctx) {
+    MavenResolutionResult maven =
+        tree.getMarkers().findFirst(MavenResolutionResult.class).orElse(null);
+    if (maven != null) {
+      boolean main = runs(in(maven, Scope.Runtime), library);
+      return main || runs(in(maven, Scope.Test), library)
+          ? addToMaven(tree, artifact, main, ctx)
+          : tree;
+    }
+    GradleProject gradle = tree.getMarkers().findFirst(GradleProject.class).orElse(null);
+    if (gradle == null || !Visitors.matches(new IsBuildGradle<>(), tree, ctx)) {
+      return tree;
+    }
+    Set<String> names = new TreeSet<>();
+    for (GradleDependencyConfiguration classpath : gradle.getConfigurations()) {
+      String name = classpath.getName();
+      if (name.toLowerCase(Locale.ROOT).endsWith(RUNTIME_CLASSPATH)
+          && runs(classpath.getResolved(), library)) {
+        String sourceSet = name.substring(0, name.length() - RUNTIME_CLASSPATH.length());
+        names.add(sourceSet.isEmpty() ? MAIN : sourceSet);
+      }
+    }
+    Tree result = tree;
+    for (String name : names) {
+      if (!TEST.equals(name) || !names.contains(MAIN)) {
+        result = addToGradle(result, artifact, name, ctx);
+      }
+    }
+    return result;
+  }
+
+  private static boolean runs(
+      List<ResolvedDependency> classpath, Predicate<ResolvedDependency> library) {
+    return classpath.stream().anyMatch(library)
+        && classpath.stream()
+            .anyMatch(
+                dependency ->
+                    TESTNG_GROUP.equals(dependency.getGroupId())
+                        && "testng".equals(dependency.getArtifactId()));
+  }
+
   private static Tree addToMaven(Tree pom, Artifact artifact, boolean main, ExecutionContext ctx) {
     MavenResolutionResult maven =
         pom.getMarkers().findFirst(MavenResolutionResult.class).orElseThrow();
-    List<ResolvedDependency> dependencies =
-        maven.getDependencies().getOrDefault(main ? Scope.Compile : Scope.Test, List.of());
-    if (artifact.isIn(dependencies.stream().filter(ResolvedDependency::isDirect))) {
+    // The tests compile and run with every dependency. The main code compiles with those of the
+    // scopes compile and provided.
+    List<ResolvedDependency> dependencies = new ArrayList<>();
+    if (main) {
+      dependencies.addAll(in(maven, artifact.runtimeOnly ? Scope.Runtime : Scope.Compile));
+      dependencies.addAll(in(maven, Scope.Provided));
+      if (!artifact.runtimeOnly) {
+        // For OpenRewrite, the scope compile also has the dependencies of the scope runtime.
+        dependencies.removeIf(dependency -> "runtime".equals(dependency.getRequested().getScope()));
+      }
+    } else {
+      dependencies.addAll(in(maven, Scope.Test));
+    }
+    if (artifact.findIn(direct(dependencies)) != null) {
       return pom;
     }
     String scope = main ? (artifact.runtimeOnly ? "runtime" : "compile") : "test";
+    // The scope test has every dependency of the project.
+    ResolvedDependency declared = artifact.findIn(direct(in(maven, Scope.Test)));
+    if (declared != null) {
+      Tree changed =
+          new ChangeDependencyScope(
+                  declared.getGroupId(),
+                  declared.getArtifactId(),
+                  "compile".equals(scope) ? null : scope)
+              .getVisitor()
+              .visitNonNull(pom, ctx);
+      if (!isSame(changed, pom)) {
+        return changed;
+      }
+    }
     return new org.openrewrite.maven.AddDependencyVisitor(
             artifact.groupId,
             artifact.artifactId,
@@ -100,24 +177,45 @@ public final class ProjectNeeds {
         .visitNonNull(pom, ctx);
   }
 
+  /** A visitor that changes nothing returns the same object. */
+  @SuppressWarnings("ReferenceEquality")
+  private static boolean isSame(Tree changed, Tree tree) {
+    return changed == tree;
+  }
+
+  private static List<ResolvedDependency> in(MavenResolutionResult maven, Scope scope) {
+    return maven.getDependencies().getOrDefault(scope, List.of());
+  }
+
+  private static List<ResolvedDependency> direct(List<ResolvedDependency> dependencies) {
+    return dependencies.stream().filter(ResolvedDependency::isDirect).collect(Collectors.toList());
+  }
+
   private static Tree addToGradle(
       Tree script, Artifact artifact, String sourceSet, ExecutionContext ctx) {
     GradleProject gradle = script.getMarkers().findFirst(GradleProject.class).orElse(null);
     if (gradle == null) {
       return script;
     }
-    GradleDependencyConfiguration classpath =
-        gradle.getConfiguration(configuration(sourceSet, "runtimeClasspath"));
-    if (classpath != null && artifact.isIn(classpath.getDirectResolved().stream())) {
+    // The class paths differ: compileOnly is for one, and runtimeOnly is for the other.
+    ResolvedDependency compiled = find(artifact, gradle, sourceSet, "compileClasspath");
+    ResolvedDependency run = find(artifact, gradle, sourceSet, "runtimeClasspath");
+    boolean compiles = artifact.runtimeOnly || compiled != null;
+    if (compiles && run != null) {
       return script;
     }
-    String configuration =
-        configuration(sourceSet, artifact.runtimeOnly ? "runtimeOnly" : "implementation");
+    if (compiles && !artifact.runtimeOnly && MAIN.equals(sourceSet) && !runsTestNG(gradle)) {
+      // The users of the project bring TestNG and this artifact. Only the tests still need it.
+      return addToGradle(script, artifact, TEST, ctx);
+    }
+    // Both class paths get the same version, and the same group when the group has changed.
+    ResolvedDependency declared = compiled != null ? compiled : run;
+    String configuration = configuration(sourceSet, compiles ? "runtimeOnly" : "implementation");
     Tree result =
         new org.openrewrite.gradle.AddDependencyVisitor(
-                artifact.groupId,
+                declared != null ? declared.getGroupId() : artifact.groupId,
                 artifact.artifactId,
-                artifact.version,
+                declared != null ? declared.getVersion() : artifact.version,
                 null,
                 configuration,
                 null,
@@ -130,6 +228,19 @@ public final class ProjectNeeds {
     return result instanceof K.CompilationUnit && !hasAccessor
         ? quote(result, configuration, ctx)
         : result;
+  }
+
+  private static @Nullable ResolvedDependency find(
+      Artifact artifact, GradleProject gradle, String sourceSet, String name) {
+    GradleDependencyConfiguration classpath =
+        gradle.getConfiguration(configuration(sourceSet, name));
+    return classpath == null ? null : artifact.findIn(classpath.getDirectResolved());
+  }
+
+  private static boolean runsTestNG(GradleProject gradle) {
+    GradleDependencyConfiguration classpath =
+        gradle.getConfiguration(configuration(MAIN, "runtimeClasspath"));
+    return classpath != null && classpath.findResolvedDependency(TESTNG_GROUP, "testng") != null;
   }
 
   private static String configuration(String sourceSet, String name) {
@@ -189,17 +300,26 @@ public final class ProjectNeeds {
     }
 
     /**
-     * Whether a project gets this artifact without a new dependency. What comes through TestNG does
-     * not count: TestNG 7 brings AssertJ and JCommander, and TestNG 8 does not.
+     * Finds this artifact in the direct dependencies of a project, or below them. What comes
+     * through TestNG does not count: TestNG 7 brings AssertJ and JCommander, and TestNG 8 does not.
      */
-    private boolean isIn(Stream<ResolvedDependency> dependencies) {
-      return dependencies.anyMatch(
-          dependency ->
-              TESTNG_GROUP.equals(dependency.getGroupId())
-                  ? TESTNG_GROUP.equals(groupId) && artifactId.equals(dependency.getArtifactId())
-                  : dependency.findDependency(groupId, artifactId) != null
-                      || (formerGroupId != null
-                          && dependency.findDependency(formerGroupId, artifactId) != null));
+    private @Nullable ResolvedDependency findIn(List<ResolvedDependency> dependencies) {
+      for (ResolvedDependency dependency : dependencies) {
+        if (TESTNG_GROUP.equals(dependency.getGroupId())) {
+          if (TESTNG_GROUP.equals(groupId) && artifactId.equals(dependency.getArtifactId())) {
+            return dependency;
+          }
+          continue;
+        }
+        ResolvedDependency found = dependency.findDependency(groupId, artifactId);
+        if (found == null && formerGroupId != null) {
+          found = dependency.findDependency(formerGroupId, artifactId);
+        }
+        if (found != null) {
+          return found;
+        }
+      }
+      return null;
     }
 
     @Override

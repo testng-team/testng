@@ -1,5 +1,6 @@
 package org.testng.rewrite;
 
+import static org.openrewrite.gradle.Assertions.buildGradle;
 import static org.openrewrite.gradle.Assertions.buildGradleKts;
 import static org.openrewrite.test.RewriteTest.toRecipe;
 import static org.openrewrite.toml.Assertions.toml;
@@ -68,6 +69,73 @@ public class GradleVersionTest implements RewriteTest {
         spec -> spec.recipe(toRecipe(() -> new KotlinCoordinatesVisitor("8.0.0"))),
         buildGradleKts(
             "dependencies {\n    \"testImplementation\"(\"org.testng:testng:8.1.0\")\n}\n"));
+  }
+
+  @DataProvider
+  public Object[][] sharedVersions() {
+    return new Object[][] {
+      {"[libraries]\nother = { module = \"com.example:other\", version.ref = \"shared\" }\n"},
+      {
+        "[plugins]\nother = { id = \"com.example.other\", version.ref = \"shared\" }\n[libraries]\n"
+      },
+    };
+  }
+
+  @Test(dataProvider = "sharedVersions")
+  public void theVersionOfSomethingElseStaysInTheCatalog(String others) {
+    String catalog =
+        "[versions]\nshared = \"7.13.0\"\n"
+            + others
+            + "a = { module = \"org.testng:testng\", %1$s }\n"
+            + "b = { group = \"org.testng\", name = \"testng\", %1$s }\n";
+    upgradeCatalog(
+        String.format(catalog, "version.ref = \"shared\""),
+        String.format(catalog, "version = \"8.0.0\""));
+  }
+
+  @DataProvider
+  public Object[][] yamlCapabilities() {
+    String yaml = "(\"org.testng:testng-yaml:8.0.0\")";
+    return new Object[][] {
+      {
+        "testImplementation(\"org.testng:testng:7.13.0\") {\n        capabilities {\n            requireCapability(\"org.testng:testng-yaml\")\n        }\n    }",
+        "testImplementation" + yaml
+      },
+      {
+        "\"extraImplementation\"(libs.testng) { capabilities { requireCapabilities(\"org.testng:testng-yaml\") } }",
+        "\"extraImplementation\"" + yaml
+      },
+      {
+        "testImplementation(\"org.testng:testng:$v\") {\n        because(\"YAML\")\n        capabilities { requireFeature(\"yaml\") }\n    }",
+        "testImplementation" + yaml + " {\n        because(\"YAML\")\n    }"
+      },
+      {
+        "testImplementation(libs.testng) { capabilities { requireCapabilities(\"org.testng:testng-yaml\", \"org.testng:testng-guice\") } }",
+        "/* TODO TestNG 8: the YAML capability is removed. Use the artifact org.testng:testng-yaml. */\n    testImplementation(libs.testng) { capabilities { requireCapabilities(\"org.testng:testng-yaml\", \"org.testng:testng-guice\") } }"
+      },
+    };
+  }
+
+  @Test(dataProvider = "yamlCapabilities")
+  public void theArtifactReplacesTheYamlCapability(String before, String after) {
+    String kotlin = "dependencies {\n    %s\n}\n";
+    String groovy = "dependencies {\n    %s\n}\n";
+    rewriteRun(
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+        buildGradleKts(String.format(kotlin, before), String.format(kotlin, after)));
+    if (!before.startsWith("\"")) {
+      rewriteRun(
+          spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+          buildGradle(String.format(groovy, before), String.format(groovy, after)));
+    }
+  }
+
+  @Test
+  public void theOtherCapabilitiesStay() {
+    rewriteRun(
+        spec -> spec.recipe(toRecipe(() -> new YamlCapabilityVisitor("8.0.0"))),
+        buildGradleKts(
+            "dependencies {\n    testImplementation(libs.testng) { capabilities { requireCapability(\"org.testng:testng-guice\") } }\n}\n"));
   }
 
   private void upgradeCatalog(String before, @Nullable String after) {

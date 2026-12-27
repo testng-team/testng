@@ -2,6 +2,7 @@ package org.testng.rewrite;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Preconditions;
 import org.openrewrite.Recipe;
@@ -96,6 +97,12 @@ public final class ReplaceCollectionFactories extends Recipe {
 
   private static Replacement replacement(String factory, String code, String... imports) {
     return new Replacement(new MethodMatcher("org.testng.collections." + factory), code, imports);
+  }
+
+  static List<MethodMatcher> factories() {
+    return REPLACEMENTS.stream()
+        .map(replacement -> replacement.factory)
+        .collect(Collectors.toList());
   }
 
   @Override

@@ -2,6 +2,7 @@ package org.testng.rewrite;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
@@ -14,6 +15,7 @@ import org.openrewrite.toml.tree.Toml;
 final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
 
   private static final String MODULE = "org.testng:testng";
+  private static final String REFERENCE = "version.ref";
 
   private final String version;
 
@@ -29,41 +31,82 @@ final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
 
   @Override
   public Toml.Document visitDocument(Toml.Document document, ExecutionContext ctx) {
-    // The names in [versions] that a library entry for TestNG uses.
+    // The names in [versions] that TestNG uses, and those that something else uses.
     Set<String> references = new HashSet<>();
+    Set<String> others = new HashSet<>();
+    Set<String> older = new HashSet<>();
+    read(
+        document, "libraries", entry -> addReference(entry, isTestNG(entry) ? references : others));
+    read(document, "plugins", entry -> addReference(entry, others));
+    read(
+        document,
+        "versions",
+        entry -> {
+          String current = text(entry.getValue());
+          if (current != null && UpgradeTestNG.isOlder(current, version)) {
+            older.add(name(entry));
+          }
+        });
     Toml.Document libraries =
-        edit(document, "libraries", entry -> upgradeLibrary(entry, references));
+        edit(
+            document,
+            "libraries",
+            entry -> isTestNG(entry) ? upgradeLibrary(entry, others, older) : entry);
     return edit(
         libraries,
         "versions",
-        entry -> references.contains(name(entry)) ? withVersion(entry) : entry);
+        entry ->
+            references.contains(name(entry)) && !others.contains(name(entry))
+                ? withVersion(entry)
+                : entry);
   }
 
-  private Toml.KeyValue upgradeLibrary(Toml.KeyValue library, Set<String> references) {
+  private static boolean isTestNG(Toml.KeyValue library) {
     String coordinates = text(library.getValue());
     if (coordinates != null) {
-      return coordinates.startsWith(MODULE + ":")
-              && UpgradeTestNG.isOlder(coordinates.substring(MODULE.length() + 1), version)
+      return coordinates.startsWith(MODULE + ":");
+    }
+    if (!(library.getValue() instanceof Toml.Table)) {
+      return false;
+    }
+    Toml.Table table = (Toml.Table) library.getValue();
+    return MODULE.equals(value(table, "module"))
+        || ("org.testng".equals(value(table, "group")) && "testng".equals(value(table, "name")));
+  }
+
+  private static void addReference(Toml.KeyValue libraryOrPlugin, Set<String> references) {
+    if (libraryOrPlugin.getValue() instanceof Toml.Table) {
+      String reference = value((Toml.Table) libraryOrPlugin.getValue(), REFERENCE);
+      if (reference != null) {
+        references.add(reference);
+      }
+    }
+  }
+
+  /** A library that shares its version with something else gets a version of its own. */
+  private Toml.KeyValue upgradeLibrary(
+      Toml.KeyValue library, Set<String> others, Set<String> older) {
+    String coordinates = text(library.getValue());
+    if (coordinates != null) {
+      return UpgradeTestNG.isOlder(coordinates.substring(MODULE.length() + 1), version)
           ? library.withValue(literal(library.getValue(), MODULE + ":" + version))
           : library;
     }
-    if (!(library.getValue() instanceof Toml.Table)) {
-      return library;
-    }
     Toml.Table table = (Toml.Table) library.getValue();
-    boolean testng =
-        MODULE.equals(value(table, "module"))
-            || ("org.testng".equals(value(table, "group"))
-                && "testng".equals(value(table, "name")));
-    if (!testng) {
-      return library;
-    }
-    String reference = value(table, "version.ref");
-    if (reference != null) {
-      references.add(reference);
-    }
+    String reference = value(table, REFERENCE);
+    boolean split = others.contains(reference) && older.contains(reference);
     return library.withValue(
-        withEntries(table, entry -> "version".equals(name(entry)) ? withVersion(entry) : entry));
+        withEntries(
+            table,
+            entry -> {
+              if (split && REFERENCE.equals(name(entry))) {
+                Toml.Identifier key = (Toml.Identifier) entry.getKey();
+                return entry
+                    .withKey(key.withName("version").withSource("version"))
+                    .withValue(literal(entry.getValue(), version));
+              }
+              return "version".equals(name(entry)) ? withVersion(entry) : entry;
+            }));
   }
 
   /** A rich version, such as a strict version, stays as it is. */
@@ -72,6 +115,17 @@ final class VersionCatalogVisitor extends TomlIsoVisitor<ExecutionContext> {
     return current != null && UpgradeTestNG.isOlder(current, version)
         ? entry.withValue(literal(entry.getValue(), version))
         : entry;
+  }
+
+  private static void read(
+      Toml.Document document, String tableName, Consumer<Toml.KeyValue> reader) {
+    edit(
+        document,
+        tableName,
+        entry -> {
+          reader.accept(entry);
+          return entry;
+        });
   }
 
   private static Toml.Document edit(

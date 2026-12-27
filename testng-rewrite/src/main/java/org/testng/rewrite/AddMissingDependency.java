@@ -59,19 +59,29 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
       required = false)
   private final @Nullable String formerGroupId;
 
+  @Option(
+      displayName = "Only at runtime",
+      description =
+          "Whether the code that uses the type compiles without the dependency. The default is"
+              + " `false`.",
+      required = false)
+  private final @Nullable Boolean runtimeOnly;
+
   public AddMissingDependency(
       String groupId,
       String artifactId,
       String version,
       String onlyIfUsing,
       @Nullable Boolean afterMigration,
-      @Nullable String formerGroupId) {
+      @Nullable String formerGroupId,
+      @Nullable Boolean runtimeOnly) {
     this.groupId = groupId;
     this.artifactId = artifactId;
     this.version = version;
     this.onlyIfUsing = onlyIfUsing;
     this.afterMigration = afterMigration;
     this.formerGroupId = formerGroupId;
+    this.runtimeOnly = runtimeOnly;
   }
 
   public String getGroupId() {
@@ -98,6 +108,10 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
     return formerGroupId;
   }
 
+  public @Nullable Boolean getRuntimeOnly() {
+    return runtimeOnly;
+  }
+
   @Override
   public String getDisplayName() {
     return "Add a dependency that the sources use";
@@ -122,7 +136,8 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
   @Override
   public TreeVisitor<?, ExecutionContext> getScanner(ProjectNeeds needs) {
     ProjectNeeds.Artifact artifact =
-        new ProjectNeeds.Artifact(groupId, artifactId, version, false, formerGroupId);
+        new ProjectNeeds.Artifact(
+            groupId, artifactId, version, Boolean.TRUE.equals(runtimeOnly), formerGroupId);
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
@@ -157,11 +172,12 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
         && version.equals(other.version)
         && onlyIfUsing.equals(other.onlyIfUsing)
         && Objects.equals(afterMigration, other.afterMigration)
-        && Objects.equals(formerGroupId, other.formerGroupId);
+        && Objects.equals(formerGroupId, other.formerGroupId)
+        && Objects.equals(runtimeOnly, other.runtimeOnly);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(groupId, artifactId, version, onlyIfUsing, afterMigration, formerGroupId);
+    return Objects.hash(groupId, artifactId, version, onlyIfUsing, afterMigration, formerGroupId, runtimeOnly);
   }
 }

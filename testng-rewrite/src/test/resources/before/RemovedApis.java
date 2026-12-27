@@ -4,6 +4,8 @@ import org.testng.IConfigurationListener;
 import org.testng.IConfigurationListener2;
 import org.testng.ITestResult;
 import org.testng.TestNG;
+import org.testng.internal.ClassHelper;
+import org.testng.internal.reflect.ReflectionRecipes;
 import org.testng.internal.thread.ThreadUtil;
 import org.testng.util.Strings;
 
@@ -26,5 +28,10 @@ class RemovedApis {
 
   Class<?> internal() {
     return ThreadUtil.class;
+  }
+
+  boolean lookup(Object value) {
+    Class<?> type = ClassHelper.forName("x.RemovedApis");
+    return ReflectionRecipes.isInstanceOf(type, value) && ClassHelper.getAvailableMethods(type).isEmpty();
   }
 }

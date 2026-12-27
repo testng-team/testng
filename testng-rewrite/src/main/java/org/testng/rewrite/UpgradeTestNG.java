@@ -14,6 +14,8 @@ import org.openrewrite.semver.LatestRelease;
  *
  * <p>The recipes of OpenRewrite do most of the work. They skip two places: a version catalog, and a
  * Kotlin configuration in quotes, such as {@code "integrationTestImplementation"("...")}.
+ *
+ * <p>A dependency that requires the YAML capability of TestNG becomes {@code testng-yaml}.
  */
 public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> {
 
@@ -44,7 +46,7 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
   @Override
   public String getDescription() {
     return "Changes the version of `org.testng:testng` in Maven, in Gradle and in Gradle version"
-        + " catalogs.";
+        + " catalogs. In Gradle, it also replaces the YAML capability with `testng-yaml`.";
   }
 
   /** {@link AddMissingDependency} looks at the sources in the second cycle. */
@@ -81,7 +83,8 @@ public final class UpgradeTestNG extends ScanningRecipe<UpgradeTestNG.Versions> 
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
-        Tree result = Visitors.apply(maven.getVisitor(versions.maven), tree, ctx);
+        Tree result = Visitors.apply(new YamlCapabilityVisitor(version), tree, ctx);
+        result = Visitors.apply(maven.getVisitor(versions.maven), result, ctx);
         result = Visitors.apply(gradle.getVisitor(versions.gradle), result, ctx);
         result = Visitors.apply(new VersionCatalogVisitor(version), result, ctx);
         return Visitors.apply(new KotlinCoordinatesVisitor(version), result, ctx);

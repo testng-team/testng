@@ -103,7 +103,8 @@ name: org.testng.rewrite.AddTestNG8Artifacts
 displayName: Add the TestNG 8 artifacts that a project needs
 description: >-
   Adds `testng-cli`, `testng-yaml`, `testng-script`, AssertJ and JCommander to the projects that
-  use them. It adds `testng-asserts` only when the sources still use the TestNG assertions.
+  use them. It adds `testng-asserts` only when the sources or a compatibility kit (TCK) still use
+  the TestNG assertions.
 tags:
   - testng
 recipeList:
@@ -122,6 +123,21 @@ recipeList:
       afterMigration: true
   - org.testng.rewrite.AddMissingDependency:
       groupId: org.testng
+      artifactId: testng-asserts
+      version: '@testng-asserts.version@'
+      onlyIfUsing: org.testng.internal.junit..*
+      afterMigration: true
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
+      artifactId: testng-asserts
+      version: '@testng-asserts.version@'
+      onlyIfUsing: org.testng.internal.EclipseInterface
+      afterMigration: true
+  # The sources do not show what a library calls.
+  - org.testng.rewrite.AddAssertionsForLibraries:
+      version: '@testng-asserts.version@'
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
       artifactId: testng-cli
       version: '@testng.version@'
       onlyIfUsing: org.testng.cli..*
@@ -132,6 +148,14 @@ recipeList:
       version: '@testng.version@'
       onlyIfUsing: org.testng.yaml..*
       afterMigration: true
+  # The converter needs it for an XML file too, and testng-cli does not bring it.
+  - org.testng.rewrite.AddMissingDependency:
+      groupId: org.testng
+      artifactId: testng-yaml
+      version: '@testng.version@'
+      onlyIfUsing: org.testng.cli.jcommander.Converter
+      afterMigration: true
+      runtimeOnly: true
   # The same version as testng-cli. TestNG 7 brought JCommander, and TestNG 8 does not.
   - org.testng.rewrite.AddMissingDependency:
       groupId: org.jcommander
@@ -140,7 +164,7 @@ recipeList:
       onlyIfUsing: com.beust.jcommander..*
       afterMigration: true
       formerGroupId: com.beust
-  - org.testng.rewrite.AddSuiteFileDependencies:
+  - org.testng.rewrite.AddSuiteDependencies:
       version: '@testng.version@'
 ---
 type: specs.openrewrite.org/v1beta/recipe
@@ -181,13 +205,53 @@ recipeList:
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: org.testng.rewrite.ChangeMovedInternalTypes
-displayName: Change the imports of the internal types that moved
+displayName: Change the internal types and methods that moved
 description: >-
-  Changes the imports of the internal types that have another package in TestNG 8. These types are
+  Changes the internal types that have another package in TestNG 8, and the calls to the internal
+  static methods that are in another class. These types are
   not a public API. They work only on the class path, and they can change in any release.
 tags:
   - testng
 recipeList:
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper addClassLoader(ClassLoader)
+      fullyQualifiedTargetTypeName: org.testng.internal.ClassLookup
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper forName(String)
+      fullyQualifiedTargetTypeName: org.testng.internal.ClassLookup
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper fileToClass(String)
+      fullyQualifiedTargetTypeName: org.testng.internal.ClassLookup
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper getAvailableMethods(Class)
+      fullyQualifiedTargetTypeName: org.testng.internal.reflect.MethodDiscovery
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper getAvailableMethodsExcludingDefaults(Class)
+      fullyQualifiedTargetTypeName: org.testng.internal.reflect.MethodDiscovery
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper findDeclaredFactoryMethods(..)
+      fullyQualifiedTargetTypeName: org.testng.internal.FactoryMethods
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.ClassHelper findClassesInSameTest(..)
+      fullyQualifiedTargetTypeName: org.testng.internal.XmlClasses
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes isInstanceOf(Class, Object)
+      fullyQualifiedTargetTypeName: org.testng.internal.reflect.TypeAssignability
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes exactMatch(java.lang.reflect.Parameter[], Object[])
+      fullyQualifiedTargetTypeName: org.testng.internal.parameters.ParameterMatcher
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes matchArrayEnding(java.lang.reflect.Parameter[], Object[])
+      fullyQualifiedTargetTypeName: org.testng.internal.parameters.ParameterMatcher
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes filter(..)
+      fullyQualifiedTargetTypeName: org.testng.internal.parameters.ParameterInjector
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes inject(java.lang.reflect.Parameter[], java.util.Set, Object[], java.lang.reflect.Method, org.testng.ITestContext, org.testng.ITestResult)
+      fullyQualifiedTargetTypeName: org.testng.internal.parameters.ParameterInjector
+  - org.openrewrite.java.ChangeMethodTargetToStatic:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes inject(java.lang.reflect.Parameter[], java.util.Set, org.testng.internal.reflect.ResolvedParameters, ..)
+      fullyQualifiedTargetTypeName: org.testng.internal.parameters.ParameterInjector
   - org.openrewrite.java.ChangeType:
       oldFullyQualifiedTypeName: org.testng.internal.Yaml
       newFullyQualifiedTypeName: org.testng.yaml.Yaml
@@ -276,57 +340,87 @@ description: >-
 tags:
   - testng
 recipeList:
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.IClass getInstances(boolean, String)
       comment: 'TODO TestNG 8: removed. ITestNGMethod.getInstance() is close, but it can create a lazy instance.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.IClass addInstance(Object)
       comment: 'TODO TestNG 8: removed, without a public replacement.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.ITestNGMethod getFactoryMethodParamsInfo()
       comment: 'TODO TestNG 8: removed. Use getFactoryInstance(). Its getIndex() counts all the instances of the factory.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.TestNG validateCommandLineParameters(org.testng.CommandLineArgs)
       comment: 'TODO TestNG 8: removed. Use CliConfigurer.validate() of testng-cli.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlClass toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlDefine toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlDependencies toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlGroups toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlInclude toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlMethodSelector toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlMethodSelectors toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlPackage toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlRun toXml(String)
       comment: 'TODO TestNG 8: removed. Use XmlSuite.toXml() or XmlTest.toXml(String).'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.xml.XmlUtils dumpParameters(..)
       comment: 'TODO TestNG 8: removed. A subclass of DefaultXmlWeaver inherits a method with this name.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.reporters.AbstractXmlReporter setDurationAttributes(org.testng.reporters.XMLReporterConfig, java.util.Properties, java.util.Date, java.util.Date)
       comment: 'TODO TestNG 8: removed. Use the version with two Instant parameters.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.collections.Lists newArrayList(java.util.Iterator)
       comment: 'TODO TestNG 8: removed. Add the elements to a new ArrayList.'
-  - org.openrewrite.java.AddCommentToMethodInvocations:
+  - org.testng.rewrite.CommentRemovedMethod:
       methodPattern: org.testng.collections.Lists newArrayList(*[][])
       comment: 'TODO TestNG 8: removed. Add the elements to a new ArrayList.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.IParameterInfo getIndex()
+      comment: 'TODO TestNG 8: removed. Use getFactoryInstance(). Its getIndex() counts all the instances of the factory.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.Parameters injectParameters(Object[], java.lang.reflect.Method, org.testng.ITestContext)
+      comment: 'TODO TestNG 8: removed. Use the version with the ITestNGMethod and an empty list of resolvers.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.TestListenerHelper createListenerFactory(org.testng.ITestObjectFactory, org.testng.internal.TestNGClassFinder, Class, org.testng.ITestContext)
+      comment: 'TODO TestNG 8: removed, without a replacement.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.TestResult setParameterIndex(int)
+      comment: 'TODO TestNG 8: removed, without a replacement.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.Utils writeFile(String, String, String)
+      comment: 'TODO TestNG 8: removed. Use writeUtf8File(). It refuses a file outside of the directory, and special characters stay in the name.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.Utils openWriter(String, String)
+      comment: 'TODO TestNG 8: removed. Use writeUtf8File() with a function that writes the text.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.Utils writeResourceToFile(java.io.File, String, Class)
+      comment: 'TODO TestNG 8: the first parameter is a Path. Call File.toPath().'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.protocols.Processor findClassesInDirPackage(String, java.util.List, java.util.List, String, boolean)
+      comment: 'TODO TestNG 8: the directory is a Path. Call Path.of().'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.ScriptSelectorFactory getScriptSelector(..)
+      comment: 'TODO TestNG 8: returns a Predicate of ITestNGMethod. Call its test() method.'
+  - org.testng.rewrite.CommentRemovedMethod:
+      methodPattern: org.testng.internal.reflect.ReflectionRecipes *(..)
+      comment: 'TODO TestNG 8: removed. For the parameters, use getParameters() of the method or constructor, and getType() of a parameter. The rest has no replacement.'
   - org.openrewrite.java.AddCommentToImport:
       typePattern: org.testng.reporters.SuiteHTMLReporter
       comment: 'TODO TestNG 8: removed. The default HTML report, org.testng.reporters.jq.Main, replaces it.'

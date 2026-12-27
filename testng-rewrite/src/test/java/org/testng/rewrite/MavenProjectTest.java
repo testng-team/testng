@@ -38,6 +38,16 @@ public class MavenProjectTest implements RewriteTest {
       Pattern.compile(
           "<artifactId>([^<]*)</artifactId>\\s*<version>([^<]*)</version>\\s*<scope>([^<]*)</scope>");
 
+  private static final String CONVERTER =
+      "package x;\n\nimport org.testng.Converter;\n\nclass Suites {\n    void convert() throws Exception {\n"
+          + "        Converter.main(new String[] {\"suite.xml\"});\n    }\n}\n";
+  private static final String SCRIPT =
+      "package x;\n\nimport org.testng.TestNG;\n\nclass Suites {\n    void run(TestNG testng) {\n"
+          + "        testng.setScriptSelectionEnabled(true);\n    }\n}\n";
+  private static final String ECLIPSE =
+      "package x;\n\nimport org.testng.internal.EclipseInterface;\n\nclass Messages {\n"
+          + "    String left = EclipseInterface.ASSERT_LEFT;\n}\n";
+
   @Override
   public void defaults(RecipeSpec spec) {
     MavenExecutionContextView context =
@@ -73,6 +83,22 @@ public class MavenProjectTest implements RewriteTest {
       {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
       {"command line in the tests", 2, srcTestJava(launcher()), List.of(cli + " test")},
       {"command line in the main code", 2, srcMainJava(launcher()), List.of(cli + " compile")},
+      {
+        "converter",
+        2,
+        srcTestJava(
+            java(
+                CONVERTER,
+                CONVERTER.replace("testng.Converter", "testng.cli.jcommander.Converter"))),
+        List.of(cli + " test", yaml)
+      },
+      {"script in the code", 1, srcTestJava(java(SCRIPT)), List.of(script)},
+      {
+        "internal type of testng-asserts",
+        2,
+        srcTestJava(java(ECLIPSE)),
+        List.of("testng-asserts 1.0.1 test")
+      },
       {"YAML suite", 1, srcTestResources(yaml(sample("suite.yaml"))), List.of(yaml)},
       {
         "YAML suite with a script",
@@ -142,26 +168,43 @@ public class MavenProjectTest implements RewriteTest {
       SourceSpecs sources,
       String expected,
       int cycles) {
-    String declared =
-        String.format(
-            "  <dependencies>\n    <dependency>\n      <groupId>%s</groupId>\n"
-                + "      <artifactId>%s</artifactId>\n      <version>%s</version>\n"
-                + "      <scope>test</scope>\n    </dependency>",
-            group, artifact, version);
-    rewriteRun(
-        spec -> spec.expectedCyclesThatMakeChanges(cycles),
-        mavenProject(
-            "sample",
-            sources,
-            pomXml(
-                sample("before/pom.xml").replace("  <dependencies>", declared),
-                pom ->
-                    pom.after(
-                        actual -> {
-                          assertThat(dependencies(actual))
-                              .containsExactlyInAnyOrder("testng ${testng.version} test", expected);
-                          return actual;
-                        }))));
+    dependencyOfTheProject(group, artifact, version, "test", sources, cycles, expected);
+  }
+
+  @Test
+  public void aCompatibilityKitGetsTheAssertions() {
+    dependencyOfTheProject(
+        "org.reactivestreams",
+        "reactive-streams-tck",
+        "1.0.4",
+        "test",
+        unchanged("PlainTest"),
+        2,
+        "reactive-streams-tck 1.0.4 test",
+        "testng-asserts 1.0.1 test");
+  }
+
+  @DataProvider
+  public Object[][] scopes() {
+    // The main code compiles without a dependency of the scopes runtime and test.
+    return new Object[][] {
+      {"runtime", "compile"},
+      {"test", "compile"},
+      {"provided", "provided"},
+      {"compile", "compile"},
+    };
+  }
+
+  @Test(dataProvider = "scopes")
+  public void theMainCodeCompilesWithTheDependencyThatItUses(String before, String after) {
+    dependencyOfTheProject(
+        "com.beust",
+        "jcommander",
+        "1.82",
+        before,
+        srcMainJava(java(sample("before/Options.java"))),
+        before.equals(after) ? 1 : 2,
+        "jcommander 1.82 " + after);
   }
 
   @Test
@@ -174,6 +217,41 @@ public class MavenProjectTest implements RewriteTest {
             "sample",
             srcMainJava(java(String.format(source, "javax"), String.format(source, "jakarta"))),
             pomXml(sample("before/guice.pom.xml"), sample("after/guice.pom.xml"))));
+  }
+
+  /** Runs the migration on a project that declares one more dependency. */
+  private void dependencyOfTheProject(
+      String group,
+      String artifact,
+      String version,
+      String scope,
+      SourceSpecs sources,
+      int cycles,
+      String... expected) {
+    String declared =
+        String.format(
+            "  <dependencies>\n    <dependency>\n      <groupId>%s</groupId>\n"
+                + "      <artifactId>%s</artifactId>\n      <version>%s</version>\n"
+                + "      <scope>%s</scope>\n    </dependency>",
+            group, artifact, version, scope);
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(cycles),
+        mavenProject(
+            "sample",
+            sources,
+            pomXml(
+                sample("before/pom.xml").replace("  <dependencies>", declared),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrderElementsOf(
+                                  Stream.concat(
+                                          Stream.of("testng ${testng.version} test"),
+                                          Stream.of(expected))
+                                      .toList());
+                          return actual;
+                        }))));
   }
 
   private static SourceSpecs unchanged(String file) {

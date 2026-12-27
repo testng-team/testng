@@ -3,7 +3,10 @@ package x;
 import org.testng.IConfigurationListener;
 import org.testng.ITestResult;
 import org.testng.TestNG;
+import org.testng.internal.ClassLookup;
 import org.testng.internal.concurrent.ThreadUtil;
+import org.testng.internal.reflect.MethodDiscovery;
+import org.testng.internal.reflect.TypeAssignability;
 
 class RemovedApis {
   static class One implements IConfigurationListener {
@@ -23,5 +26,10 @@ class RemovedApis {
 
   Class<?> internal() {
     return ThreadUtil.class;
+  }
+
+  boolean lookup(Object value) {
+    Class<?> type = ClassLookup.forName("x.RemovedApis");
+    return TypeAssignability.isInstanceOf(type, value) && MethodDiscovery.getAvailableMethods(type).isEmpty();
   }
 }

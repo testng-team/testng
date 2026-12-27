@@ -1,4 +1,5 @@
 import buildlogic.VerifyPublishedPomDependencies
+import org.gradle.kotlin.dsl.support.serviceOf
 
 plugins {
     id("testng.published-java-library")
@@ -45,6 +46,7 @@ dependencies {
     testng8(projects.testngCli)
     testng8(projects.testngScript)
     testng8(projects.testngYaml)
+    testng8(projects.testngRewrite)
 }
 
 // The parser of Kotlin scripts works only with the Kotlin compiler that OpenRewrite names. The Kotlin
@@ -118,6 +120,44 @@ val testRepository = tasks.register<Sync>("testRepository") {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     includeEmptyDirs = false
     into(layout.buildDirectory.dir("test-repository"))
+}
+
+// Migrates whole projects with the published recipes. It is not part of check: it needs Java 11, 17
+// and 21, Maven and the network. The recipe_consumers job of CI runs it.
+tasks.register<Test>("consumerTest") {
+    description = "Migrates Gradle and Maven projects, and runs their tests with TestNG 8"
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useTestNG {
+        suites("src/test/resources/consumers.xml")
+    }
+    val repositories: FileCollection = testng8
+    val repository: FileCollection = files(testRepository)
+    inputs.files(repositories, repository)
+    val work = temporaryDir.resolve("projects")
+    val delete = serviceOf<FileSystemOperations>()
+    doFirst { delete.delete { delete(work) } }
+    // The builds download dependencies, so the result can change without a new input.
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
+    val properties = mapOf(
+        "version" to project.version.toString(),
+        "root" to rootDir.path,
+        "work" to work.path,
+    )
+    val homes = listOf(11, 17, 21).associateWith { version ->
+        javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }
+            .map { it.metadata.installationPath.asFile.path }
+    }
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        properties.map { (name, value) -> "-Dtestng.rewrite.$name=$value" } +
+            homes.map { (version, home) -> "-Dtestng.rewrite.java$version=${home.get()}" } +
+            listOf(
+                "-Dtestng.rewrite.testng8=${repository.singleFile}",
+                "-Dtestng.rewrite.repositories=${repositories.joinToString(File.pathSeparator)}",
+            )
+    })
 }
 
 tasks.test {

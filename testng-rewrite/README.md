@@ -11,8 +11,8 @@ license. See [License](#license).
 Commit your work first, so that you can read the changes with `git diff`. Replace `<TESTNG_VERSION>`
 with the version of TestNG that you want. The recipes have the same version as TestNG.
 
-You can run the recipes on Java 11 or later. TestNG 8 itself needs Java 21, so use Java 21 or later when
-you compile the result, and when you run the recipes a second time.
+You can run the recipes on Java 11 or later. The result needs Java 21: see
+[Move the build to Java 21](#move-the-build-to-java-21).
 
 The commands name a version of the OpenRewrite plugin. Keep it: the later Gradle plugins need artifacts
 that are not on Maven Central.
@@ -53,6 +53,35 @@ Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.grad
 ./gradlew rewriteRun --no-parallel
 ```
 
+## Move the build to Java 21
+
+TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
+the project, because this also changes what you publish. Before you compile the result, check these settings:
+
+| Build | Setting | Value |
+|---|---|---|
+| Gradle | `java.toolchain.languageVersion` | 21 or later |
+| Gradle | `sourceCompatibility`, `targetCompatibility` and `options.release` of the code that uses TestNG | 21 or later |
+| Gradle | `javaLauncher` of the `Test` tasks | 21 or later |
+| Gradle | `jvmTarget` of the Kotlin code that uses TestNG | 21 or later |
+| Gradle | The wrapper | 8.5 or later when Gradle itself runs on Java 21 |
+| Maven | `JAVA_HOME`, or the JDK of `maven-toolchains-plugin` | 21 or later |
+| Maven | `jdkToolchain` or `jvm` of Surefire and Failsafe | 21 or later |
+
+With an older version, Gradle stops with `only compatible with JVM runtime version 21 or newer`, and Maven
+stops with `class file has wrong version 65.0`.
+
+The main code can stay on Java 11 or 17 when only the tests use TestNG. Maven needs only the JDK: you can
+keep `maven.compiler.release`. In Gradle, set the version on the task that compiles the tests:
+
+```kotlin
+tasks.compileTestJava {
+    options.release = 21
+}
+```
+
+Run the recipes on Java 21 too when you run them a second time.
+
 ## What the migration does
 
 `org.testng.rewrite.MigrateToTestNG8` runs these steps:
@@ -61,13 +90,17 @@ Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.grad
   adds AssertJ to the build. When the build already has AssertJ, it upgrades it to the last version 3,
   because the migrated assertions do not compile with an old one. The TestNG assertion library is now deprecated.
 - It adds `testng-asserts` only when the project still uses the other TestNG assertions, such as
-  `AssertJUnit` and `FileAssert`.
-- It changes the version of TestNG, also in a Gradle version catalog.
+  `AssertJUnit` and `FileAssert`, or when it runs a compatibility kit (TCK) such as
+  `org.reactivestreams:reactive-streams-tck`.
+- It changes the version of TestNG, also in a Gradle version catalog. When something else in the catalog
+  has the same version reference, TestNG gets a version of its own.
+- It replaces the Gradle capability `org.testng:testng-yaml` with the artifact `testng-yaml`.
 - It replaces the removed APIs that have an equivalent.
-- It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them.
+- It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them, for a suite file
+  or for code that uses them.
 - It adds JCommander to the projects that use it and got it only through TestNG 7.
-- It adds a comment that starts with `TODO TestNG 8` to the calls and imports that you have to change
-  yourself.
+- It adds a comment that starts with `TODO TestNG 8` to the uses of the removed public types and methods
+  that you have to change yourself.
 
 You can also run these recipes on their own:
 
@@ -89,6 +122,15 @@ cases:
   `assertThat(null)`, which is ambiguous.
 - **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
   version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
+- **Libraries that call the TestNG assertions.** The recipes read your sources and not the libraries. They
+  add `testng-asserts` only for a library with `tck` in its name. For another one, the tests fail with
+  `NoClassDefFoundError: org/testng/Assert`. Add `org.testng:testng-asserts:1.0.1` yourself, with the scope
+  `test` in Maven or the configuration `testRuntimeOnly` in Gradle.
+- **Changes of behavior.** The comments show only the removed types and methods. Read
+  [Possible backward incompatible changes](../CHANGELOG.md) for the rest, such as the DTD of a suite file,
+  the argument files of the command line and the module path.
+- **A capability in another form.** The recipes know the `capabilities` block of a dependency. They do not
+  change it in a convention plugin, or in a dependency that a script builds in another way.
 - **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the
   sources, the build files and the suite files.
 

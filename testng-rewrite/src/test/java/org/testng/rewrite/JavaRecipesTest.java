@@ -56,7 +56,7 @@ public class JavaRecipesTest implements RewriteTest {
                 source.after(
                     actual -> {
                       assertThat(actual.lines().filter(line -> line.contains("TODO TestNG 8:")))
-                          .hasSize(6);
+                          .hasSize(9);
                       return actual;
                     })));
   }
