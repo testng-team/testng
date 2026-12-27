@@ -74,4 +74,11 @@ public class SuiteFileReaderTest {
         .hasMessageContaining(file.toString())
         .hasMessageContaining("many");
   }
+
+  @Test(description = "GITHUB-4066")
+  public void aUriThatNoParserReadsIsAnError() {
+    assertThatThrownBy(() -> SuiteFileReader.read("unknown:suite", false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("No parser found for the suite unknown:suite");
+  }
 }
