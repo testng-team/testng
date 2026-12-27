@@ -229,15 +229,21 @@ public class MavenProjectTest implements RewriteTest {
         "jcommander 1.82 " + after);
   }
 
+  @DataProvider
+  public Object[][] declaredTypes() {
+    // The name of a top level type can contain a dollar.
+    return new Object[][] {{"Parameter"}, {"Parameter$Flag"}};
+  }
+
   /** The build of JCommander uses the types of JCommander, and declares them. */
-  @Test
-  public void aProjectDoesNotGetTheArtifactThatItBuilds() {
+  @Test(dataProvider = "declaredTypes")
+  public void aProjectDoesNotGetTheArtifactThatItBuilds(String type) {
     rewriteRun(
         spec -> spec.expectedCyclesThatMakeChanges(1),
         mavenProject(
             "sample",
-            srcMainJava(java(PARAMETER)),
-            unchanged("Options"),
+            srcMainJava(java(PARAMETER.replace("@interface Parameter", "@interface " + type))),
+            srcTestJava(java(sample("before/Options.java").replace("Parameter", type))),
             pomXml(
                 sample("before/pom.xml"),
                 pom ->

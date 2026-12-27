@@ -87,13 +87,18 @@ public final class ProjectNeeds {
     if (!(tree instanceof SourceFile)) {
       return tree;
     }
+    // This runs for each file of the build, so first leave out those that hold no dependency.
+    boolean maven = tree.getMarkers().findFirst(MavenResolutionResult.class).isPresent();
+    if (!maven && !scripts.isMain((SourceFile) tree)) {
+      return tree;
+    }
     JavaProject project = tree.getMarkers().findFirst(JavaProject.class).orElse(null);
     Tree result = tree;
     for (Map.Entry<Artifact, Set<String>> need : needsOf(project).entrySet()) {
       Set<String> names = need.getValue();
-      if (tree.getMarkers().findFirst(MavenResolutionResult.class).isPresent()) {
+      if (maven) {
         result = addToMaven(result, need.getKey(), names.contains(SourceSets.MAIN), ctx);
-      } else if (scripts.isMain((SourceFile) tree)) {
+      } else {
         for (String name : names) {
           // The configurations of the tests extend those of the main source set.
           if (!SourceSets.TEST.equals(name) || !names.contains(SourceSets.MAIN)) {
