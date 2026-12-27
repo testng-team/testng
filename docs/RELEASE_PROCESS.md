@@ -339,8 +339,15 @@ different.
 
 Name it `<version>-beta<N>`, then `<version>-rc<N>`, and count from 1. Maven and Gradle place both
 before the final version. The build writes the OSGi version with a dot, `8.0.0.beta1`, because a
-framework refuses to install a bundle that has the hyphen. OSGi places `8.0.0.beta1` after `8.0.0`, so
-an OSGi user removes the pre-release before they install the final version.
+framework refuses to install a bundle that has the hyphen.
+
+In OSGi, replace all the TestNG bundles together. OSGi places `8.0.0.beta1` after `8.0.0`, and it
+compares the qualifiers as text, so `beta10` comes before `beta9`. The fragments `testng-cli`,
+`testng-script` and `testng-yaml` attach to any TestNG 8 bundle, so a fragment of a pre-release can
+attach to the final version. To change the version:
+
+- Remove or replace `testng` and all its fragments, then refresh the framework.
+- Name the exact version when a repository, such as p2, offers the pre-release and the final version.
 
 1. On `master`, set the version in `gradle.properties`, and leave `CHANGELOG.md` as it is. The
    changes of a pre-release stay under `## [Unreleased]` until the final release.
@@ -349,15 +356,23 @@ an OSGi user removes the pre-release before they install the final version.
    testng.version=8.0.0-beta1
    ```
 
-2. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),
+2. On that commit, install the four bundles in Felix and Equinox, in the release configuration. CI
+   runs these tests on a snapshot. Before that commit, the version of the snapshot has no qualifier.
+
+   ```bash
+   ./gradlew -Prelease=true -Psigning.pgp.enabled=OFF \
+     :testng-test-osgi:embeddedFelixTest :testng-test-osgi:embeddedEquinoxTest
+   ```
+
+3. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),
    to look at the artifacts before they are public. A version on Maven Central is permanent, and this
    includes a pre-release. The workflow builds the head of `master`, which can be a newer commit.
    Before you click **"Publish"**, open the commit of the workflow run and make sure that its checks
    passed.
-3. [Create the Git tag](#1-create-git-tag) with `VERSION="8.0.0-beta1"`. The tag is `v8.0.0-beta1`.
-4. On `master`, set `testng.version` back to the final version, `8.0.0`. Until this commit, the
+4. [Create the Git tag](#1-create-git-tag) with `VERSION="8.0.0-beta1"`. The tag is `v8.0.0-beta1`.
+5. On `master`, set `testng.version` back to the final version, `8.0.0`. Until this commit, the
    snapshots of `master` are `8.0.0-beta1-SNAPSHOT`, and `8.0.0-SNAPSHOT` gets no update.
-5. [Create the GitHub release](#3-create-github-release), and select **"Set as a pre-release"**. The
+6. [Create the GitHub release](#3-create-github-release), and select **"Set as a pre-release"**. The
    latest release of the project then stays the last final one. Link the `## [Unreleased]` section of
    the changelog at the tag, because the section on `master` continues to change:
 
@@ -365,7 +380,7 @@ an OSGi user removes the pre-release before they install the final version.
    Changes so far: https://github.com/testng-team/testng/blob/v8.0.0-beta1/CHANGELOG.md#unreleased
    ```
 
-6. [Send the announcement](#4-send-release-announcement). Say what to test, and where to report a
+7. [Send the announcement](#4-send-release-announcement). Say what to test, and where to report a
    problem.
 
 ---
@@ -540,8 +555,10 @@ git add CHANGELOG.md gradle.properties &&
 3. Select the tag you just created (`v7.10.0`)
 4. Set release title: `TestNG 7.10.0`
 5. Click **"Generate release notes"**, which lists the merged pull requests and credits their
-   authors — what 7.6.0 through 7.12.0 all shipped with — then add a line pointing at the
-   section you just dated:
+   authors — what 7.6.0 through 7.12.0 all shipped with. For a final release, first select the
+   preceding final release under **"Previous tag"**. The automatic choice can be a pre-release, and
+   the list then has only the changes after it. Check that the list covers the whole range. Then add
+   a line pointing at the section you just dated:
 
    ```markdown
    Full changelog: https://github.com/testng-team/testng/blob/master/CHANGELOG.md#7100---2024-04-07
