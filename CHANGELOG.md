@@ -12,6 +12,10 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+### Added
+
+- [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
+
 ### Changed
 
 - [GITHUB-4034](https://github.com/testng-team/testng/issues/4034): A listener can now ask for its place among the listeners. Override the new method ITestNGListener.listenerOrder(): the listener with the lowest number comes first at the start of a suite or a method, and last at the end. The default is 0. A ListenerComparator has the final say: TestNG uses the number for the listeners that the comparator finds equal. TestRunner.getInvoker() is now deprecated for removal, because a listener needed it only to change its place, and its return type is internal. TestNG 9.0 removes it from the public API (Julien Herr)
@@ -84,6 +88,8 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- The Bundle-Version of a pre-release, such as 8.0.0-beta1, now separates the qualifier with a dot: 8.0.0.beta1. An OSGi framework refused to install the four TestNG bundles of a pre-release, because OSGi does not accept the hyphen (Julien Herr)
+- [GITHUB-4055](https://github.com/testng-team/testng/issues/4055): A test that fails with an exception whose causes are a cycle no longer blocks the run. TestNG looked for a time-out in the causes, and never stopped (Julien Herr)
 - [GITHUB-4044](https://github.com/testng-team/testng/issues/4044): Fixed a regression introduced in 7.13.0 where built-in reports ignored parameter replacements made by listeners, potentially exposing sensitive values. Unchanged parameters retain their original invocation snapshots. The Javadoc of ITestResult.setParameters says how to hide a value (Julien Herr)
 - [GITHUB-4025](https://github.com/testng-team/testng/issues/4025): When a constructor with @Parameters, and without @Factory, has a parameter of a type that TestNG injects, such as Method or ITestContext, the error now names this type and says that TestNG does not inject it there. TestNG already rejected such a constructor, with a message such as "requires 2 parameters but 2 were supplied" (Julien Herr)
 - [GITHUB-4021](https://github.com/testng-team/testng/issues/4021): TestNG no longer stops with an ArrayIndexOutOfBoundsException when the command line names test classes by the path of their file, and a path is shorter than the one before. When several class names fit a path, TestNG now always takes the shortest one. Before, the result could depend on the paths before it (Julien Herr)

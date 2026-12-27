@@ -1,4 +1,5 @@
 import buildlogic.VerifyPublishedPomDependencies
+import buildlogic.osgiVersion
 
 plugins {
     id("testng.published-java-library")
@@ -28,7 +29,7 @@ tasks.jar {
             "Bundle-Vendor" to rootProject.property("project.vendor.name").toString(),
             "Bundle-License" to "Apache-2.0",
             "Bundle-Description" to project.description.orEmpty(),
-            "Bundle-Version" to project.version.toString().removeSuffix("-SNAPSHOT"),
+            "Bundle-Version" to osgiVersion(project.version.toString()),
             "Fragment-Host" to "org.testng;bundle-version=\"[8,9)\"",
             "Import-Package" to "com.beust.jcommander;version=\"3.0\"",
             "Export-Package" to "org.testng.cli,org.testng.cli.jcommander",
