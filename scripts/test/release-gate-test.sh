@@ -14,7 +14,8 @@ set -euo pipefail
 reference=$(realpath "$1")
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
-trap 'kill "$portal" 2>/dev/null || true; rm -rf "$work"' EXIT
+portal=
+trap '[ -z "$portal" ] || kill "$portal" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 cat > "$work/portal.py" <<'PY'
 """Answers the two requests of an upload. Logs each request, and keeps the last bundle."""

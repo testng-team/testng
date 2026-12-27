@@ -11,6 +11,8 @@ on:
       - 'scripts/bundle-checksums.sh'
       - 'scripts/test/release-gate-test.sh'
       - 'build.gradle.kts'
+      # The version, the build JDK and the bytecode target
+      - 'gradle.properties'
       - 'gradle/wrapper/gradle-wrapper.properties'
       - 'build-logic/basics/**'
       - 'build-logic/publishing/**'

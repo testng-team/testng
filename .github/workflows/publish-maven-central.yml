@@ -24,9 +24,11 @@ on:
   workflow_call:
 
 env:
-  # The exact JDK of a release, for both jobs. Another patch version can write other class files or
-  # another Javadoc. Dependabot does not update this line. Keep the major version of
-  # jdkBuildVersion in gradle.properties.
+  # The JDK of a release, for both jobs. Another patch version can write other class files or another
+  # Javadoc. setup-java leaves out a fourth number: 25.0.5+2 installs 25.0.5.1+2. So the second job
+  # also compares java.runtime.version, and the release report records it.
+  # Dependabot does not update this line. Keep the major version of jdkBuildVersion in
+  # gradle.properties.
   RELEASE_JDK: '25.0.5+2'
   # A dispatch is the only way to a real upload.
   DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
@@ -42,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       checksums: ${{ steps.checksums.outputs.checksums }}
+      jdk: ${{ steps.jdk.outputs.runtime }}
     # Another time zone, locale and directory than the next job: none of them may reach an artifact.
     env:
       TZ: Pacific/Auckland
@@ -67,7 +70,11 @@ jobs:
 
     # With another major version, Gradle would look for a second JDK and build with that one.
     - name: Check that the JDK of the release is the build JDK
-      run: grep -qx "jdkBuildVersion=${RELEASE_JDK%%.*}" gradle.properties
+      id: jdk
+      run: |
+        grep -qx "jdkBuildVersion=${RELEASE_JDK%%.*}" gradle.properties
+        runtime=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.runtime\.version = //p')
+        echo "runtime=$runtime" | tee -a "$GITHUB_OUTPUT"
 
     - name: Build the bundle without signatures
       run: |
@@ -115,6 +122,14 @@ jobs:
         distribution: 'temurin'
         java-version: ${{ env.RELEASE_JDK }}
 
+    - name: Check that both jobs have the same JDK
+      env:
+        EXPECTED: ${{ needs.rebuild.outputs.jdk }}
+      run: |
+        runtime=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.runtime\.version = //p')
+        echo "here: $runtime, other job: $EXPECTED"
+        test -n "$runtime" && test "$runtime" = "$EXPECTED"
+
     # The secrets stay out of a dry run: only the step of the real upload reads them.
     - name: Create a throwaway key for the dry run
       if: env.DRY_RUN == 'true'
@@ -145,7 +160,7 @@ jobs:
           echo "Dry run: $DRY_RUN"
           echo "Gradle parameters: -Prelease=true"
           echo
-          java -XshowSettings:properties -version 2>&1 | grep -E 'java\.(vendor|runtime\.version|vm\.version) ='
+          java -XshowSettings:properties -version 2>&1 | grep -E 'java\.(vendor|runtime\.version) ='
           ./gradlew --version --no-daemon | grep -E '^(Gradle|Revision|OS)'
         } | tee "$RUNNER_TEMP/release-report/release-report.txt"
 

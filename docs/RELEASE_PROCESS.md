@@ -283,7 +283,8 @@ checksum files, which repeat the artifacts.
 
 ### Release report
 
-Both jobs use the same exact JDK, `RELEASE_JDK` in the workflow. Each run keeps an artifact named
+Both jobs install the JDK that `RELEASE_JDK` names in the workflow, and the second one stops when its
+`java.runtime.version` is not the same. Each run keeps an artifact named
 `release-report`, with two files:
 
 - `release-report.txt`: the version, the commit, the workflow run, the vendor and exact version of
@@ -301,7 +302,7 @@ and sends the bundle to a small portal on the runner. It checks that:
 - a wrong checksum, an extra artifact, or a bundle that changes after a first comparison causes no
   request at all.
 
-It runs on each pull request that changes the release path. To start one by hand, run the
+It runs on each pull request that changes a file listed in `.github/workflows/release-dry-run.yml`. To start one by hand, run the
 `Publish to Maven Central` workflow with `dry_run` selected. The portal of the dry run accepts every
 bundle, so only a real upload shows whether Central accepts the content.
 
@@ -325,7 +326,7 @@ nothing from an earlier build can reach the result:
   cd ..
   diff SHA256SUMS rebuilt
 
-  # So does Maven Central.
+  # Maven Central serves the same files.
   mkdir central
   cd central
   while read -r _ path; do
@@ -335,7 +336,8 @@ nothing from an earlier build can reach the result:
 )
 ```
 
-A step that fails stops the commands, so only a list of `OK` lines is a success. The commands need
+The last part reads the files that `SHA256SUMS` names. It does not look for other files on Maven
+Central. A step that fails stops the commands, so only a list of `OK` lines is a success. The commands need
 `sha256sum`. On a Mac without it, install GNU `coreutils`.
 
 The releases up to `7.13.0` have no `SHA256SUMS` file and no script in their tag.
