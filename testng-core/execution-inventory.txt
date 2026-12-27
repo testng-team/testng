@@ -1470,6 +1470,11 @@ org.testng.xml.ParserTest#aSuiteThatDoesNotExistIsAnError	PASS 1
 org.testng.xml.ParserTest#testParsing	PASS 4
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameAttributes	PASS 1
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameElements	PASS 1
+org.testng.xml.SuiteFileReaderTest#aMissingFileIsAnError	PASS 1
+org.testng.xml.SuiteFileReaderTest#aUriThatNoParserReadsIsAnError	PASS 1
+org.testng.xml.SuiteFileReaderTest#aValueThatIsNotANumberIsAnErrorInTheSuiteFile	PASS 1
+org.testng.xml.SuiteFileReaderTest#theClassesAreNeededOnlyToLoadThem	PASS 1
+org.testng.xml.SuiteFileReaderTest#theSuiteHasItsChildSuites	PASS 1
 org.testng.xml.SuiteXmlParserTest#testParse	PASS 5
 org.testng.xml.XMLParserTest#aBlockedParseDoesNotHoldUpAnotherOne	PASS 1
 org.testng.xml.XMLParserTest#theStreamIsClosedByTheTimeTheParseReturns	PASS 3
