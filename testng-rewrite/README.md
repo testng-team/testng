@@ -134,7 +134,8 @@ cases:
 - **Two `NaN` values are no longer equal.** `Assert.assertEquals(aDouble, Double.NaN)` passes, but
   `assertThat(aDouble).isEqualTo(Double.NaN)` fails. Use `isNaN()`.
 - **An assertion on a generic result does not compile.** For a method such as `<T> T get()`,
-  `assertThat(get())` is ambiguous. Write `assertThat((Object) get())`.
+  `assertThat(get())` is ambiguous. Cast the result to the type that the test expects, such as
+  `assertThat((Boolean) get()).isTrue()`, or to `Object` for `isEqualTo`, `isSameAs` and `isNull`.
 - **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
   `assertThat(null)`, which is ambiguous.
 - **A comparison of a `double` with a `float` does not compile.** `Assert.assertEquals(aDouble, 1.3f, 0.1f)`
