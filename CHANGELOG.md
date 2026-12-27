@@ -12,6 +12,10 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+### Added
+
+- [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
+
 ### Changed
 
 - [GITHUB-4034](https://github.com/testng-team/testng/issues/4034): A listener can now ask for its place among the listeners. Override the new method ITestNGListener.listenerOrder(): the listener with the lowest number comes first at the start of a suite or a method, and last at the end. The default is 0. A ListenerComparator has the final say: TestNG uses the number for the listeners that the comparator finds equal. TestRunner.getInvoker() is now deprecated for removal, because a listener needed it only to change its place, and its return type is internal. TestNG 9.0 removes it from the public API (Julien Herr)
@@ -111,7 +115,6 @@ Next release: 8.0.0.
 
 ### Added
 
-- [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
 - The `org.testng.cli.jcommander.JCommanderCliRunner` class provides a command-line entry point.
 - [GITHUB-1226](https://github.com/testng-team/testng/issues/1226): The command line can now select test classes by package, as `<package>` does in testng.xml, with the new -testpackages option. "-testpackages com.acme.login" runs the test classes of com.acme.login, and a name that ends in .\* also runs those of the sub-packages; several packages are separated by commas. The packages go into the default test of the default suite, next to the classes of -testclass, and -groups and -excludegroups can filter them without a -testclass. A value that names no package, such as "-testpackages ' , '", is rejected like an empty -testclass. The Java API has the matching TestNG.setTestPackages(List`<XmlPackage>`), and TestNG.configure(Map) reads -testpackages too. TestPackageCommandLineTest covers an exact package, the .\* form, a list, the combination with -testclass and -groups, and the Java API (Jyotheeswara Reddy Gottam)
 - [GITHUB-3656](https://github.com/testng-team/testng/issues/3656): Add reproducible 100 to 100,000 invocation workloads for plain tests, factories, and data providers, with lifecycle timings, memory and report sizes, environment metadata, and a published local baseline (Max B)
