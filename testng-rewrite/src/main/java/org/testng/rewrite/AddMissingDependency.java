@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
 import org.openrewrite.ScanningRecipe;
@@ -186,7 +187,11 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
           public J.MemberReference visitMemberReference(
               J.MemberReference reference, ExecutionContext context) {
             J.MemberReference visited = super.visitMemberReference(reference, context);
-            Object parent = getCursor().getParentTreeCursor().getValue();
+            Cursor enclosing = getCursor().getParentTreeCursor();
+            while (enclosing.getValue() instanceof J.Parentheses) {
+              enclosing = enclosing.getParentTreeCursor();
+            }
+            Object parent = enclosing.getValue();
             return parent instanceof MethodCall
                     && isStale(visited.getType(), ((MethodCall) parent).getMethodType())
                 ? visited.withType(null)

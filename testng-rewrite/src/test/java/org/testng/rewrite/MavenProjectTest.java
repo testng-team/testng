@@ -47,6 +47,7 @@ public class MavenProjectTest implements RewriteTest {
   private static final String REFERENCE =
       "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n"
           + "    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
+  private static final String PARENTHESES = REFERENCE.replace("Checks::fail)", "(Checks::fail))");
   private static final String ADD_CLI =
       "/* TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class. */\n\n";
   /** TestNG 7.13 already has the class with this name. */
@@ -116,6 +117,19 @@ public class MavenProjectTest implements RewriteTest {
                     REFERENCE, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
                 String.format(
                     REFERENCE,
+                    "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                    "assertThatExceptionOfType(Error.class).isThrownBy("))),
+        List.of("assertj-core 3 test")
+      },
+      {
+        "assertion with a method reference in parentheses",
+        1,
+        srcTestJava(
+            java(
+                String.format(
+                    PARENTHESES, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                String.format(
+                    PARENTHESES,
                     "org.assertj.core.api.Assertions.assertThatExceptionOfType",
                     "assertThatExceptionOfType(Error.class).isThrownBy("))),
         List.of("assertj-core 3 test")
@@ -214,7 +228,11 @@ public class MavenProjectTest implements RewriteTest {
                 pom ->
                     pom.after(
                         actual -> {
-                          assertThat(dependencies(actual)).contains("testng-asserts 1.0.1 test");
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test",
+                                  "assertj-core 3 test",
+                                  "testng-asserts 1.0.1 test");
                           return actual;
                         }))));
   }
