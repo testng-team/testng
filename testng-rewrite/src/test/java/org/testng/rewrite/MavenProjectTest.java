@@ -48,6 +48,9 @@ public class MavenProjectTest implements RewriteTest {
       "package x;\n\nimport org.testng.internal.EclipseInterface;\n\nclass Messages {\n"
           + "    String left = EclipseInterface.ASSERT_LEFT;\n}\n";
 
+  private static final String PARAMETER =
+      "package com.beust.jcommander;\n\npublic @interface Parameter {\n    String[] names();\n}\n";
+
   @Override
   public void defaults(RecipeSpec spec) {
     MavenExecutionContextView context =
@@ -233,9 +236,7 @@ public class MavenProjectTest implements RewriteTest {
         spec -> spec.expectedCyclesThatMakeChanges(1),
         mavenProject(
             "sample",
-            srcMainJava(
-                java(
-                    "package com.beust.jcommander;\n\npublic @interface Parameter {\n    String[] names();\n}\n")),
+            srcMainJava(java(PARAMETER)),
             unchanged("Options"),
             pomXml(
                 sample("before/pom.xml"),
@@ -246,6 +247,110 @@ public class MavenProjectTest implements RewriteTest {
                               .containsExactly("testng ${testng.version} test");
                           return actual;
                         }))));
+  }
+
+  @DataProvider
+  public Object[][] modules() {
+    return new Object[][] {
+      // The type comes from another module, or from the library that TestNG 7 brings.
+      {"parameters", List.of()}, {"unrelated", List.of("jcommander 3.0 test")},
+    };
+  }
+
+  /** The module {@code parameters} declares the type that the other module uses. */
+  @Test(dataProvider = "modules")
+  public void aModuleOnlyGetsTheTypesOfTheModulesThatItDependsOn(
+      String dependency, List<String> added) {
+    String declared =
+        "  <dependencies>\n    <dependency>\n      <groupId>com.example</groupId>\n      <artifactId>"
+            + dependency
+            + "</artifactId>\n      <version>1</version>\n    </dependency>";
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(added.isEmpty() ? 1 : 2),
+        mavenProject("parameters", srcMainJava(java(PARAMETER)), pomXml(module("parameters"))),
+        mavenProject("unrelated", pomXml(module("unrelated"))),
+        mavenProject(
+            "sample",
+            unchanged("Options"),
+            pomXml(
+                sample("before/pom.xml").replace("  <dependencies>", declared),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrderElementsOf(
+                                  Stream.concat(
+                                          Stream.of(
+                                              dependency + " 1 compile",
+                                              "testng ${testng.version} test"),
+                                          added.stream())
+                                      .collect(Collectors.toList()));
+                          return actual;
+                        }))));
+  }
+
+  @Test
+  public void theMainCodeDoesNotSeeTheTypesOfTheTests() {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(2),
+        mavenProject(
+            "sample",
+            srcTestJava(java(PARAMETER)),
+            srcMainJava(java(sample("before/Options.java"))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test", "jcommander 3.0 compile");
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
+  public Object[][] nestedTypes() {
+    return new Object[][] {{true}, {false}};
+  }
+
+  /** The pattern names only the top level type, and the code uses only the nested one. */
+  @Test(dataProvider = "nestedTypes")
+  public void aNestedTypeCountsAsItsTopLevelType(boolean declared) {
+    String outer =
+        "package com.beust.jcommander;\n\npublic class JCommander {\n    public static class Builder {}\n}\n";
+    String user =
+        "package x;\n\nimport com.beust.jcommander.JCommander.Builder;\n\n"
+            + "class Options {\n    Builder builder;\n}\n";
+    SourceSpecs pom =
+        declared
+            ? pomXml(sample("before/pom.xml"))
+            : pomXml(
+                sample("before/pom.xml"),
+                spec ->
+                    spec.after(
+                        actual -> {
+                          assertThat(dependencies(actual)).contains("jcommander 1.82 test");
+                          return actual;
+                        }));
+    rewriteRun(
+        spec ->
+            spec.recipe(
+                    new AddMissingDependency(
+                        "com.beust",
+                        "jcommander",
+                        "1.82",
+                        "com.beust.jcommander.JCommander",
+                        null,
+                        null,
+                        null))
+                .validateRecipeSerialization(false)
+                .expectedCyclesThatMakeChanges(declared ? 0 : 1),
+        mavenProject(
+            "sample",
+            declared ? srcMainJava(java(outer)) : srcMainJava(),
+            srcTestJava(java(user)),
+            pom));
   }
 
   @Test
@@ -293,6 +398,13 @@ public class MavenProjectTest implements RewriteTest {
                                       .toList());
                           return actual;
                         }))));
+  }
+
+  private static String module(String artifact) {
+    return "<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>com.example</groupId>\n"
+        + "  <artifactId>"
+        + artifact
+        + "</artifactId>\n  <version>1</version>\n</project>\n";
   }
 
   private static SourceSpecs unchanged(String file) {

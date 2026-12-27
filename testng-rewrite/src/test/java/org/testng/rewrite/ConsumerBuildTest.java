@@ -45,11 +45,14 @@ public class ConsumerBuildTest {
         .contains("testRuntimeOnly(\"org.assertj:assertj-core:");
     assertThat(read(project, "runtime-only/build.gradle.kts"))
         .contains("testImplementation(\"org.assertj:assertj-core:");
+    assertThat(read(project, "own-parameters/build.gradle.kts")).doesNotContain("jcommander");
+    assertThat(read(project, "library-parameters/build.gradle.kts"))
+        .contains("testImplementation(\"org.jcommander:jcommander:");
 
     replace(
         project, "build.gradle.kts", "JavaLanguageVersion.of(17)", "JavaLanguageVersion.of(21)");
     gradle(project, 17, "test");
-    assertThat(testClasses(project)).hasSize(8);
+    assertThat(testClasses(project)).hasSize(10);
   }
 
   /** Gradle 8 is the last version that runs on Java 11. */
@@ -59,13 +62,14 @@ public class ConsumerBuildTest {
     copyWrapper(project, "8.14.3");
     gradle(project, 11, "test");
     gradle(project, 11, "rewriteRun", "--no-parallel");
-    assertThat(read(project, "build.gradle"))
+    assertThat(read(project, "main.gradle"))
         .contains("testImplementation 'org.testng:testng:" + VERSION + "'")
         .contains("testImplementation('org.testng:testng-yaml:" + VERSION + "')")
         .contains("org.testng:testng-cli:" + VERSION)
         .doesNotContain("requireCapability");
     assertThat(read(project, "gradle/publishing.gradle")).doesNotContain("dependencies");
-    replace(project, "build.gradle", "VERSION_11", "VERSION_21");
+    assertThat(read(project, "jar.gradle")).doesNotContain("dependencies");
+    replace(project, "main.gradle", "VERSION_11", "VERSION_21");
     gradle(project, 21, "test");
     assertThat(testClasses(project)).hasSize(2);
   }

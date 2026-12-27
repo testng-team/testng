@@ -4,6 +4,7 @@ plugins {
 }
 
 apply from: 'gradle/publishing.gradle'
+apply from: 'jar.gradle'
 
 repositories {
     mavenCentral()
