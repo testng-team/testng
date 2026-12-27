@@ -165,6 +165,61 @@ public class MavenProjectTest implements RewriteTest {
   }
 
   @DataProvider
+  public Object[][] referencesToTheInterface() {
+    return new Object[][] {
+      {"org.testng.Assert.ThrowingRunnable check = Checks::fail"},
+      {"Api.run(Checks::fail)"},
+      {"Api.runAll(Checks::fail, Checks::fail)"},
+      {"new Api(Checks::fail)"},
+      {"Api.last = Checks::fail"},
+      {"Api.all().add(Checks::fail)"},
+      {"Api.run(true ? Checks::fail : Checks::fail)"},
+    };
+  }
+
+  /**
+   * The class {@code Api} of another module names the interface of TestNG, and most of the uses do
+   * not. An assertion that moves to AssertJ, with the same method reference, does not hide the use.
+   */
+  @Test(dataProvider = "referencesToTheInterface")
+  public void aMethodReferenceThatStillNeedsTestNGGetsTheAssertions(String use) {
+    String api =
+        "package x;\n\nimport org.testng.Assert.ThrowingRunnable;\n\npublic class Api {\n"
+            + "    public static ThrowingRunnable last;\n\n    public Api(ThrowingRunnable check) {}\n\n"
+            + "    public static void run(ThrowingRunnable check) {}\n\n"
+            + "    public static void runAll(ThrowingRunnable... checks) {}\n\n"
+            + "    public static java.util.List<ThrowingRunnable> all() {\n        return null;\n    }\n}\n";
+    String checks =
+        "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n        "
+            + use
+            + ";\n    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(2),
+        mavenProject(
+            "api",
+            srcMainJava(java(api)),
+            pomXml(module("api"), pom -> pom.after(actual -> actual))),
+        mavenProject(
+            "sample",
+            srcTestJava(
+                java(
+                    String.format(
+                        checks, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                    String.format(
+                        checks,
+                        "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                        "assertThatExceptionOfType(Error.class).isThrownBy("))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual)).contains("testng-asserts 1.0.1 test");
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
   public Object[][] commandLines() {
     String cli = "testng-cli-jcommander " + CLI_JCOMMANDER;
     String yaml = "testng-yaml " + TESTNG_8 + " test";
