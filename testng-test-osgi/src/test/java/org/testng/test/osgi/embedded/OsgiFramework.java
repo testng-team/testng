@@ -37,7 +37,6 @@ final class OsgiFramework implements AutoCloseable {
   /** System property prefix under which the build passes the file of each bundle it provides. */
   static final String BUNDLE = "testng.osgi.bundle.";
 
-  static final String JCOMMANDER = BUNDLE + "org.jcommander:jcommander";
   static final String TESTNG = BUNDLE + "org.testng:testng";
   static final String TESTNG_CLI = BUNDLE + "org.testng:testng-cli";
   static final String TESTNG_SCRIPT = BUNDLE + "org.testng:testng-script";
@@ -52,6 +51,7 @@ final class OsgiFramework implements AutoCloseable {
   static final String FAILURE_ACCESS = BUNDLE + "com.google.guava:failureaccess";
   static final String AOP_ALLIANCE =
       BUNDLE + "org.apache.servicemix.bundles:org.apache.servicemix.bundles.aopalliance";
+  static final String CLI_RUNNER = "testng.osgi.cliRunnerJar";
   static final String GUICE_CONSUMER = "testng.osgi.consumer.guiceJar";
   static final String IMPORT_PACKAGE_CONSUMER = "testng.osgi.consumer.importPackageJar";
   static final String REQUIRE_BUNDLE_CONSUMER = "testng.osgi.consumer.requireBundleJar";

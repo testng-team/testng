@@ -2,7 +2,6 @@ package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,7 +11,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import javax.tools.ToolProvider;
 import org.testng.annotations.Test;
 
 /**
@@ -58,19 +56,8 @@ public class ClassPathConsumerTest {
     Path work = Files.createTempDirectory("class-path-consumer");
     try {
       Path source = Files.write(work.resolve("ConsumerTest.java"), List.of(testClass));
-      ByteArrayOutputStream compilerOutput = new ByteArrayOutputStream();
-      int compiled =
-          ToolProvider.getSystemJavaCompiler()
-              .run(
-                  null,
-                  compilerOutput,
-                  compilerOutput,
-                  "-classpath",
-                  classPath,
-                  "-d",
-                  work.toString(),
-                  source.toString());
-      assertThat(compiled).as("javac:%n%s", compilerOutput).isZero();
+      ConsumerModules.compileForTheClassPath(classPath, work, source);
+      ConsumerModules.compileRunnerForTheClassPath(classPath, work);
 
       // The output goes to a file, so a child that hangs cannot block a read.
       Path log = work.resolve("child.log");
@@ -79,7 +66,7 @@ public class ClassPathConsumerTest {
                   Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                   "-classpath",
                   classPath + File.pathSeparator + work,
-                  "org.testng.cli.jcommander.JCommanderCliRunner",
+                  "com.example.cli.Runner",
                   "-d",
                   work.resolve("test-output").toString(),
                   "-testclass",

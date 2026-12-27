@@ -78,6 +78,28 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
+  @Test(description = "GITHUB-4066. A converter needs no internal package of TestNG")
+  public void aNamedModuleReadsASuiteFile() throws Exception {
+    Path suite = modules.work().resolve("suite.yaml");
+    Files.write(
+        suite,
+        List.of("name: read", "tests:", "  - name: kept", "    classes:", "      - not.Found"));
+
+    Result run =
+        modules.compileAndRun(
+            withYaml(),
+            List.of(MODULE),
+            List.of(
+                "--add-modules",
+                "ALL-MODULE-PATH",
+                "--module",
+                MODULE + "/com.example.consumer.ReadSuite",
+                suite.toString()));
+
+    assertThat(run.exitCode()).as("a named module reads a suite:%n%s", run.output()).isZero();
+    assertThat(run.output()).contains("name=\"read\"", "<class name=\"not.Found\"");
+  }
+
   @Test(description = "GITHUB-3746")
   public void aScriptSelectsTheTestsOfANamedModule() throws Exception {
     Result run =
@@ -121,7 +143,9 @@ public class ModulePathConsumerTest {
     return suite;
   }
 
-  /** Runs the consumer through the command line of TestNG, with every jar as a module. */
+  /**
+   * Runs the consumer through a command line runner outside of TestNG, with every jar as a module.
+   */
   private Result runConsumer(List<Path> modulePath, List<String> jvmArgs, List<String> testngArgs)
       throws Exception {
     List<String> launch = new ArrayList<>(jvmArgs);
@@ -130,11 +154,11 @@ public class ModulePathConsumerTest {
             "--add-modules",
             "ALL-MODULE-PATH",
             "--module",
-            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
+            "com.example.cli/com.example.cli.Runner",
             "-d",
             modules.work().resolve("test-output").toString()));
     launch.addAll(testngArgs);
-    return modules.compileAndRun(modulePath, List.of(MODULE), launch);
+    return modules.compileAndRun(modulePath, List.of(MODULE, "com.example.cli"), launch);
   }
 
   private static List<Path> withYaml() {

@@ -35,7 +35,7 @@ testng/
 ├── testng-api/               # Public API
 ├── testng-reporters/         # HTML, XML and JUnit reporters
 ├── testng/                   # Main distribution (merged jar)
-├── testng-cli/               # Command line, published on its own
+├── testng-cli/               # Command line options without a parser, published on its own
 ├── testng-otr/               # Open Test Reporting listener, an experiment, published on its own
 ├── testng-script/            # Script-based method selection, published on its own
 ├── testng-yaml/              # YAML suite files, published on its own
@@ -450,7 +450,10 @@ again. Use `--no-parallel` to keep the warnings of different modules apart.
 release named by `apiBaselineVersion`, using japicmp. It covers public and protected members of
 every class of both jars, internal and non-exported packages included. The assertion classes
 are in `org.testng:testng-asserts` and not in the merged jar (#3197), and the command line classes
-are in `org.testng:testng-cli` and the YAML classes in `org.testng:testng-yaml` (#2736), so the accepted breaks list them. Each side carries its own dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
+are in `org.testng:testng-cli` (#2736). The ones that need JCommander are in
+`org.testng:testng-cli-jcommander`, which has its own repository (#4066). The YAML classes are in
+`org.testng:testng-yaml` (#2736). The accepted breaks list them all. Each side carries its own
+dependencies, optional features included. Missing classes are not ignored, but japicmp only loads
 a class from the classpath when a compared class needs it (a superclass or an interface), so a
 missing dependency fails the task only then: dropping one that no compared class extends leaves it
 green. The reports are in `testng/build/reports/japicmp`. Start with `summary.md`: it lists binary and
@@ -465,8 +468,8 @@ warning again: `./gradlew :testng:japicmp -PfailOnApiCompatibility=false --rerun
 it on its own and uploads the reports as the `japicmp-report` artifact.
 
 `:testng:japicmpCli` runs the same gate on the command line classes that moved to
-`org.testng:testng-cli`. It compares the packages `org.testng.cli` and `org.testng.cli.jcommander` of
-that jar with the baseline `testng.jar`. The reports are in `testng/build/reports/japicmp-cli`.
+`org.testng:testng-cli`. It compares the package `org.testng.cli` of that jar with the baseline
+`testng.jar`. The reports are in `testng/build/reports/japicmp-cli`.
 
 `:testng-rewrite:consumerTest` migrates whole Gradle and Maven projects with the published recipes, and
 runs their tests with TestNG 8. `check` does not run it: it needs Java 11, 17 and 21, `mvn` and the

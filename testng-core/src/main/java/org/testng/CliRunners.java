@@ -37,8 +37,8 @@ final class CliRunners {
       return local;
     }
     // Search the class loader that loaded ITestNGCliRunner first. On a plain class path, this is
-    // the application class loader. In OSGi, it is the class loader of the testng.jar bundle. The
-    // testng-cli jar is a fragment of that bundle, so it works without SPI-Fly.
+    // the application class loader. In OSGi, it is the class loader of the testng.jar bundle. A
+    // runner that is a fragment of that bundle works without SPI-Fly.
     ClassLoader owner = ITestNGCliRunner.class.getClassLoader();
     local = load(owner);
     if (local == null) {

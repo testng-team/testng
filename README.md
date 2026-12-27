@@ -41,7 +41,7 @@ Add two artifacts to the test runtime classpath:
 These two artifacts do not enable scripts. On the module path, also add the `java.scripting` module,
 for example with `--add-modules java.scripting`.
 
-For a direct JVM or command-line run, add `org.testng:testng-cli` and enable the feature in the JVM that runs TestNG:
+For a direct JVM or command-line run, add `org.testng:testng-cli-jcommander` and enable the feature in the JVM that runs TestNG:
 
 ```shell
 java -Dtestng.script.selection.enabled=true -cp "$TEST_CLASSPATH" org.testng.cli.jcommander.JCommanderCliRunner testng.xml

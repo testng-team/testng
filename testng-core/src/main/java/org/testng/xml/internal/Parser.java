@@ -143,7 +143,11 @@ public class Parser {
       }
     }
 
-    if (hasFileScheme(fileName) && (fileName.endsWith(".yaml") || fileName.endsWith(".yml"))) {
+    if (!hasFileScheme(fileName)) {
+      // The XML parser reads only files.
+      throw new TestNGException("No parser found for the suite " + fileName);
+    }
+    if (fileName.endsWith(".yaml") || fileName.endsWith(".yml")) {
       // The XML parser would report a syntax error, which does not name the missing dependency.
       throw new TestNGException(
           "No parser found for the YAML suite file "

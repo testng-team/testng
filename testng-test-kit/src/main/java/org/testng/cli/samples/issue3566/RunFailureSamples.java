@@ -1,4 +1,4 @@
-package org.testng.cli.jcommander.samples.issue3566;
+package org.testng.cli.samples.issue3566;
 
 import org.testng.SkipException;
 import org.testng.annotations.BeforeSuite;

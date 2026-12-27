@@ -1,4 +1,4 @@
-package org.testng.cli.jcommander;
+package org.testng.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,7 +21,7 @@ import org.testng.TestNG;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import org.testng.cli.jcommander.samples.issue3566.RunFailureSamples;
+import org.testng.cli.samples.issue3566.RunFailureSamples;
 import org.testng.internal.Utils;
 import test.TestHelper;
 
@@ -184,7 +184,7 @@ public class RunFailureCommandLineTest {
         TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
-            JCommanderCliRunner.class,
+            TestCliRunner.class,
             Arrays.asList("-Duser.language=de", "-Duser.country=DE"),
             Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", malformed, valid));
     assertSoftly(
@@ -230,7 +230,7 @@ public class RunFailureCommandLineTest {
         TestHelper.writeSuiteToTempFile(suiteContent(RunFailureSamples.SimpleTest.class.getName()));
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
-            JCommanderCliRunner.class,
+            TestCliRunner.class,
             Collections.emptyList(),
             Arrays.asList("-listenercomparator", BrokenComparator.class.getName(), valid));
     assertThat(result.exitStatus).as("CLI output:%n%s", result.stderr).isEqualTo(1);
@@ -253,7 +253,7 @@ public class RunFailureCommandLineTest {
   private static TestHelper.ForkResult forkCli(String argument)
       throws IOException, InterruptedException {
     return TestHelper.runTestNG(
-        JCommanderCliRunner.class,
+        TestCliRunner.class,
         Collections.singletonList("-Dtestng.script.selection.enabled=false"),
         Arrays.asList("-usedefaultlisteners", "false", "-verbose", "0", argument));
   }
@@ -351,7 +351,7 @@ public class RunFailureCommandLineTest {
     cli[0] = "-usedefaultlisteners";
     cli[1] = "false";
     System.arraycopy(args, 0, cli, 2, args.length);
-    return capture(() -> new JCommanderCliRunner().run(cli, null).getStatus());
+    return capture(() -> new TestCliRunner().run(cli, null).getStatus());
   }
 
   private static Output capture(IntSupplier run) throws IOException {

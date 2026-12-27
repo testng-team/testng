@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.util.Collections;
 import org.testng.annotations.Test;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 import test.TestHelper;
 
 /**
@@ -20,9 +20,7 @@ public class IssueCommandLineTest {
     String suitefile = TestHelper.writeSuiteToTempFile(Issue2232Suites.construct());
     TestHelper.ForkResult result =
         TestHelper.runTestNG(
-            JCommanderCliRunner.class,
-            Collections.emptyList(),
-            Collections.singletonList(suitefile));
+            TestCliRunner.class, Collections.emptyList(), Collections.singletonList(suitefile));
     assertThat(result.exitStatus)
         .as("CLI exit status, stdout:%n%s%nstderr:%n%s", result.stdout, result.stderr)
         .isEqualTo(0);

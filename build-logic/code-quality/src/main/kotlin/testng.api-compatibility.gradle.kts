@@ -213,18 +213,25 @@ val movedToInternalInstance = listOf(
 }
 
 // The command line classes moved to org.testng:testng-cli, with the same names (#2736).
-// PublishedBytecodeTest checks that they stay out of the jar. The deprecated org.testng.Converter is
-// removed: org.testng.cli.jcommander.Converter replaces it.
+// PublishedBytecodeTest checks that they stay out of the jar.
 val movedToTestngCli = listOf(
     "org.testng.cli.AbstractCliRunner",
     "org.testng.cli.CliConfigurer",
     "org.testng.cli.CliOptions",
     "org.testng.cli.CliParseException",
+).map {
+    AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
+}
+
+// The classes that need JCommander moved to org.testng:testng-cli-jcommander, with the same names. It
+// has its own repository and its own releases (#4066). The deprecated org.testng.Converter is removed:
+// org.testng.cli.jcommander.Converter replaces it.
+val movedToTestngCliJcommander = listOf(
     "org.testng.cli.jcommander.Converter",
     "org.testng.cli.jcommander.JCommanderCliRunner",
     "org.testng.cli.jcommander.JCommanderOptions",
 ).map {
-    AcceptedApiBreak(it, CLASS_REMOVED, "#3961", notDeprecatedReason = "Moved to org.testng:testng-cli")
+    AcceptedApiBreak(it, CLASS_REMOVED, "#4067", notDeprecatedReason = "Moved to org.testng:testng-cli-jcommander")
 } + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
 
 // The code that runs scripts moved to org.testng:testng-script (#3746). These two methods returned the
@@ -358,7 +365,7 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
         // Internal packages exported through OSGi may break when the break is recorded under
         // "Possible backward incompatible changes" in CHANGELOG.md. Clear the list when the baseline
         // moves to a release that has the changes.
-        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngYaml +
+        acceptedBreaks = movedToTestngAsserts + movedToTestngCli + movedToTestngCliJcommander + movedToTestngYaml +
             scriptSelectorReturnType + removedCollectionFactories + removedXmlFragments +
             removedDeprecatedTypes + removedDeprecatedMethods + listOf(
             AcceptedApiBreak("org.testng.TestNG", METHOD_REMOVED, "#3964", ApiElement.method("main", "java.lang.String[]")),
@@ -402,8 +409,8 @@ val japicmp = tasks.register<JapicmpTask>("japicmp") {
 }
 
 // The classes of movedToTestngCli, as a consumer of testng-cli gets them: the same gate compares
-// them with the release that still had them in testng.jar. Only the two command line packages
-// count, because the check above covers the rest of that jar.
+// them with the release that still had them in testng.jar. Only the package org.testng.cli counts,
+// because the check above covers the rest of that jar.
 fun testngCli() = project.dependencies.create(project(":testng-cli")) as ModuleDependency
 
 val cliJar = configurations.detachedConfiguration(testngCli()).apply {
@@ -423,7 +430,7 @@ val japicmpCli = tasks.register<JapicmpTask>("japicmpCli") {
 
     configureApiCompatibilityGate(
         blocking = blocking,
-        packages = provider { listOf("org.testng.cli", "org.testng.cli.jcommander") },
+        packages = provider { listOf("org.testng.cli") },
         reportDirectory = layout.buildDirectory.dir("reports/japicmp-cli"),
     )
 

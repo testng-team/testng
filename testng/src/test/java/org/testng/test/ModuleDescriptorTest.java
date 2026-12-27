@@ -62,17 +62,9 @@ public class ModuleDescriptorTest {
     expected.add("org.testng.internal.annotations");
 
     assertThat(descriptor().exports())
-        .filteredOn(export -> !export.isQualified())
+        .noneMatch(ModuleDescriptor.Exports::isQualified)
         .extracting(ModuleDescriptor.Exports::source)
         .containsExactlyInAnyOrderElementsOf(expected);
-    assertThat(descriptor().exports())
-        .filteredOn(ModuleDescriptor.Exports::isQualified)
-        .singleElement()
-        .satisfies(
-            export -> {
-              assertThat(export.source()).isEqualTo("org.testng.xml.internal");
-              assertThat(export.targets()).containsExactly("org.testng.cli");
-            });
   }
 
   @Test
