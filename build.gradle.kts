@@ -90,6 +90,7 @@ dependencies {
     nmcpAggregation(project(":testng"))
     nmcpAggregation(project(":testng-bom"))
     nmcpAggregation(project(":testng-cli"))
+    nmcpAggregation(project(":testng-otr"))
     nmcpAggregation(project(":testng-script"))
     nmcpAggregation(project(":testng-yaml"))
 }
@@ -111,7 +112,10 @@ gradle.projectsEvaluated {
 
     val bom = project(":testng-bom")
     val inBom = bom.configurations.getByName("api").dependencyConstraints.map { it.name }
-    val notInBom = published.filter { it != bom }.map { it.name }.filterNot { it in inBom }
+    // testng-otr is an experiment that can change or go away at any time (#3985). The BOM would
+    // recommend it, so a user has to name its version.
+    val experiments = setOf("testng-otr")
+    val notInBom = published.filter { it != bom }.map { it.name }.filterNot { it in inBom || it in experiments }
     require(notInBom.isEmpty()) {
         "These projects apply 'maven-publish' but are not in testng-bom: $notInBom. " +
             "Add them to the constraints in testng-bom/testng-bom-build.gradle.kts."
