@@ -199,6 +199,8 @@ public class ConsumerBuildTest {
       return files
           .map(file -> file.getFileName().toString())
           .filter(name -> name.matches("TEST-consumer\\..*\\.xml"))
+          // For a run of one class, Surefire and TestNG each write a report with this name.
+          .distinct()
           .collect(Collectors.toList());
     }
   }
