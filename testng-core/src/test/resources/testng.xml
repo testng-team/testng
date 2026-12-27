@@ -532,6 +532,7 @@
       <class name="org.testng.timeout.issue3809.Issue3809Test"/>
       <class name="org.testng.timeout.issue2091.Issue2091Test"/>
       <class name="test.timeout.TimeOutIntegrationTest"/>
+      <class name="org.testng.timeout.issue4055.CyclicCauseTest"/>
       <class name="test.timeout.github2672.TimeoutStacktraceTest"/>
 <!--
       <class name="test.timeout.TimeOutThreadLocalSampleTest"/>
