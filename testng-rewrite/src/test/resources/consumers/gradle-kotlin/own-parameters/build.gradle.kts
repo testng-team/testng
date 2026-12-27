@@ -1,4 +1,5 @@
+// With a version here, OpenRewrite resolves the class path again after the change.
 dependencies {
-    testImplementation(project(":parameters"))
-    testImplementation(libs.testng)
+    testImplementation(project(":exporting"))
+    testImplementation("org.testng:testng:7.13.0")
 }

@@ -14,6 +14,7 @@ import org.openrewrite.gradle.marker.GradleProject;
 import org.openrewrite.java.marker.JavaProject;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
+import org.openrewrite.maven.tree.Dependency;
 import org.openrewrite.maven.tree.MavenResolutionResult;
 import org.openrewrite.maven.tree.ResolvedDependency;
 import org.openrewrite.maven.tree.ResolvedGroupArtifactVersion;
@@ -22,24 +23,31 @@ import org.openrewrite.maven.tree.Scope;
 /**
  * The top level types that the sources of a build declare.
  *
- * <p>A source set sees its own types, those of the main source set of its project, and those of the
- * main source set of the projects on its class path. A type of another project is not enough: the
- * same type can also come from a library.
+ * <p>A source set sees its own types, and those of the main source set of the projects on its class
+ * path. The tests also see the main source set of their project. A Gradle build can give it to
+ * another source set as files, which this class does not see: then the project can get a dependency
+ * that it does not need. A type that a source set does not see is not enough, because the same type
+ * can also come from a library.
  */
 final class DeclaredTypes {
 
   private final Map<JavaProject, Map<String, Set<String>>> types = new HashMap<>();
   private final Map<JavaProject, GradleProject> gradleProjects = new HashMap<>();
+  private final Map<String, GradleProject> gradleProjectsByName = new HashMap<>();
   private final Map<JavaProject, MavenResolutionResult> mavenProjects = new HashMap<>();
 
   void scan(SourceFile file) {
     JavaProject project = file.getMarkers().findFirst(JavaProject.class).orElse(null);
-    if (project == null) {
-      return;
-    }
     GradleProject gradle = file.getMarkers().findFirst(GradleProject.class).orElse(null);
     if (gradle != null) {
-      gradleProjects.put(project, gradle);
+      // A project without sources has no JavaProject, but it can export the types of another one.
+      gradleProjectsByName.put(name(gradle.getGroup(), gradle.getName()), gradle);
+      if (project != null) {
+        gradleProjects.put(project, gradle);
+      }
+      return;
+    }
+    if (project == null) {
       return;
     }
     file.getMarkers()
@@ -61,7 +69,9 @@ final class DeclaredTypes {
   boolean containsAll(JavaProject project, String sourceSet, Set<String> names) {
     Set<String> missing = new HashSet<>(names);
     missing.removeAll(in(project, sourceSet));
-    missing.removeAll(in(project, SourceSets.MAIN));
+    if (SourceSets.TEST.equals(sourceSet)) {
+      missing.removeAll(in(project, SourceSets.MAIN));
+    }
     // To read a class path can take a download, so this is only for a type of another project.
     if (missing.isEmpty() || !isInAnyProject(missing)) {
       return missing.isEmpty();
@@ -83,8 +93,9 @@ final class DeclaredTypes {
   }
 
   /**
-   * The projects of the build that a source set depends on. After a change of version, OpenRewrite
-   * no longer knows what a Gradle project brings, so this also looks at the class path of each.
+   * The projects of the build on the class path of a source set. After a change of version,
+   * OpenRewrite no longer knows what a Gradle project brings, so this also follows the dependencies
+   * that each one exports.
    */
   private Set<JavaProject> projectsOnClassPath(JavaProject project, String sourceSet) {
     Map<String, JavaProject> byName = new HashMap<>();
@@ -95,15 +106,35 @@ final class DeclaredTypes {
           byName.put(name(pom.getGroupId(), pom.getArtifactId()), p);
         });
     Set<JavaProject> found = new HashSet<>();
-    List<ResolvedDependency> next = new ArrayList<>(classPath(project, sourceSet));
+    Set<String> seen = new HashSet<>();
+    List<String> next = new ArrayList<>();
+    for (ResolvedDependency dependency : classPath(project, sourceSet)) {
+      next.add(name(dependency.getGroupId(), dependency.getArtifactId()));
+    }
     while (!next.isEmpty()) {
-      ResolvedDependency dependency = next.remove(next.size() - 1);
-      JavaProject other = byName.get(name(dependency.getGroupId(), dependency.getArtifactId()));
-      if (other != null && found.add(other)) {
-        next.addAll(classPath(other, SourceSets.MAIN));
+      String name = next.remove(next.size() - 1);
+      if (seen.add(name)) {
+        JavaProject other = byName.get(name);
+        if (other != null) {
+          found.add(other);
+        }
+        next.addAll(exportedBy(gradleProjectsByName.get(name)));
       }
     }
     return found;
+  }
+
+  /** The class path of a Maven project already has all of them. */
+  private static List<String> exportedBy(@Nullable GradleProject project) {
+    GradleDependencyConfiguration exported =
+        project == null ? null : project.getConfiguration("apiElements");
+    List<String> names = new ArrayList<>();
+    if (exported != null) {
+      for (Dependency dependency : exported.getRequested()) {
+        names.add(name(dependency.getGroupId(), dependency.getArtifactId()));
+      }
+    }
+    return names;
   }
 
   private List<ResolvedDependency> classPath(JavaProject project, String sourceSet) {
@@ -127,7 +158,7 @@ final class DeclaredTypes {
     return classPath;
   }
 
-  private static String name(@Nullable String group, String artifact) {
+  private static String name(@Nullable String group, @Nullable String artifact) {
     return Objects.toString(group, "") + ":" + artifact;
   }
 }

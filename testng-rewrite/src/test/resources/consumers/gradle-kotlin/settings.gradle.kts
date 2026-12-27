@@ -9,5 +9,6 @@ rootProject.name = "consumer"
 
 include("catalog", "compile-only", "converter", "extra-tests", "kit", "runtime-only", "script", "yaml")
 
-// The first project declares a type of JCommander. Only the second one depends on it.
-include("parameters", "own-parameters", "library-parameters")
+// The first project declares a type of JCommander. The next two depend on it, and only the first of
+// them exports it. The last two use this type.
+include("parameters", "exporting", "hiding", "own-parameters", "library-parameters")
