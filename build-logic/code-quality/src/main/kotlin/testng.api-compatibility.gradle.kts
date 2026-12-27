@@ -231,7 +231,7 @@ val movedToTestngCliJcommander = listOf(
     "org.testng.cli.jcommander.JCommanderCliRunner",
     "org.testng.cli.jcommander.JCommanderOptions",
 ).map {
-    AcceptedApiBreak(it, CLASS_REMOVED, "#4066", notDeprecatedReason = "Moved to org.testng:testng-cli-jcommander")
+    AcceptedApiBreak(it, CLASS_REMOVED, "#4067", notDeprecatedReason = "Moved to org.testng:testng-cli-jcommander")
 } + AcceptedApiBreak("org.testng.Converter", CLASS_REMOVED, "#3961")
 
 // The code that runs scripts moved to org.testng:testng-script (#3746). These two methods returned the
