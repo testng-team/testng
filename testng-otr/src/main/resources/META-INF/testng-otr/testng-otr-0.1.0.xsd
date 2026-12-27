@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Experimental extension of Open Test Reporting for TestNG. See GITHUB-3985.
+  It adds only what the core and java schemas cannot say. It can change or go away at any time.
+  A change that breaks a reader gets a new version, in the namespace and in the name of the file.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:testng="https://testng.org/otr/experimental/0.1.0"
+           targetNamespace="https://testng.org/otr/experimental/0.1.0"
+           elementFormDefault="qualified">
+
+  <!-- infrastructure -->
+
+  <xs:element name="run">
+    <xs:annotation>
+      <xs:documentation>
+        A random id for this run. The ids of the nodes are unique in one file only. The run id and a
+        node id together stay unique when a tool merges several files.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- metadata -->
+
+  <xs:element name="node">
+    <xs:annotation>
+      <xs:documentation>
+        What a node is. The ids repeat the ids of the event, because the conversion to the
+        hierarchical format drops those. They identify a node of this file only. They do not stay the
+        same from one run to the next.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="kind" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="SUITE"/>
+            <xs:enumeration value="TEST"/>
+            <xs:enumeration value="CLASS"/>
+            <xs:enumeration value="INVOCATION"/>
+            <xs:enumeration value="CONFIGURATION"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="parentId" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="invocation">
+    <xs:annotation>
+      <xs:documentation>
+        What TestNG tells about a logical invocation. rowIndex is the place of the row in its data
+        provider, from 0. It is absent when the method has no data provider, and when TestNG does not
+        give the index. factoryIndex is the place of the instance in the output of its factory.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="attribute" minOccurs="0" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>A @CustomAttribute, for example the id of a requirement.</xs:documentation>
+          </xs:annotation>
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="value" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="name" type="xs:string" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="description" type="xs:string"/>
+      <xs:attribute name="dataProvider" type="xs:string"/>
+      <xs:attribute name="rowIndex" type="xs:nonNegativeInteger"/>
+      <xs:attribute name="factoryIndex" type="xs:nonNegativeInteger"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="policy">
+    <xs:annotation>
+      <xs:documentation>
+        What the method asks of TestNG, and not what happened. An attribute is present only when its
+        value is not the default of TestNG. The policy can be incomplete: TestNG does not give the
+        invocationCount of a method that runs on a pool. So a policy without invocationCount does not
+        mean one invocation.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="successPercentage" type="xs:int"/>
+      <xs:attribute name="invocationCount" type="xs:int"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="configuration">
+    <xs:complexType>
+      <xs:attribute name="type" type="xs:string" use="required"/>
+      <xs:attribute name="forMethod" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- attachments -->
+
+  <xs:element name="attempt">
+    <xs:annotation>
+      <xs:documentation>
+        One try of a logical invocation. TestNG gives a retried try the status SKIP. Here it has the
+        status FAILURE, and retried is true. number is absent when the history is UNAVAILABLE.
+        resultId is ITestResult.id(). A retried try holds its exception. The exception of the last
+        try is in the result of the node.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:any namespace="##other" minOccurs="0"/>
+      </xs:sequence>
+      <xs:attribute name="number" type="xs:positiveInteger"/>
+      <xs:attribute name="resultId" type="xs:string" use="required"/>
+      <xs:attribute name="status" type="testng:Status" use="required"/>
+      <xs:attribute name="retried" type="xs:boolean" use="required"/>
+      <xs:attribute name="start" type="xs:dateTime" use="required"/>
+      <xs:attribute name="end" type="xs:dateTime" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="outcome">
+    <xs:annotation>
+      <xs:documentation>
+        The outcome of a logical invocation. When history is COMPLETE, attempts counts its tries, and
+        recovered tells whether it passed after a failed try. When history is UNAVAILABLE, both are
+        absent: the number of tries is not known, which is not the same as one try.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="skipCause" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="method" type="xs:string" use="required"/>
+            <xs:attribute name="configuration" type="xs:boolean" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="status" type="testng:Status">
+        <xs:annotation>
+          <xs:documentation>The status of TestNG. Absent when TestNG reported no last try.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+      <xs:attribute name="history" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="COMPLETE"/>
+            <xs:enumeration value="UNAVAILABLE"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="attempts" type="xs:positiveInteger"/>
+      <xs:attribute name="recovered" type="xs:boolean"/>
+      <xs:attribute name="timedOut" type="xs:boolean"/>
+      <xs:attribute name="passedWithThrowable" type="xs:string">
+        <xs:annotation>
+          <xs:documentation>
+            The class of the exception that a passed result holds, for example one of
+            expectedExceptions.
+          </xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="configurations">
+    <xs:annotation>
+      <xs:documentation>
+        How the configuration methods of a node ended. Only a failed one also has a node of its own.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="passed" type="xs:nonNegativeInteger" use="required"/>
+      <xs:attribute name="failed" type="xs:nonNegativeInteger" use="required"/>
+      <xs:attribute name="skipped" type="xs:nonNegativeInteger" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:simpleType name="Status">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="SUCCESS"/>
+      <xs:enumeration value="FAILURE"/>
+      <xs:enumeration value="SKIP"/>
+      <xs:enumeration value="SUCCESS_PERCENTAGE_FAILURE"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>
