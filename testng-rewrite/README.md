@@ -60,6 +60,9 @@ answers `429 Too Many Requests`, the recipe still changes the sources but keeps 
 build succeeds, with only the warning `Failed to download org.testng:testng`. Undo the changes with Git, then run
 the recipe again.
 
+The opposite can also occur. When Gradle cannot resolve the dependencies of the tests, the recipe can change the
+version of TestNG but no source, and the build succeeds. If only the version changed, do the same.
+
 ## Move the build to Java 21
 
 TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
