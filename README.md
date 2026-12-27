@@ -10,6 +10,13 @@ The [migration guide](https://testng.org/migrating_to_testng_8.html) says how to
 
 > **Note for contributors:** Building TestNG from source needs a more recent JDK. See [JDK requirements](.github/CONTRIBUTING.md#jdk-requirements).
 
+### Migrate from TestNG 7
+
+Recipes for OpenRewrite do most of the migration to TestNG 8, in the sources and in the build files of
+Maven and Gradle. They also move the TestNG assertions to AssertJ. We recommend that you start with them:
+see [TestNG migration recipes](testng-rewrite/README.md). The step to AssertJ runs a recipe of OpenRewrite
+under the [Moderne Source Available License](testng-rewrite/README.md#license).
+
 ### Script-based method selection
 
 Script selectors are disabled by default. A suite that requests a script fails with a configuration

@@ -11,7 +11,9 @@ This document explains the complete release process for TestNG using the Maven C
 - [Release Workflow](#release-workflow)
   - [Option 1: Automatic Release (Recommended)](#option-1-automatic-release-recommended)
   - [Option 2: Manual Release](#option-2-manual-release)
+- [Reproducible Builds](#reproducible-builds)
 - [Snapshot Publishing](#snapshot-publishing)
+- [Pre-releases](#pre-releases)
 - [Post-Release Activities](#post-release-activities)
 - [Troubleshooting](#troubleshooting)
 
@@ -130,8 +132,8 @@ The workflow will:
 
 1. ✅ **Validate Gradle wrapper** (security check)
 2. ✅ **Set up JDK 25** (required for building and nmcp plugin)
-3. ✅ **Build all artifacts** (testng.jar, sources, javadoc)
-4. ✅ **Sign artifacts** with PGP key
+3. ✅ **Build all artifacts** twice, on two machines (testng.jar, sources, javadoc)
+4. ✅ **Sign artifacts** with PGP key, and [compare the two builds](#reproducible-builds)
 5. ✅ **Upload to Central Portal**
 6. ✅ **Validate artifacts** (POM metadata, signatures, etc.)
 7. ✅ **Automatically publish** to Maven Central
@@ -155,12 +157,16 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-otr
    - https://central.sonatype.com/artifact/org.testng/testng-script
+   - https://central.sonatype.com/artifact/org.testng/testng-rewrite
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-otr/
    - https://repo1.maven.org/maven2/org/testng/testng-script/
+   - https://repo1.maven.org/maven2/org/testng/testng-rewrite/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
    - https://repo1.maven.org/maven2/org/testng/testng-bom/
 
@@ -198,8 +204,8 @@ The workflow will:
 
 1. ✅ **Validate Gradle wrapper** (security check)
 2. ✅ **Set up JDK 25** (required for building and nmcp plugin)
-3. ✅ **Build all artifacts** (testng.jar, sources, javadoc)
-4. ✅ **Sign artifacts** with PGP key
+3. ✅ **Build all artifacts** twice, on two machines (testng.jar, sources, javadoc)
+4. ✅ **Sign artifacts** with PGP key, and [compare the two builds](#reproducible-builds)
 5. ✅ **Upload to Central Portal**
 6. ✅ **Validate artifacts** (POM metadata, signatures, etc.)
 7. ⏸️  **Wait for manual publish** (you do this next)
@@ -222,7 +228,8 @@ After the workflow completes:
 4. **Find your deployment**:
 
    - You should see a deployment for `org.testng:testng`, `org.testng:testng-bom`, `org.testng:testng-cli`,
-     `org.testng:testng-script` and `org.testng:testng-yaml`
+     `org.testng:testng-otr`, `org.testng:testng-rewrite`, `org.testng:testng-script` and
+     `org.testng:testng-yaml`
    - Status will be "PENDING" or "VALIDATED"
 
 5. **Review the deployment**:
@@ -246,18 +253,99 @@ After the workflow completes:
 
    - https://central.sonatype.com/artifact/org.testng/testng
    - https://central.sonatype.com/artifact/org.testng/testng-cli
+   - https://central.sonatype.com/artifact/org.testng/testng-otr
    - https://central.sonatype.com/artifact/org.testng/testng-script
+   - https://central.sonatype.com/artifact/org.testng/testng-rewrite
    - https://central.sonatype.com/artifact/org.testng/testng-yaml
    - https://central.sonatype.com/artifact/org.testng/testng-bom
    - https://repo1.maven.org/maven2/org/testng/testng/
    - https://repo1.maven.org/maven2/org/testng/testng-cli/
+   - https://repo1.maven.org/maven2/org/testng/testng-otr/
    - https://repo1.maven.org/maven2/org/testng/testng-script/
+   - https://repo1.maven.org/maven2/org/testng/testng-rewrite/
    - https://repo1.maven.org/maven2/org/testng/testng-yaml/
    - https://repo1.maven.org/maven2/org/testng/testng-bom/
 
 #### Step 5: Proceed to Post-Release Activities
 
 See [Post-Release Activities](#post-release-activities) section below.
+
+---
+
+## Reproducible Builds
+
+Two builds of one commit give the same artifacts, byte for byte. So anyone can check that the files
+on Maven Central come from the source of the tag.
+
+The `Publish to Maven Central` workflow checks this before it sends anything. The `rebuild` job
+builds the release on one machine, without the secrets. The `build` job builds and signs it on
+another machine. Its upload task compares the bundle that it is about to send with the first build.
+When an artifact differs, the task fails and names the files, and the portal receives nothing.
+
+The comparison covers the jars, the sources, the Javadoc, the POM files and the Gradle module
+metadata. It leaves out the signatures, because each one holds the time when it was made, and the
+checksum files, which repeat the artifacts.
+
+### Release report
+
+Both jobs install the JDK that `RELEASE_JDK` names in the workflow, and the second one stops when its
+`java.runtime.version` is not the same. Each run keeps an artifact named
+`release-report`, with two files:
+
+- `release-report.txt`: the version, the commit, the workflow run, the vendor and exact version of
+  the JDK, the Gradle version and the build parameters.
+- `SHA256SUMS`: the path and the SHA-256 of every artifact of the release.
+
+An artifact of a workflow expires, so [attach both files to the GitHub release](#3-create-github-release).
+
+### Dry run
+
+A dry run does everything except the real upload. It signs with a throwaway key, reads no secret,
+and sends the bundle to a small portal on the runner. It checks that:
+
+- a bundle that matches arrives once, signed and unchanged;
+- a wrong checksum, an extra artifact, or a bundle that changes after a first comparison causes no
+  request at all.
+
+It runs on each pull request that changes a file listed in `.github/workflows/release-dry-run.yml`. To start one by hand, run the
+`Publish to Maven Central` workflow with `dry_run` selected. The portal of the dry run accepts every
+bundle, so only a real upload shows whether Central accepts the content.
+
+### Verify a published release
+
+You need the JDK that `release-report.txt` names. The commands use a new clone and no build cache, so
+nothing from an earlier build can reach the result:
+
+```bash
+(
+  set -e
+  version=8.0.0
+  cd "$(mktemp -d)"
+  curl -fsSLO "https://github.com/testng-team/testng/releases/download/v$version/SHA256SUMS"
+  git clone --depth 1 --branch "v$version" https://github.com/testng-team/testng.git
+
+  # The build has the same artifacts as the release: none differs, is missing or is extra.
+  cd testng
+  ./gradlew nmcpZipAggregation -Prelease=true -Psigning.pgp.enabled=OFF --no-build-cache
+  scripts/bundle-checksums.sh build/nmcp/zip/*.zip > ../rebuilt
+  cd ..
+  diff SHA256SUMS rebuilt
+
+  # Maven Central serves the same files.
+  mkdir central
+  cd central
+  while read -r _ path; do
+    curl -fsS --create-dirs -o "$path" "https://repo1.maven.org/maven2/${path#./}"
+  done < ../SHA256SUMS
+  sha256sum -c ../SHA256SUMS
+)
+```
+
+The last part reads the files that `SHA256SUMS` names. It does not look for other files on Maven
+Central. A step that fails stops the commands, so only a list of `OK` lines is a success. The commands need
+`sha256sum`. On a Mac without it, install GNU `coreutils`.
+
+The releases up to `7.13.0` have no `SHA256SUMS` file and no script in their tag.
 
 ---
 
@@ -327,6 +415,62 @@ export CENTRAL_PORTAL_PASSWORD="your-token-password"
 ```
 
 **Note**: Use the environment variable names (`CENTRAL_PORTAL_*`), not the GitHub secret names (`NEXUS_*`).
+
+---
+
+## Pre-releases
+
+A pre-release, such as `8.0.0-beta1`, gives IDEs, build tools and libraries a fixed version to test
+before the final release. It uses the same workflow as a release. Only the steps in this section are
+different.
+
+Name it `<version>-beta<N>`, then `<version>-rc<N>`, and count from 1. Maven and Gradle place both
+before the final version. The build writes the OSGi version with a dot, `8.0.0.beta1`, because a
+framework refuses to install a bundle that has the hyphen.
+
+In OSGi, replace all the TestNG bundles together. OSGi places `8.0.0.beta1` after `8.0.0`, and it
+compares the qualifiers as text, so `beta10` comes before `beta9`. The fragments `testng-cli`,
+`testng-script` and `testng-yaml` attach to any TestNG 8 bundle, so a fragment of a pre-release can
+attach to the final version. To change the version:
+
+- Remove or replace `testng` and all its fragments, then refresh the framework.
+- Name the exact version when a repository, such as p2, offers the pre-release and the final version.
+
+1. On `master`, set the version in `gradle.properties`, and leave `CHANGELOG.md` as it is. The
+   changes of a pre-release stay under `## [Unreleased]` until the final release.
+
+   ```properties
+   testng.version=8.0.0-beta1
+   ```
+
+2. On that commit, install `testng` and its three fragments in Felix and Equinox, and `testng-otr` in
+   Felix, in the release configuration. CI runs these tests on a snapshot. Before that commit, the
+   version of the snapshot has no qualifier.
+
+   ```bash
+   ./gradlew -Prelease=true -Psigning.pgp.enabled=OFF \
+     :testng-test-osgi:embeddedFelixTest :testng-test-osgi:embeddedEquinoxTest \
+     :testng-otr:test --tests '*BundleTest'
+   ```
+
+3. Wait for the checks of that commit. Then follow [Option 2: Manual Release](#option-2-manual-release),
+   to look at the artifacts before they are public. A version on Maven Central is permanent, and this
+   includes a pre-release. The workflow builds the head of `master`, which can be a newer commit.
+   Before you click **"Publish"**, open the commit of the workflow run and make sure that its checks
+   passed.
+4. [Create the Git tag](#1-create-git-tag) with `VERSION="8.0.0-beta1"`. The tag is `v8.0.0-beta1`.
+5. On `master`, set `testng.version` back to the final version, `8.0.0`. Until this commit, the
+   snapshots of `master` are `8.0.0-beta1-SNAPSHOT`, and `8.0.0-SNAPSHOT` gets no update.
+6. [Create the GitHub release](#3-create-github-release), and select **"Set as a pre-release"**. The
+   latest release of the project then stays the last final one. Link the `## [Unreleased]` section of
+   the changelog at the tag, because the section on `master` continues to change:
+
+   ```markdown
+   Changes so far: https://github.com/testng-team/testng/blob/v8.0.0-beta1/CHANGELOG.md#unreleased
+   ```
+
+7. [Send the announcement](#4-send-release-announcement). Say what to test, and where to report a
+   problem.
 
 ---
 
@@ -461,7 +605,8 @@ Bad release: wrong internal version.
 
 At the foot of `CHANGELOG.md`, point `[Unreleased]` at the tag you just pushed and add a line for
 the release itself. The base is the release this one follows in the commit graph, which for a
-release made from `master` is the one before it there:
+release made from `master` is the one before it there. Do not use the tag of a pre-release as the base,
+because its changes belong to the final release:
 
 ```markdown
 [Unreleased]: https://github.com/testng-team/testng/compare/v7.10.0...HEAD
@@ -499,14 +644,18 @@ git add CHANGELOG.md gradle.properties &&
 3. Select the tag you just created (`v7.10.0`)
 4. Set release title: `TestNG 7.10.0`
 5. Click **"Generate release notes"**, which lists the merged pull requests and credits their
-   authors — what 7.6.0 through 7.12.0 all shipped with — then add a line pointing at the
-   section you just dated:
+   authors — what 7.6.0 through 7.12.0 all shipped with. For a final release, first select the
+   preceding final release under **"Previous tag"**. The automatic choice can be a pre-release, and
+   the list then has only the changes after it. Check that the list covers the whole range. Then add
+   a line pointing at the section you just dated:
 
    ```markdown
    Full changelog: https://github.com/testng-team/testng/blob/master/CHANGELOG.md#7100---2024-04-07
    ```
 
-6. Click **"Publish release"**
+6. Attach `SHA256SUMS` and `release-report.txt`, from the `release-report` artifact of the workflow
+   run that published the release. [Anyone can then verify it](#verify-a-published-release).
+7. Click **"Publish release"**
 
 Link the section rather than pasting it. A release body resolves `@Factory`, `@Test` and
 `@Listeners` as GitHub accounts, so the entries that name an annotation come out as links to
@@ -587,7 +736,7 @@ If there are documentation changes:
 
 **Solution**: The workflow already uses JDK 25. If you see this error, check:
 
-- The workflow file uses `java-version: 25`
+- `RELEASE_JDK` in the workflow file is Java 17 or higher
 - The setup-java step completed successfully
 
 ### Workflow Fails: "Authentication failed"

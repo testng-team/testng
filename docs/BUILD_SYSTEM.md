@@ -36,9 +36,11 @@ testng/
 ├── testng-reporters/         # HTML, XML and JUnit reporters
 ├── testng/                   # Main distribution (merged jar)
 ├── testng-cli/               # Command line, published on its own
+├── testng-otr/               # Open Test Reporting listener, an experiment, published on its own
 ├── testng-script/            # Script-based method selection, published on its own
 ├── testng-yaml/              # YAML suite files, published on its own
-├── testng-bom/               # Maven BOM: the versions of the published artifacts
+├── testng-rewrite/           # OpenRewrite recipes for the migration, published on its own
+├── testng-bom/               # Maven BOM: the versions of the published artifacts, without testng-otr
 └── [other modules]/
 ```
 
@@ -324,18 +326,21 @@ For each matrix job:
 Manually triggered workflow for publishing releases:
 
 ```yaml
-- name: Set up JDK <BUILD_VERSION>
+- name: Set up the JDK
   uses: actions/setup-java@v5
   with:
     distribution: 'temurin'
-    java-version: <BUILD_VERSION>
+    java-version: ${{ env.RELEASE_JDK }}  # exact version
 
 - name: Publish to Central Portal
   run: |
     ./gradlew publishAggregationToCentralPortal \
       -Prelease=true \
-      -PcentralPortal.publishingType=${{ github.event.inputs.publishing_type }}
+      -PcentralPortal.publishingType=${{ github.event.inputs.publishing_type }} \
+      -PcentralPortal.expectedChecksums=<SHA256SUMS of a build on another machine>
 ```
+
+See [Reproducible Builds](RELEASE_PROCESS.md#reproducible-builds) for the comparison and the dry run.
 
 ### Snapshot Workflow (`.github/workflows/publish-snapshot.yml`)
 
@@ -462,6 +467,11 @@ it on its own and uploads the reports as the `japicmp-report` artifact.
 `:testng:japicmpCli` runs the same gate on the command line classes that moved to
 `org.testng:testng-cli`. It compares the packages `org.testng.cli` and `org.testng.cli.jcommander` of
 that jar with the baseline `testng.jar`. The reports are in `testng/build/reports/japicmp-cli`.
+
+`:testng-rewrite:consumerTest` migrates whole Gradle and Maven projects with the published recipes, and
+runs their tests with TestNG 8. `check` does not run it: it needs Java 11, 17 and 21, `mvn` and the
+network. The `recipe_consumers` job of CI runs it. The projects are in
+`testng-rewrite/src/test/resources/consumers`.
 
 `testng.api-compatibility.gradle.kts` lists the accepted breaks in `acceptedBreaks`. The list starts
 empty for each new baseline. An entry names a class, a japicmp change type and the pull request:

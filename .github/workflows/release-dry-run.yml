@@ -1,0 +1,26 @@
+name: Release dry run
+
+# Rehearses "Publish to Maven Central" on a pull request that changes the release path: two builds on
+# two machines, then an upload to a portal on the runner. Not on every pull request, because it builds
+# the project twice.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/publish-maven-central.yml'
+      - '.github/workflows/release-dry-run.yml'
+      - 'scripts/bundle-checksums.sh'
+      - 'scripts/test/release-gate-test.sh'
+      - 'build.gradle.kts'
+      # The version, the build JDK and the bytecode target
+      - 'gradle.properties'
+      - 'gradle/wrapper/gradle-wrapper.properties'
+      - 'build-logic/basics/**'
+      - 'build-logic/publishing/**'
+
+permissions:
+  contents: read
+
+jobs:
+  # No "secrets: inherit": the called workflow cannot sign or upload a release from here.
+  release:
+    uses: ./.github/workflows/publish-maven-central.yml

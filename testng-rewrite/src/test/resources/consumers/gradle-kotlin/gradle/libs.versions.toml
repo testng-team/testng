@@ -1,0 +1,10 @@
+[versions]
+# Three products have this version. Only TestNG must change.
+shared = "7.13.0"
+
+[libraries]
+elasticsearch = { module = "org.elasticsearch:elasticsearch-core", version.ref = "shared" }
+testng = { module = "org.testng:testng", version.ref = "shared" }
+
+[plugins]
+unused = { id = "com.example.unused", version.ref = "shared" }

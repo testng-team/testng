@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<h:execution xmlns:h="https://schemas.opentest4j.org/reporting/hierarchy/0.2.0" xmlns="https://schemas.opentest4j.org/reporting/core/0.2.0" xmlns:java="https://schemas.opentest4j.org/reporting/java/0.2.0" xmlns:testng="https://testng.org/otr/experimental/0.1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://testng.org/otr/experimental/0.1.0 https://testng.org/otr/experimental/testng-otr-0.1.0.xsd">
+  <infrastructure>
+    <testng:run id="00000000-0000-0000-0000-000000000001"/>
+  </infrastructure>
+  <h:root duration="PT7S" name="Command line suite" start="2026-01-01T00:00:01Z">
+    <metadata>
+      <testng:node id="1" kind="SUITE"/>
+    </metadata>
+    <attachments>
+      <testng:configurations failed="0" passed="0" skipped="0"/>
+    </attachments>
+    <h:child duration="PT5S" name="Command line test" start="2026-01-01T00:00:02Z">
+      <metadata>
+        <testng:node id="2" kind="TEST" parentId="1"/>
+      </metadata>
+      <attachments>
+        <testng:configurations failed="0" passed="0" skipped="0"/>
+      </attachments>
+      <h:child duration="PT3S" name="org.testng.otr.samples.PassSample" start="2026-01-01T00:00:03Z">
+        <metadata>
+          <testng:node id="3" kind="CLASS" parentId="2"/>
+        </metadata>
+        <sources>
+          <java:classSource className="org.testng.otr.samples.PassSample"/>
+        </sources>
+        <h:child duration="PT1S" name="passes" start="2026-01-01T00:00:04Z">
+          <metadata>
+            <tags>
+              <tag>checkout</tag>
+              <tag>smoke</tag>
+            </tags>
+            <testng:node id="4" kind="INVOCATION" parentId="3"/>
+            <testng:invocation description="The total has the taxes">
+              <testng:attribute name="requirement">
+                <testng:value>SHOP-12</testng:value>
+              </testng:attribute>
+              <testng:attribute name="acceptance-criteria">
+                <testng:value>SHOP-12/AC1</testng:value>
+                <testng:value>SHOP-12/AC2</testng:value>
+              </testng:attribute>
+            </testng:invocation>
+          </metadata>
+          <sources>
+            <java:methodSource className="org.testng.otr.samples.PassSample" methodName="passes" methodParameterTypes=""/>
+          </sources>
+          <attachments>
+            <testng:attempt end="2026-01-01T00:00:05Z" number="1" resultId="00000000-0000-0000-0000-000000000002" retried="false" start="2026-01-01T00:00:05Z" status="SUCCESS"/>
+            <testng:outcome attempts="1" history="COMPLETE" recovered="false" status="SUCCESS"/>
+          </attachments>
+          <result status="SUCCESSFUL"/>
+        </h:child>
+      </h:child>
+    </h:child>
+  </h:root>
+</h:execution>

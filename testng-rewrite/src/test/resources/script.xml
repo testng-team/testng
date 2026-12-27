@@ -1,0 +1,12 @@
+<suite name="Suite">
+  <test name="Test">
+    <method-selectors>
+      <method-selector>
+        <script language="beanshell">true</script>
+      </method-selector>
+    </method-selectors>
+    <classes>
+      <class name="x.AssertTest"/>
+    </classes>
+  </test>
+</suite>

@@ -1,0 +1,4 @@
+name: Not a suite
+tests:
+  - name: Test
+    script: "true"
