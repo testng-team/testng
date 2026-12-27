@@ -178,6 +178,7 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
 
   @Override
   public int hashCode() {
-    return Objects.hash(groupId, artifactId, version, onlyIfUsing, afterMigration, formerGroupId, runtimeOnly);
+    return Objects.hash(
+        groupId, artifactId, version, onlyIfUsing, afterMigration, formerGroupId, runtimeOnly);
   }
 }
