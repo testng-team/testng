@@ -56,7 +56,7 @@ configurations.testRuntimeClasspath {
 }
 
 // The version of testng-cli-jcommander that the migration adds. It is empty until a version is published.
-val cliJCommanderVersion = providers.gradleProperty("testng-cli-jcommander.version").orElse("")
+val cliJCommanderVersion = providers.gradleProperty("testng-cli-jcommander.version").map { it.trim() }.orElse("")
 
 // The recipes change a project to the version of TestNG that they are released with.
 tasks.processResources {
