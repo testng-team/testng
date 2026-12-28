@@ -23,7 +23,7 @@ version, because `testng-bom` does not have it:
 <dependency>
   <groupId>org.testng</groupId>
   <artifactId>testng-otr</artifactId>
-  <version>8.0.0-beta1</version>
+  <version>8.0.0-beta2</version>
   <scope>test</scope>
 </dependency>
 ```
