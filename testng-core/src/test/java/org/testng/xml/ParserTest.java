@@ -6,6 +6,7 @@ import static test.TestHelper.createRandomDirectory;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,6 +75,55 @@ public class ParserTest {
     assertThat(child.lastParseFailedInChildSuite()).isTrue();
   }
 
+  @Test(description = "GITHUB-4069")
+  public void anAbsolutePathCanHaveForwardSlashes() throws Exception {
+    Path folder = createRandomDirectory();
+    Path child = Files.writeString(folder.resolve("child.xml"), "<suite name=\"child\"/>");
+    Path parent =
+        Files.writeString(folder.resolve("parent.xml"), parentOf(withForwardSlashes(child)));
+
+    XmlSuite suite = new Parser(withForwardSlashes(parent)).parseToList().get(0);
+
+    assertThat(suite.getFileName()).isEqualTo(parent.toRealPath().toString());
+    assertThat(suite.getChildSuites())
+        .singleElement()
+        .extracting(XmlSuite::getFileName)
+        .isEqualTo(child.toRealPath().toString());
+  }
+
+  @Test(
+      description = "GITHUB-4069: a file that does not exist, and not a URI that no parser accepts",
+      dataProvider = "windowsPaths")
+  public void aDriveLetterIsNotAUriScheme(String path) throws Exception {
+    Path parent = Files.writeString(createRandomDirectory().resolve("p.xml"), parentOf(path));
+
+    assertThat(Parser.canParse(path)).isTrue();
+    for (String root : List.of(path, parent.toString())) {
+      assertThatThrownBy(new Parser(root)::parse)
+          .isInstanceOf(NoSuchFileException.class)
+          .hasMessageContaining("missing.xml");
+    }
+  }
+
+  @DataProvider
+  public Object[][] windowsPaths() {
+    return new Object[][] {
+      {"C:/not/there/missing.xml"}, {"c:/missing.xml"}, {"C:\\not\\there\\missing.xml"}
+    };
+  }
+
+  @Test(description = "GITHUB-4069", dataProvider = "otherUris")
+  public void aUriWithAnotherSchemeIsNotAFile(String uri) {
+    assertThat(Parser.hasFileScheme(uri)).isFalse();
+  }
+
+  @DataProvider
+  public Object[][] otherUris() {
+    return new Object[][] {
+      {"http://example.com/testng.xml"}, {"db:/testng.xml"}, {"x:testng.xml"},
+    };
+  }
+
   @Test(description = "The current folder has no testng.xml")
   public void aSuiteCanComeFromAStream() throws Exception {
     InputStream stream =
@@ -82,6 +132,10 @@ public class ParserTest {
     assertThat(new Parser(stream).parseToList())
         .extracting(XmlSuite::getName)
         .containsExactly("stream");
+  }
+
+  private static String withForwardSlashes(Path path) throws IOException {
+    return path.toRealPath().toString().replace('\\', '/');
   }
 
   private static String parentOf(String childSuite) {
