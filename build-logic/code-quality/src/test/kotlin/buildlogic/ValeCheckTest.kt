@@ -1,10 +1,8 @@
 package buildlogic
 
 import java.io.File
+import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testfixtures.ProjectBuilder
-import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
-import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 class ValeCheckTest {
@@ -32,10 +30,10 @@ class ValeCheckTest {
             @@ -0,0 +1,2 @@
             """.trimIndent()
         collectAddedLines(top, diff, added)
-        assertEquals(added[File(top, "one.md").absolutePath], setOf(3, 8, 9, 10))
-        assertEquals(added[File(top, "two.md").absolutePath], setOf(1, 2))
-        assertTrue(added[File(top, "deleted.md").absolutePath]!!.isEmpty())
-        assertEquals(added.size, 3)
+        assertThat(added[File(top, "one.md").absolutePath]).isEqualTo(setOf(3, 8, 9, 10))
+        assertThat(added[File(top, "two.md").absolutePath]).isEqualTo(setOf(1, 2))
+        assertThat(added[File(top, "deleted.md").absolutePath]).isEmpty()
+        assertThat(added).hasSize(3)
     }
 
     @Test
@@ -44,29 +42,29 @@ class ValeCheckTest {
         val added = mutableMapOf<String, MutableSet<Int>>()
         collectAddedLines(top, "diff --git a/a.md b/a.md\n+++ b/a.md\n@@ -0,0 +2 @@", added)
         collectAddedLines(top, "diff --git a/a.md b/a.md\n+++ b/a.md\n@@ invalid @@\n@@ -0,0 +5,2 @@", added)
-        assertEquals(added[File(top, "a.md").absolutePath], setOf(2, 5, 6))
+        assertThat(added[File(top, "a.md").absolutePath]).isEqualTo(setOf(2, 5, 6))
     }
 
     @Test
     fun findingsAreLimitedToNewLinesUnlessTheWholeFileIsNew() {
         val path = "C:\\repo\\guide.md"
         val changed = ChangedFiles(setOf(path), mapOf(path to setOf(4)), setOf("new.md"))
-        assertFalse(changed.introduced("$path:3:1:Rule:old"))
-        assertTrue(changed.introduced("$path:4:1:Rule:new"))
-        assertFalse(changed.introduced("other.md:4:1:Rule:other"))
-        assertTrue(changed.introduced("new.md:99:1:Rule:new file"))
-        assertTrue(changed.introduced("Vale diagnostic without a line number"))
+        assertThat(changed.introduced("$path:3:1:Rule:old")).isFalse()
+        assertThat(changed.introduced("$path:4:1:Rule:new")).isTrue()
+        assertThat(changed.introduced("other.md:4:1:Rule:other")).isFalse()
+        assertThat(changed.introduced("new.md:99:1:Rule:new file")).isTrue()
+        assertThat(changed.introduced("Vale diagnostic without a line number")).isTrue()
     }
 
     @Test
     fun batchesPreserveOrderAndRespectTheArgumentBudget() {
         val files = (1..100).map { File("folder/" + "x".repeat(140) + it + ".md") }
         val batches = task().batches(files)
-        assertTrue(batches.size > 1)
-        assertEquals(batches.flatten(), files)
-        assertTrue(batches.all { batch -> batch.sumOf { it.absolutePath.length + 1 } <= 8000 })
-        assertTrue(task().batches(emptyList()).isEmpty())
+        assertThat(batches).hasSizeGreaterThan(1)
+        assertThat(batches.flatten()).isEqualTo(files)
+        assertThat(batches).allMatch { batch -> batch.sumOf { it.absolutePath.length + 1 } <= 8000 }
+        assertThat(task().batches(emptyList())).isEmpty()
         val longPath = File("x".repeat(8100))
-        assertEquals(task().batches(listOf(longPath)), listOf(listOf(longPath)))
+        assertThat(task().batches(listOf(longPath))).isEqualTo(listOf(listOf(longPath)))
     }
 }

@@ -2,9 +2,8 @@ package buildlogic
 
 import java.io.File
 import java.nio.file.Files
+import org.assertj.core.api.Assertions.assertThat
 import org.gradle.testkit.runner.GradleRunner
-import org.testng.Assert.assertFalse
-import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /**
@@ -18,44 +17,39 @@ import org.testng.annotations.Test
 class TestTaskExclusionTest {
     @Test
     fun theNameAloneExcludesTheTestTaskOfTheDefaultProjectAndOfTheProjectsBelowIt() {
-        assertTrue(excludesTestTask(listOf("test"), ":", ":"))
-        assertTrue(excludesTestTask(listOf("test"), ":", ":testng-core"))
-        assertTrue(excludesTestTask(listOf("test"), ":b", ":b"))
-        assertTrue(excludesTestTask(listOf("test"), ":b", ":b:nested"))
-        assertFalse(excludesTestTask(listOf("test"), ":testng-yaml", ":testng-core"))
-        assertFalse(excludesTestTask(listOf("test"), ":b", ":"))
-        assertFalse(excludesTestTask(listOf("test"), ":b", ":bb"))
+        assertThat(excludesTestTask(listOf("test"), ":", ":")).isTrue()
+        assertThat(excludesTestTask(listOf("test"), ":", ":testng-core")).isTrue()
+        assertThat(excludesTestTask(listOf("test"), ":b", ":b")).isTrue()
+        assertThat(excludesTestTask(listOf("test"), ":b", ":b:nested")).isTrue()
+        assertThat(excludesTestTask(listOf("test"), ":testng-yaml", ":testng-core")).isFalse()
+        assertThat(excludesTestTask(listOf("test"), ":b", ":")).isFalse()
+        assertThat(excludesTestTask(listOf("test"), ":b", ":bb")).isFalse()
     }
 
     @Test
     fun anAbsolutePathExcludesTheTestTaskOfThatProjectOnly() {
-        assertTrue(excludesTestTask(listOf(":testng-core:test"), ":", ":testng-core"))
-        assertTrue(excludesTestTask(listOf(":testng-core:test"), ":testng-yaml", ":testng-core"))
-        assertFalse(excludesTestTask(listOf(":testng-core:test"), ":", ":testng-yaml"))
-        assertTrue(excludesTestTask(listOf(":test"), ":b", ":"))
-        assertFalse(excludesTestTask(listOf(":test"), ":", ":testng-core"))
+        assertThat(excludesTestTask(listOf(":testng-core:test"), ":", ":testng-core")).isTrue()
+        assertThat(excludesTestTask(listOf(":testng-core:test"), ":testng-yaml", ":testng-core")).isTrue()
+        assertThat(excludesTestTask(listOf(":testng-core:test"), ":", ":testng-yaml")).isFalse()
+        assertThat(excludesTestTask(listOf(":test"), ":b", ":")).isTrue()
+        assertThat(excludesTestTask(listOf(":test"), ":", ":testng-core")).isFalse()
     }
 
     @Test
     fun aRelativePathExcludesTheTestTaskOfThatProjectFromTheDefaultProject() {
-        assertTrue(excludesTestTask(listOf("testng-core:test"), ":", ":testng-core"))
-        assertFalse(excludesTestTask(listOf("testng-core:test"), ":", ":testng-yaml"))
-        assertFalse(excludesTestTask(listOf("testng-core:test"), ":testng-yaml", ":testng-core"))
-        assertTrue(excludesTestTask(listOf("nested:test"), ":b", ":b:nested"))
-        assertFalse(excludesTestTask(listOf("nested:test"), ":", ":b:nested"))
-        assertTrue(excludesTestTask(listOf("b:nested:test"), ":", ":b:nested"))
+        assertThat(excludesTestTask(listOf("testng-core:test"), ":", ":testng-core")).isTrue()
+        assertThat(excludesTestTask(listOf("testng-core:test"), ":", ":testng-yaml")).isFalse()
+        assertThat(excludesTestTask(listOf("testng-core:test"), ":testng-yaml", ":testng-core")).isFalse()
+        assertThat(excludesTestTask(listOf("nested:test"), ":b", ":b:nested")).isTrue()
+        assertThat(excludesTestTask(listOf("nested:test"), ":", ":b:nested")).isFalse()
+        assertThat(excludesTestTask(listOf("b:nested:test"), ":", ":b:nested")).isTrue()
     }
 
     @Test
     fun anotherTaskDoesNotExcludeTheTestTask() {
-        assertFalse(excludesTestTask(emptyList(), ":", ":testng-core"))
-        assertFalse(
-            excludesTestTask(
-                listOf("memoryTest", "javadoc", ":testng-core:testClasses", "testng-core:testClasses"),
-                ":",
-                ":testng-core",
-            )
-        )
+        assertThat(excludesTestTask(emptyList(), ":", ":testng-core")).isFalse()
+        val others = listOf("memoryTest", "javadoc", ":testng-core:testClasses", "testng-core:testClasses")
+        assertThat(excludesTestTask(others, ":", ":testng-core")).isFalse()
     }
 
     @Test
@@ -64,17 +58,17 @@ class TestTaskExclusionTest {
         for (project in listOf(":", ":a", ":b", ":b:nested")) {
             assertRuns(plan, project, true)
         }
-        assertTrue(":build-logic:code-quality:test" in plan, plan.toString())
+        assertThat(plan).contains(":build-logic:code-quality:test")
     }
 
     @Test
     fun checkWithoutTheTestTaskRunsNothingThatNeedsTheTests() {
         val plan = plannedTasks(arguments = listOf("check", "-x", "test"))
-        assertTrue(":check" in plan, plan.toString())
+        assertThat(plan).contains(":check")
         for (project in listOf(":", ":a", ":b", ":b:nested")) {
             assertRuns(plan, project, false)
         }
-        assertFalse(":build-logic:code-quality:test" in plan, plan.toString())
+        assertThat(plan).doesNotContain(":build-logic:code-quality:test")
     }
 
     @Test
@@ -84,7 +78,7 @@ class TestTaskExclusionTest {
         assertRuns(plan, ":", true)
         assertRuns(plan, ":a", true)
         assertRuns(plan, ":b:nested", true)
-        assertTrue(":build-logic:code-quality:test" in plan, plan.toString())
+        assertThat(plan).contains(":build-logic:code-quality:test")
     }
 
     @Test
@@ -135,11 +129,11 @@ class TestTaskExclusionTest {
                 "test",
             ),
         )
-        assertTrue(":b:verifyTestExecution" in plan, plan.toString())
-        assertTrue(":b:verifyMemoryTestExecution" in plan, plan.toString())
-        assertTrue(":b:memoryTest" in plan, plan.toString())
-        assertTrue(":build-logic:code-quality:test" in plan, plan.toString())
-        assertFalse(":b:test" in plan, plan.toString())
+        assertThat(plan).contains(":b:verifyTestExecution")
+        assertThat(plan).contains(":b:verifyMemoryTestExecution")
+        assertThat(plan).contains(":b:memoryTest")
+        assertThat(plan).contains(":build-logic:code-quality:test")
+        assertThat(plan).doesNotContain(":b:test")
     }
 
     /**
@@ -151,7 +145,7 @@ class TestTaskExclusionTest {
         val prefix = if (project == ":") ":" else "$project:"
         val tasks = listOf("compileTestJava", "test", "verifyTestExecution", "memoryTest", "verifyMemoryTestExecution")
         for (task in tasks) {
-            assertTrue((prefix + task in plan) == expected, "$prefix$task in $plan should be $expected")
+            assertThat(prefix + task in plan).describedAs("$prefix$task in $plan").isEqualTo(expected)
         }
     }
 
