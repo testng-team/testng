@@ -8,9 +8,9 @@ import org.testng.ITestNGMethod;
  * Creates the method selectors that run a script.
  *
  * <p>The {@code org.testng:testng-script} artifact has the one implementation. This interface
- * connects it to TestNG and is not an extension point: {@link ScriptSelectorFactory} loads the
- * implementation by its name and ignores any other one. To select methods with your own code, write
- * an {@link org.testng.IMethodSelector}.
+ * connects it to TestNG and is not an extension point: {@link ScriptSelectorFactory} finds the
+ * implementation as a service, checks its name and ignores any other one. To select methods with
+ * your own code, write an {@link org.testng.IMethodSelector}.
  */
 public interface ScriptSelectors {
 

@@ -14,8 +14,6 @@ dependencies {
 tasks.jar {
     manifest {
         attributes(
-            "Automatic-Module-Name" to "org.testng.cli",
-
             // A fragment of the TestNG bundle, not a bundle of its own. TestNG finds a command line
             // runner with ServiceLoader, through the class loader of its bundle. A runner such as
             // testng-cli-jcommander is a fragment too, so it shares that class loader and sees this

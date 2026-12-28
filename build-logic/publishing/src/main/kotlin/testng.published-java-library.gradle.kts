@@ -17,6 +17,11 @@ dependencies {
     testImplementation(project(":testng-test-kit"))
 }
 
+// Only for a project with a module-info.java. Stack traces and jlink then give the version.
+tasks.compileJava {
+    options.javaModuleVersion.set(project.version.toString())
+}
+
 publishing {
     publications {
         create<MavenPublication>("maven") {

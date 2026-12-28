@@ -1,6 +1,8 @@
 package org.testng.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.lang.module.ModuleDescriptor;
 import java.lang.module.ModuleDescriptor.Requires;
@@ -9,22 +11,26 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.testng.TestNG;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.test.ConsumerModules.Result;
 
 /**
  * GITHUB-3456. What the {@code org.testng} module of the published jar promises: its descriptor,
- * the services it finds, its optional dependencies, and what it closes.
+ * the services it finds, its optional dependencies, and what it closes. The modules of testng-cli,
+ * testng-yaml and testng-script have the same tests (GITHUB-4048).
  *
  * <p>No test here uses {@code --add-modules ALL-MODULE-PATH}, except the one with Guice. That
  * option hides a missing {@code requires} or {@code uses}. {@link ModulePathConsumerTest} has the
@@ -76,13 +82,81 @@ public class ModuleDescriptorTest {
     }
   }
 
+  /** What each optional artifact exports and provides (GITHUB-4048). */
+  @DataProvider
+  public static Object[][] optionalModules() {
+    return new Object[][] {
+      {"org.testng.cli", Set.of("org.testng.cli"), Map.of()},
+      {
+        "org.testng.yaml",
+        Set.of("org.testng.yaml"),
+        Map.of("org.testng.xml.ISuiteParser", List.of("org.testng.yaml.YamlParser"))
+      },
+      {
+        "org.testng.script",
+        Set.of(),
+        Map.of(
+            "org.testng.internal.ScriptSelectors",
+            List.of("org.testng.script.internal.ScriptEngineSelectors"))
+      },
+    };
+  }
+
+  @Test(dataProvider = "optionalModules", description = "GITHUB-4048")
+  public void anOptionalArtifactIsAnExplicitModule(
+      String name, Set<String> exports, Map<String, List<String>> provides) {
+    ModuleDescriptor descriptor = descriptor(name);
+
+    assertThat(descriptor.isAutomatic()).isFalse();
+    assertThat(descriptor.isOpen()).isFalse();
+    assertThat(descriptor.opens()).isEmpty();
+    assertThat(descriptor.exports())
+        .noneMatch(ModuleDescriptor.Exports::isQualified)
+        .extracting(ModuleDescriptor.Exports::source)
+        .containsExactlyInAnyOrderElementsOf(exports);
+    assertThat(descriptor.provides())
+        .extracting(ModuleDescriptor.Provides::service, ModuleDescriptor.Provides::providers)
+        .containsExactlyInAnyOrderElementsOf(
+            provides.entrySet().stream().map(e -> tuple(e.getKey(), e.getValue())).toList());
+  }
+
+  /** The class path reads the services from files, and the module path from the descriptor. */
+  @Test(dataProvider = "optionalModules", description = "GITHUB-4048")
+  public void theServiceFilesOfAnOptionalArtifactMatchItsDescriptor(
+      String name, Set<String> exports, Map<String, List<String>> provides) throws Exception {
+    Map<String, List<String>> files = new TreeMap<>();
+    String folder = "META-INF/services/";
+    try (JarFile file = new JarFile(jar(name).toFile())) {
+      for (JarEntry entry : Collections.list(file.entries())) {
+        if (entry.getName().startsWith(folder) && !entry.isDirectory()) {
+          String content = new String(file.getInputStream(entry).readAllBytes(), UTF_8);
+          files.put(entry.getName().substring(folder.length()), content.lines().toList());
+        }
+      }
+    }
+
+    assertThat(files).isEqualTo(provides);
+  }
+
+  /** The modules, and the ones that they require only at compile time. */
+  @DataProvider
+  public static Object[][] explicitModules() {
+    return new Object[][] {
+      {"org.testng", Set.of("com.google.guice", "org.jspecify")},
+      {"org.testng.cli", Set.of("org.jspecify")},
+      {"org.testng.yaml", Set.of("org.jspecify")},
+      {"org.testng.script", Set.of("org.jspecify")},
+    };
+  }
+
   /**
    * {@code jdeps} reads the bytecode and suggests a descriptor. It never suggests {@code static},
    * because it cannot know that a dependency is optional.
    */
-  @Test
-  public void theDescriptorRequiresWhatTheBytecodeUses() throws Exception {
-    List<Path> modulePath = new ArrayList<>(ConsumerModules.jars("testng.modulePath"));
+  @Test(dataProvider = "explicitModules")
+  public void theDescriptorRequiresWhatTheBytecodeUses(String name, Set<String> optional)
+      throws Exception {
+    List<Path> modulePath = new ArrayList<>(everyJar());
     modulePath.addAll(ConsumerModules.jars("testng.guicePath"));
 
     Result check =
@@ -96,12 +170,12 @@ public class ModuleDescriptorTest {
                 "--module-path",
                 ConsumerModules.path(modulePath),
                 "--check",
-                "org.testng"));
+                name));
 
     assertThat(check.exitCode()).as("jdeps --check:%n%s", check.output()).isZero();
     assertThat(check.output()).doesNotContain("Missing dependencies");
     Map<String, Boolean> suggested = suggestedRequires(check.output());
-    Set<Requires> declared = descriptor().requires();
+    Set<Requires> declared = descriptor(name).requires();
     assertThat(declared)
         .as("jdeps --check:%n%s", check.output())
         .extracting(Requires::name)
@@ -117,7 +191,7 @@ public class ModuleDescriptorTest {
     assertThat(declared)
         .filteredOn(requires -> requires.modifiers().contains(Requires.Modifier.STATIC))
         .extracting(Requires::name)
-        .containsExactlyInAnyOrder("com.google.guice", "org.jspecify");
+        .containsExactlyInAnyOrderElementsOf(optional);
   }
 
   /**
@@ -156,6 +230,58 @@ public class ModuleDescriptorTest {
         .contains("PARSER FROM com.example.services")
         .contains("LISTENER FROM com.example.services")
         .contains("RAN IN " + CONSUMER + " WITH org.testng");
+  }
+
+  /**
+   * The jars of {@code testng-yaml} and {@code testng-script} are only on the module path. The JVM
+   * adds their modules, SnakeYAML and the script engine because each one is a service.
+   */
+  @Test(description = "GITHUB-4048")
+  public void testngFindsYamlAndScriptsWithoutAnOption() throws Exception {
+    Path suite = modules.work().resolve("suite.yaml");
+    Files.write(
+        suite,
+        List.of(
+            "name: yaml-suite",
+            "tests:",
+            "  - name: yaml-test",
+            "    methodSelectors:",
+            "      - language: beanshell",
+            "        expression: '!groups.containsKey(\"slow\")'",
+            "    classes:",
+            "      - com.example.consumer.GroupsTest"));
+
+    Result run =
+        modules.compileAndRun(
+            everyJar(),
+            List.of(CONSUMER),
+            List.of("-Dtestng.script.selection.enabled=true", "--module", MAIN, suite.toString()));
+
+    assertThat(run.exitCode()).as("a YAML suite with a script:%n%s", run.output()).isZero();
+    assertThat(run.output())
+        .contains("RAN IN " + CONSUMER + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
+  }
+
+  /** The runner requires {@code org.testng.cli}, and nothing requires the module of the tests. */
+  @Test(description = "GITHUB-4048")
+  public void aNamedRunnerUsesTheCommandLineOptions() throws Exception {
+    Result run =
+        modules.compileAndRun(
+            ConsumerModules.jars("testng.modulePath"),
+            List.of(CONSUMER, "com.example.cli"),
+            List.of(
+                "--add-modules",
+                CONSUMER,
+                "--module",
+                "com.example.cli/com.example.cli.Runner",
+                "-d",
+                modules.work().resolve("test-output").toString(),
+                "-testclass",
+                CONSUMER + ".ConsumerTest"));
+
+    assertThat(run.exitCode()).as("a named runner:%n%s", run.output()).isZero();
+    assertThat(run.output()).contains("RAN IN " + CONSUMER + " WITH org.testng");
   }
 
   /** TestNG hides the error of a missing {@code uses} here, and prints its own short text. */
@@ -272,6 +398,65 @@ public class ModuleDescriptorTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
+  /** Every jar here is an explicit module. A script engine such as BeanShell is not. */
+  @Test(description = "GITHUB-4048")
+  public void aLinkedImageHasTheOptionalModules() throws Exception {
+    List<Path> jars =
+        everyJar().stream()
+            .filter(
+                jar -> !ModuleFinder.of(jar).findAll().iterator().next().descriptor().isAutomatic())
+            .toList();
+    Result compiled = modules.compile(jars, CONSUMER, "com.example.cli");
+    assertThat(compiled.exitCode()).as(compiled.output()).isZero();
+    List<Path> modulePath = new ArrayList<>(jars);
+    modulePath.add(modules.classes(CONSUMER));
+    modulePath.add(modules.classes("com.example.cli"));
+    Path image = modules.work().resolve("image");
+    Path suite = modules.work().resolve("suite.yaml");
+    Files.write(
+        suite,
+        List.of(
+            "name: yaml-suite",
+            "tests:",
+            "  - name: yaml-test",
+            "    classes:",
+            "      - com.example.consumer.ConsumerTest"));
+
+    Result linked =
+        modules.execute(
+            Path.of(System.getProperty("java.home"), "bin", "jlink"),
+            List.of(
+                "--module-path",
+                ConsumerModules.path(modulePath),
+                "--add-modules",
+                CONSUMER + ",com.example.cli,org.testng.yaml,org.testng.script",
+                "--output",
+                image.toString()));
+    assertThat(linked.exitCode()).as("jlink:%n%s", linked.output()).isZero();
+    Result run =
+        modules.java(
+            image,
+            List.of(
+                "--add-modules",
+                CONSUMER,
+                "--module",
+                "com.example.cli/com.example.cli.Runner",
+                "-d",
+                modules.work().resolve("test-output").toString(),
+                suite.toString()));
+
+    assertThat(run.exitCode()).as("the linked image:%n%s", run.output()).isZero();
+    assertThat(run.output()).contains("RAN IN " + CONSUMER + " WITH org.testng");
+  }
+
+  /** Each optional artifact, with what a build resolves for it, and a script engine. */
+  private static List<Path> everyJar() {
+    return Stream.of("testng.modulePath", "testng.yamlPath", "testng.scriptModulePath")
+        .flatMap(property -> ConsumerModules.jars(property).stream())
+        .distinct()
+        .toList();
+  }
+
   /** The published testng.jar and SLF4J, which are the only jars that the module needs. */
   private static List<Path> requiredJars() {
     List<Path> jars =
@@ -322,7 +507,20 @@ public class ModuleDescriptorTest {
   }
 
   private static ModuleDescriptor descriptor() {
-    return ModuleFinder.of(testngJar()).find("org.testng").orElseThrow().descriptor();
+    return descriptor("org.testng");
+  }
+
+  private static ModuleDescriptor descriptor(String module) {
+    return ModuleFinder.of(jar(module)).find(module).orElseThrow().descriptor();
+  }
+
+  private static Path jar(String module) {
+    return module.equals("org.testng")
+        ? testngJar()
+        : everyJar().stream()
+            .filter(jar -> ModuleFinder.of(jar).find(module).isPresent())
+            .findFirst()
+            .orElseThrow();
   }
 
   private static Path testngJar() {

@@ -47,5 +47,6 @@ module org.testng {
   uses org.testng.IModule;
   uses org.testng.ITestNGCliRunner;
   uses org.testng.ITestNGListener;
+  uses org.testng.internal.ScriptSelectors;
   uses org.testng.xml.ISuiteParser;
 }

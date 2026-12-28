@@ -105,7 +105,7 @@ public class ModulePathConsumerTest {
     Result run =
         runConsumer(
             ConsumerModules.jars("testng.scriptModulePath"),
-            List.of(SCRIPT_SELECTION, "--add-modules", "java.scripting"),
+            List.of(SCRIPT_SELECTION),
             List.of(suiteWithAScript().toString()));
 
     assertThat(run.exitCode()).as("a script on the module path:%n%s", run.output()).isZero();
@@ -114,17 +114,29 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  /** No module of the consumer requires java.scripting, so the JVM leaves it out. */
+  /** A linked runtime can lack java.scripting. On the class path, nothing requires it. */
   @Test(description = "GITHUB-3746")
-  public void aScriptWithoutTheScriptingModuleFailsTheRun() throws Exception {
+  public void aScriptOnTheClassPathWithoutTheScriptingModuleFailsTheRun() throws Exception {
+    List<Path> jars = ConsumerModules.jars("testng.scriptModulePath");
+    Result compiled = modules.compile(jars, MODULE);
+    assertThat(compiled.exitCode()).as(compiled.output()).isZero();
+    List<Path> classPath = new ArrayList<>(jars);
+    classPath.add(modules.classes(MODULE));
+
     Result run =
-        runConsumer(
-            ConsumerModules.jars("testng.scriptModulePath"),
-            List.of(SCRIPT_SELECTION),
-            List.of(suiteWithAScript().toString()));
+        modules.java(
+            Path.of(System.getProperty("java.home")),
+            List.of(
+                SCRIPT_SELECTION,
+                "--limit-modules",
+                "java.desktop,java.logging,java.xml",
+                "-classpath",
+                ConsumerModules.path(classPath),
+                MODULE + ".Main",
+                suiteWithAScript().toString()));
 
     assertThat(run.exitCode()).as("a run without java.scripting:%n%s", run.output()).isNotZero();
-    assertThat(run.output()).contains("add the java.scripting module").doesNotContain("RAN IN");
+    assertThat(run.output()).contains("needs the java.scripting module").doesNotContain("RAN IN");
   }
 
   /** The script leaves out the {@code slow} method. */

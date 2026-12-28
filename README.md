@@ -38,8 +38,8 @@ Add two artifacts to the test runtime classpath:
   several class loaders, the one that loads TestNG must also find this artifact.
 - A script engine for the language, such as BeanShell. TestNG brings none.
 
-These two artifacts do not enable scripts. On the module path, also add the `java.scripting` module,
-for example with `--add-modules java.scripting`.
+These two artifacts do not enable scripts. On the module path, the JVM adds them, and the
+`java.scripting` module, without an option.
 
 For a direct JVM or command-line run, add `org.testng:testng-cli-jcommander` and enable the feature in the JVM that runs TestNG:
 
