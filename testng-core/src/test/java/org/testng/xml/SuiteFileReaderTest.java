@@ -8,12 +8,15 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import org.testng.TestNGException;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 public class SuiteFileReaderTest {
 
   private static final String UNKNOWN_CLASS =
       "<test name=\"test\"><classes><class name=\"not.Found\"/></classes></test>";
+
+  private static final String INITIALIZED = "SuiteFileReaderTest.initialized";
 
   @Test(description = "GITHUB-4066")
   public void theSuiteHasItsChildSuites() throws Exception {
@@ -80,5 +83,85 @@ public class SuiteFileReaderTest {
     assertThatThrownBy(() -> SuiteFileReader.read("unknown:suite", false))
         .isInstanceOf(TestNGException.class)
         .hasMessageContaining("No parser found for the suite unknown:suite");
+  }
+
+  @Test(description = "GITHUB-4049")
+  public void anXmlFileThatIsNotASuiteIsAnError() throws Exception {
+    Path file = Files.writeString(createRandomDirectory().resolve("pom.xml"), "<project/>");
+
+    assertThatThrownBy(() -> SuiteFileReader.read(file.toString(), false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(file.toRealPath().toString())
+        .hasMessageContaining("<suite>");
+  }
+
+  /** An IDE reads the suites of a project whose classes it must not run. */
+  @Test(description = "GITHUB-4049")
+  public void theReaderDoesNotInitializeTheClasses() throws Exception {
+    String name = InitializedSample.class.getName();
+    Path file =
+        Files.writeString(
+            createRandomDirectory().resolve("suite.xml"),
+            ("<suite name=\"suite\" object-factory=\"%1$s\">"
+                    + "<listeners><listener class-name=\"%1$s\"/></listeners>"
+                    + "<test name=\"test\"><classes><class name=\"%1$s\"/></classes></test>"
+                    + "</suite>")
+                .formatted(name));
+
+    SuiteFileReader.read(file.toString(), false);
+
+    assertThat(System.getProperty(INITIALIZED)).isNull();
+  }
+
+  /** Each path is relative to the file that names it, not to the first file. */
+  @Test(description = "GITHUB-4049")
+  public void aSuiteFileIsRelativeToTheFileThatNamesIt() throws Exception {
+    Path folder = createRandomDirectory();
+    Path nested = Files.createDirectories(folder.resolve("nested/deep"));
+    Files.writeString(nested.resolve("leaf.xml"), "<suite name=\"leaf\"/>");
+    Files.writeString(folder.resolve("nested/middle.xml"), parentOf("middle", "deep/leaf.xml"));
+    Path root =
+        Files.writeString(folder.resolve("root.xml"), parentOf("root", "nested/middle.xml"));
+
+    XmlSuite middle = SuiteFileReader.read(root.toString(), false).getChildSuites().get(0);
+
+    assertThat(middle.getName()).isEqualTo("middle");
+    assertThat(middle.getChildSuites())
+        .singleElement()
+        .extracting(XmlSuite::getName)
+        .isEqualTo("leaf");
+  }
+
+  /** The rule of a run also holds here: no access to a plain HTTP URL. */
+  @Test(description = "GITHUB-4049", dataProvider = "unsafeDoctypes")
+  public void theReaderRefusesAnHttpUrl(String doctype) throws Exception {
+    Path file =
+        Files.writeString(
+            createRandomDirectory().resolve("suite.xml"),
+            "<!DOCTYPE suite " + doctype + "><suite name=\"suite\">&entity;</suite>");
+
+    assertThatThrownBy(() -> SuiteFileReader.read(file.toString(), false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("disables loading DTD from unsecured Urls");
+  }
+
+  @DataProvider
+  public Object[][] unsafeDoctypes() {
+    return new Object[][] {
+      {"SYSTEM \"http://localhost:1/suite.dtd\""},
+      {"[<!ENTITY entity SYSTEM \"http://localhost:1/entity\">]"},
+    };
+  }
+
+  private static String parentOf(String name, String child) {
+    return "<suite name=\"%s\"><suite-files><suite-file path=\"%s\"/></suite-files></suite>"
+        .formatted(name, child);
+  }
+
+  /** It says so when the JVM initializes it. */
+  public static class InitializedSample {
+    static {
+      System.setProperty(INITIALIZED, "true");
+    }
   }
 }

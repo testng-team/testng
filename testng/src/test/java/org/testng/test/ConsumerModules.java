@@ -60,12 +60,17 @@ final class ConsumerModules {
             .toURI());
   }
 
+  /** A source file, by its path in the folder of the modules. */
+  static Path source(String file) throws URISyntaxException {
+    return sources().resolve(file);
+  }
+
   /**
    * Compiles the command line runner of {@code com.example.cli} for the class path, and declares it
    * as a service.
    */
   static void compileRunnerForTheClassPath(String classPath, Path classes) throws Exception {
-    Path source = sources().resolve("com.example.cli/com/example/cli/Runner.java");
+    Path source = source("com.example.cli/com/example/cli/Runner.java");
     compileForTheClassPath(classPath, classes, source);
     Path services = Files.createDirectories(classes.resolve("META-INF/services"));
     Files.writeString(services.resolve("org.testng.ITestNGCliRunner"), "com.example.cli.Runner\n");
