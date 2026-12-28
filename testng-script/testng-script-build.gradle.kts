@@ -22,10 +22,8 @@ tasks.test {
 tasks.jar {
     manifest {
         attributes(
-            "Automatic-Module-Name" to "org.testng.script",
-
-            // A fragment of the TestNG bundle, as testng-cli is. TestNG loads the implementation by
-            // its name, through the class loader of its bundle. A fragment shares that class loader.
+            // A fragment of the TestNG bundle, as testng-cli is. ServiceLoader finds the
+            // implementation in the class loader of that bundle, which a fragment shares.
             "Bundle-ManifestVersion" to 2,
             "Bundle-Name" to "TestNG Script",
             "Bundle-SymbolicName" to "org.testng.script",

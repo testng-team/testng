@@ -1,6 +1,6 @@
 /**
  * The {@code <script>} method selectors. {@code org.testng.internal.ScriptSelectorFactory} loads
- * this package. It is not an extension point.
+ * this package as a service. It is not an extension point.
  */
 @NullMarked
 package org.testng.script.internal;
