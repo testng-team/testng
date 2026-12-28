@@ -6,6 +6,7 @@ org.testng.JarFileUtilsTest#aFailureToDeleteTheCopiesDoesNotHideTheFirstFailure	
 org.testng.JarFileUtilsTest#aJarPathThatTheSystemRejectsIsAnError	PASS 1
 org.testng.JarFileUtilsTest#aSelectedYamlSuiteWithoutItsParserIsAnError	PASS 1
 org.testng.JarFileUtilsTest#anEntryOutsideTheDirectoryOfTheCopiesIsRejected	PASS 2
+org.testng.JarFileUtilsTest#anEntryWithADriveLetterIsRejectedOnWindows	PASS 1
 org.testng.JarFileUtilsTest#ensureThatExceptionAreNotThrown	PASS 1
 org.testng.JarFileUtilsTest#ensureThatExceptionAreThrown	PASS 1
 org.testng.JarFileUtilsTest#moduleInfoClassEntriesAreNotTreatedAsTestClasses	PASS 1
@@ -1465,8 +1466,12 @@ org.testng.timeout.issue4055.CyclicCauseTest#aCycleInTheCausesDoesNotBlockTheRun
 org.testng.util.StringsTest#testEscapeHtml	PASS 1
 org.testng.util.StringsTest#testValueOf	PASS 1
 org.testng.xml.ParserTest#aChildSuiteIsFoundByItsPathOrItsUri	PASS 1
+org.testng.xml.ParserTest#aDriveLetterIsNotAUriScheme	PASS 3
+org.testng.xml.ParserTest#aParserCannotTakeAWindowsPathForItsScheme	PASS 1
 org.testng.xml.ParserTest#aSuiteCanComeFromAStream	PASS 1
 org.testng.xml.ParserTest#aSuiteThatDoesNotExistIsAnError	PASS 1
+org.testng.xml.ParserTest#aUriWithAnotherSchemeIsNotAFile	PASS 3
+org.testng.xml.ParserTest#anAbsolutePathCanHaveForwardSlashes	PASS 1
 org.testng.xml.ParserTest#testParsing	PASS 4
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameAttributes	PASS 1
 org.testng.xml.SchemaConsistencyTest#bothSchemasDeclareTheSameElements	PASS 1
