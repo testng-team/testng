@@ -46,6 +46,10 @@ public class EmbeddingConsumerTest {
     modules.delete();
   }
 
+  /**
+   * These jars are the ones that this build gives to a project that depends on {@code testng}. The
+   * task {@code verifyPublishedPomDependencies} checks the dependencies in the published POM.
+   */
   @Test(description = "GITHUB-4076")
   public void testngBringsNoCommandLine() {
     assertThat(JARS)
@@ -143,6 +147,15 @@ public class EmbeddingConsumerTest {
         .contains("parallel=\"methods\"", "thread-count=\"2\"");
   }
 
+  @Test(description = "GITHUB-4076")
+  public void theLauncherRunsMethodsAtTheSameTime() throws Exception {
+    String output = launch(List.of("classes=" + MODULE + ".ParallelTest", "threads=2"));
+
+    assertThat(results(output))
+        .as(output)
+        .containsExactlyInAnyOrder("PASSED ParallelTest.first[]", "PASSED ParallelTest.second[]");
+  }
+
   @DataProvider
   public Object[][] failurePolicies() {
     String setup = "classes=" + MODULE + ".BrokenSetupTest";
@@ -151,26 +164,30 @@ public class EmbeddingConsumerTest {
     return new Object[][] {
       {
         List.of(setup),
-        List.of(failure, "SKIPPED BrokenSetupTest.first[]", "SKIPPED BrokenSetupTest.second[]")
+        List.of(failure, "SKIPPED BrokenSetupTest.first[]", "SKIPPED BrokenSetupTest.second[]"),
+        3
       },
       {
         List.of(setup, "configFailurePolicy=continue"),
-        List.of(failure, "SKIPPED BrokenSetupTest.first[]", "PASSED BrokenSetupTest.second[]")
+        List.of(failure, "SKIPPED BrokenSetupTest.first[]", "PASSED BrokenSetupTest.second[]"),
+        3
       },
-      {List.of(provider), List.of("SKIPPED BrokenProviderTest.neverRuns[]")},
+      {List.of(provider), List.of("SKIPPED BrokenProviderTest.neverRuns[]"), 2},
       {
         List.of(provider, "brokenDataProvider=fail"),
-        List.of("FAILED BrokenProviderTest.neverRuns[]")
+        List.of("FAILED BrokenProviderTest.neverRuns[]"),
+        1
       },
     };
   }
 
   @Test(description = "GITHUB-4076", dataProvider = "failurePolicies")
-  public void theLauncherSetsTheFailurePolicies(List<String> arguments, List<String> results)
-      throws Exception {
+  public void theLauncherSetsTheFailurePolicies(
+      List<String> arguments, List<String> results, int status) throws Exception {
     String output = launch(arguments);
 
     assertThat(results(output)).as(output).containsExactlyInAnyOrderElementsOf(results);
+    assertThat(output.lines()).as(output).contains("STATUS " + status);
   }
 
   /** An IDE starts one JVM for each module of a project, with a suite file for each. */
