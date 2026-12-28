@@ -60,6 +60,9 @@ answers `429 Too Many Requests`, the recipe still changes the sources but keeps 
 build succeeds, with only the warning `Failed to download org.testng:testng`. Undo the changes with Git, then run
 the recipe again.
 
+The opposite can also occur. When Gradle cannot resolve the dependencies of the tests, the recipe can change the
+version of TestNG but no source, and the build succeeds. If only the version changed, do the same.
+
 ## Move the build to Java 21
 
 TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
@@ -129,7 +132,13 @@ cases:
 - **Some assertions become stricter.** `TestNgToAssertj`, the OpenRewrite recipe that moves the
   assertions, changes `assertEquals` to `isEqualTo`. TestNG compares the elements of two iterators, or
   of a `List` and another type of collection. AssertJ calls `equals`, so the test fails. Use
-  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
+  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator. The same
+  applies to a class of your project that implements `Iterable`.
+- **Two `NaN` values are no longer equal.** `Assert.assertEquals(aDouble, Double.NaN)` passes, but
+  `assertThat(aDouble).isEqualTo(Double.NaN)` fails. Use `isNaN()`.
+- **An assertion on a generic result does not compile.** For a method such as `<T> T get()`,
+  `assertThat(get())` is ambiguous. Cast the result to the type that the test expects, such as
+  `assertThat((Boolean) get()).isTrue()`, or to `Object` for `isEqualTo`, `isSameAs` and `isNull`.
 - **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
   `assertThat(null)`, which is ambiguous.
 - **A comparison of a `double` with a `float` does not compile.** `Assert.assertEquals(aDouble, 1.3f, 0.1f)`
@@ -153,6 +162,9 @@ cases:
 - **Changes of behavior.** The comments show only the removed types and methods. Read
   [Possible backward incompatible changes](../CHANGELOG.md) for the rest, such as the DTD of a suite file,
   the argument files of the command line and the module path.
+- **A Maven build with only some modules.** When `-pl` leaves out a parent POM of the project, the recipes
+  change the sources but not the version of TestNG, and Maven reports a success. Run them on the whole
+  build.
 - **A capability in another form.** The recipes know the `capabilities` block of a dependency. They do not
   change it in a convention plugin, or in a dependency that a script builds in another way.
 - **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the

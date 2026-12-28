@@ -44,6 +44,10 @@ public class MavenProjectTest implements RewriteTest {
   private static final String CONVERTER =
       "package x;\n\nimport org.testng.Converter;\n\nclass Suites {\n    void convert() throws Exception {\n"
           + "        Converter.main(new String[] {\"suite.xml\"});\n    }\n}\n";
+  private static final String REFERENCE =
+      "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n"
+          + "    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
+  private static final String PARENTHESES = REFERENCE.replace("Checks::fail)", "(Checks::fail))");
   private static final String ADD_CLI =
       "/* TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class. */\n\n";
   /** TestNG 7.13 already has the class with this name. */
@@ -104,6 +108,32 @@ public class MavenProjectTest implements RewriteTest {
         List.of("testng-asserts 1.0.1 test")
       },
       {"static imports", 1, changed("StaticAssertTest"), List.of("assertj-core 3 test")},
+      {
+        "assertion with a method reference",
+        1,
+        srcTestJava(
+            java(
+                String.format(
+                    REFERENCE, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                String.format(
+                    REFERENCE,
+                    "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                    "assertThatExceptionOfType(Error.class).isThrownBy("))),
+        List.of("assertj-core 3 test")
+      },
+      {
+        "assertion with a method reference in parentheses",
+        1,
+        srcTestJava(
+            java(
+                String.format(
+                    PARENTHESES, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                String.format(
+                    PARENTHESES,
+                    "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                    "assertThatExceptionOfType(Error.class).isThrownBy("))),
+        List.of("assertj-core 3 test")
+      },
       {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
       {
         "command line without JCommander",
@@ -146,6 +176,65 @@ public class MavenProjectTest implements RewriteTest {
   public void theProjectGetsOnlyTheDependenciesThatItNeeds(
       String project, int cycles, SourceSpecs sources, List<String> added) {
     migrate(spec -> spec.expectedCyclesThatMakeChanges(cycles), sources, added);
+  }
+
+  @DataProvider
+  public Object[][] referencesToTheInterface() {
+    return new Object[][] {
+      {"org.testng.Assert.ThrowingRunnable check = Checks::fail"},
+      {"Api.run(Checks::fail)"},
+      {"Api.runAll(Checks::fail, Checks::fail)"},
+      {"new Api(Checks::fail)"},
+      {"Api.last = Checks::fail"},
+      {"Api.all().add(Checks::fail)"},
+      {"Api.run(true ? Checks::fail : Checks::fail)"},
+    };
+  }
+
+  /**
+   * The class {@code Api} of another module names the interface of TestNG, and most of the uses do
+   * not. An assertion that moves to AssertJ, with the same method reference, does not hide the use.
+   */
+  @Test(dataProvider = "referencesToTheInterface")
+  public void aMethodReferenceThatStillNeedsTestNGGetsTheAssertions(String use) {
+    String api =
+        "package x;\n\nimport org.testng.Assert.ThrowingRunnable;\n\npublic class Api {\n"
+            + "    public static ThrowingRunnable last;\n\n    public Api(ThrowingRunnable check) {}\n\n"
+            + "    public static void run(ThrowingRunnable check) {}\n\n"
+            + "    public static void runAll(ThrowingRunnable... checks) {}\n\n"
+            + "    public static java.util.List<ThrowingRunnable> all() {\n        return null;\n    }\n}\n";
+    String checks =
+        "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n        "
+            + use
+            + ";\n    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(2),
+        mavenProject(
+            "api",
+            srcMainJava(java(api)),
+            pomXml(module("api"), pom -> pom.after(actual -> actual))),
+        mavenProject(
+            "sample",
+            srcTestJava(
+                java(
+                    String.format(
+                        checks, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                    String.format(
+                        checks,
+                        "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                        "assertThatExceptionOfType(Error.class).isThrownBy("))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test",
+                                  "assertj-core 3 test",
+                                  "testng-asserts 1.0.1 test");
+                          return actual;
+                        }))));
   }
 
   @DataProvider

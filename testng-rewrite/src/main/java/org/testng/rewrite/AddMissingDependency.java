@@ -5,16 +5,20 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
 import org.openrewrite.ScanningRecipe;
 import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
+import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.TypeMatcher;
 import org.openrewrite.java.search.UsesType;
+import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.java.tree.JavaType;
+import org.openrewrite.java.tree.MethodCall;
 import org.openrewrite.java.tree.TypeUtils;
 
 /**
@@ -152,14 +156,67 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
         }
         if (tree instanceof JavaSourceFile
             && (ctx.getCycle() > 1 || !Boolean.TRUE.equals(afterMigration))) {
-          Set<String> types = typesIn((JavaSourceFile) tree);
-          if (!types.isEmpty() || Visitors.matches(new UsesType<>(onlyIfUsing, true), tree, ctx)) {
-            needs.add((SourceFile) tree, artifact, types);
+          JavaSourceFile source = (JavaSourceFile) tree;
+          // Most of the files do not use the type, and the second look costs more.
+          if (uses(source, ctx)) {
+            source = withoutStaleInterfaces(source, ctx);
+            if (uses(source, ctx)) {
+              needs.add((SourceFile) tree, artifact, typesIn(source));
+            }
           }
         }
         return tree;
       }
     };
+  }
+
+  private boolean uses(JavaSourceFile file, ExecutionContext ctx) {
+    return !typesIn(file).isEmpty()
+        || Visitors.matches(new UsesType<>(onlyIfUsing, true), file, ctx);
+  }
+
+  /**
+   * A method reference keeps the type of the interface that it had before a recipe changed the call
+   * around it. For example, {@code this::run} is still a {@code ThrowingRunnable} of TestNG when
+   * AssertJ gets it. This method removes only the types that the parameters of the call contradict.
+   */
+  private static JavaSourceFile withoutStaleInterfaces(JavaSourceFile file, ExecutionContext ctx) {
+    return (JavaSourceFile)
+        new JavaIsoVisitor<ExecutionContext>() {
+          @Override
+          public J.MemberReference visitMemberReference(
+              J.MemberReference reference, ExecutionContext context) {
+            J.MemberReference visited = super.visitMemberReference(reference, context);
+            Cursor enclosing = getCursor().getParentTreeCursor();
+            while (enclosing.getValue() instanceof J.Parentheses) {
+              enclosing = enclosing.getParentTreeCursor();
+            }
+            Object parent = enclosing.getValue();
+            return parent instanceof MethodCall
+                    && isStale(visited.getType(), ((MethodCall) parent).getMethodType())
+                ? visited.withType(null)
+                : visited;
+          }
+        }.visitNonNull(file, ctx);
+  }
+
+  private static boolean isStale(@Nullable JavaType type, JavaType.@Nullable Method call) {
+    JavaType.FullyQualified reference = TypeUtils.asFullyQualified(type);
+    // A type variable or an unknown type can stand for the interface.
+    return reference != null
+        && call != null
+        && call.getParameterTypes().stream()
+            .map(AddMissingDependency::elementOf)
+            .noneMatch(
+                parameter ->
+                    parameter instanceof JavaType.GenericTypeVariable
+                        || parameter instanceof JavaType.Unknown
+                        || TypeUtils.isOfClassType(parameter, reference.getFullyQualifiedName()));
+  }
+
+  /** A parameter with a variable number of arguments has an array type. */
+  private static JavaType elementOf(JavaType type) {
+    return type instanceof JavaType.Array ? ((JavaType.Array) type).getElemType() : type;
   }
 
   /**
