@@ -28,8 +28,11 @@ public class SuiteXmlParser extends XMLParser<XmlSuite> implements ISuiteParser 
           Objects.requireNonNull(inputStream, "a file: suite is read from an open stream"),
           contentHandler);
 
-      return Objects.requireNonNull(
-          contentHandler.getSuite(), "the document declares no <suite> element");
+      XmlSuite suite = contentHandler.getSuite();
+      if (suite == null) {
+        throw new TestNGException("The file " + currentFile + " has no <suite> element");
+      }
+      return suite;
     } catch (SAXException | IOException e) {
       throw new TestNGException(e);
     }
