@@ -231,6 +231,33 @@ public class JarFileUtilsTest {
     }
   }
 
+  @Test(description = "GITHUB-4069: such a name is an absolute path on Windows only")
+  public void anEntryWithADriveLetterIsRejectedOnWindows() throws IOException {
+    Path jarFile = Files.createTempFile("testng-drive-letter", ".jar");
+    try {
+      try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(jarFile))) {
+        for (String name : List.of("testng.xml", "C:/other.xml")) {
+          jos.putNextEntry(new JarEntry(name));
+          jos.write("<suite name=\"selected\"/>".getBytes(StandardCharsets.UTF_8));
+          jos.closeEntry();
+        }
+      }
+      JarFileUtils utils = new JarFileUtils(new FakeProcessor(), "testng.xml", null);
+
+      if (System.getProperty("os.name").startsWith("Windows")) {
+        assertThatThrownBy(() -> utils.extractSuitesFrom(jarFile))
+            .isInstanceOf(TestNGException.class)
+            .hasStackTraceContaining("Bad zip entry");
+      } else {
+        assertThat(utils.extractSuitesFrom(jarFile))
+            .extracting(XmlSuite::getName)
+            .containsExactly("selected");
+      }
+    } finally {
+      Files.delete(jarFile);
+    }
+  }
+
   /**
    * Test to ensure that exception is not thrown. Ensure that GITHUB-2709 can not happen again.
    *
