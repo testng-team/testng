@@ -29,7 +29,7 @@ dependencies {
     // A released version, pinned. build-logic builds TestNG, so it cannot depend on the TestNG it
     // is building. Raise this by hand when there is a reason to; nothing here tracks the project
     // version, and nothing should.
-    testImplementation("org.testng:testng:7.12.0")
+    testImplementation("org.testng:testng:7.13.0")
     // Not org.testng.Assert: it is no longer in the testng.jar of 8.0 (#4074).
     testImplementation("org.assertj:assertj-core:3.27.7")
     // Nothing to declare for ApiCompatibilityGateTest: `kotlin-dsl` applies `java-gradle-plugin`,
