@@ -2,12 +2,17 @@ package org.testng.script;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.ServiceConfigurationError;
 import org.assertj.core.api.AbstractThrowableAssert;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.internal.ScriptSelectorFactory;
+import org.testng.internal.ScriptSelectors;
 import org.testng.script.internal.ScriptEngineSelectors;
 import org.testng.xml.XmlScript;
 
@@ -29,7 +34,7 @@ public class ScriptClassLoaderTest {
   public void theArtifactOfAnotherCopyOfTestNGIsRejected() throws Exception {
     assertThatScriptFailsIn(new TestNGClassLoader(true))
         .hasMessageContaining("load both with the same class loader")
-        .hasCauseInstanceOf(ClassCastException.class);
+        .hasCauseInstanceOf(ServiceConfigurationError.class);
   }
 
   /** The context class loader is the one of this test, which finds the artifact and an engine. */
@@ -62,6 +67,13 @@ public class ScriptClassLoaderTest {
           new URL[] {TestNG.class.getProtectionDomain().getCodeSource().getLocation()},
           TestNG.class.getClassLoader());
       this.seesTheArtifact = seesTheArtifact;
+    }
+
+    @Override
+    public Enumeration<URL> getResources(String name) throws IOException {
+      return seesTheArtifact || !name.equals("META-INF/services/" + ScriptSelectors.class.getName())
+          ? super.getResources(name)
+          : Collections.emptyEnumeration();
     }
 
     @Override

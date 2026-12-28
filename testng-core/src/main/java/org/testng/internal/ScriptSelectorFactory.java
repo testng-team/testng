@@ -1,5 +1,7 @@
 package org.testng.internal;
 
+import java.util.ServiceConfigurationError;
+import java.util.ServiceLoader;
 import java.util.function.Predicate;
 import org.testng.ITestNGMethod;
 import org.testng.TestNGException;
@@ -54,8 +56,8 @@ public final class ScriptSelectorFactory {
       throw new TestNGException(
           "Cannot run a "
               + language
-              + " script. Use the same version of org.testng:testng-script and org.testng:testng. On"
-              + " the module path, also add the java.scripting module.",
+              + " script. Use the same version of org.testng:testng-script and org.testng:testng."
+              + " The Java runtime also needs the java.scripting module.",
           e);
     }
   }
@@ -76,28 +78,28 @@ public final class ScriptSelectorFactory {
   }
 
   /**
-   * Creates the implementation of {@code testng-script}. The class loader of TestNG must see it.
-   * The context class loader does not count, so that the implementation always uses the classes of
-   * this TestNG.
+   * Finds the implementation of {@code testng-script}. The class loader of TestNG must see it. The
+   * context class loader does not count, so that the implementation always uses the classes of this
+   * TestNG.
    */
   private static ScriptSelectors implementation(String language) {
-    Class<?> implementation;
+    ServiceLoader<ScriptSelectors> services =
+        ServiceLoader.load(ScriptSelectors.class, ScriptSelectorFactory.class.getClassLoader());
     try {
-      implementation =
-          Class.forName(IMPLEMENTATION, true, ScriptSelectorFactory.class.getClassLoader());
-    } catch (ClassNotFoundException e) {
-      throw new TestNGException(
-          "The suite selects methods with a "
-              + language
-              + " script, but org.testng:testng-script is missing. Add this artifact, in the version"
-              + " of TestNG, and a script engine for "
-              + language
-              + " next to org.testng:testng.",
-          e);
-    }
-    try {
-      return (ScriptSelectors) implementation.getDeclaredConstructor().newInstance();
-    } catch (ReflectiveOperationException | ClassCastException e) {
+      return services.stream()
+          .filter(provider -> IMPLEMENTATION.equals(provider.type().getName()))
+          .findFirst()
+          .map(ServiceLoader.Provider::get)
+          .orElseThrow(
+              () ->
+                  new TestNGException(
+                      "The suite selects methods with a "
+                          + language
+                          + " script, but org.testng:testng-script is missing. Add this artifact, in"
+                          + " the version of TestNG, and a script engine for "
+                          + language
+                          + " next to org.testng:testng."));
+    } catch (ServiceConfigurationError e) {
       // A class loader can also find the artifact next to another copy of TestNG.
       throw new TestNGException(
           "Cannot use org.testng:testng-script. Use the same version of org.testng:testng-script and"

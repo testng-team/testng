@@ -5,7 +5,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
 import org.testng.cli.CliOptions;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 
 /**
  * The command line half of {@code org.testng.listeners.factory.TestNGFactoryTest}, which stays in
@@ -24,7 +24,7 @@ public class TestNGFactoryCommandLineTest {
           CliOptions.LISTENER,
           ExampleListener.class.getName()
         };
-    TestNG testng = new JCommanderCliRunner().run(args, null);
+    TestNG testng = new TestCliRunner().run(args, null);
     assertThat(SampleTestFactory.instance).isNotNull();
     assertThat(ExampleListener.getInstance()).isNotNull();
     assertThat(testng.getStatus()).isZero();

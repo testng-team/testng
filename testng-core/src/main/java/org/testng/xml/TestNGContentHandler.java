@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import javax.xml.XMLConstants;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestObjectFactory;
@@ -51,6 +52,32 @@ import org.xml.sax.helpers.DefaultHandler;
 // TODO move to internal
 public class TestNGContentHandler extends DefaultHandler implements LexicalHandler {
   private static final int DTD_CONNECTION_TIMEOUT_MILLIS = 10_000;
+
+  /** The tags that have a meaning only inside a {@code <suite>} element. */
+  private static final Set<String> TAGS_INSIDE_A_SUITE =
+      Set.of(
+          "suite-files",
+          "suite-file",
+          "test",
+          "parameter",
+          "method-selectors",
+          "method-selector",
+          "selector-class",
+          "script",
+          "packages",
+          "package",
+          "classes",
+          "class",
+          "methods",
+          "include",
+          "exclude",
+          "listeners",
+          "listener",
+          "groups",
+          "run",
+          "define",
+          "dependencies",
+          "group");
 
   /** The {@code xml*} methods below get no attributes only for an end tag. */
   private static final String START_TAG_ATTRIBUTES = "a start tag carries its attributes";
@@ -848,6 +875,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     if (!m_rootInspected) {
       m_rootInspected = true;
       warnIfNoGrammarIsDeclared(attributes);
+    }
+    if (m_currentSuite == null && TAGS_INSIDE_A_SUITE.contains(qName)) {
+      throw new TestNGException(
+          "The file " + m_fileName + " has a <" + qName + "> tag outside a <suite> element");
     }
     String name = attributes.getValue("name");
 

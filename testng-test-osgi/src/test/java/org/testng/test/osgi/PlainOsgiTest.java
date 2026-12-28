@@ -49,8 +49,8 @@ public class PlainOsgiTest {
   }
 
   /**
-   * The command line front end is discovered through {@link java.util.ServiceLoader}. The
-   * testng-cli jar is a fragment of the TestNG bundle, so looking the provider up with the
+   * A command line runner is discovered through {@link java.util.ServiceLoader}. The runner of this
+   * test is a fragment of the TestNG bundle, as testng-cli is, so looking the provider up with the
    * classloader that owns the interface has to work without any SPI-Fly weaving.
    */
   @Test
@@ -58,7 +58,7 @@ public class PlainOsgiTest {
     ServiceLoader<ITestNGCliRunner> loader =
         ServiceLoader.load(ITestNGCliRunner.class, ITestNGCliRunner.class.getClassLoader());
     // next(), not just hasNext(): hasNext only resolves the class, while instantiating the provider
-    // is what proves the fragment's com.beust.jcommander import is actually wired.
+    // is what proves that the runner sees its superclass in the testng-cli fragment.
     ITestNGCliRunner runner = loader.iterator().next();
     assertThat(runner).isNotNull();
     // TestNG has the widest transitive linkage in the bundle; keep forcing it to load.

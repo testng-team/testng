@@ -6,3 +6,4 @@ pluginManagement {
 }
 
 rootProject.name = 'consumer'
+rootProject.buildFileName = 'main.gradle'

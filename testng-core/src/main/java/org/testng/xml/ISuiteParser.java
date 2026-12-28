@@ -4,6 +4,11 @@ package org.testng.xml;
  * A parser for one kind of suite file. {@code Parser} finds parsers through {@link
  * java.util.ServiceLoader}. It uses the first one that accepts a file. When none accepts it, {@code
  * Parser} uses {@link SuiteXmlParser}.
+ *
+ * <p>A parser can read a URI with its own scheme, such as {@code db:/suite}. But on every operating
+ * system, a text that starts with one letter, a colon and a slash or a backslash, such as {@code
+ * C:/suite.xml}, is a Windows path and not a URI: {@code Parser} opens this file itself before it
+ * calls {@link #parse}, also when the parser accepts the text.
  */
 public interface ISuiteParser extends IFileParser<XmlSuite> {
 

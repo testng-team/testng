@@ -63,6 +63,24 @@ val guiceConsumerJar = consumerBundle(
     "Import-Package" to
         "org.testng,org.testng.annotations,com.google.inject,com.google.inject.binder,jakarta.inject",
 )
+
+// A command line runner of another project, as testng-cli-jcommander is (#4066). It is a fragment of the
+// TestNG bundle, like testng-cli.
+val osgiCliRunner = sourceSets.create("osgiCliRunner")
+val cliRunnerJar = tasks.register<Jar>("cliRunnerJar") {
+    description = "Packages the osgiCliRunner classes as a fragment of the TestNG bundle"
+    archiveBaseName.set("testng.osgi.cli")
+    destinationDirectory.set(layout.buildDirectory.dir("osgi-consumers"))
+    from(osgiCliRunner.output)
+    manifest {
+        attributes(
+            "Bundle-ManifestVersion" to "2",
+            "Bundle-SymbolicName" to "testng.osgi.cli",
+            "Bundle-Version" to "1.0.0",
+            "Fragment-Host" to "org.testng",
+        )
+    }
+}
 // </editor-fold>
 
 val testngRepository = configurations.create("testngRepository") {
@@ -77,6 +95,8 @@ val testngRepository = configurations.create("testngRepository") {
 }
 
 dependencies {
+    "osgiCliRunnerImplementation"(projects.testngCli)
+
     testngRepository(projects.testng)
     testngRepository(projects.testngCli)
     testngRepository(projects.testngYaml)
@@ -174,6 +194,8 @@ tasks.withType<Test>().configureEach {
     val requireBundleConsumer = requireBundleConsumerJar.flatMap { it.archiveFile }
     val standaloneConsumer = standaloneConsumerJar.flatMap { it.archiveFile }
     val guiceConsumer = guiceConsumerJar.flatMap { it.archiveFile }
+    val cliRunner = cliRunnerJar.flatMap { it.archiveFile }
+    inputs.file(cliRunner).withPropertyName("cliRunner")
     inputs.file(guiceConsumer).withPropertyName("guiceConsumer")
     inputs.file(standaloneConsumer).withPropertyName("standaloneConsumer")
     inputs.file(importPackageConsumer).withPropertyName("importPackageConsumer")
@@ -182,7 +204,7 @@ tasks.withType<Test>().configureEach {
     // files, choosing which ones each scenario gets.
     val frameworkBundles = setOf(
         "org.testng:testng", "org.testng:testng-cli", "org.testng:testng-script", "org.testng:testng-yaml",
-        "org.testng:testng-asserts", "org.jcommander:jcommander", "org.yaml:snakeyaml",
+        "org.testng:testng-asserts", "org.yaml:snakeyaml",
         "org.assertj:assertj-core", "net.bytebuddy:byte-buddy",
         "com.google.inject:guice", "jakarta.inject:jakarta.inject-api", "com.google.guava:guava",
         "com.google.guava:failureaccess",
@@ -195,6 +217,7 @@ tasks.withType<Test>().configureEach {
     })
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf(
+            "-Dtestng.osgi.cliRunnerJar=${cliRunner.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.guiceJar=${guiceConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.standaloneJar=${standaloneConsumer.get().asFile.absolutePath}",
             "-Dtestng.osgi.consumer.importPackageJar=${importPackageConsumer.get().asFile.absolutePath}",

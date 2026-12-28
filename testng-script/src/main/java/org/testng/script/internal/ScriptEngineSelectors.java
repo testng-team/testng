@@ -16,7 +16,7 @@ import org.testng.internal.ScriptSelectors;
  * Creates the method selector for a {@code <script>} tag. It finds a script engine for the language
  * of the tag through {@link ServiceLoader}.
  *
- * <p>TestNG creates this class by its name, and only when script selection is on. Do not use it
+ * <p>TestNG finds this class as a service, and only when script selection is on. Do not use it
  * directly.
  */
 public final class ScriptEngineSelectors implements ScriptSelectors {

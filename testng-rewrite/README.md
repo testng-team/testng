@@ -53,6 +53,16 @@ Then run the recipe. If Gradle runs out of memory, give it more with `-Dorg.grad
 ./gradlew rewriteRun --no-parallel
 ```
 
+### Check that the version has changed
+
+When the build cannot download the POM of the new version of TestNG, for example because Maven Central
+answers `429 Too Many Requests`, the recipe still changes the sources but keeps the old version of TestNG. The
+build succeeds, with only the warning `Failed to download org.testng:testng`. Undo the changes with Git, then run
+the recipe again.
+
+The opposite can also occur. When Gradle cannot resolve the dependencies of the tests, the recipe can change the
+version of TestNG but no source, and the build succeeds. If only the version changed, do the same.
+
 ## Move the build to Java 21
 
 TestNG 8 needs Java 21 to compile and to run the tests. The recipes do not change the version of Java of
@@ -100,6 +110,9 @@ Run the recipes on Java 21 too when you run them a second time.
 - It replaces the removed APIs that have an equivalent.
 - It adds `testng-cli`, `testng-yaml` and `testng-script` to the projects that need them, for a suite file
   or for code that uses them.
+- It changes the calls to the command line and to the converter of TestNG 7 to the classes of
+  `testng-cli-jcommander`, which has its own versions. It adds this artifact when a version of it was
+  published before these recipes. If not, a comment that starts with `TODO TestNG 8` asks you to add it.
 - It adds JCommander to the projects that use it and got it only through TestNG 7.
 - It adds a comment that starts with `TODO TestNG 8` to the uses of the removed public types and methods
   that you have to change yourself.
@@ -119,9 +132,27 @@ cases:
 - **Some assertions become stricter.** `TestNgToAssertj`, the OpenRewrite recipe that moves the
   assertions, changes `assertEquals` to `isEqualTo`. TestNG compares the elements of two iterators, or
   of a `List` and another type of collection. AssertJ calls `equals`, so the test fails. Use
-  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator.
+  `containsExactlyElementsOf` for the collections, and `toIterable()` first for an iterator. The same
+  applies to a class of your project that implements `Iterable`.
+- **Two `NaN` values are no longer equal.** `Assert.assertEquals(aDouble, Double.NaN)` passes, but
+  `assertThat(aDouble).isEqualTo(Double.NaN)` fails. Use `isNaN()`.
+- **An assertion on a generic result does not compile.** For a method such as `<T> T get()`,
+  `assertThat(get())` is ambiguous. Cast the result to the type that the test expects, such as
+  `assertThat((Boolean) get()).isTrue()`, or to `Object` for `isEqualTo`, `isSameAs` and `isNull`.
 - **An assertion on the literal `null` does not compile.** `Assert.assertNull(null)` becomes
   `assertThat(null)`, which is ambiguous.
+- **A comparison of a `double` with a `float` does not compile.** `Assert.assertEquals(aDouble, 1.3f, 0.1f)`
+  becomes `isCloseTo(1.3f, offset(0.1f))`, but AssertJ wants two `double` values. Write
+  `isCloseTo(1.3, offset(0.1))`.
+- **An assertion can stay on TestNG.** For example, `Assert.assertNull` stayed for a value whose type the
+  project itself declares. The recipes then add `testng-asserts`, so the test still works. Change the call
+  yourself, then remove `testng-asserts`.
+- **Less readable code.** `TestNgToAssertj` also changes calls such as `List.of("a")` to `of("a")`, with a
+  static import. For an assertion with a message, it uses `withFailMessage`, which hides the actual value.
+  Use `as` to show the message and the values.
+- **A dependency on JCommander that a source set does not need.** In Gradle, this can happen when your own
+  build declares the types of JCommander, and a source set gets them through `sourceSets.main.output`. The
+  recipes see only the dependencies on a project. Remove the dependency that they add.
 - **AssertJ in another place.** The recipes upgrade AssertJ in the build files. They do not change its
   version in a Gradle version catalog, or in a parent POM or a BOM outside of the project.
 - **Libraries that the recipes cannot read.** The recipes do not see a call to the TestNG assertions in a
@@ -131,6 +162,9 @@ cases:
 - **Changes of behavior.** The comments show only the removed types and methods. Read
   [Possible backward incompatible changes](../CHANGELOG.md) for the rest, such as the DTD of a suite file,
   the argument files of the command line and the module path.
+- **A Maven build with only some modules.** When `-pl` leaves out a parent POM of the project, the recipes
+  change the sources but not the version of TestNG, and Maven reports a success. Run them on the whole
+  build.
 - **A capability in another form.** The recipes know the `capabilities` block of a dependency. They do not
   change it in a convention plugin, or in a dependency that a script builds in another way.
 - **Scripts that start TestNG.** Change `java org.testng.TestNG` yourself. The recipes read only the

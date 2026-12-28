@@ -4,7 +4,7 @@ import java.io.File
 import java.util.jar.Attributes
 import java.util.jar.JarOutputStream
 import java.util.jar.Manifest
-import org.testng.Assert.assertEquals
+import org.assertj.core.api.Assertions.assertThat
 import org.testng.annotations.Test
 
 /** [exportedPackages] reads the package names of an OSGi `Export-Package` header. */
@@ -12,23 +12,23 @@ class ExportedPackagesTest {
     @Test
     fun dropsTheAttributesOfEachPackage() {
         val jar = jarWithExportPackage("org.testng;version=\"7.13.0\",org.testng.xml;version=\"7.13.0\"")
-        assertEquals(exportedPackages(jar), listOf("org.testng", "org.testng.xml"))
+        assertThat(exportedPackages(jar)).containsExactly("org.testng", "org.testng.xml")
     }
 
     @Test
     fun keepsACommaInsideAQuotedDirective() {
         val jar = jarWithExportPackage("org.testng;uses:=\"org.testng.xml,org.testng.internal\",org.testng.xml")
-        assertEquals(exportedPackages(jar), listOf("org.testng", "org.testng.xml"))
+        assertThat(exportedPackages(jar)).containsExactly("org.testng", "org.testng.xml")
     }
 
     @Test
     fun anEmptyHeaderExportsNothing() {
-        assertEquals(exportedPackages(jarWithExportPackage("")), emptyList<String>())
+        assertThat(exportedPackages(jarWithExportPackage(""))).isEmpty()
     }
 
     @Test
     fun aJarWithoutTheHeaderExportsNothing() {
-        assertEquals(exportedPackages(jarWithExportPackage(null)), emptyList<String>())
+        assertThat(exportedPackages(jarWithExportPackage(null))).isEmpty()
     }
 
     private fun jarWithExportPackage(header: String?): File {

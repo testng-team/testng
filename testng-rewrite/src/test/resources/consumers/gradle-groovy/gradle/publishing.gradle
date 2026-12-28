@@ -1,0 +1,6 @@
+// The recipes add no dependency to this script.
+tasks.withType(Jar).configureEach {
+    manifest {
+        attributes('Implementation-Title': project.name)
+    }
+}

@@ -14,12 +14,15 @@ import static org.testng.rewrite.Recipes.sample;
 import static org.testng.rewrite.Recipes.testng7;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.openrewrite.InMemoryExecutionContext;
+import org.openrewrite.Recipe;
 import org.openrewrite.maven.MavenExecutionContextView;
 import org.openrewrite.maven.MavenSettings;
 import org.openrewrite.maven.tree.MavenRepository;
@@ -41,12 +44,38 @@ public class MavenProjectTest implements RewriteTest {
   private static final String CONVERTER =
       "package x;\n\nimport org.testng.Converter;\n\nclass Suites {\n    void convert() throws Exception {\n"
           + "        Converter.main(new String[] {\"suite.xml\"});\n    }\n}\n";
+  private static final String REFERENCE =
+      "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n"
+          + "    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
+  private static final String PARENTHESES = REFERENCE.replace("Checks::fail)", "(Checks::fail))");
+  private static final String ADD_CLI =
+      "/* TODO TestNG 8: add the dependency org.testng:testng-cli-jcommander, which has this class. */\n\n";
+  /** TestNG 7.13 already has the class with this name. */
+  private static final String QUALIFIED =
+      CONVERTER
+          .replace("import org.testng.Converter;\n\n", "")
+          .replace("Converter.main", "org.testng.cli.jcommander.Converter.main");
+  /** The build makes an empty artifact with this version. */
+  private static final String CLI_JCOMMANDER = "0-stub";
+
+  private static final String CONFIGURER =
+      "package x;\n\nimport org.testng.cli.CliConfigurer;\nimport org.testng.cli.CliOptions;\n\n"
+          + "class Options {\n    void validate() {\n        CliConfigurer.validate(new CliOptions());\n"
+          + "    }\n}\n";
   private static final String SCRIPT =
       "package x;\n\nimport org.testng.TestNG;\n\nclass Suites {\n    void run(TestNG testng) {\n"
           + "        testng.setScriptSelectionEnabled(true);\n    }\n}\n";
   private static final String ECLIPSE =
       "package x;\n\nimport org.testng.internal.EclipseInterface;\n\nclass Messages {\n"
           + "    String left = EclipseInterface.ASSERT_LEFT;\n}\n";
+
+  private static final String PARAMETER =
+      "package com.beust.jcommander;\n\npublic @interface Parameter {\n    String[] names();\n}\n";
+
+  private static final String MANAGED =
+      "  <dependencyManagement>\n    <dependencies>"
+          + dependencyOn("parameters", "runtime")
+          + "\n    </dependencies>\n  </dependencyManagement>\n";
 
   @Override
   public void defaults(RecipeSpec spec) {
@@ -67,7 +96,6 @@ public class MavenProjectTest implements RewriteTest {
 
   @DataProvider
   public Object[][] projects() {
-    String cli = "testng-cli " + TESTNG_8;
     String yaml = "testng-yaml " + TESTNG_8 + " test";
     String script = "testng-script " + TESTNG_8 + " test";
     return new Object[][] {
@@ -80,17 +108,38 @@ public class MavenProjectTest implements RewriteTest {
         List.of("testng-asserts 1.0.1 test")
       },
       {"static imports", 1, changed("StaticAssertTest"), List.of("assertj-core 3 test")},
-      {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
-      {"command line in the tests", 2, srcTestJava(launcher()), List.of(cli + " test")},
-      {"command line in the main code", 2, srcMainJava(launcher()), List.of(cli + " compile")},
       {
-        "converter",
-        2,
+        "assertion with a method reference",
+        1,
         srcTestJava(
             java(
-                CONVERTER,
-                CONVERTER.replace("testng.Converter", "testng.cli.jcommander.Converter"))),
-        List.of(cli + " test", yaml)
+                String.format(
+                    REFERENCE, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                String.format(
+                    REFERENCE,
+                    "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                    "assertThatExceptionOfType(Error.class).isThrownBy("))),
+        List.of("assertj-core 3 test")
+      },
+      {
+        "assertion with a method reference in parentheses",
+        1,
+        srcTestJava(
+            java(
+                String.format(
+                    PARENTHESES, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                String.format(
+                    PARENTHESES,
+                    "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                    "assertThatExceptionOfType(Error.class).isThrownBy("))),
+        List.of("assertj-core 3 test")
+      },
+      {"JCommander", 2, unchanged("Options"), List.of("jcommander 3.0 test")},
+      {
+        "command line without JCommander",
+        2,
+        srcTestJava(java(CONFIGURER)),
+        List.of("testng-cli " + TESTNG_8 + " test")
       },
       {"script in the code", 1, srcTestJava(java(SCRIPT)), List.of(script)},
       {
@@ -126,8 +175,106 @@ public class MavenProjectTest implements RewriteTest {
   @Test(dataProvider = "projects")
   public void theProjectGetsOnlyTheDependenciesThatItNeeds(
       String project, int cycles, SourceSpecs sources, List<String> added) {
+    migrate(spec -> spec.expectedCyclesThatMakeChanges(cycles), sources, added);
+  }
+
+  @DataProvider
+  public Object[][] referencesToTheInterface() {
+    return new Object[][] {
+      {"org.testng.Assert.ThrowingRunnable check = Checks::fail"},
+      {"Api.run(Checks::fail)"},
+      {"Api.runAll(Checks::fail, Checks::fail)"},
+      {"new Api(Checks::fail)"},
+      {"Api.last = Checks::fail"},
+      {"Api.all().add(Checks::fail)"},
+      {"Api.run(true ? Checks::fail : Checks::fail)"},
+    };
+  }
+
+  /**
+   * The class {@code Api} of another module names the interface of TestNG, and most of the uses do
+   * not. An assertion that moves to AssertJ, with the same method reference, does not hide the use.
+   */
+  @Test(dataProvider = "referencesToTheInterface")
+  public void aMethodReferenceThatStillNeedsTestNGGetsTheAssertions(String use) {
+    String api =
+        "package x;\n\nimport org.testng.Assert.ThrowingRunnable;\n\npublic class Api {\n"
+            + "    public static ThrowingRunnable last;\n\n    public Api(ThrowingRunnable check) {}\n\n"
+            + "    public static void run(ThrowingRunnable check) {}\n\n"
+            + "    public static void runAll(ThrowingRunnable... checks) {}\n\n"
+            + "    public static java.util.List<ThrowingRunnable> all() {\n        return null;\n    }\n}\n";
+    String checks =
+        "package x;\n\nimport static %s;\n\nclass Checks {\n    void check() {\n        %sChecks::fail);\n        "
+            + use
+            + ";\n    }\n\n    static void fail() {\n        throw new Error();\n    }\n}\n";
     rewriteRun(
-        spec -> spec.expectedCyclesThatMakeChanges(cycles),
+        spec -> spec.expectedCyclesThatMakeChanges(2),
+        mavenProject(
+            "api",
+            srcMainJava(java(api)),
+            pomXml(module("api"), pom -> pom.after(actual -> actual))),
+        mavenProject(
+            "sample",
+            srcTestJava(
+                java(
+                    String.format(
+                        checks, "org.testng.Assert.expectThrows", "expectThrows(Error.class, "),
+                    String.format(
+                        checks,
+                        "org.assertj.core.api.Assertions.assertThatExceptionOfType",
+                        "assertThatExceptionOfType(Error.class).isThrownBy("))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test",
+                                  "assertj-core 3 test",
+                                  "testng-asserts 1.0.1 test");
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
+  public Object[][] commandLines() {
+    String cli = "testng-cli-jcommander " + CLI_JCOMMANDER;
+    String yaml = "testng-yaml " + TESTNG_8 + " test";
+    return new Object[][] {
+      {"in the tests", "", 1, srcTestJava(launcher(ADD_CLI)), List.of()},
+      {"in the main code", "", 1, srcMainJava(launcher(ADD_CLI)), List.of()},
+      {"converter", "", 2, srcTestJava(converter(ADD_CLI)), List.of(yaml)},
+      {"in the tests", CLI_JCOMMANDER, 2, srcTestJava(launcher("")), List.of(cli + " test")},
+      {"in the main code", CLI_JCOMMANDER, 2, srcMainJava(launcher("")), List.of(cli + " compile")},
+      {"converter", CLI_JCOMMANDER, 2, srcTestJava(converter("")), List.of(cli + " test", yaml)},
+      {
+        "without an import",
+        CLI_JCOMMANDER,
+        2,
+        srcTestJava(java(QUALIFIED)),
+        List.of(cli + " test", yaml)
+      },
+    };
+  }
+
+  /** Runs with and without a version, whatever the build puts in the recipe. */
+  @Test(dataProvider = "commandLines")
+  public void theProjectGetsTheCommandLineOnceAVersionIsPublished(
+      String project, String version, int cycles, SourceSpecs sources, List<String> added) {
+    List<Recipe> steps = new ArrayList<>(recipe("MigrateToTestNG8").getRecipeList());
+    assertThat(steps).filteredOn(AddCliJCommander.class::isInstance).hasSize(1);
+    steps.replaceAll(
+        step -> step instanceof AddCliJCommander ? new AddCliJCommander(version) : step);
+    migrate(
+        spec -> spec.recipes(steps.toArray(new Recipe[0])).expectedCyclesThatMakeChanges(cycles),
+        sources,
+        added);
+  }
+
+  private void migrate(Consumer<RecipeSpec> settings, SourceSpecs sources, List<String> added) {
+    rewriteRun(
+        settings,
         mavenProject(
             "sample",
             sources,
@@ -226,6 +373,205 @@ public class MavenProjectTest implements RewriteTest {
         "jcommander 1.82 " + after);
   }
 
+  @DataProvider
+  public Object[][] declaredTypes() {
+    // The name of a top level type can contain a dollar.
+    return new Object[][] {{"Parameter"}, {"Parameter$Flag"}};
+  }
+
+  /** The build of JCommander uses the types of JCommander, and declares them. */
+  @Test(dataProvider = "declaredTypes")
+  public void aProjectDoesNotGetTheArtifactThatItBuilds(String type) {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(1),
+        mavenProject(
+            "sample",
+            srcMainJava(java(PARAMETER.replace("@interface Parameter", "@interface " + type))),
+            srcTestJava(java(sample("before/Options.java").replace("Parameter", type))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactly("testng ${testng.version} test");
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
+  public Object[][] modules() {
+    return new Object[][] {
+      // The type comes from another module, or from the library that TestNG 7 brings.
+      {"parameters", List.of()}, {"unrelated", List.of("jcommander 3.0 test")},
+    };
+  }
+
+  /** The module {@code parameters} declares the type that the other module uses. */
+  @Test(dataProvider = "modules")
+  public void aModuleOnlyGetsTheTypesOfTheModulesThatItDependsOn(
+      String dependency, List<String> added) {
+    String declared =
+        "  <dependencies>\n    <dependency>\n      <groupId>com.example</groupId>\n      <artifactId>"
+            + dependency
+            + "</artifactId>\n      <version>1</version>\n    </dependency>";
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(added.isEmpty() ? 1 : 2),
+        mavenProject("parameters", srcMainJava(java(PARAMETER)), pomXml(module("parameters"))),
+        mavenProject("unrelated", pomXml(module("unrelated"))),
+        mavenProject(
+            "sample",
+            unchanged("Options"),
+            pomXml(
+                sample("before/pom.xml").replace("  <dependencies>", declared),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrderElementsOf(
+                                  Stream.concat(
+                                          Stream.of(
+                                              dependency + " 1 compile",
+                                              "testng ${testng.version} test"),
+                                          added.stream())
+                                      .collect(Collectors.toList()));
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
+  public Object[][] scopesOfModules() {
+    String jcommander = "jcommander 3.0 compile";
+    return new Object[][] {
+      {"parameters", "compile", List.of()},
+      {"parameters", "provided", List.of()},
+      {"parameters", "runtime", List.of(jcommander)},
+      {"bridge", "compile", List.of()},
+      {"bridge", "runtime", List.of(jcommander)},
+      {"hiding", "compile", List.of(jcommander)},
+      {"parameters", "${scope}", List.of(jcommander)},
+      {"parameters", "managed", List.of(jcommander)},
+    };
+  }
+
+  /**
+   * The modules {@code bridge} and {@code hiding} depend on the module {@code parameters}. The
+   * second one needs it only at runtime. Maven also reads a scope from a property and from the
+   * dependency management.
+   */
+  @Test(dataProvider = "scopesOfModules")
+  public void theMainCodeDoesNotSeeTheTypesOfTheScopeRuntime(
+      String dependency, String scope, List<String> added) {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(added.isEmpty() ? 1 : 2),
+        mavenProject("parameters", srcMainJava(java(PARAMETER)), pomXml(module("parameters"))),
+        mavenProject("bridge", pomXml(module("bridge", "compile"))),
+        mavenProject("hiding", pomXml(module("hiding", "managed"))),
+        mavenProject(
+            "sample",
+            srcMainJava(java(sample("before/Options.java"))),
+            pomXml(
+                sample("before/pom.xml")
+                    .replace(
+                        "  <dependencies>", "  <dependencies>" + dependencyOn(dependency, scope))
+                    .replace(
+                        "  <properties>",
+                        (scope.equals("managed") ? MANAGED : "")
+                            + "  <properties>\n    <scope>runtime</scope>"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .filteredOn(artifact -> artifact.startsWith("jcommander"))
+                              .isEqualTo(added);
+                          return actual;
+                        }))));
+  }
+
+  /** A module that depends on the module {@code parameters}. */
+  private static String module(String artifact, String scope) {
+    return module(artifact)
+        .replace(
+            "</project>",
+            MANAGED
+                + "  <dependencies>"
+                + dependencyOn("parameters", scope)
+                + "\n  </dependencies>\n</project>");
+  }
+
+  /** The scope {@code managed} leaves the scope to {@link #MANAGED}. */
+  private static String dependencyOn(String module, String scope) {
+    return "\n    <dependency>\n      <groupId>com.example</groupId>\n      <artifactId>"
+        + module
+        + "</artifactId>\n      <version>1</version>"
+        + (scope.equals("managed") ? "" : "\n      <scope>" + scope + "</scope>")
+        + "\n    </dependency>";
+  }
+
+  @Test
+  public void theMainCodeDoesNotSeeTheTypesOfTheTests() {
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(2),
+        mavenProject(
+            "sample",
+            srcTestJava(java(PARAMETER)),
+            srcMainJava(java(sample("before/Options.java"))),
+            pomXml(
+                sample("before/pom.xml"),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test", "jcommander 3.0 compile");
+                          return actual;
+                        }))));
+  }
+
+  @DataProvider
+  public Object[][] nestedTypes() {
+    return new Object[][] {{true}, {false}};
+  }
+
+  /** The pattern names only the top level type, and the code uses only the nested one. */
+  @Test(dataProvider = "nestedTypes")
+  public void aNestedTypeCountsAsItsTopLevelType(boolean declared) {
+    String outer =
+        "package com.beust.jcommander;\n\npublic class JCommander {\n    public static class Builder {}\n}\n";
+    String user =
+        "package x;\n\nimport com.beust.jcommander.JCommander.Builder;\n\n"
+            + "class Options {\n    Builder builder;\n}\n";
+    SourceSpecs pom =
+        declared
+            ? pomXml(sample("before/pom.xml"))
+            : pomXml(
+                sample("before/pom.xml"),
+                spec ->
+                    spec.after(
+                        actual -> {
+                          assertThat(dependencies(actual)).contains("jcommander 1.82 test");
+                          return actual;
+                        }));
+    rewriteRun(
+        spec ->
+            spec.recipe(
+                    new AddMissingDependency(
+                        "com.beust",
+                        "jcommander",
+                        "1.82",
+                        "com.beust.jcommander.JCommander",
+                        null,
+                        null,
+                        null))
+                .validateRecipeSerialization(false)
+                .expectedCyclesThatMakeChanges(declared ? 0 : 1),
+        mavenProject(
+            "sample",
+            declared ? srcMainJava(java(outer)) : srcMainJava(),
+            srcTestJava(java(user)),
+            pom));
+  }
+
   @Test
   public void theGuiceRecipeChangesTheDependenciesAndTheImports() {
     String source =
@@ -273,6 +619,13 @@ public class MavenProjectTest implements RewriteTest {
                         }))));
   }
 
+  private static String module(String artifact) {
+    return "<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>com.example</groupId>\n"
+        + "  <artifactId>"
+        + artifact
+        + "</artifactId>\n  <version>1</version>\n</project>\n";
+  }
+
   private static SourceSpecs unchanged(String file) {
     return srcTestJava(java(sample("before/" + file + ".java")));
   }
@@ -281,8 +634,20 @@ public class MavenProjectTest implements RewriteTest {
     return srcTestJava(java(sample("before/" + file + ".java"), sample("after/" + file + ".java")));
   }
 
-  private static SourceSpecs launcher() {
-    return java(sample("before/Launcher.java"), sample("after/Launcher.java"));
+  private static SourceSpecs launcher(String todo) {
+    String after = sample("after/Launcher.java");
+    // Git writes the samples with CRLF on Windows, and the recipe keeps the line ends of a file.
+    String comment = after.contains("\r\n") ? todo.replace("\n", "\r\n") : todo;
+    return java(
+        sample("before/Launcher.java"),
+        after.replace("import org.testng.cli.", comment + "import org.testng.cli."));
+  }
+
+  private static SourceSpecs converter(String todo) {
+    return java(
+        CONVERTER,
+        CONVERTER.replace(
+            "import org.testng.Converter", todo + "import org.testng.cli.jcommander.Converter"));
   }
 
   private static List<String> dependencies(String pom) {

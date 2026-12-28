@@ -16,12 +16,10 @@ import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
-import org.openrewrite.gradle.IsBuildGradle;
 import org.openrewrite.gradle.marker.GradleDependencyConfiguration;
 import org.openrewrite.gradle.marker.GradleProject;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.marker.JavaProject;
-import org.openrewrite.java.marker.JavaSourceSet;
 import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
 import org.openrewrite.kotlin.tree.K;
@@ -34,27 +32,54 @@ import org.openrewrite.maven.tree.Scope;
 /** The artifacts that each project needs, and the source sets that need them. */
 public final class ProjectNeeds {
 
-  private static final String MAIN = "main";
-  private static final String TEST = "test";
   private static final String TESTNG_GROUP = "org.testng";
   private static final String RUNTIME_CLASSPATH = "runtimeclasspath";
 
-  private final Map<JavaProject, Map<Artifact, Set<String>>> sourceSets = new HashMap<>();
+  private final Map<JavaProject, List<Use>> uses = new HashMap<>();
+  private final DeclaredTypes declaredTypes = new DeclaredTypes();
+  private final BuildScripts scripts = new BuildScripts();
 
   ProjectNeeds() {}
 
-  /** Records that a file needs an artifact. A file outside of a source set is for the tests. */
+  /** Records what a file says about the build: the types that it declares, or the build script. */
+  void scan(SourceFile file, ExecutionContext ctx) {
+    scripts.scan(file, ctx);
+    declaredTypes.scan(file, ctx);
+  }
+
+  /** Records that a file needs an artifact. */
   void add(SourceFile file, Artifact artifact) {
-    String sourceSet =
-        file.getMarkers().findFirst(JavaSourceSet.class).map(JavaSourceSet::getName).orElse(TEST);
+    add(file, artifact, Set.of());
+  }
+
+  /**
+   * Records that a file needs an artifact for some types. It does not need the artifact when it
+   * gets all of them from the sources of the build: the build of JCommander does not need
+   * JCommander.
+   *
+   * @param types the names of the top level types, or nothing when they are not known
+   */
+  void add(SourceFile file, Artifact artifact, Set<String> types) {
     file.getMarkers()
         .findFirst(JavaProject.class)
         .ifPresent(
             project ->
-                sourceSets
-                    .computeIfAbsent(project, p -> new TreeMap<>())
-                    .computeIfAbsent(artifact, a -> new TreeSet<>())
-                    .add(sourceSet));
+                uses.computeIfAbsent(project, p -> new ArrayList<>())
+                    .add(new Use(artifact, SourceSets.of(file), types)));
+  }
+
+  /** The artifacts that a project needs, with the source sets that need them. */
+  private Map<Artifact, Set<String>> needsOf(@Nullable JavaProject project) {
+    if (project == null) {
+      return Map.of();
+    }
+    Map<Artifact, Set<String>> sourceSets = new TreeMap<>();
+    for (Use use : uses.getOrDefault(project, List.of())) {
+      if (use.types.isEmpty() || !declaredTypes.containsAll(project, use.sourceSet, use.types)) {
+        sourceSets.computeIfAbsent(use.artifact, a -> new TreeSet<>()).add(use.sourceSet);
+      }
+    }
+    return sourceSets;
   }
 
   /** Adds the missing artifacts to a build file, and returns any other file as it is. */
@@ -62,17 +87,21 @@ public final class ProjectNeeds {
     if (!(tree instanceof SourceFile)) {
       return tree;
     }
+    // This runs for each file of the build, so first leave out those that hold no dependency.
+    boolean maven = tree.getMarkers().findFirst(MavenResolutionResult.class).isPresent();
+    if (!maven && !scripts.isMain((SourceFile) tree)) {
+      return tree;
+    }
     JavaProject project = tree.getMarkers().findFirst(JavaProject.class).orElse(null);
     Tree result = tree;
-    for (Map.Entry<Artifact, Set<String>> need :
-        sourceSets.getOrDefault(project, Map.of()).entrySet()) {
+    for (Map.Entry<Artifact, Set<String>> need : needsOf(project).entrySet()) {
       Set<String> names = need.getValue();
-      if (tree.getMarkers().findFirst(MavenResolutionResult.class).isPresent()) {
-        result = addToMaven(result, need.getKey(), names.contains(MAIN), ctx);
-      } else if (Visitors.matches(new IsBuildGradle<>(), tree, ctx)) {
+      if (maven) {
+        result = addToMaven(result, need.getKey(), names.contains(SourceSets.MAIN), ctx);
+      } else {
         for (String name : names) {
           // The configurations of the tests extend those of the main source set.
-          if (!TEST.equals(name) || !names.contains(MAIN)) {
+          if (!SourceSets.TEST.equals(name) || !names.contains(SourceSets.MAIN)) {
             result = addToGradle(result, need.getKey(), name, ctx);
           }
         }
@@ -84,7 +113,8 @@ public final class ProjectNeeds {
   /**
    * Adds the artifact of the TestNG assertions at runtime when a library of the project calls them.
    */
-  static Tree addForLibraries(Tree tree, Artifact assertions, ExecutionContext ctx) {
+  static Tree addForLibraries(
+      Tree tree, BuildScripts scripts, Artifact assertions, ExecutionContext ctx) {
     MavenResolutionResult maven =
         tree.getMarkers().findFirst(MavenResolutionResult.class).orElse(null);
     if (maven != null) {
@@ -95,7 +125,7 @@ public final class ProjectNeeds {
           : tree;
     }
     GradleProject gradle = tree.getMarkers().findFirst(GradleProject.class).orElse(null);
-    if (gradle == null || !Visitors.matches(new IsBuildGradle<>(), tree, ctx)) {
+    if (gradle == null || !scripts.isMain((SourceFile) tree)) {
       return tree;
     }
     Set<String> names = new TreeSet<>();
@@ -104,12 +134,12 @@ public final class ProjectNeeds {
       if (name.toLowerCase(Locale.ROOT).endsWith(RUNTIME_CLASSPATH)
           && needs(classpath.getResolved(), assertions, gradle.getMavenRepositories(), ctx)) {
         String sourceSet = name.substring(0, name.length() - RUNTIME_CLASSPATH.length());
-        names.add(sourceSet.isEmpty() ? MAIN : sourceSet);
+        names.add(sourceSet.isEmpty() ? SourceSets.MAIN : sourceSet);
       }
     }
     Tree result = tree;
     for (String name : names) {
-      if (!TEST.equals(name) || !names.contains(MAIN)) {
+      if (!SourceSets.TEST.equals(name) || !names.contains(SourceSets.MAIN)) {
         result = addToGradle(result, assertions, name, ctx);
       }
     }
@@ -147,7 +177,7 @@ public final class ProjectNeeds {
       dependencies.addAll(in(maven, Scope.Provided));
       if (!artifact.runtimeOnly) {
         // For OpenRewrite, the scope compile also has the dependencies of the scope runtime.
-        dependencies.removeIf(dependency -> "runtime".equals(dependency.getRequested().getScope()));
+        dependencies.removeIf(dependency -> MavenScopes.isRuntime(maven.getPom(), dependency));
       }
     } else {
       dependencies.addAll(in(maven, Scope.Test));
@@ -212,13 +242,17 @@ public final class ProjectNeeds {
     if (compiles && run != null) {
       return script;
     }
-    if (compiles && !artifact.runtimeOnly && MAIN.equals(sourceSet) && !runsTestNG(gradle)) {
+    if (compiles
+        && !artifact.runtimeOnly
+        && SourceSets.MAIN.equals(sourceSet)
+        && !runsTestNG(gradle)) {
       // The users of the project bring TestNG and this artifact. Only the tests still need it.
-      return addToGradle(script, artifact, TEST, ctx);
+      return addToGradle(script, artifact, SourceSets.TEST, ctx);
     }
     // Both class paths get the same version, and the same group when the group has changed.
     ResolvedDependency declared = compiled != null ? compiled : run;
-    String configuration = configuration(sourceSet, compiles ? "runtimeOnly" : "implementation");
+    String configuration =
+        SourceSets.configuration(sourceSet, compiles ? "runtimeOnly" : "implementation");
     Tree result =
         new org.openrewrite.gradle.AddDependencyVisitor(
                 declared != null ? declared.getGroupId() : artifact.groupId,
@@ -232,7 +266,7 @@ public final class ProjectNeeds {
                 ProjectNeeds::isTopLevel,
                 null)
             .visitNonNull(script, ctx);
-    boolean hasAccessor = MAIN.equals(sourceSet) || TEST.equals(sourceSet);
+    boolean hasAccessor = SourceSets.MAIN.equals(sourceSet) || SourceSets.TEST.equals(sourceSet);
     return result instanceof K.CompilationUnit && !hasAccessor
         ? quote(result, configuration, ctx)
         : result;
@@ -241,20 +275,14 @@ public final class ProjectNeeds {
   private static @Nullable ResolvedDependency find(
       Artifact artifact, GradleProject gradle, String sourceSet, String name) {
     GradleDependencyConfiguration classpath =
-        gradle.getConfiguration(configuration(sourceSet, name));
+        gradle.getConfiguration(SourceSets.configuration(sourceSet, name));
     return classpath == null ? null : artifact.findIn(classpath.getDirectResolved());
   }
 
   private static boolean runsTestNG(GradleProject gradle) {
     GradleDependencyConfiguration classpath =
-        gradle.getConfiguration(configuration(MAIN, "runtimeClasspath"));
+        gradle.getConfiguration(SourceSets.configuration(SourceSets.MAIN, "runtimeClasspath"));
     return classpath != null && classpath.findResolvedDependency(TESTNG_GROUP, "testng") != null;
-  }
-
-  private static String configuration(String sourceSet, String name) {
-    return MAIN.equals(sourceSet)
-        ? name
-        : sourceSet + Character.toUpperCase(name.charAt(0)) + name.substring(1);
   }
 
   /** The dependencies of the project, not those of its build script. */
@@ -280,6 +308,19 @@ public final class ProjectNeeds {
             : call;
       }
     }.visitNonNull(script, ctx);
+  }
+
+  /** An artifact that a file needs, and the types that it needs it for. */
+  private static final class Use {
+    private final Artifact artifact;
+    private final String sourceSet;
+    private final Set<String> types;
+
+    private Use(Artifact artifact, String sourceSet, Set<String> types) {
+      this.artifact = artifact;
+      this.sourceSet = sourceSet;
+      this.types = types;
+    }
   }
 
   /** A dependency to add. */

@@ -2,7 +2,6 @@ package org.testng.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,7 +11,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import javax.tools.ToolProvider;
 import org.testng.annotations.Test;
 
 /**
@@ -53,24 +51,52 @@ public class ClassPathConsumerTest {
         "}");
   }
 
+  /** A tool such as an IDE plugin reads suites without the command line and the test classes. */
+  @Test(description = "GITHUB-4049")
+  public void aToolReadsYamlAndXmlSuitesOfAProject() throws Exception {
+    String classPath = property("testng.yamlPath");
+    assertThat(classPath).contains("testng-yaml").doesNotContain("testng-cli", "jcommander");
+    ConsumerModules modules = new ConsumerModules();
+    try {
+      Path classes = Files.createDirectories(modules.work().resolve("classes"));
+      ConsumerModules.compileForTheClassPath(
+          classPath,
+          classes,
+          ConsumerModules.source("com.example.consumer/com/example/consumer/ReadSuite.java"));
+      Path folder = Files.createDirectories(modules.work().resolve("suites/nested"));
+      Files.writeString(
+          folder.resolve("child.yaml"),
+          "name: child\ntests:\n  - name: kept\n    classes:\n      - not.Found\n");
+      Path parent =
+          Files.writeString(
+              folder.resolveSibling("parent.xml"),
+              "<suite name=\"parent\"><suite-files><suite-file path=\"nested/child.yaml\"/>"
+                  + "</suite-files></suite>");
+
+      ConsumerModules.Result result =
+          modules.java(
+              Path.of(System.getProperty("java.home")),
+              List.of(
+                  "-classpath",
+                  classPath + File.pathSeparator + classes,
+                  "com.example.consumer.ReadSuite",
+                  parent.toString()));
+
+      assertThat(result.exitCode()).as(result.output()).isZero();
+      assertThat(result.output())
+          .contains("name=\"parent\"", "name=\"child\"", "<class name=\"not.Found\"");
+    } finally {
+      modules.delete();
+    }
+  }
+
   /** Compiles the test class and runs it with TestNG in a child JVM, on the same class path. */
   private static void runConsumer(String classPath, String... testClass) throws Exception {
     Path work = Files.createTempDirectory("class-path-consumer");
     try {
       Path source = Files.write(work.resolve("ConsumerTest.java"), List.of(testClass));
-      ByteArrayOutputStream compilerOutput = new ByteArrayOutputStream();
-      int compiled =
-          ToolProvider.getSystemJavaCompiler()
-              .run(
-                  null,
-                  compilerOutput,
-                  compilerOutput,
-                  "-classpath",
-                  classPath,
-                  "-d",
-                  work.toString(),
-                  source.toString());
-      assertThat(compiled).as("javac:%n%s", compilerOutput).isZero();
+      ConsumerModules.compileForTheClassPath(classPath, work, source);
+      ConsumerModules.compileRunnerForTheClassPath(classPath, work);
 
       // The output goes to a file, so a child that hangs cannot block a read.
       Path log = work.resolve("child.log");
@@ -79,7 +105,7 @@ public class ClassPathConsumerTest {
                   Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                   "-classpath",
                   classPath + File.pathSeparator + work,
-                  "org.testng.cli.jcommander.JCommanderCliRunner",
+                  "com.example.cli.Runner",
                   "-d",
                   work.resolve("test-output").toString(),
                   "-testclass",

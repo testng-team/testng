@@ -15,7 +15,6 @@
  * <p>A test module opens its packages to {@code org.testng}. A test module that uses {@code @Guice}
  * also requires {@code com.google.guice}.
  */
-@SuppressWarnings("module") // The build compiles this file without org.testng.cli.
 module org.testng {
   // IReporterConfig sets the properties of a reporter with java.beans.
   requires java.desktop;
@@ -45,12 +44,9 @@ module org.testng {
   exports org.testng.internal;
   exports org.testng.internal.annotations;
 
-  // The converter calls the suite parser.
-  exports org.testng.xml.internal to
-      org.testng.cli;
-
   uses org.testng.IModule;
   uses org.testng.ITestNGCliRunner;
   uses org.testng.ITestNGListener;
+  uses org.testng.internal.ScriptSelectors;
   uses org.testng.xml.ISuiteParser;
 }

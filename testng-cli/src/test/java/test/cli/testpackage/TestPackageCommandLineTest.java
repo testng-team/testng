@@ -18,7 +18,7 @@ import org.testng.TestNG;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.cli.CliParseException;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 import org.testng.reporters.FailedReporter;
 import org.testng.testhelper.OutputDirectoryPatch;
 import org.testng.xml.SuiteXmlParser;
@@ -322,7 +322,7 @@ public class TestPackageCommandLineTest extends SimpleBaseTest {
             Arrays.asList("-log", "0", "-d", OutputDirectoryPatch.getOutputDirectory()));
     args.addAll(Arrays.asList(options));
     TestListenerAdapter listener = new TestListenerAdapter();
-    new JCommanderCliRunner().run(args.toArray(new String[0]), listener);
+    new TestCliRunner().run(args.toArray(new String[0]), listener);
     assertThat(listener.getFailedTests()).isEmpty();
     return names(listener.getPassedTests());
   }

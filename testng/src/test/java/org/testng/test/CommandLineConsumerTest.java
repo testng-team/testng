@@ -3,7 +3,7 @@ package org.testng.test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,25 +17,29 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * GITHUB-2736. Uses the command line classes from the published jars, on the class path that a
- * build resolves for {@code org.testng:testng-cli}.
+ * GITHUB-4066. Uses the published jars from a command line runner of another project, on the class
+ * path that a build resolves for {@code org.testng:testng-cli}. That artifact has no parser.
  */
 public class CommandLineConsumerTest {
 
-  private static final String CONVERTER = "org.testng.cli.jcommander.Converter";
+  private static final String RUNNER = "com.example.cli.Runner";
 
-  private static final String RUNNER = "org.testng.cli.jcommander.JCommanderCliRunner";
+  private static final String NO_SUITE =
+      "class NoSuite { public static void main(String[] args) {"
+          + " new org.testng.TestNG().run(); } }";
+
+  private static final String EMBEDDED = "com.example.cli.Embedded";
 
   private Path work;
 
   @BeforeClass
-  public void createSuiteFile() throws Exception {
+  public void compileTheRunner() throws Exception {
     work = Files.createTempDirectory("command-line-consumer");
-    Files.writeString(
-        work.resolve("suite.xml"),
-        "<!DOCTYPE suite SYSTEM \"https://testng.org/testng-1.0.dtd\">"
-            + "<suite name=\"converted\"><test name=\"kept\"><classes>"
-            + "<class name=\"example.NotOnTheClasspath\"/></classes></test></suite>");
+    ConsumerModules.compileRunnerForTheClassPath(property("testng.modulePath"), classes());
+    ConsumerModules.compileForTheClassPath(
+        property("testng.modulePath"),
+        classes(),
+        ConsumerModules.source("com.example.cli/com/example/cli/Embedded.java"));
   }
 
   @AfterClass(alwaysRun = true)
@@ -47,57 +51,90 @@ public class CommandLineConsumerTest {
     }
   }
 
+  @Test(description = "GITHUB-4066")
+  public void theCommandLineArtifactBringsNoParser() {
+    assertThat(property("testng.modulePath")).contains("testng-cli").doesNotContain("jcommander");
+  }
+
+  /** TestNG prints the usage text of the runner when it has nothing to run. */
+  @Test(description = "GITHUB-4066")
+  public void testngFindsTheRunner() throws Exception {
+    compile(classes(), "NoSuite", NO_SUITE);
+
+    Result result = java("NoSuite");
+
+    assertThat(result.output).contains("USAGE FROM " + RUNNER);
+  }
+
+  /** The runner loads, but a class that only its usage text needs is missing. */
+  @Test(description = "GITHUB-4066")
+  public void aRunnerThatCannotPrintItsUsageDoesNotBreakTheCaller() throws Exception {
+    Path broken = Files.createDirectories(work.resolve("broken"));
+    compile(broken, "NoSuite", NO_SUITE);
+    compile(
+        broken,
+        "BrokenUsage",
+        "public class BrokenUsage implements org.testng.ITestNGCliRunner {"
+            + " public org.testng.TestNG run(String[] args, org.testng.ITestListener listener) {"
+            + " throw new UnsupportedOperationException(); }"
+            + " public void usage() { throw new NoClassDefFoundError(\"parser/Usage\"); } }");
+    Path services = Files.createDirectories(broken.resolve("META-INF/services"));
+    Files.writeString(services.resolve("org.testng.ITestNGCliRunner"), "BrokenUsage\n");
+
+    Result result = javaWith(broken, "NoSuite");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output)
+        .contains("Detailed command line help requires")
+        .doesNotContain("NoClassDefFoundError");
+  }
+
+  /** The configuration does not run the tests, and nothing ends the JVM. */
+  @Test(description = "GITHUB-4076")
+  public void aProgramConfiguresItsOwnTestngWithTheOptions() throws Exception {
+    Result result = java(EMBEDDED, "class=" + EMBEDDED, "groups=fast");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output.lines().filter(line -> line.matches("(CONFIGURED|PASSED|STATUS).*")))
+        .as(result.output)
+        .containsExactly("CONFIGURED", "PASSED fast", "STATUS 0");
+  }
+
+  @Test(description = "GITHUB-4076")
+  public void aProgramGetsAnExceptionForOptionsThatSelectNothing() throws Exception {
+    Result result = java(EMBEDDED, "groups=fast");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output)
+        .contains("REFUSED", "You need to specify at least one testng.xml")
+        .doesNotContain("CONFIGURED");
+  }
+
   @Test(description = "GITHUB-2736")
   public void withoutTheYamlArtifactTheMessageNamesIt() throws Exception {
     Files.writeString(work.resolve("unread.yaml"), "name: unread\n");
 
-    Result result = java(property("testng.modulePath"), RUNNER, "unread.yaml");
+    Result result = java(RUNNER, "unread.yaml");
 
     assertThat(result.exitCode).as(result.output).isNotZero();
     assertThat(result.output).contains("Add the org.testng:testng-yaml dependency");
   }
 
-  @Test(description = "GITHUB-2736")
-  public void theConverterNeedsTheYamlArtifact() throws Exception {
-    Result result = java(property("testng.modulePath"), CONVERTER, "-d", "without", "suite.xml");
-
-    assertThat(result.exitCode).as(result.output).isEqualTo(1);
-    assertThat(result.output)
-        .contains("TestNGException")
-        .contains("Add the org.testng:testng-yaml dependency");
+  private Path classes() throws IOException {
+    return Files.createDirectories(work.resolve("classes"));
   }
 
-  @Test(description = "GITHUB-2736")
-  public void theConverterWorksOnceTheConsumerAddsTheYamlArtifact() throws Exception {
-    String classPath =
-        property("testng.modulePath") + File.pathSeparator + property("testng.yamlPath");
-
-    Result toYaml = java(classPath, CONVERTER, "-d", "yaml", "suite.xml");
-    assertThat(toYaml.exitCode).as(toYaml.output).isZero();
-    assertThat(work.resolve("yaml/suite.yaml")).content().contains("example.NotOnTheClasspath");
-
-    Result toXml = java(classPath, CONVERTER, "-d", "xml", "yaml/suite.yaml");
-    assertThat(toXml.exitCode).as(toXml.output).isZero();
-    assertThat(work.resolve("xml/suite.xml")).content().contains("example.NotOnTheClasspath");
+  private void compile(Path classes, String name, String code) throws IOException {
+    Path source = Files.writeString(work.resolve(name + ".java"), code);
+    ConsumerModules.compileForTheClassPath(property("testng.modulePath"), classes, source);
   }
 
-  /** The XML file declares UTF-8, whatever the default charset of the JVM is. */
-  @Test
-  public void theConverterWritesUtf8() throws Exception {
-    Files.writeString(work.resolve("accent.yaml"), "name: caf\u00e9\n");
-    String classPath =
-        property("testng.modulePath") + File.pathSeparator + property("testng.yamlPath");
-
-    Result result =
-        java(classPath, "-Dfile.encoding=ISO-8859-1", CONVERTER, "-d", "accent-xml", "accent.yaml");
-
-    assertThat(result.exitCode).as(result.output).isZero();
-    assertThat(work.resolve("accent-xml/accent.xml"))
-        .content(StandardCharsets.UTF_8)
-        .contains("caf\u00e9");
+  private Result java(String... arguments) throws Exception {
+    return javaWith(classes(), arguments);
   }
 
-  private Result java(String classPath, String... arguments) throws Exception {
+  private Result javaWith(Path classes, String... arguments) throws Exception {
+    String classPath = property("testng.modulePath") + File.pathSeparator + classes;
     List<String> command = new ArrayList<>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(List.of("-classpath", classPath));

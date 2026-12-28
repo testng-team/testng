@@ -21,8 +21,6 @@ dependencies {
 tasks.jar {
     manifest {
         attributes(
-            "Automatic-Module-Name" to "org.testng.yaml",
-
             // A fragment of the TestNG bundle, like testng-cli: ServiceLoader finds the parser in
             // the class loader of that bundle, without a service loader mediator.
             "Bundle-ManifestVersion" to 2,

@@ -7,7 +7,7 @@ import java.lang.reflect.Method;
 import java.util.Locale;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 import org.testng.reporters.EmailableReporter2;
 import test.SimpleBaseTest;
 
@@ -53,7 +53,7 @@ public class EmailableReporterCommandLineTest extends SimpleBaseTest {
       if (jvm != null) {
         System.setProperty(jvm, filename);
       }
-      new JCommanderCliRunner().run(args, null);
+      new TestCliRunner().run(args, null);
     } catch (SecurityException t) {
       // Gobble Security exception
     } finally {

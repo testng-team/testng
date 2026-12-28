@@ -5,10 +5,12 @@
 
 package org.testng.test.osgi;
 
+import static org.ops4j.pax.exam.CoreOptions.bundle;
 import static org.ops4j.pax.exam.CoreOptions.composite;
 import static org.ops4j.pax.exam.CoreOptions.mavenBundle;
 import static org.ops4j.pax.exam.CoreOptions.systemProperty;
 
+import java.io.File;
 import org.ops4j.pax.exam.options.ModifiableCompositeOption;
 
 /** Pulls repository URLs from system properties and passes them to pax-exam test container. */
@@ -23,9 +25,10 @@ public class DefaultTestngOsgiOptions {
         systemProperty("org.ops4j.pax.url.mvn.localRepository")
             .value(System.getProperty("testng.org.ops4j.pax.url.mvn.localRepository")),
         mavenBundle("org.testng", "testng").versionAsInProject(),
-        mavenBundle("org.jcommander", "jcommander").versionAsInProject(),
         // Fragments of the TestNG bundle, so the framework does not start them.
         mavenBundle("org.testng", "testng-cli").versionAsInProject().noStart(),
+        bundle(new File(System.getProperty("testng.osgi.cliRunnerJar")).toURI().toString())
+            .noStart(),
         mavenBundle("org.testng", "testng-yaml").versionAsInProject().noStart(),
         // The TestNG bundle requires it optionally (#3197); the assertions need AssertJ, which
         // needs Byte Buddy.

@@ -3,6 +3,7 @@ package test.yaml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static test.TestHelper.createRandomDirectory;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,6 +47,36 @@ public class YamlTest extends SimpleBaseTest {
     assertThat(yamlParser.accept("TestSuite.yml")).isTrue();
     assertThat(yamlParser.accept("TestSuite.yaml")).isTrue();
     assertThat(yamlParser.accept("TestSuite.xml")).isFalse();
+  }
+
+  @Test(description = "GITHUB-4069: a drive letter is not the scheme of a URI")
+  public void acceptAWindowsPathWithForwardSlashes() {
+    YamlParser yamlParser = new YamlParser();
+    assertThat(yamlParser.accept("C:/suites/testng.yaml")).isTrue();
+    assertThat(yamlParser.accept("C:\\suites\\testng.yml")).isTrue();
+    assertThat(yamlParser.accept("http://example.com/testng.yaml")).isFalse();
+  }
+
+  @Test(description = "GITHUB-4069")
+  public void anAbsolutePathCanHaveForwardSlashes() throws IOException {
+    Path folder = createRandomDirectory().toRealPath();
+    Path child = Files.writeString(folder.resolve("child.yaml"), "name: child\n");
+    Path parent =
+        Files.writeString(
+            folder.resolve("parent.yaml"),
+            "name: parent\nsuiteFiles:\n  - " + withForwardSlashes(child) + "\n");
+
+    XmlSuite suite = new Parser(withForwardSlashes(parent)).parseToList().get(0);
+
+    assertThat(suite.getFileName()).isEqualTo(parent.toString());
+    assertThat(suite.getChildSuites())
+        .singleElement()
+        .extracting(XmlSuite::getFileName)
+        .isEqualTo(child.toString());
+  }
+
+  private static String withForwardSlashes(Path path) {
+    return path.toString().replace('\\', '/');
   }
 
   @Test(dataProvider = "dp")

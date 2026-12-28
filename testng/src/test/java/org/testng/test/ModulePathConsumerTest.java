@@ -3,12 +3,16 @@ package org.testng.test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.lang.module.ModuleFinder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.testng.test.ConsumerModules.Result;
 
@@ -78,12 +82,34 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
+  @Test(description = "GITHUB-4066. A converter needs no internal package of TestNG")
+  public void aNamedModuleReadsASuiteFile() throws Exception {
+    Path suite = modules.work().resolve("suite.yaml");
+    Files.write(
+        suite,
+        List.of("name: read", "tests:", "  - name: kept", "    classes:", "      - not.Found"));
+
+    Result run =
+        modules.compileAndRun(
+            withYaml(),
+            List.of(MODULE),
+            List.of(
+                "--add-modules",
+                "ALL-MODULE-PATH",
+                "--module",
+                MODULE + "/com.example.consumer.ReadSuite",
+                suite.toString()));
+
+    assertThat(run.exitCode()).as("a named module reads a suite:%n%s", run.output()).isZero();
+    assertThat(run.output()).contains("name=\"read\"", "<class name=\"not.Found\"");
+  }
+
   @Test(description = "GITHUB-3746")
   public void aScriptSelectsTheTestsOfANamedModule() throws Exception {
     Result run =
         runConsumer(
             ConsumerModules.jars("testng.scriptModulePath"),
-            List.of(SCRIPT_SELECTION, "--add-modules", "java.scripting"),
+            List.of(SCRIPT_SELECTION),
             List.of(suiteWithAScript().toString()));
 
     assertThat(run.exitCode()).as("a script on the module path:%n%s", run.output()).isZero();
@@ -92,17 +118,72 @@ public class ModulePathConsumerTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  /** No module of the consumer requires java.scripting, so the JVM leaves it out. */
+  /** A linked runtime can lack java.scripting. On the class path, nothing requires it. */
   @Test(description = "GITHUB-3746")
-  public void aScriptWithoutTheScriptingModuleFailsTheRun() throws Exception {
+  public void aScriptOnTheClassPathWithoutTheScriptingModuleFailsTheRun() throws Exception {
+    List<Path> jars = ConsumerModules.jars("testng.scriptModulePath");
+    Result compiled = modules.compile(jars, MODULE);
+    assertThat(compiled.exitCode()).as(compiled.output()).isZero();
+    List<Path> classPath = new ArrayList<>(jars);
+    classPath.add(modules.classes(MODULE));
+
     Result run =
-        runConsumer(
-            ConsumerModules.jars("testng.scriptModulePath"),
-            List.of(SCRIPT_SELECTION),
-            List.of(suiteWithAScript().toString()));
+        modules.java(
+            Path.of(System.getProperty("java.home")),
+            List.of(
+                SCRIPT_SELECTION,
+                "--limit-modules",
+                "java.desktop,java.logging,java.xml",
+                "-classpath",
+                ConsumerModules.path(classPath),
+                MODULE + ".Main",
+                suiteWithAScript().toString()));
 
     assertThat(run.exitCode()).as("a run without java.scripting:%n%s", run.output()).isNotZero();
-    assertThat(run.output()).contains("add the java.scripting module").doesNotContain("RAN IN");
+    assertThat(run.output()).contains("needs the java.scripting module").doesNotContain("RAN IN");
+  }
+
+  @DataProvider
+  public static Object[][] mixedPaths() {
+    return new Object[][] {
+      {List.of(), "org.testng:testng-script is missing"},
+      {List.of("--add-modules", "org.testng.script"), "Module org.testng not found"},
+    };
+  }
+
+  /**
+   * TestNG on the class path is not a module. So nothing adds {@code org.testng.script}, and the
+   * JVM cannot add it either, because that module requires {@code org.testng}.
+   */
+  @Test(dataProvider = "mixedPaths", description = "GITHUB-4048")
+  public void theScriptModuleNeedsTestngOnTheModulePath(List<String> options, String message)
+      throws Exception {
+    List<Path> jars = ConsumerModules.jars("testng.scriptModulePath");
+    Result compiled = modules.compile(jars, MODULE);
+    assertThat(compiled.exitCode()).as(compiled.output()).isZero();
+    Map<Boolean, List<Path>> paths =
+        jars.stream()
+            .collect(
+                Collectors.partitioningBy(
+                    jar -> ModuleFinder.of(jar).find("org.testng.script").isPresent()));
+    assertThat(paths.get(true)).as("the jar of testng-script").hasSize(1);
+    List<Path> classPath = new ArrayList<>(paths.get(false));
+    classPath.add(modules.classes(MODULE));
+    List<String> arguments = new ArrayList<>(List.of(SCRIPT_SELECTION));
+    arguments.addAll(options);
+    arguments.addAll(
+        List.of(
+            "--module-path",
+            ConsumerModules.path(paths.get(true)),
+            "-classpath",
+            ConsumerModules.path(classPath),
+            MODULE + ".Main",
+            suiteWithAScript().toString()));
+
+    Result run = modules.java(Path.of(System.getProperty("java.home")), arguments);
+
+    assertThat(run.exitCode()).as("TestNG on the class path:%n%s", run.output()).isNotZero();
+    assertThat(run.output()).contains(message).doesNotContain("RAN IN");
   }
 
   /** The script leaves out the {@code slow} method. */
@@ -121,7 +202,9 @@ public class ModulePathConsumerTest {
     return suite;
   }
 
-  /** Runs the consumer through the command line of TestNG, with every jar as a module. */
+  /**
+   * Runs the consumer through a command line runner outside of TestNG, with every jar as a module.
+   */
   private Result runConsumer(List<Path> modulePath, List<String> jvmArgs, List<String> testngArgs)
       throws Exception {
     List<String> launch = new ArrayList<>(jvmArgs);
@@ -130,11 +213,11 @@ public class ModulePathConsumerTest {
             "--add-modules",
             "ALL-MODULE-PATH",
             "--module",
-            "org.testng.cli/org.testng.cli.jcommander.JCommanderCliRunner",
+            "com.example.cli/com.example.cli.Runner",
             "-d",
             modules.work().resolve("test-output").toString()));
     launch.addAll(testngArgs);
-    return modules.compileAndRun(modulePath, List.of(MODULE), launch);
+    return modules.compileAndRun(modulePath, List.of(MODULE, "com.example.cli"), launch);
   }
 
   private static List<Path> withYaml() {

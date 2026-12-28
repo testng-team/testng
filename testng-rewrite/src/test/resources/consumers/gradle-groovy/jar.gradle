@@ -1,0 +1,4 @@
+// This script stands beside the main one, and its name comes first.
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+}

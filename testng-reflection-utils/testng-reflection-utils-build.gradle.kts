@@ -5,7 +5,9 @@ plugins {
 dependencies {
     implementation(projects.testngCollections)
 
-    // The released artifact, not projects.testngCore, which depends on this module. See
-    // testng-collections-build.gradle.kts: the classes of this module shadow the released ones.
-    testImplementation("org.testng:testng:7.13.0")
+    // The current TestNG runs these tests. See testng-collections-build.gradle.kts.
+    testImplementation(projects.testngCore) {
+        // This module is on the class path as directories already; its jar would be a second copy.
+        exclude(group = "org.testng", module = "testng-reflection-utils")
+    }
 }

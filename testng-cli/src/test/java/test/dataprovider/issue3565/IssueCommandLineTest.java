@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
-import org.testng.cli.jcommander.JCommanderCliRunner;
+import org.testng.cli.TestCliRunner;
 import org.testng.testhelper.OutputDirectoryPatch;
 import test.SimpleBaseTest;
 
@@ -55,6 +55,6 @@ public class IssueCommandLineTest extends SimpleBaseTest {
     String[] argv = new String[base.length + extra.length];
     System.arraycopy(base, 0, argv, 0, base.length);
     System.arraycopy(extra, 0, argv, base.length, extra.length);
-    return new JCommanderCliRunner().run(argv, results);
+    return new TestCliRunner().run(argv, results);
   }
 }

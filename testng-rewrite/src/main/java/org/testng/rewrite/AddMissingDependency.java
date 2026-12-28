@@ -1,15 +1,25 @@
 package org.testng.rewrite;
 
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.openrewrite.Cursor;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Option;
 import org.openrewrite.ScanningRecipe;
 import org.openrewrite.SourceFile;
 import org.openrewrite.Tree;
 import org.openrewrite.TreeVisitor;
+import org.openrewrite.java.JavaIsoVisitor;
+import org.openrewrite.java.TypeMatcher;
 import org.openrewrite.java.search.UsesType;
+import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaSourceFile;
+import org.openrewrite.java.tree.JavaType;
+import org.openrewrite.java.tree.MethodCall;
+import org.openrewrite.java.tree.TypeUtils;
 
 /**
  * Adds a dependency to the projects that use a type and do not have the dependency yet.
@@ -141,14 +151,97 @@ public final class AddMissingDependency extends ScanningRecipe<ProjectNeeds> {
     return new TreeVisitor<Tree, ExecutionContext>() {
       @Override
       public @Nullable Tree visit(@Nullable Tree tree, ExecutionContext ctx) {
+        if (tree instanceof SourceFile) {
+          needs.scan((SourceFile) tree, ctx);
+        }
         if (tree instanceof JavaSourceFile
-            && (ctx.getCycle() > 1 || !Boolean.TRUE.equals(afterMigration))
-            && Visitors.matches(new UsesType<>(onlyIfUsing, true), tree, ctx)) {
-          needs.add((SourceFile) tree, artifact);
+            && (ctx.getCycle() > 1 || !Boolean.TRUE.equals(afterMigration))) {
+          JavaSourceFile source = (JavaSourceFile) tree;
+          // Most of the files do not use the type, and the second look costs more.
+          if (uses(source, ctx)) {
+            source = withoutStaleInterfaces(source, ctx);
+            if (uses(source, ctx)) {
+              needs.add((SourceFile) tree, artifact, typesIn(source));
+            }
+          }
         }
         return tree;
       }
     };
+  }
+
+  private boolean uses(JavaSourceFile file, ExecutionContext ctx) {
+    return !typesIn(file).isEmpty()
+        || Visitors.matches(new UsesType<>(onlyIfUsing, true), file, ctx);
+  }
+
+  /**
+   * A method reference keeps the type of the interface that it had before a recipe changed the call
+   * around it. For example, {@code this::run} is still a {@code ThrowingRunnable} of TestNG when
+   * AssertJ gets it. This method removes only the types that the parameters of the call contradict.
+   */
+  private static JavaSourceFile withoutStaleInterfaces(JavaSourceFile file, ExecutionContext ctx) {
+    return (JavaSourceFile)
+        new JavaIsoVisitor<ExecutionContext>() {
+          @Override
+          public J.MemberReference visitMemberReference(
+              J.MemberReference reference, ExecutionContext context) {
+            J.MemberReference visited = super.visitMemberReference(reference, context);
+            Cursor enclosing = getCursor().getParentTreeCursor();
+            while (enclosing.getValue() instanceof J.Parentheses) {
+              enclosing = enclosing.getParentTreeCursor();
+            }
+            Object parent = enclosing.getValue();
+            return parent instanceof MethodCall
+                    && isStale(visited.getType(), ((MethodCall) parent).getMethodType())
+                ? visited.withType(null)
+                : visited;
+          }
+        }.visitNonNull(file, ctx);
+  }
+
+  private static boolean isStale(@Nullable JavaType type, JavaType.@Nullable Method call) {
+    JavaType.FullyQualified reference = TypeUtils.asFullyQualified(type);
+    // A type variable or an unknown type can stand for the interface.
+    return reference != null
+        && call != null
+        && call.getParameterTypes().stream()
+            .map(AddMissingDependency::elementOf)
+            .noneMatch(
+                parameter ->
+                    parameter instanceof JavaType.GenericTypeVariable
+                        || parameter instanceof JavaType.Unknown
+                        || TypeUtils.isOfClassType(parameter, reference.getFullyQualifiedName()));
+  }
+
+  /** A parameter with a variable number of arguments has an array type. */
+  private static JavaType elementOf(JavaType type) {
+    return type instanceof JavaType.Array ? ((JavaType.Array) type).getElemType() : type;
+  }
+
+  /**
+   * The names of the top level types that match the pattern in a file. A nested type counts as the
+   * top level type that contains it, because an artifact has both or none.
+   */
+  private Set<String> typesIn(JavaSourceFile file) {
+    TypeMatcher pattern = new TypeMatcher(onlyIfUsing);
+    return Stream.concat(
+            file.getTypesInUse().getTypesInUse().stream(),
+            file.getTypesInUse().getUsedMethods().stream().map(JavaType.Method::getDeclaringType))
+        .map(TypeUtils::asFullyQualified)
+        .filter(Objects::nonNull)
+        .map(AddMissingDependency::topLevel)
+        .filter(pattern::matches)
+        .map(JavaType.FullyQualified::getFullyQualifiedName)
+        .collect(Collectors.toSet());
+  }
+
+  private static JavaType.FullyQualified topLevel(JavaType.FullyQualified type) {
+    JavaType.FullyQualified result = type;
+    while (result.getOwningClass() != null) {
+      result = result.getOwningClass();
+    }
+    return result;
   }
 
   @Override
