@@ -6,11 +6,12 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 ### Requirements
 
 **TestNG 8 requires Java 21 or higher** to run. TestNG 7 runs on Java 11 or higher.
-The [migration guide](https://testng.org/migrating_to_testng_8.html) says how to move from TestNG 7 to TestNG 8.
 
 > **Note for contributors:** Building TestNG from source needs a more recent JDK. See [JDK requirements](.github/CONTRIBUTING.md#jdk-requirements).
 
 ### Migrate from TestNG 7
+
+The [migration guide](https://testng.org/migrating_to_testng_8.html) lists what changes and what to do.
 
 Recipes for OpenRewrite do most of the migration to TestNG 8, in the sources and in the build files of
 Maven and Gradle. They also move the TestNG assertions to AssertJ. We recommend that you start with them:
