@@ -34,8 +34,8 @@ dependencies {
     }
 
     // compileOnly on purpose: this module is only ever put on a test classpath that already
-    // carries TestNG, and an api edge here would drag testng-core into modules that deliberately
-    // resolve a released org.testng artifact instead.
+    // carries TestNG, and an api edge here would add the testng-core jar to the test classpath of
+    // testng-core, which has these classes as directories already.
     compileOnly(projects.testngCore)
 
     api("org.assertj:assertj-core:3.27.7") {
