@@ -398,7 +398,9 @@ public class ModuleDescriptorTest {
         .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
-  /** Every jar here is an explicit module. A script engine such as BeanShell is not. */
+  /**
+   * Every module here is explicit. BeanShell is not, so {@code com.example.engine} runs the script.
+   */
   @Test(description = "GITHUB-4048")
   public void aLinkedImageHasTheOptionalModules() throws Exception {
     List<Path> jars =
@@ -406,11 +408,12 @@ public class ModuleDescriptorTest {
             .filter(
                 jar -> !ModuleFinder.of(jar).findAll().iterator().next().descriptor().isAutomatic())
             .toList();
-    Result compiled = modules.compile(jars, CONSUMER, "com.example.cli");
+    Result compiled = modules.compile(jars, CONSUMER, "com.example.cli", "com.example.engine");
     assertThat(compiled.exitCode()).as(compiled.output()).isZero();
     List<Path> modulePath = new ArrayList<>(jars);
     modulePath.add(modules.classes(CONSUMER));
     modulePath.add(modules.classes("com.example.cli"));
+    modulePath.add(modules.classes("com.example.engine"));
     Path image = modules.work().resolve("image");
     Path suite = modules.work().resolve("suite.yaml");
     Files.write(
@@ -419,8 +422,11 @@ public class ModuleDescriptorTest {
             "name: yaml-suite",
             "tests:",
             "  - name: yaml-test",
+            "    methodSelectors:",
+            "      - language: group",
+            "        expression: slow",
             "    classes:",
-            "      - com.example.consumer.ConsumerTest"));
+            "      - com.example.consumer.GroupsTest"));
 
     Result linked =
         modules.execute(
@@ -429,7 +435,7 @@ public class ModuleDescriptorTest {
                 "--module-path",
                 ConsumerModules.path(modulePath),
                 "--add-modules",
-                CONSUMER + ",com.example.cli,org.testng.yaml,org.testng.script",
+                CONSUMER + ",com.example.cli,com.example.engine,org.testng.yaml,org.testng.script",
                 "--output",
                 image.toString()));
     assertThat(linked.exitCode()).as("jlink:%n%s", linked.output()).isZero();
@@ -437,6 +443,7 @@ public class ModuleDescriptorTest {
         modules.java(
             image,
             List.of(
+                "-Dtestng.script.selection.enabled=true",
                 "--add-modules",
                 CONSUMER,
                 "--module",
@@ -446,7 +453,10 @@ public class ModuleDescriptorTest {
                 suite.toString()));
 
     assertThat(run.exitCode()).as("the linked image:%n%s", run.output()).isZero();
-    assertThat(run.output()).contains("RAN IN " + CONSUMER + " WITH org.testng");
+    assertThat(run.output())
+        .contains("SCRIPT IN com.example.engine")
+        .contains("RAN IN " + CONSUMER + " WITH org.testng")
+        .contains("Total tests run: 1, Passes: 1, Failures: 0, Skips: 0");
   }
 
   /** Each optional artifact, with what a build resolves for it, and a script engine. */
