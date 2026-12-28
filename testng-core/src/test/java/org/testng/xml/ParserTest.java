@@ -112,13 +112,18 @@ public class ParserTest {
     };
   }
 
-  @Test(description = "GITHUB-4069: a path comes before a scheme of one letter, on every system")
+  @Test(description = "GITHUB-4069: a drive letter with a slash is a path on every system")
   public void aParserCannotTakeAWindowsPathForItsScheme() throws Exception {
     // FakeHttpXmlParser accepts these texts.
-    assertThat(new Parser("db:/suite.xml").parseToList())
-        .extracting(XmlSuite::getName)
-        .containsExactly("fake_suite");
-    assertThatThrownBy(new Parser("x:/suite.xml")::parse).isInstanceOf(NoSuchFileException.class);
+    for (String uri : List.of("db:/suite.xml", "x:suite.xml")) {
+      assertThat(new Parser(uri).parseToList())
+          .as(uri)
+          .extracting(XmlSuite::getName)
+          .containsExactly("fake_suite");
+    }
+    for (String path : List.of("x:/suite.xml", "x:\\suite.xml")) {
+      assertThatThrownBy(new Parser(path)::parse).as(path).isInstanceOf(NoSuchFileException.class);
+    }
   }
 
   @Test(description = "GITHUB-4069", dataProvider = "otherUris")
