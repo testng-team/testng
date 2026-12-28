@@ -1,13 +1,14 @@
 package org.testng.xml;
 
 import java.io.InputStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
 
 public class FakeHttpXmlParser implements ISuiteParser {
   @Override
   public boolean accept(String fileName) {
-    return fileName.startsWith("https") || fileName.startsWith("http");
+    return Stream.of("http", "db:", "x:").anyMatch(fileName::startsWith);
   }
 
   @Override
