@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.testng.TestNGException;
@@ -50,6 +51,8 @@ public class Parser {
 
   /** The file name of the suite when none is given: {@code testng.xml}. */
   public static final String DEFAULT_FILENAME = "testng.xml";
+
+  private static final Pattern WINDOWS_PATH = Pattern.compile("[A-Za-z]:[/\\\\]");
 
   private static final ISuiteParser DEFAULT_FILE_PARSER = new SuiteXmlParser();
 
@@ -319,13 +322,13 @@ public class Parser {
    * Tells whether a path has the {@code file:} scheme or no scheme.
    *
    * @param uri the path or URI to check
-   * @return true when it has the {@code file:} scheme or no scheme. Also true when {@link
-   *     URI#create(String)} cannot read it.
+   * @return true when it has the {@code file:} scheme or no scheme. Also true for a Windows path
+   *     that starts with a drive letter, and when {@link URI#create(String)} cannot read the text.
    */
   public static boolean hasFileScheme(String uri) {
     URI constructedURI = constructURI(uri);
     if (constructedURI == null) {
-      // The text is not a valid URI, so this code treats it as a file.
+      // The text is not a URI, so this code treats it as a file.
       return true;
     }
     String scheme = constructedURI.getScheme();
@@ -403,7 +406,12 @@ public class Parser {
     return result;
   }
 
+  /** Returns null for a text that is not a URI, and for a Windows path such as C:/testng.xml. */
   private static @Nullable URI constructURI(String text) {
+    // URI takes the drive letter for a scheme.
+    if (WINDOWS_PATH.matcher(text).lookingAt()) {
+      return null;
+    }
     try {
       return URI.create(text);
     } catch (Exception e) {
