@@ -168,6 +168,12 @@ val cliPath = configurations.create("cliPath") {
     isCanBeResolved = true
 }
 
+val embeddingPath = configurations.create("embeddingPath") {
+    description = "What a consumer resolves for org.testng:testng alone"
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 val guicePath = configurations.create("guicePath") {
     description = "Guice and its dependencies, for ModuleDescriptorTest"
     isCanBeConsumed = false
@@ -189,6 +195,7 @@ val scriptPath = configurations.create("scriptPath") {
 dependencies {
     assertionsPath(libs.testng.asserts)
     cliPath(projects.testngCli)
+    embeddingPath(projects.testng)
     guicePath(platform("com.google.inject:guice-bom:7.0.0"))
     guicePath("com.google.inject:guice")
     scriptPath(projects.testngCli)
@@ -223,6 +230,15 @@ tasks.test {
     inputs.files(modulePath).withPropertyName("modulePath").withNormalizer(ClasspathNormalizer::class.java)
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-Dtestng.modulePath=${modulePath.joinToString(File.pathSeparator)}")
+    })
+}
+
+// EmbeddingConsumerTest starts TestNG without its command line (#4076).
+tasks.test {
+    val embedding: FileCollection = embeddingPath
+    inputs.files(embedding).withPropertyName("embeddingPath").withNormalizer(ClasspathNormalizer::class.java)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dtestng.embeddingPath=${embedding.joinToString(File.pathSeparator)}")
     })
 }
 

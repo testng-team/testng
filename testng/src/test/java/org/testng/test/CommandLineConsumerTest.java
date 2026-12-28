@@ -28,12 +28,18 @@ public class CommandLineConsumerTest {
       "class NoSuite { public static void main(String[] args) {"
           + " new org.testng.TestNG().run(); } }";
 
+  private static final String EMBEDDED = "com.example.cli.Embedded";
+
   private Path work;
 
   @BeforeClass
   public void compileTheRunner() throws Exception {
     work = Files.createTempDirectory("command-line-consumer");
     ConsumerModules.compileRunnerForTheClassPath(property("testng.modulePath"), classes());
+    ConsumerModules.compileForTheClassPath(
+        property("testng.modulePath"),
+        classes(),
+        ConsumerModules.source("com.example.cli/com/example/cli/Embedded.java"));
   }
 
   @AfterClass(alwaysRun = true)
@@ -81,6 +87,27 @@ public class CommandLineConsumerTest {
     assertThat(result.output)
         .contains("Detailed command line help requires")
         .doesNotContain("NoClassDefFoundError");
+  }
+
+  /** The configuration does not run the tests, and nothing ends the JVM. */
+  @Test(description = "GITHUB-4076")
+  public void aProgramConfiguresItsOwnTestngWithTheOptions() throws Exception {
+    Result result = java(EMBEDDED, "class=" + EMBEDDED, "groups=fast");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output.lines().filter(line -> line.matches("(CONFIGURED|PASSED|STATUS).*")))
+        .as(result.output)
+        .containsExactly("CONFIGURED", "PASSED fast", "STATUS 0");
+  }
+
+  @Test(description = "GITHUB-4076")
+  public void aProgramGetsAnExceptionForOptionsThatSelectNothing() throws Exception {
+    Result result = java(EMBEDDED, "groups=fast");
+
+    assertThat(result.exitCode).as(result.output).isZero();
+    assertThat(result.output)
+        .contains("REFUSED", "You need to specify at least one testng.xml")
+        .doesNotContain("CONFIGURED");
   }
 
   @Test(description = "GITHUB-2736")
