@@ -99,7 +99,7 @@ public class EmbeddingConsumerTest {
     String output = launch(arguments);
 
     assertThat(results(output)).as(output).containsExactlyInAnyOrderElementsOf(results);
-    assertThat(output).contains("STATUS " + status);
+    assertThat(output.lines()).as(output).contains("STATUS " + status);
   }
 
   /** The suite comes from a file, and the launcher changes it before the run. */
@@ -201,7 +201,8 @@ public class EmbeddingConsumerTest {
       List<String> arguments, String outcome, String detail, int status) throws Exception {
     String output = launch(arguments);
 
-    assertThat(output).contains(outcome, detail, "STATUS " + status);
+    assertThat(output).contains(outcome, detail);
+    assertThat(output.lines()).as(output).contains("STATUS " + status);
     assertThat(results(output)).as(output).isEmpty();
   }
 

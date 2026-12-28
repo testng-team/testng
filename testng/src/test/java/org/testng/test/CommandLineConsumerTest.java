@@ -95,10 +95,9 @@ public class CommandLineConsumerTest {
     Result result = java(EMBEDDED, "class=" + EMBEDDED, "groups=fast");
 
     assertThat(result.exitCode).as(result.output).isZero();
-    assertThat(result.output.lines())
+    assertThat(result.output.lines().filter(line -> line.matches("(CONFIGURED|PASSED|STATUS).*")))
         .as(result.output)
-        .containsSubsequence("CONFIGURED", "PASSED fast", "STATUS 0")
-        .doesNotContain("PASSED slow");
+        .containsExactly("CONFIGURED", "PASSED fast", "STATUS 0");
   }
 
   @Test(description = "GITHUB-4076")

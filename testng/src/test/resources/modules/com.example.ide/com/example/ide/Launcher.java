@@ -100,7 +100,10 @@ public final class Launcher {
           for (XmlClass xmlClass : test.getXmlClasses()) {
             xmlClass.setIncludedMethods(
                 xmlClass.getIncludedMethods().stream()
-                    .map(include -> new XmlInclude(include.getName(), List.of(number), 0))
+                    .map(
+                        include ->
+                            new XmlInclude(
+                                include.getName(), List.of(number), include.getIndex()))
                     .toList());
           }
         }
