@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import javax.xml.parsers.DocumentBuilderFactory
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.InstanceOfAssertFactories
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
@@ -96,8 +97,10 @@ class ApiCompatibilityGateTest {
         assertThat(gate.markdown).contains("## Source incompatibilities (0)")
         assertThat(gate.xml).contains("type=\"METHOD_ADDED_TO_PUBLIC_CLASS\"")
         // The plugin lowercases the modifier with the default locale: tr_TR writes "publıc".
-        val addedRow = gate.stockMarkdown.lines().singleOrNull { it.contains("**`added`**()") }
-        assertThat(addedRow).describedAs(gate.stockMarkdown).startsWith("| Added  |")
+        assertThat(gate.stockMarkdown.lines().filter { it.contains("**`added`**()") })
+            .describedAs(gate.stockMarkdown)
+            .singleElement(InstanceOfAssertFactories.STRING)
+            .startsWith("| Added  |")
     }
 
     @Test
