@@ -3,13 +3,10 @@ package buildlogic
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.gradle.api.GradleException
 import org.gradle.api.logging.Logging
-import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
-import org.testng.Assert.assertNull
-import org.testng.Assert.assertTrue
-import org.testng.Assert.expectThrows
 import org.testng.SkipException
 import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
@@ -32,11 +29,11 @@ class GitChangesTest {
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
             val guide = repo.path("guide.md")
-            assertEquals(changed.paths, setOf(guide))
-            assertEquals(changed.addedLines[guide], setOf(2))
-            assertFalse(changed.introduced("$guide:1:1:Rule:old"))
-            assertTrue(changed.introduced("$guide:2:1:Rule:new"))
-            assertFalse(changed.introduced("$guide:3:1:Rule:old"))
+            assertThat(changed.paths).isEqualTo(setOf(guide))
+            assertThat(changed.addedLines[guide]).isEqualTo(setOf(2))
+            assertThat(changed.introduced("$guide:1:1:Rule:old")).isFalse()
+            assertThat(changed.introduced("$guide:2:1:Rule:new")).isTrue()
+            assertThat(changed.introduced("$guide:3:1:Rule:old")).isFalse()
         }
     }
 
@@ -61,13 +58,13 @@ class GitChangesTest {
             val newStaged = repo.path("new-staged.md")
             val unstaged = repo.path("unstaged.md")
             val untracked = repo.path("untracked.md")
-            assertEquals(changed.paths, setOf(staged, newStaged, unstaged, untracked))
-            assertEquals(changed.addedLines[staged], setOf(2))
-            assertEquals(changed.addedLines[newStaged], setOf(1, 2))
-            assertEquals(changed.addedLines[unstaged], setOf(2))
-            assertEquals(changed.wholeFiles, setOf(untracked))
-            assertFalse(changed.introduced("$unstaged:1:1:Rule:old"))
-            assertTrue(changed.introduced("$untracked:1:1:Rule:new file"))
+            assertThat(changed.paths).isEqualTo(setOf(staged, newStaged, unstaged, untracked))
+            assertThat(changed.addedLines[staged]).isEqualTo(setOf(2))
+            assertThat(changed.addedLines[newStaged]).isEqualTo(setOf(1, 2))
+            assertThat(changed.addedLines[unstaged]).isEqualTo(setOf(2))
+            assertThat(changed.wholeFiles).isEqualTo(setOf(untracked))
+            assertThat(changed.introduced("$unstaged:1:1:Rule:old")).isFalse()
+            assertThat(changed.introduced("$untracked:1:1:Rule:new file")).isTrue()
         }
     }
 
@@ -84,8 +81,8 @@ class GitChangesTest {
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
             val renamed = repo.path("new-name.md")
-            assertEquals(changed.paths, setOf(renamed))
-            assertEquals(changed.addedLines[renamed], setOf(3))
+            assertThat(changed.paths).isEqualTo(setOf(renamed))
+            assertThat(changed.addedLines[renamed]).isEqualTo(setOf(3))
         }
     }
 
@@ -116,8 +113,8 @@ class GitChangesTest {
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
             val path = repo.path("guide.md")
-            assertEquals(changed.paths, setOf(path))
-            assertEquals(changed.addedLines, mapOf(path to setOf(1, 2, 3)))
+            assertThat(changed.paths).isEqualTo(setOf(path))
+            assertThat(changed.addedLines).isEqualTo(mapOf(path to setOf(1, 2, 3)))
         }
     }
 
@@ -137,12 +134,10 @@ class GitChangesTest {
 
             val changes = repo.changes()
 
-            assertEquals(changes.discoverBaseRef(listOf("origin/master", "upstream/master")), "upstream/master")
-            assertEquals(changes.discoverBaseRef(listOf("upstream/master", "origin/master")), "upstream/master")
-            assertEquals(
-                changes.changedFiles("", listOf("origin/master", "upstream/master"))!!.paths,
-                setOf(repo.path("topic.md")),
-            )
+            assertThat(changes.discoverBaseRef(listOf("origin/master", "upstream/master"))).isEqualTo("upstream/master")
+            assertThat(changes.discoverBaseRef(listOf("upstream/master", "origin/master"))).isEqualTo("upstream/master")
+            assertThat(changes.changedFiles("", listOf("origin/master", "upstream/master"))!!.paths)
+                .isEqualTo(setOf(repo.path("topic.md")))
         }
     }
 
@@ -162,8 +157,8 @@ class GitChangesTest {
 
             val changes = repo.changes()
 
-            assertEquals(changes.discoverBaseRef(listOf("two", "one")), "two")
-            assertEquals(changes.discoverBaseRef(listOf("one", "two")), "one")
+            assertThat(changes.discoverBaseRef(listOf("two", "one"))).isEqualTo("two")
+            assertThat(changes.discoverBaseRef(listOf("one", "two"))).isEqualTo("one")
         }
     }
 
@@ -176,10 +171,10 @@ class GitChangesTest {
 
             val changes = repo.changes()
 
-            assertNull(changes.discoverBaseRef(listOf("upstream/master", "origin/master")))
+            assertThat(changes.discoverBaseRef(listOf("upstream/master", "origin/master"))).isNull()
             val changed = changes.changedFiles("", listOf("upstream/master", "origin/master"))!!
-            assertEquals(changed.paths, setOf(repo.path("committed.md")))
-            assertEquals(changed.addedLines[repo.path("committed.md")], setOf(2))
+            assertThat(changed.paths).isEqualTo(setOf(repo.path("committed.md")))
+            assertThat(changed.addedLines[repo.path("committed.md")]).isEqualTo(setOf(2))
         }
     }
 
@@ -196,7 +191,7 @@ class GitChangesTest {
 
             val changed = repo.changes().changedFiles("master~1", listOf("master"))!!
 
-            assertEquals(changed.paths, setOf(repo.path("second.md"), repo.path("topic.md")))
+            assertThat(changed.paths).isEqualTo(setOf(repo.path("second.md"), repo.path("topic.md")))
         }
     }
 
@@ -206,12 +201,11 @@ class GitChangesTest {
             repo.write("first.md", "One.")
             repo.commit("first")
 
-            val failure =
-                expectThrows(GradleException::class.java) {
-                    repo.changes().changedFiles("mastr", listOf("master"))
-                }
-
-            assertEquals(failure.message, "writingStyleCheckChanges: base ref 'mastr' does not resolve to a git ref.")
+            assertThatThrownBy {
+                repo.changes().changedFiles("mastr", listOf("master"))
+            }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessage("writingStyleCheckChanges: base ref 'mastr' does not resolve to a git ref.")
         }
     }
 
@@ -225,9 +219,9 @@ class GitChangesTest {
 
             val changed = repo.changes(from = "project").changedFiles("", listOf("master"))!!
 
-            assertEquals(changed.paths, setOf(repo.path("project/guide.md"), repo.path("project/untracked.md")))
-            assertEquals(changed.addedLines[repo.path("project/guide.md")], setOf(2))
-            assertEquals(changed.wholeFiles, setOf(repo.path("project/untracked.md")))
+            assertThat(changed.paths).isEqualTo(setOf(repo.path("project/guide.md"), repo.path("project/untracked.md")))
+            assertThat(changed.addedLines[repo.path("project/guide.md")]).isEqualTo(setOf(2))
+            assertThat(changed.wholeFiles).isEqualTo(setOf(repo.path("project/untracked.md")))
         }
     }
 
@@ -244,9 +238,9 @@ class GitChangesTest {
 
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
-            assertEquals(changed.paths, setOf(repo.path("café.md"), repo.path("ação.md")))
-            assertEquals(changed.addedLines[repo.path("café.md")], setOf(2))
-            assertEquals(changed.wholeFiles, setOf(repo.path("ação.md")))
+            assertThat(changed.paths).isEqualTo(setOf(repo.path("café.md"), repo.path("ação.md")))
+            assertThat(changed.addedLines[repo.path("café.md")]).isEqualTo(setOf(2))
+            assertThat(changed.wholeFiles).isEqualTo(setOf(repo.path("ação.md")))
         }
     }
 
@@ -267,9 +261,9 @@ class GitChangesTest {
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
             val guide = repo.path("guide.md")
-            assertEquals(changed.addedLines[guide], setOf(1, 5))
-            assertFalse(changed.introduced("$guide:4:1:Rule:old"))
-            assertTrue(changed.introduced("$guide:5:1:Rule:committed"))
+            assertThat(changed.addedLines[guide]).isEqualTo(setOf(1, 5))
+            assertThat(changed.introduced("$guide:4:1:Rule:old")).isFalse()
+            assertThat(changed.introduced("$guide:5:1:Rule:committed")).isTrue()
         }
     }
 
@@ -285,7 +279,7 @@ class GitChangesTest {
 
             val changed = repo.changes().changedFiles("", listOf("master"))!!
 
-            assertEquals(changed.addedLines, mapOf(repo.path("guide.md") to setOf(2, 6)))
+            assertThat(changed.addedLines).isEqualTo(mapOf(repo.path("guide.md") to setOf(2, 6)))
         }
     }
 
@@ -301,8 +295,8 @@ class GitChangesTest {
             val changed = repo.changes(from = "project").changedFiles("", listOf("master"))!!
 
             val guide = repo.path("project/guide.md")
-            assertEquals(changed.paths, setOf(guide))
-            assertEquals(changed.addedLines, mapOf(guide to setOf(2, 4)))
+            assertThat(changed.paths).isEqualTo(setOf(guide))
+            assertThat(changed.addedLines).isEqualTo(mapOf(guide to setOf(2, 4)))
         }
     }
 
@@ -327,22 +321,18 @@ class GitChangesTest {
             repo.commit("unrelated")
             repo.git("checkout", "-q", "master")
 
-            val failure =
-                expectThrows(GradleException::class.java) {
-                    repo.changes().changedFiles("unrelated", listOf("master"))
-                }
-
-            assertEquals(
-                failure.message,
-                "writingStyleCheckChanges: base ref 'unrelated' has no history in common with HEAD.",
-            )
+            assertThatThrownBy {
+                repo.changes().changedFiles("unrelated", listOf("master"))
+            }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessage("writingStyleCheckChanges: base ref 'unrelated' has no history in common with HEAD.")
         }
     }
 
     @Test
     fun outsideAGitRepositoryTheAnswerIsNull() {
         Repo(init = false).use { repo ->
-            assertNull(repo.changes().changedFiles("", listOf("master")))
+            assertThat(repo.changes().changedFiles("", listOf("master"))).isNull()
         }
     }
 

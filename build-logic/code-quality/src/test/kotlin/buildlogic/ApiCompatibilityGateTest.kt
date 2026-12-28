@@ -3,11 +3,11 @@ package buildlogic
 import java.io.File
 import java.nio.file.Files
 import javax.xml.parsers.DocumentBuilderFactory
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.InstanceOfAssertFactories
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
-import org.testng.Assert.assertEquals
-import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -69,7 +69,7 @@ class ApiCompatibilityGateTest {
         gate.assertIncompatibilities(
             ApiIncompatibility("fixture.Api", "method take(int)", "METHOD_REMOVED", false, false),
         )
-        assertTrue(gate.xml.contains("type=\"METHOD_ADDED_TO_PUBLIC_CLASS\""), gate.xml)
+        assertThat(gate.xml).contains("type=\"METHOD_ADDED_TO_PUBLIC_CLASS\"")
     }
 
     @Test
@@ -91,14 +91,16 @@ class ApiCompatibilityGateTest {
             v2 = "public class Api { public void kept() {} public void added() {} }",
             expectFailure = false,
         )
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        assertThat(gate.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
         gate.assertIncompatibilities()
-        assertTrue(gate.markdown.contains("## Binary incompatibilities (0)"), gate.markdown)
-        assertTrue(gate.markdown.contains("## Source incompatibilities (0)"), gate.markdown)
-        assertTrue(gate.xml.contains("type=\"METHOD_ADDED_TO_PUBLIC_CLASS\""), gate.xml)
+        assertThat(gate.markdown).contains("## Binary incompatibilities (0)")
+        assertThat(gate.markdown).contains("## Source incompatibilities (0)")
+        assertThat(gate.xml).contains("type=\"METHOD_ADDED_TO_PUBLIC_CLASS\"")
         // The plugin lowercases the modifier with the default locale: tr_TR writes "publıc".
-        val addedRow = gate.stockMarkdown.lines().singleOrNull { it.contains("**`added`**()") }
-        assertTrue(addedRow?.startsWith("| Added  |") == true, gate.stockMarkdown)
+        assertThat(gate.stockMarkdown.lines().filter { it.contains("**`added`**()") })
+            .describedAs(gate.stockMarkdown)
+            .singleElement(InstanceOfAssertFactories.STRING)
+            .startsWith("| Added  |")
     }
 
     @Test
@@ -114,9 +116,11 @@ class ApiCompatibilityGateTest {
         val row = "| `fixture.Api` | `method run()` | METHOD_NOW_THROWS_CHECKED_EXCEPTION |"
         val binarySection = gate.markdown.substringAfter("## Binary incompatibilities (0)")
             .substringBefore("## Source incompatibilities")
-        assertTrue(binarySection.contains("None."), gate.markdown)
-        assertTrue(!binarySection.contains(row), gate.markdown)
-        assertTrue(gate.markdown.substringAfter("## Source incompatibilities (1)").contains(row), gate.markdown)
+        assertThat(binarySection).describedAs(gate.markdown).contains("None.")
+        assertThat(binarySection).describedAs(gate.markdown).doesNotContain(row)
+        assertThat(gate.markdown.substringAfter("## Source incompatibilities (1)"))
+            .describedAs(gate.markdown)
+            .contains(row)
     }
 
     @Test
@@ -138,9 +142,9 @@ class ApiCompatibilityGateTest {
             accepted = """AcceptedApiBreak("fixture.Api", CLASS_NOW_NOT_EXTENDABLE, "#1")""",
         )
         gate.assertFailed(binary = 1, source = 1)
-        assertEquals(gate.incompatibilities.toSet(), setOf(NOT_EXTENDABLE, REMOVED), gate.xml)
-        assertEquals(gate.summaryRows(NOT_EXTENDABLE), 0, gate.markdown)
-        assertEquals(gate.summaryRows(REMOVED), 2, gate.markdown)
+        assertThat(gate.incompatibilities.toSet()).describedAs(gate.xml).isEqualTo(setOf(NOT_EXTENDABLE, REMOVED))
+        assertThat(gate.summaryRows(NOT_EXTENDABLE)).describedAs(gate.markdown).isEqualTo(0)
+        assertThat(gate.summaryRows(REMOVED)).describedAs(gate.markdown).isEqualTo(2)
     }
 
     @Test
@@ -157,7 +161,7 @@ class ApiCompatibilityGateTest {
                 "fixture.Api", "method removed(java.util.Map\$Entry, java.lang.String[])", "METHOD_REMOVED", false, false,
             ),
         )
-        assertTrue(gate.markdown.contains("| METHOD_REMOVED | yes | #1 |\n"), gate.markdown)
+        assertThat(gate.markdown).contains("| METHOD_REMOVED | yes | #1 |\n")
     }
 
     @Test
@@ -168,9 +172,9 @@ class ApiCompatibilityGateTest {
 
         val refused = runGate(v1, v2, accepted = "$entry)")
         refused.assertFailed(binary = 1, source = 1)
-        assertEquals(refused.summaryRows(REMOVED), 2, refused.markdown)
-        assertTrue(refused.result.output.contains("does not deprecate, set notDeprecatedReason: fixture.Api"), refused.result.output)
-        assertTrue(refused.markdown.contains("| METHOD_REMOVED | no |\n"), refused.markdown)
+        assertThat(refused.summaryRows(REMOVED)).describedAs(refused.markdown).isEqualTo(2)
+        assertThat(refused.result.output).contains("does not deprecate, set notDeprecatedReason: fixture.Api")
+        assertThat(refused.markdown).contains("| METHOD_REMOVED | no |\n")
 
         runGate(v1, v2, accepted = """$entry, notDeprecatedReason = "nobody calls it")""", expectFailure = false)
             .assertAccepted(REMOVED)
@@ -184,13 +188,13 @@ class ApiCompatibilityGateTest {
         val old = """AcceptedApiBreak("fixture.Api\${'$'}Old", CLASS_REMOVED, "#1")"""
 
         val passing = runGate(v1, "public class Api { public void kept() {} public void removed() {} }", old, expectFailure = false)
-        assertEquals(passing.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        assertThat(passing.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
         val classes = passing.incompatibilities.map { it.className }.toSet()
-        assertEquals(classes, setOf("fixture.Api\$Old", "fixture.Api\$Old\$Inner"), passing.xml)
+        assertThat(classes).describedAs(passing.xml).isEqualTo(setOf("fixture.Api\$Old", "fixture.Api\$Old\$Inner"))
 
         val failing = runGate(v1, "public class Api { public void kept() {} }", old)
         failing.assertFailed(binary = 1, source = 1)
-        assertEquals(failing.summaryRows(REMOVED), 2, failing.markdown)
+        assertThat(failing.summaryRows(REMOVED)).describedAs(failing.markdown).isEqualTo(2)
     }
 
     @Test
@@ -201,8 +205,8 @@ class ApiCompatibilityGateTest {
             accepted = """AcceptedApiBreak("fixture.Api", CLASS_REMOVED, "#1")""",
         )
         gate.assertFailed(binary = 1, source = 1)
-        assertEquals(gate.summaryRows(REMOVED), 2, gate.markdown)
-        assertTrue(gate.result.output.contains("accepted break not found"), gate.result.output)
+        assertThat(gate.summaryRows(REMOVED)).describedAs(gate.markdown).isEqualTo(2)
+        assertThat(gate.result.output).contains("accepted break not found")
     }
 
     @Test
@@ -215,7 +219,7 @@ class ApiCompatibilityGateTest {
             accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", CLASS_REMOVED, "#1")""",
         )
         gate.assertFailed(binary = 1, source = 1)
-        assertEquals(gate.summaryRows(REMOVED.copy(className = "fixture.Api\$Old\$Extra")), 2, gate.markdown)
+        assertThat(gate.summaryRows(REMOVED.copy(className = "fixture.Api\$Old\$Extra"))).describedAs(gate.markdown).isEqualTo(2)
     }
 
     @Test
@@ -228,7 +232,7 @@ class ApiCompatibilityGateTest {
         // The class, its constructor and its superclass.
         gate.assertFailed(binary = 3, source = 3)
         val extra = ApiIncompatibility("fixture.Api\$Old\$Extra", "class", "CLASS_REMOVED", false, false)
-        assertEquals(gate.summaryRows(extra), 2, gate.markdown)
+        assertThat(gate.summaryRows(extra)).describedAs(gate.markdown).isEqualTo(2)
     }
 
     @Test
@@ -241,7 +245,7 @@ class ApiCompatibilityGateTest {
                 element = ApiElement.method("removed"))""",
         )
         gate.assertFailed(binary = 1, source = 1)
-        assertTrue(gate.result.output.contains("does not deprecate, set notDeprecatedReason"), gate.result.output)
+        assertThat(gate.result.output).contains("does not deprecate, set notDeprecatedReason")
     }
 
     @Test
@@ -263,8 +267,8 @@ class ApiCompatibilityGateTest {
             v2 = "public class Api { }",
             accepted = """AcceptedApiBreak("fixture.Api\${'$'}Old", CLASS_REMOVED, "#1", element = ApiElement.method("gone"))""",
         )
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, gate.result.output)
-        assertTrue(gate.result.output.contains("accepted break not found"), gate.result.output)
+        assertThat(gate.result.task(":japicmp")?.outcome).describedAs(gate.result.output).isEqualTo(TaskOutcome.FAILED)
+        assertThat(gate.result.output).contains("accepted break not found")
     }
 
     @Test
@@ -284,11 +288,9 @@ class ApiCompatibilityGateTest {
     fun acceptedBreakThatMatchesNothingFailsTheGate() {
         val api = "public class Api { public void kept() {} }"
         val gate = runGate(api, api, accepted = """AcceptedApiBreak("fixture.Api", METHOD_REMOVED, "#1", element = ApiElement.method("typo"))""")
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.FAILED, gate.result.output)
-        assertTrue(
-            gate.result.output.contains("accepted break not found, remove it or correct it: fixture.Api, method typo(), METHOD_REMOVED (#1)"),
-            gate.result.output,
-        )
+        assertThat(gate.result.task(":japicmp")?.outcome).describedAs(gate.result.output).isEqualTo(TaskOutcome.FAILED)
+        assertThat(gate.result.output)
+            .contains("accepted break not found, remove it or correct it: fixture.Api, method typo(), METHOD_REMOVED (#1)")
     }
 
     @Test
@@ -301,14 +303,12 @@ class ApiCompatibilityGateTest {
             blocking = false,
             osgiExportedPackages = """provider { listOf("fixture") }""",
         )
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
-        assertTrue(
-            gate.result.output.contains("API compatibility (report only): 1 binary and 1 source incompatibilities"),
-            gate.result.output,
-        )
-        assertTrue(gate.markdown.contains("## Accepted breaks to correct (1)"), gate.markdown)
-        assertTrue(gate.markdown.contains("| OSGi-exported | Deprecated in baseline |"), gate.markdown)
-        assertTrue(gate.markdown.contains(" | METHOD_REMOVED | yes | no |\n"), gate.markdown)
+        assertThat(gate.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(gate.result.output)
+            .contains("API compatibility (report only): 1 binary and 1 source incompatibilities")
+        assertThat(gate.markdown).contains("## Accepted breaks to correct (1)")
+        assertThat(gate.markdown).contains("| OSGi-exported | Deprecated in baseline |")
+        assertThat(gate.markdown).contains(" | METHOD_REMOVED | yes | no |\n")
     }
 
     @Test
@@ -321,7 +321,7 @@ class ApiCompatibilityGateTest {
 
         val failing = runGate(v1, v2)
         failing.assertFailed(binary = 0, source = 2)
-        assertEquals(failing.incompatibilities, listOf(change, change), failing.xml)
+        assertThat(failing.incompatibilities).describedAs(failing.xml).isEqualTo(listOf(change, change))
 
         val passing = runGate(
             v1,
@@ -330,7 +330,7 @@ class ApiCompatibilityGateTest {
                 element = ApiElement.method("take", "java.util.List", "java.util.Set"))""",
             expectFailure = false,
         )
-        assertTrue(passing.markdown.contains("## Accepted breaks (2)"), passing.markdown)
+        assertThat(passing.markdown).contains("## Accepted breaks (2)")
     }
 
     @Test
@@ -344,23 +344,23 @@ class ApiCompatibilityGateTest {
         )
         fixture.use {
             val first = it.run(blocking = false)
-            assertEquals(first.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
-            assertTrue(first.result.output.contains("Configuration cache entry stored"), first.result.output)
+            assertThat(first.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+            assertThat(first.result.output).contains("Configuration cache entry stored")
 
             val second = it.run(blocking = false)
-            assertEquals(second.result.task(":japicmp")?.outcome, TaskOutcome.UP_TO_DATE)
-            assertTrue(second.result.output.contains("Configuration cache entry reused"), second.result.output)
+            assertThat(second.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+            assertThat(second.result.output).contains("Configuration cache entry reused")
 
             // Runs the rules from the cache entry, instead of reusing their result.
             it.deleteReports()
             val third = it.run(blocking = false)
-            assertEquals(third.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
-            assertTrue(third.result.output.contains("Configuration cache entry reused"), third.result.output)
-            assertEquals(third.markdown, first.markdown)
+            assertThat(third.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+            assertThat(third.result.output).contains("Configuration cache entry reused")
+            assertThat(third.markdown).isEqualTo(first.markdown)
 
             val blocking = it.run(blocking = true, expectFailure = true)
-            assertEquals(blocking.result.task(":v1Jar")?.outcome, TaskOutcome.UP_TO_DATE)
-            assertEquals(blocking.result.task(":v2Jar")?.outcome, TaskOutcome.UP_TO_DATE)
+            assertThat(blocking.result.task(":v1Jar")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
+            assertThat(blocking.result.task(":v2Jar")?.outcome).isEqualTo(TaskOutcome.UP_TO_DATE)
             blocking.assertFailed(binary = 1, source = 1)
         }
     }
@@ -372,11 +372,11 @@ class ApiCompatibilityGateTest {
         fun markdown(exported: String) = runGate(v1, v2, osgiExportedPackages = exported).markdown
 
         val exported = markdown("""provider { listOf("other", "fixture") }""")
-        assertTrue(exported.contains("| Change | OSGi-exported |"), exported)
-        assertTrue(exported.contains("| `fixture.Api\$Nested` | `method removed()` | METHOD_REMOVED | yes |"), exported)
+        assertThat(exported).contains("| Change | OSGi-exported |")
+        assertThat(exported).contains("| `fixture.Api\$Nested` | `method removed()` | METHOD_REMOVED | yes |")
         val notExported = markdown("""provider { listOf("fixture.other") }""")
-        assertTrue(notExported.contains("| METHOD_REMOVED | no |"), notExported)
-        assertTrue(!markdown("null").contains("OSGi-exported"))
+        assertThat(notExported).contains("| METHOD_REMOVED | no |")
+        assertThat(markdown("null")).doesNotContain("OSGi-exported")
     }
 
     @Test
@@ -395,10 +395,10 @@ class ApiCompatibilityGateTest {
     fun identicalApisPassTheGateWithEmptySections() {
         val api = "public class Api { public void kept() {} }"
         val gate = runGate(v1 = api, v2 = api, expectFailure = false)
-        assertEquals(gate.result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
+        assertThat(gate.result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
         gate.assertIncompatibilities()
-        assertTrue(gate.markdown.contains("## Binary incompatibilities (0)"), gate.markdown)
-        assertTrue(gate.markdown.contains("## Source incompatibilities (0)"), gate.markdown)
+        assertThat(gate.markdown).contains("## Binary incompatibilities (0)")
+        assertThat(gate.markdown).contains("## Source incompatibilities (0)")
     }
 
     private class Gate(val result: BuildResult, reports: File) {
@@ -409,16 +409,18 @@ class ApiCompatibilityGateTest {
         val stockMarkdown = File(reports, "report.md").readText()
 
         init {
-            assertTrue(File(reports, "index.html").isFile)
+            assertThat(File(reports, "index.html").isFile).isTrue()
             // The rules read japicmp's model, and japicmp writes report.xml from it. The summary must
             // list each break of the XML as many times, in the sections that its flags call for.
             val accepted = section("Accepted breaks")
             val refused = incompatibilities.toMutableList()
             for (row in accepted) {
-                assertTrue(refused.remove(refused.find { it.row() == row }), "$row is not in $xml")
+                assertThat(refused.remove(refused.find { it.row() == row })).describedAs("$row is not in $xml").isTrue()
             }
-            assertEquals(section("Binary incompatibilities").counts(), refused.filter { !it.binaryCompatible }.rowCounts(), xml)
-            assertEquals(section("Source incompatibilities").counts(), refused.filter { !it.sourceCompatible }.rowCounts(), xml)
+            assertThat(section("Binary incompatibilities").counts()).describedAs(xml)
+                .isEqualTo(refused.filter { !it.binaryCompatible }.rowCounts())
+            assertThat(section("Source incompatibilities").counts()).describedAs(xml)
+                .isEqualTo(refused.filter { !it.sourceCompatible }.rowCounts())
         }
 
         /** The type, element and change of each row in a section of summary.md. */
@@ -431,30 +433,33 @@ class ApiCompatibilityGateTest {
         private fun List<ApiIncompatibility>.rowCounts() = map { it.row() }.counts()
 
         fun assertFailed(binary: Int, source: Int) {
-            assertEquals(result.task(":japicmp")?.outcome, TaskOutcome.FAILED, result.output)
-            assertTrue(!result.output.contains("NoSuchMethodError"), result.output)
+            assertThat(result.task(":japicmp")?.outcome).describedAs(result.output).isEqualTo(TaskOutcome.FAILED)
+            assertThat(result.output).doesNotContain("NoSuchMethodError")
             val message = "> API compatibility check failed: $binary binary and $source source incompatibilities, see "
-            assertTrue(result.output.contains(message), result.output)
-            assertTrue(markdown.contains("## Binary incompatibilities ($binary)"), markdown)
-            assertTrue(markdown.contains("## Source incompatibilities ($source)"), markdown)
+            assertThat(result.output).contains(message)
+            assertThat(markdown).contains("## Binary incompatibilities ($binary)")
+            assertThat(markdown).contains("## Source incompatibilities ($source)")
         }
 
         /** The report's incompatible changes are exactly [expected], each also listed in summary.md. */
         fun assertIncompatibilities(vararg expected: ApiIncompatibility) {
-            assertEquals(incompatibilities, expected.toList(), xml)
+            assertThat(incompatibilities).describedAs(xml).isEqualTo(expected.toList())
             for (it in expected) {
-                assertEquals(summaryRows(it), listOf(it.binaryCompatible, it.sourceCompatible).count { ok -> !ok }, markdown)
+                assertThat(summaryRows(it)).describedAs(markdown)
+                    .isEqualTo(listOf(it.binaryCompatible, it.sourceCompatible).count { ok -> !ok })
             }
         }
 
         /** The gate passes, japicmp still reports [expected], and summary.md lists it as accepted only. */
         fun assertAccepted(expected: ApiIncompatibility) {
-            assertEquals(result.task(":japicmp")?.outcome, TaskOutcome.SUCCESS)
-            assertEquals(incompatibilities, listOf(expected), xml)
-            assertEquals(summaryRows(expected), 0, markdown)
-            assertTrue(markdown.contains("## Binary incompatibilities (0)"), markdown)
-            assertTrue(markdown.contains("## Source incompatibilities (0)"), markdown)
-            assertTrue(markdown.substringAfter("## Accepted breaks (1)").lines().any { it.startsWith(expected.row()) }, markdown)
+            assertThat(result.task(":japicmp")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+            assertThat(incompatibilities).describedAs(xml).isEqualTo(listOf(expected))
+            assertThat(summaryRows(expected)).describedAs(markdown).isEqualTo(0)
+            assertThat(markdown).contains("## Binary incompatibilities (0)")
+            assertThat(markdown).contains("## Source incompatibilities (0)")
+            assertThat(markdown.substringAfter("## Accepted breaks (1)").lines())
+                .describedAs(markdown)
+                .anyMatch { it.startsWith(expected.row()) }
         }
 
         /** How many times the binary and source sections of summary.md list [incompatibility]. */

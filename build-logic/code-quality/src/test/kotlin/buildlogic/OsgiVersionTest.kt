@@ -1,7 +1,7 @@
 package buildlogic
 
-import org.testng.Assert.assertEquals
-import org.testng.Assert.assertThrows
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.testng.annotations.DataProvider
 import org.testng.annotations.Test
 
@@ -18,12 +18,12 @@ class OsgiVersionTest {
 
     @Test(dataProvider = "versions")
     fun separatesTheQualifierWithADot(projectVersion: String, expected: String) {
-        assertEquals(osgiVersion(projectVersion), expected)
+        assertThat(osgiVersion(projectVersion)).isEqualTo(expected)
     }
 
     @Test
     fun refusesAVersionThatOsgiCannotRead() {
-        assertThrows(IllegalArgumentException::class.java) { osgiVersion("8.0-beta1") }
-        assertThrows(IllegalArgumentException::class.java) { osgiVersion("8.0.0-beta.1") }
+        assertThatThrownBy { osgiVersion("8.0-beta1") }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { osgiVersion("8.0.0-beta.1") }.isInstanceOf(IllegalArgumentException::class.java)
     }
 }
