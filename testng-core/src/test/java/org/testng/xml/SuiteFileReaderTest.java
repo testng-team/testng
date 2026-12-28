@@ -95,6 +95,17 @@ public class SuiteFileReaderTest {
         .hasMessageContaining("<suite>");
   }
 
+  @Test(description = "GITHUB-4049")
+  public void anXmlFileWithATestOutsideASuiteIsAnError() throws Exception {
+    Path file =
+        Files.writeString(createRandomDirectory().resolve("suite.xml"), "<test name=\"test\"/>");
+
+    assertThatThrownBy(() -> SuiteFileReader.read(file.toString(), false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining(file.toRealPath().toString())
+        .hasMessageContaining("<suite>");
+  }
+
   /** An IDE reads the suites of a project whose classes it must not run. */
   @Test(description = "GITHUB-4049")
   public void theReaderDoesNotInitializeTheClasses() throws Exception {

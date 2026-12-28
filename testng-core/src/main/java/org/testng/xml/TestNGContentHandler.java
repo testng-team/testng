@@ -345,7 +345,11 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   // element. A null means that a tag is outside the element it belongs in. The accessors below
   // throw with a message that names the element, instead of a bare NullPointerException.
   private XmlSuite currentSuite() {
-    return Objects.requireNonNull(m_currentSuite, "no <suite> is being parsed");
+    if (m_currentSuite == null) {
+      // The file is wrong, for example its root is <test>. Name it, like a file with no suite.
+      throw new TestNGException("The file " + m_fileName + " has a tag outside a <suite> element");
+    }
+    return m_currentSuite;
   }
 
   private XmlTest currentTest() {
