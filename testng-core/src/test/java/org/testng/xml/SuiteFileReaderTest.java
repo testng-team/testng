@@ -4,9 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static test.TestHelper.createRandomDirectory;
 
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -15,8 +20,6 @@ public class SuiteFileReaderTest {
 
   private static final String UNKNOWN_CLASS =
       "<test name=\"test\"><classes><class name=\"not.Found\"/></classes></test>";
-
-  private static final String INITIALIZED = "SuiteFileReaderTest.initialized";
 
   @Test(description = "GITHUB-4066")
   public void theSuiteHasItsChildSuites() throws Exception {
@@ -146,9 +149,32 @@ public class SuiteFileReaderTest {
                     + "</suite>")
                 .formatted(name));
 
-    SuiteFileReader.read(file.toString(), false);
+    assertThat(initializesTheSample(file, false)).isFalse();
+    assertThat(initializesTheSample(file, true)).as("the classes are loaded").isTrue();
+  }
 
-    assertThat(System.getProperty(INITIALIZED)).isNull();
+  /**
+   * Reads the file with TestNG and the sample in a class loader of their own, so the result does
+   * not depend on what this JVM initialized before.
+   */
+  private static boolean initializesTheSample(Path file, boolean loadClasses) throws Exception {
+    List<URL> classPath = new ArrayList<>();
+    for (String entry : System.getProperty("java.class.path").split(File.pathSeparator, -1)) {
+      classPath.add(Path.of(entry).toUri().toURL());
+    }
+    Thread thread = Thread.currentThread();
+    ClassLoader previous = thread.getContextClassLoader();
+    try (URLClassLoader loader =
+        new URLClassLoader(classPath.toArray(new URL[0]), ClassLoader.getPlatformClassLoader())) {
+      thread.setContextClassLoader(loader);
+      loader
+          .loadClass(SuiteFileReader.class.getName())
+          .getMethod("read", String.class, boolean.class)
+          .invoke(null, file.toString(), loadClasses);
+      return loader.loadClass(Marker.class.getName()).getField("initialized").getBoolean(null);
+    } finally {
+      thread.setContextClassLoader(previous);
+    }
   }
 
   /** Each path is relative to the file that names it, not to the first file. */
@@ -196,10 +222,14 @@ public class SuiteFileReaderTest {
         .formatted(name, child);
   }
 
+  public static class Marker {
+    public static boolean initialized;
+  }
+
   /** It says so when the JVM initializes it. */
   public static class InitializedSample {
     static {
-      System.setProperty(INITIALIZED, "true");
+      Marker.initialized = true;
     }
   }
 }

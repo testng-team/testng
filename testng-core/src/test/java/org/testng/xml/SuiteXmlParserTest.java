@@ -1,10 +1,15 @@
 package org.testng.xml;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static test.SimpleBaseTest.getPathToResource;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.testng.TestNGException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
@@ -18,7 +23,7 @@ public class SuiteXmlParserTest {
       {"goodWithDoctype.xml", true},
       {"goodWithoutDoctype.xml", true},
       {"badWithDoctype.xml", false}, // TestNGException -> SAXParseException
-      {"badWithoutDoctype.xml", false}, // NullPointerException
+      {"badWithoutDoctype.xml", false}, // TestNGException, its root is <Suite>
       {"issue174.xml", true}
     };
   }
@@ -37,5 +42,20 @@ public class SuiteXmlParserTest {
         fail("Parsing of " + fileName + " is supposed to work");
       }
     }
+  }
+
+  @DataProvider
+  public Object[][] documentsWithoutASuite() {
+    return new Object[][] {{"<project/>"}, {"<classes/>"}, {"<project><classes/></project>"}};
+  }
+
+  @Test(description = "GITHUB-4049", dataProvider = "documentsWithoutASuite")
+  public void aDocumentWithoutASuiteIsAnError(String content) {
+    InputStream stream = new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
+
+    assertThatThrownBy(() -> new SuiteXmlParser().parse("not-a-suite.xml", stream, false))
+        .isInstanceOf(TestNGException.class)
+        .hasMessageContaining("not-a-suite.xml")
+        .hasMessageContaining("<suite>");
   }
 }
