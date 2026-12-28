@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import javax.xml.XMLConstants;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestObjectFactory;
@@ -51,6 +52,32 @@ import org.xml.sax.helpers.DefaultHandler;
 // TODO move to internal
 public class TestNGContentHandler extends DefaultHandler implements LexicalHandler {
   private static final int DTD_CONNECTION_TIMEOUT_MILLIS = 10_000;
+
+  /** The tags that have a meaning only inside a {@code <suite>} element. */
+  private static final Set<String> TAGS_INSIDE_A_SUITE =
+      Set.of(
+          "suite-files",
+          "suite-file",
+          "test",
+          "parameter",
+          "method-selectors",
+          "method-selector",
+          "selector-class",
+          "script",
+          "packages",
+          "package",
+          "classes",
+          "class",
+          "methods",
+          "include",
+          "exclude",
+          "listeners",
+          "listener",
+          "groups",
+          "run",
+          "define",
+          "dependencies",
+          "group");
 
   /** The {@code xml*} methods below get no attributes only for an end tag. */
   private static final String START_TAG_ATTRIBUTES = "a start tag carries its attributes";
@@ -345,11 +372,7 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
   // element. A null means that a tag is outside the element it belongs in. The accessors below
   // throw with a message that names the element, instead of a bare NullPointerException.
   private XmlSuite currentSuite() {
-    if (m_currentSuite == null) {
-      // The file is wrong, for example its root is <test>. Name it, like a file with no suite.
-      throw new TestNGException("The file " + m_fileName + " has a tag outside a <suite> element");
-    }
-    return m_currentSuite;
+    return Objects.requireNonNull(m_currentSuite, "no <suite> is being parsed");
   }
 
   private XmlTest currentTest() {
@@ -852,6 +875,10 @@ public class TestNGContentHandler extends DefaultHandler implements LexicalHandl
     if (!m_rootInspected) {
       m_rootInspected = true;
       warnIfNoGrammarIsDeclared(attributes);
+    }
+    if (m_currentSuite == null && TAGS_INSIDE_A_SUITE.contains(qName)) {
+      throw new TestNGException(
+          "The file " + m_fileName + " has a <" + qName + "> tag outside a <suite> element");
     }
     String name = attributes.getValue("name");
 

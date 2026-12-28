@@ -95,10 +95,37 @@ public class SuiteFileReaderTest {
         .hasMessageContaining("<suite>");
   }
 
-  @Test(description = "GITHUB-4049")
-  public void anXmlFileWithATestOutsideASuiteIsAnError() throws Exception {
-    Path file =
-        Files.writeString(createRandomDirectory().resolve("suite.xml"), "<test name=\"test\"/>");
+  @DataProvider
+  public Object[][] tagsOfASuite() {
+    return new Object[][] {
+      {"<test name=\"test\"/>"},
+      {"<suite-files/>"},
+      {"<suite-file path=\"other.xml\"/>"},
+      {"<parameter name=\"name\" value=\"value\"/>"},
+      {"<method-selectors/>"},
+      {"<method-selector/>"},
+      {"<selector-class name=\"Selector\"/>"},
+      {"<script language=\"groovy\"/>"},
+      {"<packages/>"},
+      {"<package name=\"some\"/>"},
+      {"<classes/>"},
+      {"<class name=\"Some\"/>"},
+      {"<methods/>"},
+      {"<include name=\"some\"/>"},
+      {"<exclude name=\"some\"/>"},
+      {"<listeners/>"},
+      {"<listener class-name=\"Some\"/>"},
+      {"<groups/>"},
+      {"<run/>"},
+      {"<define name=\"some\"/>"},
+      {"<dependencies/>"},
+      {"<group name=\"some\"/>"},
+    };
+  }
+
+  @Test(description = "GITHUB-4049", dataProvider = "tagsOfASuite")
+  public void anXmlFileWithATagOutsideASuiteIsAnError(String content) throws Exception {
+    Path file = Files.writeString(createRandomDirectory().resolve("suite.xml"), content);
 
     assertThatThrownBy(() -> SuiteFileReader.read(file.toString(), false))
         .isInstanceOf(TestNGException.class)
