@@ -23,6 +23,7 @@ import org.testng.ITestObjectFactory;
 import org.testng.TestNGException;
 import org.testng.annotations.IAnnotation;
 import org.testng.annotations.IObjectFactoryAnnotation;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.internal.annotations.AnnotationHelper;
 import org.testng.internal.annotations.IAnnotationFinder;
 import org.testng.xml.XmlClass;
@@ -327,9 +328,18 @@ public class TestNGClassFinder extends BaseClassFinder {
     try {
       for (Class<? extends IAnnotation> annotation : AnnotationHelper.getAllAnnotations()) {
         for (cls = c; cls != null; cls = cls.getSuperclass()) {
-          // Try on the methods
+          // Try on the methods. Only a @Test lookup asks for the class under scan, so the wrapped
+          // annotation of an inherited test method is created once, for the class that runs it,
+          // and the reads that decide the run share that entry: a lookup for the declaring level
+          // would create one more entry, and the transformers would answer once more than the
+          // classes that run the method do. Every other annotation type keeps the method-only
+          // lookup, so its scan entry stays the one the later reads of that method use, and the
+          // transformers keep answering once for it, as they did before.
           for (Method m : getAvailableMethods(cls)) {
-            IAnnotation ma = annotationFinder.findAnnotation(cls, m, annotation);
+            IAnnotation ma =
+                ITestAnnotation.class.equals(annotation)
+                    ? annotationFinder.findAnnotation(c, m, annotation)
+                    : annotationFinder.findAnnotation(m, annotation);
             if (null != ma) {
               // Do not stop at the first match. A lookup can run the annotation transformers, such
               // as IgnoreListener. So look at each method, class and constructor.

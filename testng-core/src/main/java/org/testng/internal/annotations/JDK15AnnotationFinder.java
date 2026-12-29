@@ -52,9 +52,11 @@ import org.testng.internal.collections.Pair;
  * kept object. The key depends on the lookup:
  *
  * <ul>
- *   <li>A lookup on a method or a constructor uses the annotation and that method or constructor.
- *       The class that the caller names is not part of the key. A test method with no annotation of
- *       its own gets the annotation of the class of its test instance, with that method in the key.
+ *   <li>A lookup on a method or a constructor uses the annotation and that method or constructor. A
+ *       lookup that is about a class as well keys the object by that class too: an inherited method
+ *       keeps one object per class that runs it, and same-named classes of different class loaders
+ *       keep their own objects. A test method with no annotation of its own gets the annotation of
+ *       the class of its test instance, with that method in the key.
  *   <li>A lookup on a class uses the annotation and the class that the caller names. So a class
  *       that gets the annotation from a superclass gets its own object.
  *   <li>A lookup of {@link Listeners} on the interfaces of a class uses the annotation and that
@@ -67,16 +69,15 @@ import org.testng.internal.collections.Pair;
  * <p>When the transformer is enabled, the finder passes each new object to it before it keeps the
  * object. The transformer can change only the {@link Test}, configuration, {@link DataProvider},
  * {@link Factory} and {@link Listeners} annotations. It gets each object once, when the finder
- * creates it. A later lookup that returns the kept object does not call it again. See GITHUB-2730.
+ * creates it, no matter whether the lookup is about a class or not. A later lookup that returns the
+ * kept object does not call it again. See GITHUB-2730.
  */
 public class JDK15AnnotationFinder implements IAnnotationFinder {
 
   private final JDK15TagFactory m_tagFactory = new JDK15TagFactory();
   private final Map<Class<? extends IAnnotation>, Class<? extends Annotation>> m_annotationMap =
       new ConcurrentHashMap<>();
-  // Keyed by the annotation and the reflected class, method or constructor themselves, not by their
-  // names, so same-named classes of different class loaders keep their own entries.
-  private final Map<Pair<Annotation, ?>, IAnnotation> m_annotations = new ConcurrentHashMap<>();
+  private final Map<Object, IAnnotation> m_annotations = new ConcurrentHashMap<>();
 
   private final IAnnotationTransformer m_transformer;
 
@@ -167,10 +168,12 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
     }
     Method m = tm.getConstructorOrMethod().requireMethod();
     Class<?> testClass = m.getDeclaringClass();
-    if (tm instanceof BaseTestMethod && !((BaseTestMethod) tm).isInstanceInstantiated()) {
-      // Lazy @Factory instance not created yet: a constructor factory produces exactly its
-      // declaring/real class, so use that instead of instantiating the instance to read its class.
-      testClass = tm.getRealClass();
+    if (tm instanceof BaseTestMethod) {
+      // The class that runs the method: the instance's class when TestNG holds an instantiated
+      // one. While no instance exists yet, a method that discovery built or that binding made
+      // knows the class that will run it, so a lazy @Factory product answers for the class that
+      // creates it, not for the class that declares an inherited method.
+      testClass = ((BaseTestMethod) tm).runningClass();
     } else if (tm.getInstance() != null) {
       testClass = tm.getInstance().getClass();
     }
@@ -178,8 +181,19 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
     if (annotation == null) {
       annotation = AnnotationHelper.getAnnotationFromClass(testClass, a);
     }
+    // testClass stays null: the method is the location the transformer receives, and the public
+    // contract of IAnnotationTransformer carries exactly one of the class, the constructor and
+    // the method. The class that runs the method travels as whichClass instead, which keys the
+    // cache and reaches the transformer of the internal interface.
     return findAnnotation(
-        testClass, annotation, annotationClass, null, null, m, new Pair<>(annotation, m), null);
+        testClass,
+        annotation,
+        annotationClass,
+        null,
+        null,
+        m,
+        new Pair<>(annotation, m),
+        testClass);
   }
 
   @Override
@@ -324,9 +338,18 @@ public class JDK15AnnotationFinder implements IAnnotationFinder {
       return null;
     }
 
+    // The same reflected method or constructor can be looked up for several classes, for
+    // example an inherited test method read once per subclass. A transformer such as
+    // IgnoreListener answers with the class it was handed, so a cached value keyed by the
+    // method alone would leak the answer of the first class to every other class. Key the
+    // cache by the class the lookup is about as well: the viewed class when one was given,
+    // and the test class otherwise. The key holds the class itself rather than its name, so
+    // same-named classes of different class loaders keep their own entries too.
+    Class<?> contextClass = whichClass != null ? whichClass : testClass;
+    Object cacheKey = contextClass == null ? p : new Pair<>(p, contextClass);
     IAnnotation result =
         m_annotations.computeIfAbsent(
-            p,
+            cacheKey,
             key -> {
               IAnnotation obj = m_tagFactory.createTag(cls, testMethod, a, annotationClass);
               transform(obj, testClass, testConstructor, testMethod, whichClass);

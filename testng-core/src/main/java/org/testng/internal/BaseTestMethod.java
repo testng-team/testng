@@ -1,5 +1,6 @@
 package org.testng.internal;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -28,6 +29,7 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestObjectFactory;
 import org.testng.ITestResult;
 import org.testng.annotations.CustomAttribute;
+import org.testng.annotations.ITestAnnotation;
 import org.testng.annotations.ITestOrConfiguration;
 import org.testng.internal.annotations.DisabledRetryAnalyzer;
 import org.testng.internal.annotations.IAnnotationFinder;
@@ -680,15 +682,8 @@ public abstract class BaseTestMethod
    * @param annotationClass the type of the annotation to read, for example {@code ITestAnnotation}.
    */
   protected void initGroups(Class<? extends ITestOrConfiguration> annotationClass) {
-    ITestOrConfiguration annotation =
-        getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
-    Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
-    if (isInstanceInstantiated()) {
-      Object object = getInstance();
-      if (object != null) {
-        clazz = object.getClass();
-      }
-    }
+    Class<?> clazz = runningClass();
+    ITestOrConfiguration annotation = findAnnotationForRunningClass(annotationClass, clazz);
     // When the lazy @Factory instance does not exist yet, keep the declaring class. Only a
     // constructor factory makes lazy instances, and it creates exactly that class. So there is no
     // need to create the instance to read its class.
@@ -701,6 +696,43 @@ public abstract class BaseTestMethod
             null != classAnnotation ? classAnnotation.getGroups() : null));
 
     initRestOfGroupDependencies(annotationClass);
+  }
+
+  /**
+   * Returns the class that runs this method: the class of the instance when TestNG holds an
+   * instantiated one, and the declaring class otherwise. A method that discovery built or that
+   * binding made while no instance exists hands the class that will run it over instead, so the
+   * reads of the method answer for the class that runs it.
+   *
+   * <p>The reads of the {@code @Test} and of the groups share the class, and the class-aware
+   * annotation lookup of a method uses it as well: every read answers for the entry of one class.
+   */
+  public Class<?> runningClass() {
+    Class<?> clazz = getConstructorOrMethod().getDeclaringClass();
+    if (isInstanceInstantiated()) {
+      Object object = getInstance();
+      if (object != null) {
+        clazz = object.getClass();
+      }
+    }
+    return clazz;
+  }
+
+  // Reads the annotation for the class that runs the method, so a class-level annotation of that
+  // class reaches it and the annotation transformers answer once per class. The class context is
+  // @Test's alone: a configuration annotation has no class-level form and its transformer does
+  // not learn the running class, so the scoped lookup would only hand an inherited configuration
+  // method a second entry, transformed once more with no new answer.
+  private @Nullable ITestOrConfiguration findAnnotationForRunningClass(
+      Class<? extends ITestOrConfiguration> annotationClass, Class<?> clazz) {
+    Method method = getConstructorOrMethod().getMethod();
+    if (method != null) {
+      if (ITestAnnotation.class.equals(annotationClass)) {
+        return getAnnotationFinder().findAnnotation(clazz, method, annotationClass);
+      }
+      return getAnnotationFinder().findAnnotation(method, annotationClass);
+    }
+    return getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
   }
 
   /**
@@ -724,7 +756,7 @@ public abstract class BaseTestMethod
       Class<? extends ITestOrConfiguration> annotationClass, String @Nullable [] groups) {
     if (groups == null || groups.length == 0) {
       ITestOrConfiguration annotation =
-          getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
+          findAnnotationForRunningClass(annotationClass, runningClass());
       groups = null != annotation ? annotation.getGroups() : null;
     }
     return groups;
@@ -735,7 +767,7 @@ public abstract class BaseTestMethod
     // Find the groups that this method depends on
     //
     ITestOrConfiguration annotation =
-        getAnnotationFinder().findAnnotation(getConstructorOrMethod(), annotationClass);
+        findAnnotationForRunningClass(annotationClass, runningClass());
     ITestOrConfiguration classAnnotation =
         getAnnotationFinder()
             .findAnnotation(getConstructorOrMethod().getDeclaringClass(), annotationClass);
