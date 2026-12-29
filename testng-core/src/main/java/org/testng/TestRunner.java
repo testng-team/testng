@@ -37,6 +37,7 @@ import org.testng.internal.ConfigurationGroupMethods;
 import org.testng.internal.DefaultListenerFactory;
 import org.testng.internal.DynamicGraphHelper;
 import org.testng.internal.ExitCodeListener;
+import org.testng.internal.FactoryDescriptor;
 import org.testng.internal.GroupsHelper;
 import org.testng.internal.IConfigEavesdropper;
 import org.testng.internal.IConfiguration;
@@ -553,8 +554,14 @@ public class TestRunner
     //
     Set<Class<? extends ITestNGListener>> listenerClasses = new LinkedHashSet<>();
     Class<? extends ITestNGListenerFactory> listenerFactoryClass = null;
+    Set<Class<?>> classesOfTheRun = classesOfTheRun();
 
-    for (IClass cls : getTestClasses()) {
+    for (ITestClass cls : getTestClasses()) {
+      // GITHUB-1195. A class whose test methods the run leaves all out is not part of the run. So
+      // its @Listeners annotation does not apply to the run.
+      if (isLeftOut(cls, classesOfTheRun)) {
+        continue;
+      }
       Class<?> realClass = cls.getRealClass();
       TestListenerHelper.ListenerHolder listenerHolder =
           TestListenerHelper.findAllListeners(realClass, m_annotationFinder);
@@ -585,6 +592,62 @@ public class TestRunner
         addListener(created);
       }
     }
+  }
+
+  /**
+   * Returns the classes that the run keeps: those that have a test method in the run, and those
+   * whose {@code @Factory} produced a method of the run.
+   *
+   * @return the real class of each test method of the run, and the class that declares the factory
+   *     of each method that a factory produced, with the class that owns that factory. A method
+   *     without a test class adds no class.
+   */
+  private Set<Class<?>> classesOfTheRun() {
+    Set<Class<?>> classes = new HashSet<>();
+    for (ITestNGMethod method : testMethodsContainer.getItems()) {
+      ITestClass testClass = method.getTestClass();
+      if (testClass != null) {
+        classes.add(testClass.getRealClass());
+      }
+      // A factory that produced a method of the run keeps its own class in the run: the class
+      // created the instances that run, so it is not left out, although the run can have left
+      // the other test methods of that class out. An inherited factory declares on its
+      // superclass, but the subclass that inherits it owns the factory that ran, and carries the
+      // listeners that say it is part of the run, so both classes stay in the run. The chain of
+      // the factories that produced the instances stays with them, so a class whose factory
+      // produced only the class that declares the next factory of the chain stays in the run
+      // as well: its factory produced the run that its chain reaches.
+      method
+          .getFactoryInstance()
+          .map(IFactoryInstance::getFactory)
+          .ifPresent(
+              factory -> {
+                IFactory current = factory;
+                while (current instanceof FactoryDescriptor) {
+                  FactoryDescriptor descriptor = (FactoryDescriptor) current;
+                  classes.add(descriptor.getDeclaringClass());
+                  classes.add(descriptor.getOwnerClass());
+                  current = descriptor.getParent();
+                }
+              });
+    }
+    return classes;
+  }
+
+  /**
+   * Tells if the class has test methods and the run keeps none of them, through its own methods or
+   * through the methods that its factory produced.
+   *
+   * <p>Such a class is not part of the run. A class without test methods is part of the run. For
+   * example, a {@code @Factory} class has no test method.
+   *
+   * @param testClass the test class.
+   * @param classesOfTheRun the classes that the run keeps.
+   * @return {@code true} when the run has no test method of the class.
+   */
+  private static boolean isLeftOut(ITestClass testClass, Set<Class<?>> classesOfTheRun) {
+    return testClass.getTestMethods().length != 0
+        && !classesOfTheRun.contains(testClass.getRealClass());
   }
 
   /** Reads the groups that the {@code <define>} tags of the {@code <test>} make. */
