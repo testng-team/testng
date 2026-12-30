@@ -522,6 +522,7 @@ public class MethodHelper {
       ITestNGMethod[] methods,
       List<ITestNGMethod> sequentialList,
       List<ITestNGMethod> parallelList,
+      Map<ITestNGMethod, List<ITestNGMethod>> inherited,
       final Comparator<ITestNGMethod> comparator) {
     Graph<ITestNGMethod> result =
         new Graph<>((o1, o2) -> comparator.compare(o1.getObject(), o2.getObject()));
@@ -542,7 +543,7 @@ public class MethodHelper {
       }
       result.addNode(m);
 
-      List<ITestNGMethod> predecessors = new ArrayList<>();
+      List<ITestNGMethod> predecessors = new ArrayList<>(inherited.getOrDefault(m, List.of()));
 
       String[] methodsDependedUpon = m.getMethodsDependedUpon();
       if (methodsDependedUpon.length > 0) {
@@ -685,6 +686,7 @@ public class MethodHelper {
     List<ITestNGMethod> pl = new ArrayList<>();
     ITestNGMethod[] allMethodsArray = allMethods.toArray(new ITestNGMethod[0]);
 
+    Map<ITestNGMethod, List<ITestNGMethod>> inherited = Map.of();
     // Make configuration methods follow the class hierarchy: the base classes first for before
     // methods, and the subclasses first for after methods.
     if (!forTests && allMethodsArray.length > 0) {
@@ -694,7 +696,7 @@ public class MethodHelper {
               || m.isBeforeMethodConfiguration()
               || m.isBeforeSuiteConfiguration()
               || m.isBeforeTestConfiguration();
-      MethodInheritance.fixMethodInheritance(allMethodsArray, before);
+      inherited = new MethodInheritance().orderMethods(allMethodsArray, before);
 
       // When configuration methods use dependsOnMethods, the order in which TestNG finds them can
       // cause failures, mostly through their fully qualified names. So put the configuration
@@ -707,7 +709,7 @@ public class MethodHelper {
               .toArray(ITestNGMethod[]::new);
     }
 
-    topologicalSort(allMethodsArray, sl, pl, effectiveComparator);
+    topologicalSort(allMethodsArray, sl, pl, inherited, effectiveComparator);
 
     List<ITestNGMethod> result = new ArrayList<>();
     result.addAll(sl);
@@ -742,7 +744,7 @@ public class MethodHelper {
     if (g == null) {
       List<ITestNGMethod> parallelList = new ArrayList<>();
       List<ITestNGMethod> sequentialList = new ArrayList<>();
-      g = topologicalSort(methods, sequentialList, parallelList, comparator);
+      g = topologicalSort(methods, sequentialList, parallelList, Map.of(), comparator);
       GRAPH_CACHE.put(methods, g);
     }
 

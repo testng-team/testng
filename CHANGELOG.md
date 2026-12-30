@@ -93,6 +93,7 @@ Next release: 8.0.0.
 
 ### Fixed
 
+- [GITHUB-3711](https://github.com/testng-team/testng/issues/3711): An inherited configuration method can now run before a subclass method even when another overload explicitly depends on the subclass method. (Yash Chauhan)
 - [GITHUB-4069](https://github.com/testng-team/testng/issues/4069): On Windows, the path of a suite file can have forward slashes, such as C:/suites/testng.xml, also in a `<suite-file>` and for a YAML suite. TestNG took the drive letter for the scheme of a URI and did not find a parser. On every operating system, a text that starts with one letter, a colon and a slash or a backslash is now a path, also when an ISuiteParser accepts it (Julien Herr)
 - [GITHUB-4049](https://github.com/testng-team/testng/issues/4049): An XML file without a `<suite>` element, such as a pom.xml, now gives a TestNGException that names the file. It gave a NullPointerException, also from the new SuiteFileReader.read, which promises a TestNGException for a file that is not correct (Julien Herr)
 - [GITHUB-4066](https://github.com/testng-team/testng/issues/4066): new TestNG().run() without a suite no longer fails when the command line runner on the class path cannot print its usage text because a class is missing. TestNG prints its own short text instead (Julien Herr)
