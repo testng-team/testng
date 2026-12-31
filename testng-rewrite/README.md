@@ -81,16 +81,110 @@ the project, because this also changes what you publish. Before you compile the 
 With an older version, Gradle stops with `only compatible with JVM runtime version 21 or newer`, and Maven
 stops with `class file has wrong version 65.0`.
 
-The main code can stay on Java 11 or 17 when only the tests use TestNG. Maven needs only the JDK: you can
-keep `maven.compiler.release`. In Gradle, set the version on the task that compiles the tests:
+The main code can stay on Java 11 or 17 when only the tests use TestNG. Keep running Maven or Gradle
+on JDK 21 (or configure a Java 21 toolchain for the tests), and target Java 11 or 17 only for main code:
+
+- **Maven:** Keep `<maven.compiler.release>11</maven.compiler.release>` (or `17`), and add
+  `<maven.compiler.testRelease>21</maven.compiler.testRelease>` (`maven-compiler-plugin` 3.6.0 or later).
+- **Gradle:** Use a Java 21 toolchain, set `options.release` to `11` or `17` on `compileJava`, and set
+  `options.release = 21` on `compileTestJava`:
 
 ```kotlin
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+tasks.compileJava {
+    options.release = 11
+}
+
 tasks.compileTestJava {
     options.release = 21
 }
 ```
 
 Run the recipes on Java 21 too when you run them a second time.
+
+### Migrate the whole project to Java 21 first
+
+When you want to move both production code and tests to Java 21, run OpenRewrite's
+[`UpgradeToJava21`](https://docs.openrewrite.org/recipes/java/migrate/upgradejava21) recipe first, then
+run `MigrateToTestNG8`.
+
+`UpgradeToJava21` belongs to `org.openrewrite.recipe:rewrite-migrate-java`, which uses the Moderne Source
+Available License and pulls extra dependencies. `testng-rewrite` does not bundle it, so existing users do
+not receive those dependencies or licenses by default. Running two steps also lets Gradle wrapper
+(`8.5` or later) and Java 21 toolchain updates take effect before `MigrateToTestNG8` runs on Java 21.
+
+Both artifacts come from Maven Central (`mavenCentral()`), and Gradle also needs the Gradle Plugin
+Portal for `org.openrewrite.rewrite`.
+
+#### Maven (two-step Java 21 and TestNG 8)
+
+Run step 1 with your existing JDK (11 or later) so the pre-migration build compiles:
+
+```shell
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
+  -Drewrite.recipeArtifactCoordinates=org.openrewrite.recipe:rewrite-migrate-java:3.42.0 \
+  -Drewrite.activeRecipes=org.openrewrite.java.migrate.UpgradeToJava21
+```
+
+Review the diff, switch `JAVA_HOME` (or your Maven toolchain) to **Java 21**, then run step 2:
+
+```shell
+mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
+  -Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:<TESTNG_VERSION> \
+  -Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8
+```
+
+#### Gradle (two-step Java 21 and TestNG 8)
+
+In the root `build.gradle.kts`, apply `id("org.openrewrite.rewrite") version "7.39.0"` and configure
+step 1 first. Run it with your existing JDK (11 or later):
+
+```kotlin
+dependencies {
+    rewrite("org.openrewrite.recipe:rewrite-migrate-java:3.42.0")
+}
+
+rewrite {
+    activeRecipe("org.openrewrite.java.migrate.UpgradeToJava21")
+}
+```
+
+```shell
+./gradlew rewriteRun --no-parallel
+```
+
+Review the diff, switch `JAVA_HOME` to **Java 21**, then update the temporary block for step 2 and
+run it again:
+
+```kotlin
+dependencies {
+    rewrite("org.testng:testng-rewrite:<TESTNG_VERSION>")
+}
+
+rewrite {
+    activeRecipe("org.testng.rewrite.MigrateToTestNG8")
+}
+```
+
+```shell
+./gradlew rewriteRun --no-parallel
+```
+
+Remove the temporary `org.openrewrite.rewrite` plugin and `rewrite` block, then build and test on Java 21.
+Running either recipe a second time on the migrated project makes no further changes.
+
+#### What `UpgradeToJava21` changes and limitations
+
+- It raises `maven.compiler.release` (or `source`/`target`), Gradle `sourceCompatibility`,
+  `targetCompatibility`, `jvmToolchain`, and `JavaLanguageVersion.of(...)` to `21`.
+- It upgrades Gradle wrappers older than `8.5` (`UpdateGradleWrapper`), updates `maven-compiler-plugin`,
+  and updates selected Java 8–21 APIs and dependencies (such as `guava`, `byte-buddy`, `modelmapper`, and
+  `guice` via `UpgradeToJava17`). Check the diff before committing.
+- It does not update Java versions in `gradle/libs.versions.toml`, custom Gradle convention plugins, or
+  parent POMs outside the repository. Update those manually before running step 2 on Java 21.
 
 ## What the migration does
 
@@ -172,7 +266,9 @@ cases:
 
 ## License
 
-The recipes of this module have the Apache 2.0 license, like the rest of TestNG. `TestNgToAssertj` is in
-`rewrite-testing-frameworks`, which has the
-[Moderne Source Available License](https://docs.moderne.io/licensing/moderne-source-available-license/).
-OpenRewrite downloads it when you run the migration. The migrated project does not depend on it.
+The recipes of this module have the Apache 2.0 license, like the rest of TestNG. `TestNgToAssertj` (in
+`rewrite-testing-frameworks`) and the optional `UpgradeToJava21` recipe (in `rewrite-migrate-java`) have
+the [Moderne Source Available License](https://docs.moderne.io/licensing/moderne-source-available-license/).
+OpenRewrite downloads `rewrite-testing-frameworks` when you run `MigrateToTestNG8`, and downloads
+`rewrite-migrate-java` only when you opt in to the Java 21 step. The migrated project does not depend on
+either artifact.

@@ -23,6 +23,10 @@ final class Recipes {
         .activateRecipes("org.testng.rewrite." + simpleName);
   }
 
+  static Recipe external(String name) {
+    return Environment.builder().scanRuntimeClasspath().build().activateRecipes(name);
+  }
+
   static JavaParser.Builder<?, ?> testng7() {
     List<Path> classpath =
         Arrays.stream(System.getProperty("testng.rewrite.testng7").split(File.pathSeparator))

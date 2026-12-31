@@ -35,6 +35,7 @@ dependencies {
 
     testImplementation(projects.testng)
     testImplementation("org.openrewrite:rewrite-test")
+    testImplementation("org.openrewrite.recipe:rewrite-migrate-java")
     // The parser for the Java version that runs the tests.
     testRuntimeOnly("org.openrewrite:rewrite-java-21")
     testRuntimeOnly("org.openrewrite:rewrite-java-25")
