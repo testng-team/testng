@@ -9,6 +9,7 @@ import org.testng.conffailure.samples.OutcomeRecorder;
 import org.testng.conffailure.samples.skippedsetup.GroupSetupOwnerSample;
 import org.testng.conffailure.samples.skippedsetup.GroupSetupPeerSample;
 import org.testng.conffailure.samples.skippedsetup.IgnoredClassFailureSample;
+import org.testng.conffailure.samples.skippedsetup.ListenerSkippedSetupSample;
 import org.testng.conffailure.samples.skippedsetup.RegressionClassSample;
 import org.testng.conffailure.samples.skippedsetup.SkippedMethodSetupSample;
 import org.testng.conffailure.samples.skippedsetup.SmokeGroupSample;
@@ -57,6 +58,19 @@ public class SkippedSetupTest extends SimpleBaseTest {
             "TEST SKIP d",
             "CONFIG FAIL beforeClassC",
             "TEST PASS c");
+  }
+
+  @Test
+  public void aTestWhoseBeforeMethodListenerMarkedSkippedIsSkipped() {
+    // The listener only sets the status to SKIP, with no throwable. The setup is reported as
+    // skipped, and the test after it is skipped too, as it is when the listener throws a
+    // SkipException instead.
+    TestNG tng = create(ListenerSkippedSetupSample.class);
+    OutcomeRecorder recorder = new OutcomeRecorder();
+    tng.addListener(recorder);
+    tng.addListener(new ListenerSkippedSetupSample.SkipConfigurationListener());
+    tng.run();
+    assertThat(recorder.getOutcomes()).containsExactly("CONFIG SKIP setUp", "TEST SKIP test");
   }
 
   private static List<String> outcomesOf(Class<?>... classes) {
