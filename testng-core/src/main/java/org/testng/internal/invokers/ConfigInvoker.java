@@ -557,12 +557,51 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         Object newInstance = computeInstance(arguments.getInstance(), inst, tm);
         invokeConfigurationMethod(newInstance, tm, parameters, testResult);
         copyAttributesFromNativelyInjectedTestResult(parameters, arguments.getTestMethodResult());
+        int status = testResult.getStatus();
+        if (status == ITestResult.SKIP && testResult.getThrowable() != null) {
+          runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
+          throw testResult.getThrowable();
+        }
+        boolean recorded = status == ITestResult.SKIP || status == ITestResult.FAILURE;
+        if (recorded) {
+          // An IConfigurable that does not run the method can mark the result as skipped or
+          // failed (GITHUB-3894). Record it as a configuration method that threw would be
+          // recorded, so the test methods that need it are skipped too. The skip originates
+          // here, like a thrown SkipException, so failed is true: the level markers and the
+          // shared firstTimeOnly record that ignoreFailure and the CONTINUE policy read must
+          // be written as they are for a thrown skip.
+          recordConfigurationInvocationFailed(
+              tm,
+              testClass,
+              Objects.requireNonNull(
+                  configurationAnnotation,
+                  "a configuration method always carries a @Before/@After annotation"),
+              arguments.getTestMethod(),
+              arguments.getInstance(),
+              arguments.getSuite(),
+              /* failed= */ true,
+              arguments.getParametersIndex(),
+              arguments.getInvocationCount());
+        }
         runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
-        if (testResult.getStatus() == ITestResult.SKIP) {
-          Throwable t = testResult.getThrowable();
-          if (t != null) {
-            throw t;
-          }
+        int listenerStatus = testResult.getStatus();
+        if (!recorded
+            && (listenerStatus == ITestResult.SKIP || listenerStatus == ITestResult.FAILURE)) {
+          // A post-configuration listener marked a successful configuration method as skipped
+          // or failed. Record that originating skip or failure too, or the test methods that
+          // need the configuration method would still run.
+          recordConfigurationInvocationFailed(
+              tm,
+              testClass,
+              Objects.requireNonNull(
+                  configurationAnnotation,
+                  "a configuration method always carries a @Before/@After annotation"),
+              arguments.getTestMethod(),
+              arguments.getInstance(),
+              arguments.getSuite(),
+              /* failed= */ true,
+              arguments.getParametersIndex(),
+              arguments.getInvocationCount());
         }
       } catch (Throwable ex) {
         handleConfigurationFailure(
@@ -663,7 +702,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
           && testStatusRemainedUnchanged) {
         throw new ConfigurationNotInvokedException(tm);
       }
-      testResult.setStatus(ITestResult.SUCCESS);
+      // GITHUB-3894. When the IConfigurable does not run the method and sets a final status
+      // itself, keep that status. Only a method that ran, or a tolerated skip that set no
+      // status, is a success.
+      if (!willfullyIgnored || testStatusRemainedUnchanged) {
+        testResult.setStatus(ITestResult.SUCCESS);
+      }
     } catch (ConfigurationNotInvokedException
         | InvocationTargetException
         | IllegalAccessException ex) {
