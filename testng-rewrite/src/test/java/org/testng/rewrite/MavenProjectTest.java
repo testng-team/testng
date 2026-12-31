@@ -588,6 +588,7 @@ public class MavenProjectTest implements RewriteTest {
   public void theTestngMigrationKeepsTheJavaVersion() {
     String beforePom =
         sample("before/pom.xml")
+            .replace("\r\n", "\n")
             .replace(
                 "  <properties>\n",
                 "  <properties>\n    <maven.compiler.release>11</maven.compiler.release>\n"
@@ -618,6 +619,7 @@ public class MavenProjectTest implements RewriteTest {
   public void theJava21AndTestng8MigrationsUpgradeBothAndAreIdempotent() {
     String beforePom =
         sample("before/pom.xml")
+            .replace("\r\n", "\n")
             .replace(
                 "  <properties>\n",
                 "  <properties>\n    <maven.compiler.release>11</maven.compiler.release>\n");

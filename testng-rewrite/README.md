@@ -140,7 +140,9 @@ mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
 #### Gradle (two-step Java 21 and TestNG 8)
 
 In the root `build.gradle.kts`, apply `id("org.openrewrite.rewrite") version "7.39.0"` and configure
-step 1 first. Run it with your existing JDK (11 or later):
+step 1 first. Make sure the root project (or `dependencyResolutionManagement` in `settings.gradle.kts`)
+declares `mavenCentral()`, because subproject-only repositories do not resolve the root `rewrite`
+configuration. Run step 1 with your existing JDK (11 or later):
 
 ```kotlin
 dependencies {
@@ -173,7 +175,8 @@ rewrite {
 ./gradlew rewriteRun --no-parallel
 ```
 
-Remove the temporary `org.openrewrite.rewrite` plugin and `rewrite` block, then build and test on Java 21.
+Remove the temporary `org.openrewrite.rewrite` plugin, the `rewrite(...)` dependency, and the `rewrite`
+block, then build and test on Java 21.
 Running either recipe a second time on the migrated project makes no further changes.
 
 #### What `UpgradeToJava21` changes and limitations

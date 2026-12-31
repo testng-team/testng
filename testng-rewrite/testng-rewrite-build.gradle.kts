@@ -187,6 +187,8 @@ tasks.test {
             javaLauncher = javaToolchains.launcherFor(it)
         }
     }
+    // OpenRewrite keys Singleton preconditions by identity hash code, so -XX:hashCode=2 collides.
+    jvmArgs = jvmArgs.filterNot { it.startsWith("-XX:hashCode=") }
     // The samples are data, and their TestNG is not the one that runs these tests.
     val classpath: FileCollection = testng7
     inputs.files(classpath).withPropertyName("testng7").withNormalizer(ClasspathNormalizer::class.java)
