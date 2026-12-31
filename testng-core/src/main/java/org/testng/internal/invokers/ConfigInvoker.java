@@ -557,12 +557,20 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
         Object newInstance = computeInstance(arguments.getInstance(), inst, tm);
         invokeConfigurationMethod(newInstance, tm, parameters, testResult);
         copyAttributesFromNativelyInjectedTestResult(parameters, arguments.getTestMethodResult());
-        runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
-        if (testResult.getStatus() == ITestResult.SKIP) {
-          Throwable t = testResult.getThrowable();
-          if (t != null) {
-            throw t;
-          }
+        Throwable skipThrowable =
+            testResult.getStatus() == ITestResult.SKIP ? testResult.getThrowable() : null;
+        // A SkipException from an invoked-method listener is thrown to the catch below, whose
+        // handleConfigurationSkip runs the post-configuration listeners. Running them here too
+        // would call onConfigurationSkip twice for one skip (GITHUB-3920).
+        if (skipThrowable == null || !isSkipExceptionAndSkip(skipThrowable)) {
+          runConfigurationListeners(testResult, arguments.getTestMethod(), false /* after */);
+          // The post-configuration listeners may have changed the result; honour their
+          // final status/throwable as the previous code did.
+          skipThrowable =
+              testResult.getStatus() == ITestResult.SKIP ? testResult.getThrowable() : null;
+        }
+        if (skipThrowable != null) {
+          throw skipThrowable;
         }
       } catch (Throwable ex) {
         handleConfigurationFailure(
@@ -762,9 +770,12 @@ class ConfigInvoker extends BaseInvoker implements IConfigInvoker {
       int parameterIndex,
       int invocationCount) {
     Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+    // A SkipException thrown directly (not wrapped reflectively) may itself carry a
+    // cause; classify the thrown exception before unwrapping it.
+    Throwable skip = isSkipExceptionAndSkip(ite) ? ite : cause;
 
-    if (isSkipExceptionAndSkip(cause)) {
-      testResult.setThrowable(cause);
+    if (isSkipExceptionAndSkip(skip)) {
+      testResult.setThrowable(skip);
       handleConfigurationSkip(
           tm,
           testResult,

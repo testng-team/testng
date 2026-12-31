@@ -3,10 +3,13 @@ package org.testng.listeners;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.testng.IConfigurationListener;
+import org.testng.IInvokedMethod;
+import org.testng.IInvokedMethodListener;
 import org.testng.ITestResult;
 import org.testng.SkipException;
 import org.testng.TestNG;
 import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.listeners.samples.ConfigurationListenerFailSampleTest;
 import org.testng.listeners.samples.ConfigurationListenerSkipSampleTest;
@@ -93,5 +96,80 @@ public class ConfigurationListenerTest extends SimpleBaseTest {
     assertThat(listener.throwable).isNotNull();
     assertThat(listener.throwable instanceof SkipException).isTrue();
     assertThat(listener.throwable.getMessage()).isEqualTo("Skip");
+  }
+
+  public static class Issue3920Sample {
+
+    static boolean setUpRan;
+    static boolean testRan;
+
+    @BeforeMethod
+    public void setUp() {
+      setUpRan = true;
+    }
+
+    @Test
+    public void test() {
+      testRan = true;
+    }
+  }
+
+  public static class SkipFromInvokedMethodListener
+      implements IInvokedMethodListener, IConfigurationListener {
+
+    int configurationSkips;
+    int configurationFailures;
+    boolean skipWithCause;
+
+    @Override
+    public void beforeInvocation(IInvokedMethod method, ITestResult result) {
+      if (method.isConfigurationMethod()) {
+        if (skipWithCause) {
+          throw new SkipException("skipped by the listener", new IllegalStateException());
+        }
+        throw new SkipException("skipped by the listener");
+      }
+    }
+
+    @Override
+    public void onConfigurationSkip(ITestResult tr) {
+      configurationSkips++;
+    }
+
+    @Override
+    public void onConfigurationFailure(ITestResult tr) {
+      configurationFailures++;
+    }
+  }
+
+  @Test(description = "GITHUB-3920")
+  public void listenerSkipShouldNotifyConfigurationSkipOnce() {
+    Issue3920Sample.setUpRan = false;
+    Issue3920Sample.testRan = false;
+    TestNG tng = create(Issue3920Sample.class);
+    SkipFromInvokedMethodListener listener = new SkipFromInvokedMethodListener();
+    tng.addListener(listener);
+    tng.run();
+
+    assertThat(listener.configurationSkips).isEqualTo(1);
+    assertThat(listener.configurationFailures).isZero();
+    assertThat(Issue3920Sample.setUpRan).isFalse();
+    assertThat(Issue3920Sample.testRan).isFalse();
+  }
+
+  @Test(description = "GITHUB-3920")
+  public void listenerSkipWithCauseShouldNotifyConfigurationSkipOnce() {
+    Issue3920Sample.setUpRan = false;
+    Issue3920Sample.testRan = false;
+    TestNG tng = create(Issue3920Sample.class);
+    SkipFromInvokedMethodListener listener = new SkipFromInvokedMethodListener();
+    listener.skipWithCause = true;
+    tng.addListener(listener);
+    tng.run();
+
+    assertThat(listener.configurationSkips).isEqualTo(1);
+    assertThat(listener.configurationFailures).isZero();
+    assertThat(Issue3920Sample.setUpRan).isFalse();
+    assertThat(Issue3920Sample.testRan).isFalse();
   }
 }
