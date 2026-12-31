@@ -45,6 +45,7 @@ import test.retryAnalyzer.issue2798.TestClassSample;
 import test.retryAnalyzer.issue3231.InvocationCountRetrySample;
 import test.retryAnalyzer.issue3231.MutationSample;
 import test.retryAnalyzer.issue3231.RetryLimitSample;
+import test.retryAnalyzer.issue3908.RetryOnceInvocationCountSample;
 import test.retryAnalyzer.successpercentage.RetriedInvocationsSample;
 import test.retryAnalyzer.successpercentage.RetriedRowsSample;
 
@@ -55,8 +56,19 @@ public class RetryAnalyzerTest extends SimpleBaseTest {
     InvocationCountRetrySample.invocationCount.set(0);
     TestNG tng = create(InvocationCountRetrySample.class);
     tng.run();
-    // 2 invocations * 2 attempts each = 4 total calls
-    assertThat(InvocationCountRetrySample.invocationCount.get()).isEqualTo(4);
+    // The analyzer is shared by the invocations and allows one retry, so the first invocation
+    // runs twice and the second runs once. See GITHUB-3908.
+    assertThat(InvocationCountRetrySample.invocationCount.get()).isEqualTo(3);
+  }
+
+  @Test(description = "GITHUB-3908")
+  public void testLaterInvocationsRunOnceWhenTheAnalyzerRefusesThem() {
+    RetryOnceInvocationCountSample.runs.set(0);
+    TestNG tng = create(RetryOnceInvocationCountSample.class);
+    tng.run();
+    // The analyzer allows one retry in all: the first of the three invocations runs twice, and
+    // the other two run once each although they fail too.
+    assertThat(RetryOnceInvocationCountSample.runs.get()).isEqualTo(4);
   }
 
   @Test(description = "The failures of a retried invocation count for the invocations that follow")
