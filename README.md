@@ -11,6 +11,8 @@ Documentation available at [TestNG's main web site](https://testng.org). Visit [
 
 ### Migrate from TestNG 7
 
+The [migration guide](https://testng.org/migrating_to_testng_8.html) lists what changes and what to do.
+
 Recipes for OpenRewrite do most of the migration to TestNG 8, in the sources and in the build files of
 Maven and Gradle. They also move the TestNG assertions to AssertJ. We recommend that you start with them:
 see [TestNG migration recipes](testng-rewrite/README.md). The step to AssertJ runs a recipe of OpenRewrite
