@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.testng.ITestNGListener;
 import org.testng.TestNG;
 import org.testng.TestNGException;
@@ -30,6 +31,69 @@ import org.testng.xml.issue2866.ThreadCountingSuiteAlteringListener;
 import test.SimpleBaseTest;
 
 public class XmlSuiteTest extends SimpleBaseTest {
+
+  private static List<String> classNames(XmlPackage pkg) {
+    return pkg.getXmlClasses().stream().map(XmlClass::getName).collect(Collectors.toList());
+  }
+
+  @Test
+  public void scansPackageAfterSettingName() {
+    XmlPackage pkg = new XmlPackage();
+    assertThat(pkg.getXmlClasses()).isEmpty();
+    pkg.setName("test.pkg2");
+    assertThat(classNames(pkg))
+        .contains("test.pkg2.Test1")
+        .containsExactlyInAnyOrderElementsOf(classNames(new XmlPackage("test.pkg2")));
+  }
+
+  @Test
+  public void refreshesClassesAfterChangingIncludes() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    pkg.setInclude(List.of("no\\.match"));
+    assertThat(classNames(pkg)).isEmpty();
+    pkg.setInclude(List.of(".*"));
+    assertThat(classNames(pkg))
+        .contains("test.pkg2.Test1")
+        .containsExactlyInAnyOrderElementsOf(classNames(new XmlPackage("test.pkg2")));
+  }
+
+  @Test
+  public void refreshesClassesAfterChangingExcludes() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    assertThat(classNames(pkg)).contains("test.pkg2.Test1");
+    pkg.setExclude(List.of(".*"));
+    assertThat(classNames(pkg)).isEmpty();
+  }
+
+  @Test
+  public void refreshesClassesAfterEditingIncludesInPlace() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    assertThat(classNames(pkg)).contains("test.pkg2.Test1");
+    pkg.getInclude().add("no\\.match");
+    assertThat(classNames(pkg)).isEmpty();
+  }
+
+  @Test
+  public void refreshesClassesAfterReusingEditedExcludes() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    List<String> excludes = new ArrayList<>();
+    pkg.setExclude(excludes);
+    assertThat(classNames(pkg)).contains("test.pkg2.Test1");
+    excludes.add(".*");
+    pkg.setExclude(excludes);
+    assertThat(classNames(pkg)).isEmpty();
+  }
+
+  @Test
+  public void keepsRemovedClassesOutWhenSettingsAreUnchanged() {
+    XmlPackage pkg = new XmlPackage("test.pkg2");
+    assertThat(pkg.getXmlClasses().removeIf(cls -> "test.pkg2.Test1".equals(cls.getName())))
+        .isTrue();
+    pkg.setName("test.pkg2");
+    pkg.setInclude(List.of());
+    pkg.setExclude(List.of());
+    assertThat(classNames(pkg)).contains("test.pkg2.Test3").doesNotContain("test.pkg2.Test1");
+  }
 
   private static boolean parentSuiteTestExecuted;
 
