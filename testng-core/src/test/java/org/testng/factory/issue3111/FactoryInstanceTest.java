@@ -16,6 +16,7 @@ import org.testng.ITestListener;
 import org.testng.ITestResult;
 import org.testng.TestNG;
 import org.testng.annotations.Test;
+import org.testng.factory.samples.issue3111.InstanceInfoFactorySample;
 import org.testng.factory.samples.issue3111.MultiInstancePerRowFactorySample;
 import org.testng.factory.samples.issue3111.NonFactorySample;
 import org.testng.factory.samples.issue3111.ParallelFactorySample;
@@ -53,6 +54,30 @@ public class FactoryInstanceTest extends SimpleBaseTest {
     List<IFactoryInstance> instances = run(SimpleFactoryPoweredTestWithoutDataProviderSample.class);
 
     assertThat(indexesOf(instances)).containsExactly(0, 1, 2);
+  }
+
+  @Test(description = "GITHUB-3906")
+  public void factoryReturningInstanceInfoStillDescribesEachInstance() {
+    // A factory returning IInstanceInfo[] used to lose the factory data while the
+    // IInstanceInfo was unwrapped, so getFactoryInstance() answered empty (GITHUB-3906).
+    // Both entry points must answer: the result and the method it ran.
+    List<IFactoryInstance> instances = new CopyOnWriteArrayList<>();
+    List<IFactoryInstance> methodInstances = new CopyOnWriteArrayList<>();
+    TestNG tng = create(InstanceInfoFactorySample.class);
+    tng.addListener(
+        new ITestListener() {
+          @Override
+          public void onTestSuccess(ITestResult result) {
+            result.getFactoryInstance().ifPresent(instances::add);
+            result.getMethod().getFactoryInstance().ifPresent(methodInstances::add);
+          }
+        });
+    tng.run();
+
+    assertThat(indexesOf(instances)).containsExactly(0, 1);
+    assertThat(byIndex(instances, 0).getFactory().getName()).isEqualTo("data");
+    assertThat(indexesOf(methodInstances)).containsExactly(0, 1);
+    assertThat(byIndex(methodInstances, 0).getFactory().getName()).isEqualTo("data");
   }
 
   @Test(description = "GITHUB-3111")
