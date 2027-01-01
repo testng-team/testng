@@ -23,6 +23,9 @@ import org.testng.internal.collections.Pair;
  */
 public class MethodInheritance {
 
+  // A name cannot describe a dependency on one overload. Keep those edges for this sort.
+  private final Map<ITestNGMethod, List<ITestNGMethod>> exact = new HashMap<>();
+
   /**
    * Returns the length of the longest chain of supertypes above {@code type}. A superclass and an
    * interface both count as supertypes.
@@ -59,6 +62,11 @@ public class MethodInheritance {
    *     {@code false} for after methods, which run from the subclass to the base class.
    */
   public static void fixMethodInheritance(ITestNGMethod[] methods, boolean before) {
+    new MethodInheritance().orderMethods(methods, before);
+  }
+
+  /** Returns the extra dependencies that a method name cannot express. */
+  Map<ITestNGMethod, List<ITestNGMethod>> orderMethods(ITestNGMethod[] methods, boolean before) {
     // After this sort, of two methods whose classes are a supertype and a subtype, the one that
     // must run first comes first. Methods of unrelated classes get no dependency between them.
     // Grouping the methods by class hierarchy first would miss a pair when a class joins two
@@ -93,21 +101,21 @@ public class MethodInheritance {
       ITestNGMethod m2 = edge.first();
       ITestNGMethod m1 = edge.second();
       String name = MethodHelper.calculateMethodCanonicalName(m1);
-      if (!dependencyExists(m1, m2, methods) && !aMethodNamedReaches(name, m2, methods)) {
+      if (!dependencyExists(m1, m2, methods)) {
         Utils.log("MethodInheritance", 4, m2 + " DEPENDS ON " + m1);
-        m2.addMethodDependedUpon(name);
+        if (aMethodNamedReaches(name, m2, methods)) {
+          // Another overload already depends on m2. Adding the name would close a cycle.
+          exact.computeIfAbsent(m2, key -> new ArrayList<>()).add(m1);
+        } else {
+          m2.addMethodDependedUpon(name);
+        }
       }
     }
+    return exact;
   }
 
-  /**
-   * Whether a method named {@code name} already depends on {@code target}. A dependency names a
-   * method without its parameter types, so a dependency on {@code name} is a dependency on each of
-   * its overloads. When one of them depends on {@code target}, an inheritance dependency of {@code
-   * target} on {@code name} closes a cycle, so it is left out and the explicit dependency is kept.
-   */
-  private static boolean aMethodNamedReaches(
-      String name, ITestNGMethod target, ITestNGMethod[] methods) {
+  /** Whether a method named {@code name} already depends on {@code target}. */
+  private boolean aMethodNamedReaches(String name, ITestNGMethod target, ITestNGMethod[] methods) {
     for (ITestNGMethod each : methods) {
       if (name.equals(MethodHelper.calculateMethodCanonicalName(each))
           && canReach(each, target, methods)) {
@@ -126,8 +134,7 @@ public class MethodInheritance {
     return c1.isAssignableFrom(c2);
   }
 
-  private static boolean dependencyExists(
-      ITestNGMethod m1, ITestNGMethod m2, ITestNGMethod[] methods) {
+  private boolean dependencyExists(ITestNGMethod m1, ITestNGMethod m2, ITestNGMethod[] methods) {
     return canReach(m1, m2, methods) || canReach(m2, m1, methods);
   }
 
@@ -136,8 +143,7 @@ public class MethodInheritance {
    * dependsOnMethods} or {@code dependsOnGroups}. A check of the direct predecessors only would
    * miss a chain that mixes the two. A new dependency could then close a cycle. See GITHUB-2432.
    */
-  private static boolean canReach(
-      ITestNGMethod from, ITestNGMethod target, ITestNGMethod[] methods) {
+  private boolean canReach(ITestNGMethod from, ITestNGMethod target, ITestNGMethod[] methods) {
     Deque<ITestNGMethod> stack = new ArrayDeque<>();
     Set<ITestNGMethod> seen = new HashSet<>();
     stack.push(from);
@@ -156,9 +162,8 @@ public class MethodInheritance {
     return false;
   }
 
-  private static List<ITestNGMethod> directDependencies(
-      ITestNGMethod method, ITestNGMethod[] methods) {
-    List<ITestNGMethod> dependencies = new ArrayList<>();
+  private List<ITestNGMethod> directDependencies(ITestNGMethod method, ITestNGMethod[] methods) {
+    List<ITestNGMethod> dependencies = new ArrayList<>(exact.getOrDefault(method, List.of()));
     if (method.getMethodsDependedUpon().length > 0) {
       try {
         Collections.addAll(dependencies, MethodHelper.findDependedUponMethods(method, methods));

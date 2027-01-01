@@ -77,15 +77,11 @@ public class IssueTest extends SimpleBaseTest {
   }
 
   /**
-   * A dependency names a method without its parameter types. The inheritance dependency of {@code
-   * beforeOverloaded} on {@code setUp()} would also name {@code setUp(Method)}, which depends on
-   * {@code beforeOverloaded}, and close a cycle. That dependency is left out, so the run keeps the
-   * explicit one: {@code setUp(Method)} runs after {@code beforeOverloaded}. The cost is that
-   * {@code setUp()} gets no order relative to {@code beforeOverloaded}.
+   * The subclass depends on {@code setUp()} by inheritance. The explicit dependency of {@code
+   * setUp(Method)} puts that overload after the subclass method.
    */
-  @Test(description = "GITHUB-3693")
-  public void anInheritanceDependencyThatAnOverloadWouldTurnIntoACycleIsLeftOut()
-      throws NoSuchMethodException {
+  @Test(description = "GITHUB-3711")
+  public void inheritanceOrdersEachOverloadSeparately() throws NoSuchMethodException {
     TestNG testng = create(Overloaded.class);
     List<String> invoked = new ArrayList<>();
     testng.addListener(
@@ -117,7 +113,7 @@ public class IssueTest extends SimpleBaseTest {
 
   private static void assertInOrder(List<String> methods) {
     assertThat(methods).containsSubsequence("beforeOverloadedInterface()", "beforeOverloaded()");
-    assertThat(methods).containsSubsequence("beforeOverloaded()", "setUp(Method)");
+    assertThat(methods).containsSubsequence("setUp()", "beforeOverloaded()", "setUp(Method)");
   }
 
   private static String signature(Method method) {
