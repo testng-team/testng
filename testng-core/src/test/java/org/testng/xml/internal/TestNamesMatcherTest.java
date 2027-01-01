@@ -16,6 +16,28 @@ import test.SimpleBaseTest;
 
 public class TestNamesMatcherTest extends SimpleBaseTest {
 
+  @DataProvider
+  public Object[][] threadPoolSettings() {
+    return new Object[][] {{true, false}, {false, true}, {false, false}};
+  }
+
+  @Test(dataProvider = "threadPoolSettings")
+  public void filteringPreservesThreadPoolSettings(
+      boolean shareDataProviderPool, boolean useGlobalPool) {
+    XmlSuite suite = createDummySuiteWithTestNamesAs("test1", "test2");
+    suite.setShareThreadPoolForDataProviders(shareDataProviderPool);
+    suite.shouldUseGlobalThreadPool(useGlobalPool);
+
+    TestNamesMatcher matcher = new TestNamesMatcher(suite, Collections.singletonList("test2"));
+    List<XmlSuite> matches = matcher.getSuitesMatchingTestNames();
+    assertThat(matches).hasSize(1);
+    XmlSuite filtered = matches.get(0);
+    assertThat(filtered).isNotSameAs(suite);
+    assertThat(filtered.getTests()).extracting(XmlTest::getName).containsExactly("test2");
+    assertThat(filtered.isShareThreadPoolForDataProviders()).isEqualTo(shareDataProviderPool);
+    assertThat(filtered.useGlobalThreadPool()).isEqualTo(useGlobalPool);
+  }
+
   @Test
   public void testCloneIfContainsTestsWithNamesMatchingAny() {
     XmlSuite suite = createDummySuiteWithTestNamesAs("test1", "test2");
