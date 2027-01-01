@@ -35,6 +35,7 @@ dependencies {
 
     testImplementation(projects.testng)
     testImplementation("org.openrewrite:rewrite-test")
+    testImplementation("org.openrewrite.recipe:rewrite-migrate-java")
     // The parser for the Java version that runs the tests.
     testRuntimeOnly("org.openrewrite:rewrite-java-21")
     testRuntimeOnly("org.openrewrite:rewrite-java-25")
@@ -186,6 +187,8 @@ tasks.test {
             javaLauncher = javaToolchains.launcherFor(it)
         }
     }
+    // OpenRewrite keys Singleton preconditions by identity hash code, so -XX:hashCode=2 collides.
+    jvmArgs = jvmArgs.filterNot { it.startsWith("-XX:hashCode=") }
     // The samples are data, and their TestNG is not the one that runs these tests.
     val classpath: FileCollection = testng7
     inputs.files(classpath).withPropertyName("testng7").withNormalizer(ClasspathNormalizer::class.java)

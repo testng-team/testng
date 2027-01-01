@@ -203,6 +203,77 @@ public class GradleVersionTest implements RewriteTest {
             "dependencies {\n    testImplementation(libs.testng) { capabilities { requireCapability(\"org.testng:testng-guice\") } }\n}\n"));
   }
 
+  @Test
+  public void theTestngMigrationKeepsGradleJavaVersions() {
+    String kotlin =
+        "java {\n    toolchain.languageVersion = JavaLanguageVersion.of(17)\n}\n\n"
+            + "dependencies {\n    testImplementation(\"org.testng:testng:7.13.0\")\n}\n";
+    String kotlinAfter = kotlin.replace("7.13.0", "8.0.0");
+    rewriteRun(
+        spec -> spec.recipe(new UpgradeTestNG("8.0.0")).expectedCyclesThatMakeChanges(1),
+        buildGradleKts(kotlin, kotlinAfter));
+
+    String groovy =
+        "java {\n    sourceCompatibility = JavaVersion.VERSION_11\n}\n\n"
+            + "dependencies {\n    testImplementation 'org.testng:testng:7.13.0'\n}\n";
+    String groovyAfter = groovy.replace("7.13.0", "8.0.0");
+    rewriteRun(
+        spec -> spec.recipe(new UpgradeTestNG("8.0.0")).expectedCyclesThatMakeChanges(1),
+        buildGradle(groovy, groovyAfter));
+  }
+
+  @Test
+  public void theJava21AndTestng8MigrationsUpgradeGradleAndAreIdempotent() {
+    String kotlin =
+        "java {\n    toolchain.languageVersion = JavaLanguageVersion.of(17)\n}\n\n"
+            + "dependencies {\n    testImplementation(\"org.testng:testng:7.13.0\")\n}\n";
+    String kotlinAfterJava21 = kotlin.replace("17", "21");
+    String kotlinAfterBoth = kotlinAfterJava21.replace("7.13.0", "8.0.0");
+    rewriteRun(
+        spec ->
+            spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21"))
+                .expectedCyclesThatMakeChanges(1),
+        buildGradleKts(kotlin, kotlinAfterJava21));
+    rewriteRun(
+        spec -> spec.recipe(new UpgradeTestNG("8.0.0")).expectedCyclesThatMakeChanges(1),
+        buildGradleKts(kotlinAfterJava21, kotlinAfterBoth));
+    rewriteRun(
+        spec -> spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21")),
+        buildGradleKts(kotlinAfterBoth));
+    rewriteRun(spec -> spec.recipe(new UpgradeTestNG("8.0.0")), buildGradleKts(kotlinAfterBoth));
+
+    String subprojectsKotlin =
+        "subprojects {\n"
+            + "    apply(plugin = \"java\")\n"
+            + "    configure<JavaPluginExtension> {\n"
+            + "        toolchain.languageVersion = JavaLanguageVersion.of(17)\n"
+            + "    }\n"
+            + "}\n";
+    rewriteRun(
+        spec ->
+            spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21"))
+                .expectedCyclesThatMakeChanges(1),
+        buildGradleKts(subprojectsKotlin, subprojectsKotlin.replace("17", "21")));
+
+    String groovy =
+        "java {\n    sourceCompatibility = JavaVersion.VERSION_11\n}\n\n"
+            + "dependencies {\n    testImplementation 'org.testng:testng:7.13.0'\n}\n";
+    String groovyAfterJava21 = groovy.replace("VERSION_11", "VERSION_21");
+    String groovyAfterBoth = groovyAfterJava21.replace("7.13.0", "8.0.0");
+    rewriteRun(
+        spec ->
+            spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21"))
+                .expectedCyclesThatMakeChanges(1),
+        buildGradle(groovy, groovyAfterJava21));
+    rewriteRun(
+        spec -> spec.recipe(new UpgradeTestNG("8.0.0")).expectedCyclesThatMakeChanges(1),
+        buildGradle(groovyAfterJava21, groovyAfterBoth));
+    rewriteRun(
+        spec -> spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21")),
+        buildGradle(groovyAfterBoth));
+    rewriteRun(spec -> spec.recipe(new UpgradeTestNG("8.0.0")), buildGradle(groovyAfterBoth));
+  }
+
   private void upgradeCatalog(String before, @Nullable String after) {
     rewriteRun(
         spec -> spec.recipe(toRecipe(() -> new VersionCatalogVisitor("8.0.0"))),

@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,8 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -29,6 +32,10 @@ public class ConsumerBuildTest {
   private static final String VERSION = System.getProperty("testng.rewrite.version");
   /** Empty until a version of testng-cli-jcommander is published. */
   private static final String CLI_JCOMMANDER = System.getProperty("testng.rewrite.cliJCommander");
+
+  private static final String MIGRATE_JAVA_VERSION = "3.42.0";
+  private static final String MAVEN_REWRITE_PLUGIN =
+      "org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run";
 
   private static final Path WORK = Path.of(System.getProperty("testng.rewrite.work"));
 
@@ -95,14 +102,197 @@ public class ConsumerBuildTest {
     maven(
         project,
         11,
-        "org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run",
+        MAVEN_REWRITE_PLUGIN,
         "-Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:" + VERSION,
         "-Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8");
     checkConverter(project, "", "pom.xml");
-    assertThat(read(project, "pom.xml")).doesNotContain("7.13.0").contains("testng-script");
-    replace(project, "pom.xml", "release>11<", "release>21<");
+    assertThat(read(project, "pom.xml"))
+        .contains("<maven.compiler.release>11</maven.compiler.release>")
+        .doesNotContain("7.13.0")
+        .contains("testng-script");
+    // Keep production bytecode on Java 11 while compiling and running tests on Java 21.
+    replace(
+        project,
+        "pom.xml",
+        "<maven.compiler.release>11</maven.compiler.release>",
+        "<maven.compiler.release>11</maven.compiler.release>\n"
+            + "    <maven.compiler.testRelease>21</maven.compiler.testRelease>");
     maven(project, 21, "clean", "test");
     assertTestClasses(project, 1);
+    assertThat(classMajorVersion(project.resolve("target/classes/consumer/Greeting.class")))
+        .isEqualTo(55);
+    assertThat(classMajorVersion(project.resolve("target/test-classes/consumer/ScriptTest.class")))
+        .isEqualTo(65);
+  }
+
+  @Test
+  public void aGradleKotlinProjectMigratesToJava21AndTestNG8() throws Exception {
+    Path project = copy("gradle-kotlin", "gradle-kotlin-java21");
+    addConverter(project, "converter");
+    copyWrapper(project, "");
+    gradle(project, 17, "test");
+
+    String testngRewriteDep =
+        "rewrite(\"org.testng:testng-rewrite:${providers.gradleProperty(\"testngVersion\").get()}\")";
+    String java21Dep =
+        "rewrite(\"org.openrewrite.recipe:rewrite-migrate-java:" + MIGRATE_JAVA_VERSION + "\")";
+    replace(project, "build.gradle.kts", testngRewriteDep, java21Dep);
+    replace(
+        project,
+        "build.gradle.kts",
+        "activeRecipe(\"org.testng.rewrite.MigrateToTestNG8\")",
+        "activeRecipe(\"org.openrewrite.java.migrate.UpgradeToJava21\")");
+    gradle(project, 17, "rewriteRun", "--no-parallel");
+    assertThat(read(project, "build.gradle.kts"))
+        .contains("JavaLanguageVersion.of(21)")
+        .doesNotContain("JavaLanguageVersion.of(17)");
+    assertThat(read(project, "gradle/libs.versions.toml")).contains("shared = \"7.13.0\"");
+
+    replace(project, "build.gradle.kts", java21Dep, testngRewriteDep);
+    replace(
+        project,
+        "build.gradle.kts",
+        "activeRecipe(\"org.openrewrite.java.migrate.UpgradeToJava21\")",
+        "activeRecipe(\"org.testng.rewrite.MigrateToTestNG8\")");
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    checkConverter(project, "converter", "converter/build.gradle.kts");
+
+    assertThat(read(project, "gradle/libs.versions.toml"))
+        .contains("shared = \"7.13.0\"")
+        .contains("testng = { module = \"org.testng:testng\", version = \"" + VERSION + "\" }");
+    assertThat(read(project, "compile-only/build.gradle.kts"))
+        .contains("testCompileOnly(\"org.assertj:assertj-core:")
+        .contains("testRuntimeOnly(\"org.assertj:assertj-core:");
+    assertThat(read(project, "runtime-only/build.gradle.kts"))
+        .contains("testImplementation(\"org.assertj:assertj-core:");
+    assertThat(read(project, "library-parameters/build.gradle.kts"))
+        .contains("testImplementation(\"org.jcommander:jcommander:");
+    gradle(project, 21, "test");
+    assertTestClasses(project, 11);
+    assertThat(
+            classMajorVersion(
+                project.resolve("hiding/build/classes/java/main/consumer/Hidden.class")))
+        .isEqualTo(65);
+
+    Map<String, String> beforeSecondTestngRun = snapshot(project);
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    assertThat(snapshot(project)).isEqualTo(beforeSecondTestngRun);
+
+    replace(project, "build.gradle.kts", testngRewriteDep, java21Dep);
+    replace(
+        project,
+        "build.gradle.kts",
+        "activeRecipe(\"org.testng.rewrite.MigrateToTestNG8\")",
+        "activeRecipe(\"org.openrewrite.java.migrate.UpgradeToJava21\")");
+    Map<String, String> beforeSecondJavaRun = snapshot(project);
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    assertThat(snapshot(project)).isEqualTo(beforeSecondJavaRun);
+  }
+
+  @Test
+  public void aGradleGroovyProjectMigratesToJava21AndTestNG8() throws Exception {
+    Path project = copy("gradle-groovy", "gradle-groovy-java21");
+    addConverter(project, "");
+    copyWrapper(project, "8.14.3");
+    gradle(project, 11, "test");
+
+    String testngRewriteDep =
+        "rewrite \"org.testng:testng-rewrite:${providers.gradleProperty('testngVersion').get()}\"";
+    String java21Dep =
+        "rewrite 'org.openrewrite.recipe:rewrite-migrate-java:" + MIGRATE_JAVA_VERSION + "'";
+    replace(project, "main.gradle", testngRewriteDep, java21Dep);
+    replace(
+        project,
+        "main.gradle",
+        "activeRecipe('org.testng.rewrite.MigrateToTestNG8')",
+        "activeRecipe('org.openrewrite.java.migrate.UpgradeToJava21')");
+    gradle(project, 11, "rewriteRun", "--no-parallel");
+    assertThat(read(project, "main.gradle"))
+        .contains("JavaVersion.VERSION_21")
+        .doesNotContain("VERSION_11")
+        .contains("org.testng:testng:7.13.0");
+
+    replace(project, "main.gradle", java21Dep, testngRewriteDep);
+    replace(
+        project,
+        "main.gradle",
+        "activeRecipe('org.openrewrite.java.migrate.UpgradeToJava21')",
+        "activeRecipe('org.testng.rewrite.MigrateToTestNG8')");
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    checkConverter(project, "", "main.gradle");
+    assertThat(read(project, "main.gradle"))
+        .contains("testImplementation 'org.testng:testng:" + VERSION + "'")
+        .contains("testImplementation('org.testng:testng-yaml:" + VERSION + "')")
+        .contains("org.testng:testng-cli:" + VERSION)
+        .doesNotContain("requireCapability");
+    gradle(project, 21, "test");
+    assertTestClasses(project, 2);
+
+    Map<String, String> beforeSecondTestngRun = snapshot(project);
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    assertThat(snapshot(project)).isEqualTo(beforeSecondTestngRun);
+
+    replace(project, "main.gradle", testngRewriteDep, java21Dep);
+    replace(
+        project,
+        "main.gradle",
+        "activeRecipe('org.testng.rewrite.MigrateToTestNG8')",
+        "activeRecipe('org.openrewrite.java.migrate.UpgradeToJava21')");
+    Map<String, String> beforeSecondJavaRun = snapshot(project);
+    gradle(project, 21, "rewriteRun", "--no-parallel");
+    assertThat(snapshot(project)).isEqualTo(beforeSecondJavaRun);
+  }
+
+  @Test
+  public void aMavenProjectMigratesToJava21AndTestNG8() throws Exception {
+    Path project = copy("maven", "maven-java21");
+    addConverter(project, "");
+    maven(project, 11, "test");
+
+    maven(
+        project,
+        11,
+        MAVEN_REWRITE_PLUGIN,
+        "-Drewrite.recipeArtifactCoordinates=org.openrewrite.recipe:rewrite-migrate-java:"
+            + MIGRATE_JAVA_VERSION,
+        "-Drewrite.activeRecipes=org.openrewrite.java.migrate.UpgradeToJava21");
+    assertThat(read(project, "pom.xml"))
+        .contains("<maven.compiler.release>21</maven.compiler.release>")
+        .contains("<version>7.13.0</version>");
+
+    maven(
+        project,
+        21,
+        MAVEN_REWRITE_PLUGIN,
+        "-Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:" + VERSION,
+        "-Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8");
+    checkConverter(project, "", "pom.xml");
+    assertThat(read(project, "pom.xml"))
+        .contains("<maven.compiler.release>21</maven.compiler.release>")
+        .doesNotContain("7.13.0")
+        .contains("testng-script");
+    maven(project, 21, "clean", "test");
+    assertTestClasses(project, 1);
+    assertThat(classMajorVersion(project.resolve("target/classes/consumer/Greeting.class")))
+        .isEqualTo(65);
+    assertThat(classMajorVersion(project.resolve("target/test-classes/consumer/ScriptTest.class")))
+        .isEqualTo(65);
+
+    Map<String, String> beforeSecondRun = snapshot(project);
+    maven(
+        project,
+        21,
+        MAVEN_REWRITE_PLUGIN,
+        "-Drewrite.recipeArtifactCoordinates=org.openrewrite.recipe:rewrite-migrate-java:"
+            + MIGRATE_JAVA_VERSION,
+        "-Drewrite.activeRecipes=org.openrewrite.java.migrate.UpgradeToJava21");
+    maven(
+        project,
+        21,
+        MAVEN_REWRITE_PLUGIN,
+        "-Drewrite.recipeArtifactCoordinates=org.testng:testng-rewrite:" + VERSION,
+        "-Drewrite.activeRecipes=org.testng.rewrite.MigrateToTestNG8");
+    assertThat(snapshot(project)).isEqualTo(beforeSecondRun);
   }
 
   private static void gradle(Path project, int java, String... arguments) throws Exception {
@@ -150,8 +340,12 @@ public class ConsumerBuildTest {
   }
 
   private static Path copy(String name) throws Exception {
-    Path source = Path.of(ConsumerBuildTest.class.getResource("/consumers/" + name).toURI());
-    Path target = WORK.resolve(name);
+    return copy(name, name);
+  }
+
+  private static Path copy(String sourceName, String targetName) throws Exception {
+    Path source = Path.of(ConsumerBuildTest.class.getResource("/consumers/" + sourceName).toURI());
+    Path target = WORK.resolve(targetName);
     Files.walkFileTree(
         source,
         new SimpleFileVisitor<>() {
@@ -250,5 +444,43 @@ public class ConsumerBuildTest {
           .distinct()
           .collect(Collectors.toList());
     }
+  }
+
+  private static int classMajorVersion(Path classFile) throws IOException {
+    byte[] bytes = Files.readAllBytes(classFile);
+    return ((bytes[6] & 0xFF) << 8) | (bytes[7] & 0xFF);
+  }
+
+  private static Map<String, String> snapshot(Path project) throws IOException {
+    Map<String, String> files = new TreeMap<>();
+    try (Stream<Path> walk = Files.walk(project)) {
+      walk.filter(Files::isRegularFile)
+          .filter(
+              path -> {
+                String rel = project.relativize(path).toString().replace('\\', '/');
+                return !rel.equals("build.log")
+                    && !rel.endsWith(".jar")
+                    && !rel.startsWith(".git/")
+                    && !rel.startsWith(".gradle/")
+                    && !rel.startsWith("build/")
+                    && !rel.startsWith("target/")
+                    && !rel.startsWith(".kotlin/")
+                    && !rel.contains("/build/")
+                    && !rel.contains("/.gradle/")
+                    && !rel.contains("/.kotlin/")
+                    && !rel.contains("/target/");
+              })
+          .forEach(
+              path -> {
+                try {
+                  files.put(
+                      project.relativize(path).toString().replace('\\', '/'),
+                      Files.readString(path, UTF_8));
+                } catch (IOException e) {
+                  throw new UncheckedIOException(e);
+                }
+              });
+    }
+    return files;
   }
 }

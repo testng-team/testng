@@ -584,6 +584,102 @@ public class MavenProjectTest implements RewriteTest {
             pomXml(sample("before/guice.pom.xml"), sample("after/guice.pom.xml"))));
   }
 
+  @Test
+  public void theTestngMigrationKeepsTheJavaVersion() {
+    String beforePom =
+        sample("before/pom.xml")
+            .replace("\r\n", "\n")
+            .replace(
+                "  <properties>\n",
+                "  <properties>\n    <maven.compiler.release>11</maven.compiler.release>\n"
+                    + "    <maven.compiler.testRelease>21</maven.compiler.testRelease>\n");
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(1),
+        mavenProject(
+            "sample",
+            changed("AssertTest"),
+            pomXml(
+                beforePom,
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(actual)
+                              .contains("<maven.compiler.release>11</maven.compiler.release>")
+                              .contains(
+                                  "<maven.compiler.testRelease>21</maven.compiler.testRelease>")
+                              .contains("<testng.version>" + TESTNG_8 + "</testng.version>");
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test", "assertj-core 3 test");
+                          return actual;
+                        }))));
+  }
+
+  @Test
+  public void theJava21AndTestng8MigrationsUpgradeBothAndAreIdempotent() {
+    String beforePom =
+        sample("before/pom.xml")
+            .replace("\r\n", "\n")
+            .replace(
+                "  <properties>\n",
+                "  <properties>\n    <maven.compiler.release>11</maven.compiler.release>\n");
+    List<String> afterJava21Pom = new ArrayList<>();
+    rewriteRun(
+        spec ->
+            spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21"))
+                .expectedCyclesThatMakeChanges(1),
+        mavenProject(
+            "sample",
+            srcTestJava(java(sample("before/AssertTest.java"))),
+            pomXml(
+                beforePom,
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(actual)
+                              .contains("<maven.compiler.release>21</maven.compiler.release>")
+                              .contains("<testng.version>7.13.0</testng.version>");
+                          assertThat(dependencies(actual))
+                              .containsExactly("testng ${testng.version} test");
+                          afterJava21Pom.add(actual);
+                          return actual;
+                        }))));
+
+    List<String> afterTestng8Pom = new ArrayList<>();
+    rewriteRun(
+        spec -> spec.expectedCyclesThatMakeChanges(1),
+        mavenProject(
+            "sample",
+            changed("AssertTest"),
+            pomXml(
+                afterJava21Pom.get(0),
+                pom ->
+                    pom.after(
+                        actual -> {
+                          assertThat(actual)
+                              .contains("<maven.compiler.release>21</maven.compiler.release>")
+                              .contains("<testng.version>" + TESTNG_8 + "</testng.version>");
+                          assertThat(dependencies(actual))
+                              .containsExactlyInAnyOrder(
+                                  "testng ${testng.version} test", "assertj-core 3 test");
+                          afterTestng8Pom.add(actual);
+                          return actual;
+                        }))));
+
+    rewriteRun(
+        spec -> spec.recipe(Recipes.external("org.openrewrite.java.migrate.UpgradeToJava21")),
+        mavenProject(
+            "sample",
+            srcTestJava(java(sample("after/AssertTest.java"))),
+            pomXml(afterTestng8Pom.get(0))));
+    rewriteRun(
+        spec -> spec.recipe(recipe("MigrateToTestNG8")),
+        mavenProject(
+            "sample",
+            srcTestJava(java(sample("after/AssertTest.java"))),
+            pomXml(afterTestng8Pom.get(0))));
+  }
+
   /** Runs the migration on a project that declares one more dependency. */
   private void dependencyOfTheProject(
       String group,
