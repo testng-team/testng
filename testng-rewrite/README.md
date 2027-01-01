@@ -121,7 +121,9 @@ Portal for `org.openrewrite.rewrite`.
 
 #### Maven (two-step Java 21 and TestNG 8)
 
-Run step 1 with your existing JDK (11 or later) so the pre-migration build compiles:
+Run step 1 with a JDK that is compatible with your current build and at least as recent as the Java
+version used by your sources (11 or later). A compiler toolchain alone does not change the JDK that
+OpenRewrite uses to parse the sources:
 
 ```shell
 mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
@@ -129,7 +131,9 @@ mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
   -Drewrite.activeRecipes=org.openrewrite.java.migrate.UpgradeToJava21
 ```
 
-Review the diff, switch `JAVA_HOME` (or your Maven toolchain) to **Java 21**, then run step 2:
+Review the diff, switch `JAVA_HOME` to **Java 21** so Maven itself runs on Java 21 (switching only
+the Maven toolchain is not enough), and update the Java version in your Maven toolchain if you use
+one. Then run step 2:
 
 ```shell
 mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
@@ -142,7 +146,9 @@ mvn org.openrewrite.maven:rewrite-maven-plugin:6.46.1:run \
 In the root `build.gradle.kts`, apply `id("org.openrewrite.rewrite") version "7.39.0"` and configure
 step 1 first. Make sure the root project (or `dependencyResolutionManagement` in `settings.gradle.kts`)
 declares `mavenCentral()`, because subproject-only repositories do not resolve the root `rewrite`
-configuration. Run step 1 with your existing JDK (11 or later):
+configuration. Run step 1 with a JDK that is compatible with your current build and at least as recent
+as the Java version used by your sources (11 or later); a compiler toolchain alone does not change
+the JDK that OpenRewrite uses to parse the sources:
 
 ```kotlin
 dependencies {
@@ -158,8 +164,8 @@ rewrite {
 ./gradlew rewriteRun --no-parallel
 ```
 
-Review the diff, switch `JAVA_HOME` to **Java 21**, then update the temporary block for step 2 and
-run it again:
+Review the diff, switch `JAVA_HOME` to **Java 21** so Gradle itself runs on Java 21, then update the
+temporary block for step 2 and run it again:
 
 ```kotlin
 dependencies {
