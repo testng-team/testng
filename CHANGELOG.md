@@ -12,6 +12,10 @@ incompatible changes*, in the section of the release that ships it.
 
 Next release: 8.0.0.
 
+### Fixed
+
+- [GITHUB-421](https://github.com/testng-team/testng/issues/421): The JUnit reports in junitreports/TEST-\*.xml now list test cases that start in the same millisecond in a fixed order. The sort by start time left such results in hash order. Quick tests, the rows of a data provider, and a failed `@BeforeClass` method with the tests that it skips often share a millisecond. Such results now follow the order in which TestNG runs the kinds of methods: `@BeforeSuite`, `@BeforeTest`, `@BeforeClass`, `@BeforeGroups` and `@BeforeMethod`, then the test methods, then the after methods in the reverse order. Test methods follow the order in which their `<test>` tags ended, then the order of `ITestContext.getAllTestMethods()`, then the order of the data provider's rows. Configuration methods of one kind follow their names, as TestNG runs those of one class by default. JUnitReportsTest gives the results one start time, then checks a dependency chain, the same class in two `<test>` tags, the eight rows of a data provider, and a failed `@BeforeClass` method with the test that it skips and three failed `@AfterClass(alwaysRun = true)` methods (Jyotheeswara Reddy Gottam)
+
 ### Added
 
 - [GITHUB-3985](https://github.com/testng-team/testng/issues/3985): New experimental artifact org.testng:testng-otr, with a listener that writes Open Test Reporting files. Add the artifact and register org.testng.otr.OpenTestReportListener. The artifact, its options and its format can change or go away in any version, so testng-bom does not list it (Julien Herr)
